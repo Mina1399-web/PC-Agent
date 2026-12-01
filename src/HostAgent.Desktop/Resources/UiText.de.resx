@@ -1719,6 +1719,7 @@ Quarantäneordner: {1}</value></data>
   <data name="DiskHistoryLoading" xml:space="preserve"><value>Datenträgerverlauf wird geladen…</value></data>
   <data name="DiskHistoryUnavailable" xml:space="preserve"><value>Datenträgerverlauf ist nicht verfügbar. Wählen Sie das Diagramm erneut aus.</value></data>
   <data name="DiskHistoryCoverage" xml:space="preserve"><value>{0} · {1} von {2} Intervallen · {3}. Aktuell: {4} · {5}</value></data>
+  <data name="DiskHistoryLastSample" xml:space="preserve"><value>Letzter historischer Messwert: {0}</value></data>
   <data name="DiskHistoryWindow" xml:space="preserve"><value>{0:g} bis {1:g} · Skala 0–{2:G4} {3}</value></data>
   <data name="DiskHistoryWindowEmpty" xml:space="preserve"><value>{0:g} bis {1:g}</value></data>
   <data name="DiskHistoryCapacity" xml:space="preserve"><value>Grenze gespeicherter Messwerte überschritten</value></data>

@@ -119,8 +119,11 @@ public partial class MainWindow
                 || row.CurrentState.Reason == "some_disk_io_counters_unavailable"
                 ? row.CurrentState with { Reason = "collector_unavailable" }
                 : row.CurrentState;
+            var lastHistoricalSample = row.LatestValidSampleAtUtc is { } latest && latest >= history.FromUtc && latest <= history.ThroughUtc
+                ? latest.ToLocalTime().ToString("G", Localization.Culture) : T("DataTrustUnknown");
             var description = T("DiskHistoryCoverage", label, row.Values.Count(IsDiskValue), row.Values.Count,
-                coverage.Replace("\n", " · "), current, DescribeData(currentState, now).Replace("\n", " · "));
+                coverage.Replace("\n", " · "), current, DescribeData(currentState, now).Replace("\n", " · "))
+                + " · " + T("DiskHistoryLastSample", lastHistoricalSample);
             descriptions.Add(description);
             if (DiskHistoryStatus.Inlines.Count > 0) DiskHistoryStatus.Inlines.Add(new LineBreak());
             DiskHistoryStatus.Inlines.Add(new Run(row.Metric == "write" ? "– –  " : "━  ") { Foreground = color });

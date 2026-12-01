@@ -665,7 +665,8 @@ public sealed class DashboardInteractionTests
         void Reply(int request,params ViewDiskHistorySeries[] series) =>
             view.DiskRequests[request].Reply.SetResult(AdminProtocol.Reply(true,"disk-history",
                 new ViewDiskHistory(now.AddHours(-24),now,15,series)));
-        Reply(1,Series("latency","ms"));
+        var lastSample=now.AddHours(-23.5).AddSeconds(37);
+        Reply(1,Series("latency","ms") with { LatestValidSampleAtUtc = lastSample });
         var chart=Assert.IsType<Canvas>(window.FindName("DiskHistoryChart"));
         var summary=Assert.IsType<GroupBox>(window.FindName("DiskHistorySummary"));
         PumpUntil(()=>chart.Children.OfType<System.Windows.Shapes.Polyline>().Count()==2);
@@ -680,6 +681,19 @@ public sealed class DashboardInteractionTests
         Assert.Contains(window.Localization.Text("DiskHistoryLatency"),peer.GetName());
         Assert.Contains("ms",peer.GetName());
         Assert.DoesNotContain("B/s",peer.GetName());
+        var status=Assert.IsType<TextBlock>(window.FindName("DiskHistoryStatus"));
+        var historicalTime=window.Localization.Text("DiskHistoryLastSample",
+            lastSample.ToLocalTime().ToString("G",window.Localization.Culture));
+        Assert.Contains(historicalTime,status.Text);
+        Assert.Contains(historicalTime,peer.GetName());
+
+        selector.SelectedIndex=1;
+        Reply(2,Series("read","B/s"),Series("write","B/s"));
+        var unknownTime=window.Localization.Text("DiskHistoryLastSample",window.Localization.Text("DataTrustUnknown"));
+        PumpUntil(()=>status.Text.Contains(unknownTime));
+        Assert.DoesNotContain(historicalTime,status.Text);
+        Assert.Contains(unknownTime,peer.GetName());
+
         selector.SelectedIndex=0;
         Assert.Equal(Visibility.Collapsed,((StackPanel)window.FindName("DiskHistoryPanel")).Visibility);
         Assert.True(((Canvas)window.FindName("Chart")).IsVisible);
