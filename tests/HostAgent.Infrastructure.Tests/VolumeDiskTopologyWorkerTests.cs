@@ -109,6 +109,34 @@ public sealed class VolumeDiskTopologyWorkerTests
     }
 
     [Fact]
+    public void Read_ejects_future_current_before_a_later_publish_can_make_it_prior()
+    {
+        var cache = new CacheFixture();
+        var prior = Report(Now.AddMinutes(-30), "available", null, VolumeA);
+        var future = Report(Now.AddMinutes(1), "available", null, VolumeB);
+        cache.Publish(prior, Now);
+        cache.Publish(future, Now.AddMinutes(1));
+
+        var rejected = cache.Read(Now);
+        Assert.Equal(future.ObservationId, rejected.ObservationId);
+        Assert.Equal(future.State.Source, rejected.State.Source);
+        Assert.Equal("invalid_sample_time", rejected.State.Reason);
+        Assert.Null(rejected.Current);
+        Assert.Same(prior, rejected.Prior);
+
+        var valid = Report(Now, "partial", "access_denied", VolumeB);
+        cache.Publish(valid, Now);
+        var snapshot = cache.Read(Now);
+
+        Assert.Equal(valid.ObservationId, snapshot.ObservationId);
+        Assert.Equal(valid.State, snapshot.State);
+        Assert.Same(valid, snapshot.Current);
+        Assert.Same(prior, snapshot.Prior);
+        Assert.NotSame(future, snapshot.Prior);
+        Assert.Equal(prior.ObservationId, snapshot.Prior!.ObservationId);
+    }
+
+    [Fact]
     public void Worker_timeout_uses_worker_provenance_and_canceled_refresh_cannot_overwrite_it()
     {
         var cache = new CacheFixture();

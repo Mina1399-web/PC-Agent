@@ -21,14 +21,63 @@ internal sealed class VolumeDiskTopologyCache
 
     public VolumeDiskTopologySnapshot Read(DateTimeOffset now)
     {
-        VolumeDiskTopologySnapshot snapshot;
         lock (_gate)
-            snapshot = _snapshot;
+            return _snapshot = Normalize(_snapshot, now);
+    }
 
+    public void Publish(VolumeDiskTopologyReport report, DateTimeOffset now, CancellationToken token)
+    {
+        var state = report.State;
+        if (state.AtUtc > now || state.AtUtc is null && state.Status is ("available" or "partial"))
+        {
+            Publish(new(report.ObservationId, RejectedTime(state, "invalid_sample_time"), null, null), now, token);
+            return;
+        }
+
+        if (state.Status is not ("available" or "partial"))
+        {
+            Publish(new(report.ObservationId, state, null, null), now, token);
+            return;
+        }
+
+        if (state.AtUtc is { } at && now - at > MaximumAge)
+            Publish(new(report.ObservationId, RejectedTime(state, "sample_expired"), null, report), now, token);
+        else
+            Publish(new(report.ObservationId, state, report, null), now, token);
+    }
+
+    public void PublishUnavailable(DateTimeOffset at, string reason) =>
+        Publish(new(null, new(WorkerSource, at, "unavailable", reason), null, null), at, CancellationToken.None);
+
+    private void Publish(VolumeDiskTopologySnapshot observation, DateTimeOffset now, CancellationToken token)
+    {
+        lock (_gate)
+        {
+            token.ThrowIfCancellationRequested();
+            var snapshot = Normalize(_snapshot, now);
+
+            // Keep at most one earlier report, whole. Disk numbers are scoped
+            // to its ObservationId and cannot be joined with the current map.
+            var previous = snapshot.Current is { } current && current.ObservationId != observation.ObservationId
+                ? Newest(current, snapshot.Prior) : snapshot.Prior;
+            _snapshot = observation with { Prior = Newest(observation.Prior, previous) };
+        }
+    }
+
+    private static VolumeDiskTopologySnapshot Normalize(VolumeDiskTopologySnapshot snapshot, DateTimeOffset now)
+    {
         var prior = snapshot.Prior?.State.AtUtc <= now ? snapshot.Prior : null;
         var current = snapshot.Current;
-        if (current?.State.AtUtc is not { } at)
+        if (current is null)
             return snapshot with { Prior = prior };
+
+        if (current.State.AtUtc is not { } at)
+            return snapshot with
+            {
+                State = RejectedTime(snapshot.State, "invalid_sample_time"),
+                Current = null,
+                Prior = prior
+            };
 
         if (at > now)
             return snapshot with
@@ -47,44 +96,6 @@ internal sealed class VolumeDiskTopologyCache
             };
 
         return snapshot with { Prior = prior };
-    }
-
-    public void Publish(VolumeDiskTopologyReport report, DateTimeOffset now, CancellationToken token)
-    {
-        var state = report.State;
-        if (state.AtUtc > now || state.AtUtc is null && state.Status is ("available" or "partial"))
-        {
-            Publish(new(report.ObservationId, RejectedTime(state, "invalid_sample_time"), null, null), token);
-            return;
-        }
-
-        if (state.Status is not ("available" or "partial"))
-        {
-            Publish(new(report.ObservationId, state, null, null), token);
-            return;
-        }
-
-        if (state.AtUtc is { } at && now - at > MaximumAge)
-            Publish(new(report.ObservationId, RejectedTime(state, "sample_expired"), null, report), token);
-        else
-            Publish(new(report.ObservationId, state, report, null), token);
-    }
-
-    public void PublishUnavailable(DateTimeOffset at, string reason) =>
-        Publish(new(null, new(WorkerSource, at, "unavailable", reason), null, null), CancellationToken.None);
-
-    private void Publish(VolumeDiskTopologySnapshot observation, CancellationToken token)
-    {
-        lock (_gate)
-        {
-            token.ThrowIfCancellationRequested();
-
-            // Keep at most one earlier report, whole. Disk numbers are scoped
-            // to its ObservationId and cannot be joined with the current map.
-            var previous = _snapshot.Current is { } current && current.ObservationId != observation.ObservationId
-                ? Newest(current, _snapshot.Prior) : _snapshot.Prior;
-            _snapshot = observation with { Prior = Newest(observation.Prior, previous) };
-        }
     }
 
     private static ViewDataState RejectedTime(ViewDataState state, string reason) =>
