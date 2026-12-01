@@ -27,11 +27,12 @@ public sealed class WindowsDefenderStatusTests
     }
 
     [Fact]
-    public async Task False_is_retained_only_for_a_boolean_value()
+    public async Task Disabled_service_is_explicit_while_observed_values_are_retained()
     {
         var report = await Reader(() => new(false, "unrecognized", false, "False")).ReadAsync();
 
-        Assert.Equal("partial", report.State);
+        Assert.Equal("disabled", report.State);
+        Assert.Null(report.Reason);
         Assert.False(report.AntimalwareServiceEnabled);
         Assert.False(report.RealTimeProtectionEnabled);
         Assert.Null(report.RunningMode);

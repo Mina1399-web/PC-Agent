@@ -76,11 +76,14 @@ internal sealed class WindowsDefenderStatusReader
                 "EDR Block Mode" => "edr_block",
                 _ => null
             };
-            var state = service is not null && realtime is not null && onAccess is not null && mode is not null
-                ? "available"
-                : service is not null || realtime is not null || onAccess is not null || mode is not null
-                    ? "partial" : "unknown";
-            return new(Source, observedAt, state, state == "available" ? null : "status_fields_missing_or_invalid",
+            var state = service is false
+                ? "disabled"
+                : service is not null && realtime is not null && onAccess is not null && mode is not null
+                    ? "available"
+                    : service is not null || realtime is not null || onAccess is not null || mode is not null
+                        ? "partial" : "unknown";
+            return new(Source, observedAt, state,
+                state is "available" or "disabled" ? null : "status_fields_missing_or_invalid",
                 service, mode, realtime, onAccess);
         }
         catch (Exception error) when (error is ManagementException or COMException or UnauthorizedAccessException
