@@ -41,6 +41,7 @@ public sealed partial class DashboardDispatcher
         var counts = new int[DiskBucketCount];
         var values = new double?[DiskBucketCount];
         var capped = rows.Count >= DiskReadLimit;
+        DateTimeOffset? latestValidSampleAtUtc = null;
         if (!capped)
         {
             var bucketTicks = TimeSpan.FromMinutes(DiskBucketMinutes).Ticks;
@@ -51,6 +52,8 @@ public sealed partial class DashboardDispatcher
                 var index = (int)Math.Min(DiskBucketCount - 1, (row.SampledAtUtc - from).Ticks / bucketTicks);
                 var previous = values[index].GetValueOrDefault();
                 values[index] = previous + (row.Value - previous) / ++counts[index];
+                if (latestValidSampleAtUtc is null || row.SampledAtUtc > latestValidSampleAtUtc.Value)
+                    latestValidSampleAtUtc = row.SampledAtUtc.ToUniversalTime();
             }
         }
         var observed = counts.Count(count => count > 0);
@@ -80,6 +83,9 @@ public sealed partial class DashboardDispatcher
                 state = new(DiskCounterSource, sample.At, envelope.IoCounters is null ? "unknown" : "unavailable", reason);
             }
         }
-        return new(key, unit, DiskHistorySource, coverage, coverageReason, values, point, state);
+        return new(key, unit, DiskHistorySource, coverage, coverageReason, values, point, state)
+        {
+            LatestValidSampleAtUtc = latestValidSampleAtUtc
+        };
     }
 }

@@ -1719,6 +1719,7 @@ Složka karantény: {1}</value></data>
   <data name="DiskHistoryLoading" xml:space="preserve"><value>Načítá se historie disku…</value></data>
   <data name="DiskHistoryUnavailable" xml:space="preserve"><value>Historie disku je nedostupná. Pro opakování znovu vyberte graf.</value></data>
   <data name="DiskHistoryCoverage" xml:space="preserve"><value>{0} · {1} z {2} intervalů · {3}. Aktuálně: {4} · {5}</value></data>
+  <data name="DiskHistoryLastSample" xml:space="preserve"><value>Poslední vzorek v historii: {0}</value></data>
   <data name="DiskHistoryWindow" xml:space="preserve"><value>{0:g} až {1:g} · stupnice 0–{2:G4} {3}</value></data>
   <data name="DiskHistoryWindowEmpty" xml:space="preserve"><value>{0:g} až {1:g}</value></data>
   <data name="DiskHistoryCapacity" xml:space="preserve"><value>Překročen limit uložených vzorků</value></data>
