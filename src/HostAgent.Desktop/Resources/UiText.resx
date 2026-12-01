@@ -1760,6 +1760,7 @@ Quarantine folder: {1}</value></data>
   <data name="NetDetailPassive" xml:space="preserve"><value>Passive adapter configuration</value></data>
   <data name="NetDetailEmpty" xml:space="preserve"><value>No adapters in the collected list.</value></data>
   <data name="NetDetailAdapter" xml:space="preserve"><value>Adapter {0} · {1} · Gateway entries: {2} · DNS entries: {3}</value></data>
+  <data name="NetDetailAddressFamilies" xml:space="preserve"><value>Configured gateways: IPv4 {0}, IPv6 {1} · Configured DNS: IPv4 {2}, IPv6 {3}</value></data>
   <data name="NetDetailLimited" xml:space="preserve"><value>Showing the first 16 adapters from the collected list.</value></data>
   <data name="NetDetailUp" xml:space="preserve"><value>Up</value></data>
   <data name="NetDetailDown" xml:space="preserve"><value>Down</value></data>

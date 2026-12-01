@@ -1,6 +1,8 @@
 using HostAgent.Core.Dashboard;
 using HostAgent.Core.Models.Telemetry;
+using System.Net;
 using System.Net.NetworkInformation;
+using System.Net.Sockets;
 
 namespace HostAgent.Service;
 
@@ -26,9 +28,17 @@ public sealed partial class DashboardDispatcher
 
                 var status = Enum.TryParse<OperationalStatus>(adapter.Status, out var parsed) && Enum.IsDefined(parsed)
                     ? parsed : OperationalStatus.Unknown;
-                if (status == OperationalStatus.Unknown || adapter.Gateways is null || adapter.DnsServers is null)
+                var gateways = CountAddressFamilies(adapter.Gateways);
+                var dns = CountAddressFamilies(adapter.DnsServers);
+                if (status == OperationalStatus.Unknown || gateways.Ipv4 is null || dns.Ipv4 is null)
                     configuration = configuration with { Status = "partial", Reason = "incomplete_sample" };
-                rows.Add(new(status.ToString(), adapter.Gateways?.Count, adapter.DnsServers?.Count));
+                rows.Add(new(status.ToString(), adapter.Gateways?.Count, adapter.DnsServers?.Count)
+                {
+                    Ipv4GatewayCount = gateways.Ipv4,
+                    Ipv6GatewayCount = gateways.Ipv6,
+                    Ipv4DnsCount = dns.Ipv4,
+                    Ipv6DnsCount = dns.Ipv6
+                });
             }
             if (adapters.Count > NetworkAdapterLimit)
                 configuration = configuration with { Status = "partial", Reason = "incomplete_sample" };
@@ -42,6 +52,37 @@ public sealed partial class DashboardDispatcher
 
         return new(configuration, rows, adapters?.Count > NetworkAdapterLimit,
             Enum.GetValues<NetworkProbeKind>().Select(kind => NetworkProbe(sample, kind)).ToArray());
+    }
+
+    private static (int? Ipv4, int? Ipv6) CountAddressFamilies(IReadOnlyList<string>? addresses)
+    {
+        if (addresses is null) return default;
+
+        var ipv4 = 0;
+        var ipv6 = 0;
+        foreach (var text in addresses)
+        {
+            // A malformed entry makes the split uncertain, even when some entries can be parsed.
+            if (text is null || text.Contains('[') || !IPAddress.TryParse(text, out var address))
+                return default;
+
+            if (address.AddressFamily == AddressFamily.InterNetwork)
+            {
+                // The collector stores dotted decimal, so abbreviated or non-decimal forms are ambiguous here.
+                if (text != address.ToString()) return default;
+                ipv4++;
+            }
+            else if (address.AddressFamily == AddressFamily.InterNetworkV6)
+            {
+                ipv6++;
+            }
+            else
+            {
+                return default;
+            }
+        }
+
+        return (ipv4, ipv6);
     }
 
     private static ViewNetworkDiagnosticProbe NetworkProbe(SourceSample<NetworkTelemetry> sample, NetworkProbeKind kind)
