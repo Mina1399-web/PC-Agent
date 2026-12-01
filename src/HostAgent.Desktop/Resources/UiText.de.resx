@@ -1757,6 +1757,7 @@ Quarantäneordner: {1}</value></data>
   <data name="NetDetailPassive" xml:space="preserve"><value>Passive Adapterkonfiguration</value></data>
   <data name="NetDetailEmpty" xml:space="preserve"><value>Die erfasste Adapterliste ist leer.</value></data>
   <data name="NetDetailAdapter" xml:space="preserve"><value>Adapter {0} · {1} · Gateway-Einträge: {2} · DNS-Einträge: {3}</value></data>
+  <data name="NetDetailAddressFamilies" xml:space="preserve"><value>Konfigurierte Gateways: IPv4 {0}, IPv6 {1} · Konfigurierte DNS-Server: IPv4 {2}, IPv6 {3}</value></data>
   <data name="NetDetailLimited" xml:space="preserve"><value>Die ersten 16 Adapter der erfassten Liste werden angezeigt.</value></data>
   <data name="NetDetailUp" xml:space="preserve"><value>Aktiv</value></data>
   <data name="NetDetailDown" xml:space="preserve"><value>Inaktiv</value></data>

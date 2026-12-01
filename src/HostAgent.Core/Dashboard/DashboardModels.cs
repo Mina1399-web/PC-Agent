@@ -54,7 +54,20 @@ public sealed record ViewNetworkChecks(DateTimeOffset AtUtc, bool Enabled, IRead
 
 public sealed record ViewNetworkDiagnostics(ViewDataState Configuration, IReadOnlyList<ViewNetworkAdapter> Adapters,
     bool AdapterLimitReached, IReadOnlyList<ViewNetworkDiagnosticProbe> Probes);
-public sealed record ViewNetworkAdapter(string Status, int? GatewayCount, int? DnsCount);
+public sealed record ViewNetworkAdapter(string Status, int? GatewayCount, int? DnsCount)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Ipv4GatewayCount { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Ipv6GatewayCount { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Ipv4DnsCount { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Ipv6DnsCount { get; init; }
+}
 public sealed record ViewNetworkDiagnosticProbe(string Kind, ViewDataState State, double? Milliseconds, double? PacketLossPercent);
 public sealed record DashboardSnapshot(DateTimeOffset GeneratedAtUtc, string Mode, bool ReadOnly, bool Degraded,
     ViewMetric? Cpu, ViewMetric? Memory, ViewMetric? Uptime, IReadOnlyList<ViewDisk> Disks,

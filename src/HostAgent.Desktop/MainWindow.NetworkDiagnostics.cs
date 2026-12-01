@@ -69,6 +69,8 @@ public partial class MainWindow
                     "NotPresent" => "NetDetailAbsent", _ => "DataTrustUnknown"
                 };
                 lines.Add(T("NetDetailAdapter", i + 1, T(status), Count(row.GatewayCount), Count(row.DnsCount)));
+                lines.Add(T("NetDetailAddressFamilies", Count(row.Ipv4GatewayCount), Count(row.Ipv6GatewayCount),
+                    Count(row.Ipv4DnsCount), Count(row.Ipv6DnsCount)));
             }
             if (report.AdapterLimitReached) lines.Add(T("NetDetailLimited"));
         }

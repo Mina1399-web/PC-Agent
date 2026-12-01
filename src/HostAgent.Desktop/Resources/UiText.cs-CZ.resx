@@ -1757,6 +1757,7 @@ Složka karantény: {1}</value></data>
   <data name="NetDetailPassive" xml:space="preserve"><value>Pasivní konfigurace adaptérů</value></data>
   <data name="NetDetailEmpty" xml:space="preserve"><value>Nasbíraný seznam adaptérů je prázdný.</value></data>
   <data name="NetDetailAdapter" xml:space="preserve"><value>Adaptér {0} · {1} · Položky bran: {2} · Položky DNS: {3}</value></data>
+  <data name="NetDetailAddressFamilies" xml:space="preserve"><value>Nastavené brány: IPv4 {0}, IPv6 {1} · Nastavené DNS: IPv4 {2}, IPv6 {3}</value></data>
   <data name="NetDetailLimited" xml:space="preserve"><value>Zobrazeno prvních 16 adaptérů z nasbíraného seznamu.</value></data>
   <data name="NetDetailUp" xml:space="preserve"><value>Aktivní</value></data>
   <data name="NetDetailDown" xml:space="preserve"><value>Neaktivní</value></data>
