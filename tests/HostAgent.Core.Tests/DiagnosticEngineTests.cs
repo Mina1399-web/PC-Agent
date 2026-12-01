@@ -12,28 +12,45 @@ public sealed class DiagnosticEngineTests
         new(2026, 10, 6, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public async Task Isolated_cpu_spike_is_ignored_but_sustained_load_identifies_dominant_process()
+    public async Task Isolated_cpu_spike_is_ignored_even_with_a_dominant_legacy_process()
     {
         var spikeEvidence = CreateEvidence(
             cpuMemory: CreateCpu(96, new ProcessResourceUsage(17, "Updater", 90, 500_000_000, null)),
             recentMetrics: [CpuSample(Now, 96)]);
         Assert.Empty(await EvaluateAsync(spikeEvidence));
+    }
 
-        var sustainedMetrics = Enumerable.Range(0, 5)
-            .Select(index => CpuSample(Now.AddMinutes(index - 4), 95))
+    [Theory]
+    [InlineData(5, 60, 60)]
+    [InlineData(10, 30, 75)]
+    public async Task Sustained_cpu_diagnosis_is_host_only_with_or_without_legacy_processes(
+        int sampleCount, int sampleIntervalSeconds, int expectedConfidence)
+    {
+        var metrics = Enumerable.Range(1 - sampleCount, sampleCount)
+            .Select(offset => CpuSample(Now.AddSeconds(offset * sampleIntervalSeconds), 95))
             .ToArray();
-        var sustainedEvidence = CreateEvidence(
-            cpuMemory: CreateCpu(97,
-                new ProcessResourceUsage(17, "Indexer", 83, 500_000_000, null),
-                new ProcessResourceUsage(18, "Browser", 12, 700_000_000, null),
-                new ProcessResourceUsage(19, "Service", 5, 100_000_000, null)),
-            recentMetrics: sustainedMetrics);
+        var legacyProcesses = CreateCpu(97,
+            new ProcessResourceUsage(17, "Indexer", 83, 500_000_000, null),
+            new ProcessResourceUsage(18, "Browser", 12, 700_000_000, null),
+            new ProcessResourceUsage(19, "Service", 5, 100_000_000, null));
 
-        var diagnosis = Assert.Single(await EvaluateAsync(sustainedEvidence));
-        Assert.Equal("High", ReadProperty(diagnosis, "Severity")?.ToString());
-        Assert.Equal("cpu_process_saturation", ReadProperty(ReadProperty(diagnosis, "ProbableRootCause")!, "Code"));
-        Assert.Equal("Indexer (PID 17)", ReadProperty(ReadProperty(diagnosis, "ProbableRootCause")!, "Subject"));
-        Assert.Equal(85, ReadInt32(diagnosis, "Confidence"));
+        foreach (var cpu in new CpuMemoryTelemetry?[] { null, legacyProcesses })
+        {
+            var diagnosis = Assert.Single(await EvaluateAsync(CreateEvidence(cpuMemory: cpu, recentMetrics: metrics)));
+            Assert.Equal("High", ReadProperty(diagnosis, "Severity")?.ToString());
+            Assert.Equal("cpu_sustained:host", ReadProperty(diagnosis, "CorrelationKey"));
+            var cause = ReadProperty(diagnosis, "ProbableRootCause")!;
+            Assert.Equal("cpu_host_saturation", ReadProperty(cause, "Code"));
+            Assert.Null(ReadProperty(cause, "Subject"));
+            Assert.Equal(expectedConfidence, ReadInt32(diagnosis, "Confidence"));
+            var recommendation = ReadProperty(diagnosis, "RecommendedRemediation")!;
+            Assert.Equal("inspect_host_cpu_load", ReadProperty(recommendation, "RecommendationCode"));
+
+            var items = Assert.IsAssignableFrom<IEnumerable>(ReadProperty(diagnosis, "Evidence")).Cast<object>().ToArray();
+            Assert.All(items, item => Assert.Equal("cpu.usage.percent", ReadProperty(item, "Source")));
+            Assert.Equal(metrics.Select(sample => sample.SampledAtUtc),
+                items.Select(item => Assert.IsType<DateTimeOffset>(ReadProperty(item, "ObservedAtUtc"))));
+        }
     }
 
     [Fact]
@@ -64,7 +81,7 @@ public sealed class DiagnosticEngineTests
             cpuMemory: CreateCpu(95, new ProcessResourceUsage(17, "Worker", 80, 100, null)),
             recentMetrics: samples)));
 
-        Assert.Equal(85, ReadInt32(diagnosis, "Confidence"));
+        Assert.Equal(60, ReadInt32(diagnosis, "Confidence"));
     }
 
     [Fact]

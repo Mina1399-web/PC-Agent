@@ -57,48 +57,24 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
             return;
         }
 
-        var topProcesses = evidence.CpuMemory?.TopProcessesByCpu
-            .Where(static process => process.CpuUsagePercent is >= 0 && double.IsFinite(process.CpuUsagePercent.Value))
-            .OrderByDescending(static process => process.CpuUsagePercent)
-            .ToArray() ?? [];
-        var totalProcessCpu = topProcesses.Sum(static process => process.CpuUsagePercent!.Value);
-        var dominant = topProcesses.FirstOrDefault() is { } top
-            && top.CpuUsagePercent >= 50
-            && totalProcessCpu > 0
-            && top.CpuUsagePercent >= totalProcessCpu * 0.6
-                ? top
-                : null;
         var evidenceItems = sustained
             .Select(sample => Evidence(
                 "cpu.usage.percent",
                 $"CPU usage was {sample.Value.ToString("F1", CultureInfo.InvariantCulture)}%.",
                 sample.Value,
                 sample.SampledAtUtc))
-            .ToList();
-        if (dominant is not null)
-        {
-            evidenceItems.Add(Evidence(
-                "process.cpu",
-                $"Process {dominant.ProcessName} (PID {dominant.ProcessId}) used {dominant.CpuUsagePercent!.Value.ToString("F1", CultureInfo.InvariantCulture)}% CPU.",
-                dominant.CpuUsagePercent.Value,
-                evidence.SampledAtUtc));
-        }
-
-        var confidence = Math.Min(100, 60 + (dominant is null ? 0 : 25) + Math.Min(15, (sustained.Count - 5) * 3));
+            .ToArray();
+        var confidence = 60 + Math.Min(15, (sustained.Count - 5) * 3);
         diagnoses.Add(CreateDiagnosis(
-            "cpu_sustained:" + (dominant?.ProcessId.ToString(CultureInfo.InvariantCulture) ?? "host"),
+            "cpu_sustained:host",
             evidence.SampledAtUtc,
             DiagnosisSeverity.High,
             confidence,
             evidenceItems,
-            dominant is null
-                ? new ProbableRootCause("cpu_host_saturation", "Sustained host CPU saturation", null)
-                : new ProbableRootCause(
-                    "cpu_process_saturation",
-                    "A single process dominates sustained CPU load",
-                    $"{dominant.ProcessName} (PID {dominant.ProcessId})"),
+            new ProbableRootCause("cpu_host_saturation", "Sustained host CPU saturation", null),
             [],
-            new RemediationRecommendation("inspect_cpu_process", "Review the dominant process and confirm that its workload is expected.")));
+            new RemediationRecommendation("inspect_host_cpu_load",
+                "Review CPU usage over time and check whether the current workload is expected.")));
     }
 
     private static IReadOnlyList<MetricSample> GetSustainedCpuSamples(IReadOnlyList<MetricSample> samples)

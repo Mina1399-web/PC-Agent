@@ -27,8 +27,8 @@ public sealed class DiagnosticCycleTests
         }
         var processor = Activator.CreateInstance(type!, store)!;
         var first = Assert.Single(await Process(processor, Now));
-        Assert.Equal(85, first.LatestDiagnosis.Confidence);
-        Assert.Equal("cpu_process_saturation", first.LatestDiagnosis.ProbableRootCause.Code);
+        Assert.Equal(60, first.LatestDiagnosis.Confidence);
+        Assert.Equal("cpu_host_saturation", first.LatestDiagnosis.ProbableRootCause.Code);
         Assert.Equal(3, first.Snapshots[0].Baselines.Count);
         await new TelemetryCollectionJob<CpuMemoryTelemetry>(new CpuCollector(Now.AddMinutes(1)), store, new CpuMemoryMetricProjector()).CollectAndPersistAsync(CancellationToken.None);
         var restarted = Activator.CreateInstance(type!, store)!;
