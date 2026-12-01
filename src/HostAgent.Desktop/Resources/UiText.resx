@@ -812,12 +812,12 @@ Graf se zobrazí po získání uložených měření.</comment>
     <comment>Source (cs-CZ): Úložiště a vyčištění…</comment>
   </data>
   <data xml:space="preserve" name="AppsAndUninstall">
-    <value>Apps and uninstall…</value>
-    <comment>Source (cs-CZ): Aplikace a odinstalace…</comment>
+    <value>Installed apps (read-only)</value>
+    <comment>Source (cs-CZ): Nainstalované aplikace (pouze pro čtení)</comment>
   </data>
   <data xml:space="preserve" name="StartupApps">
-    <value>Startup apps…</value>
-    <comment>Source (cs-CZ): Programy po spuštění…</comment>
+    <value>Startup items (read-only)</value>
+    <comment>Source (cs-CZ): Položky po spuštění (pouze pro čtení)</comment>
   </data>
   <data xml:space="preserve" name="Confirm">
     <value>Confirm</value>
