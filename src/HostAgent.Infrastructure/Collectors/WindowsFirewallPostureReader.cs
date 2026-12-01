@@ -76,8 +76,7 @@ internal sealed class WindowsFirewallPostureReader
         error is TargetInvocationException { InnerException: { } inner } ? inner : error;
 
     private static bool IsReadFailure(Exception error) =>
-        Unwrap(error) is COMException or UnauthorizedAccessException or NotSupportedException
-            or InvalidCastException or MissingMemberException;
+        Unwrap(error) is not OutOfMemoryException;
 
     private static (string State, string Reason) DescribeFailure(Exception error) => Unwrap(error) switch
     {

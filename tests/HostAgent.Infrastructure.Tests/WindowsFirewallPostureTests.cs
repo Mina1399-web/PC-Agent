@@ -88,6 +88,19 @@ public sealed class WindowsFirewallPostureTests
         Assert.True(policy.Disposed);
     }
 
+    [Fact]
+    public void Unexpected_provider_failure_is_reported_as_unknown()
+    {
+        var policy = new FakePolicy(() => throw new InvalidOperationException("unexpected provider failure"), _ => false);
+        var report = Read(policy);
+
+        Assert.Equal("unknown", report.State);
+        Assert.Equal("policy_read_failed", report.Reason);
+        Assert.Null(report.ActiveProfileMask);
+        Assert.Empty(report.Profiles);
+        Assert.True(policy.Disposed);
+    }
+
     private static LocalFirewallPosture Read(FakePolicy policy) =>
         new WindowsFirewallPostureReader(() => policy, new FixedClock()).Read();
 
