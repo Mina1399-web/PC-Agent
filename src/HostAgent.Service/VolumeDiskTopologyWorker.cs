@@ -30,24 +30,27 @@ internal sealed class VolumeDiskTopologyCache
         var state = report.State;
         if (state.AtUtc > now || state.AtUtc is null && state.Status is ("available" or "partial"))
         {
-            Publish(new(report.ObservationId, RejectedTime(state, "invalid_sample_time"), null, null), now, token);
+            Publish(new VolumeDiskTopologySnapshot(
+                report.ObservationId, RejectedTime(state, "invalid_sample_time"), null, null), now, token);
             return;
         }
 
         if (state.Status is not ("available" or "partial"))
         {
-            Publish(new(report.ObservationId, state, null, null), now, token);
+            Publish(new VolumeDiskTopologySnapshot(report.ObservationId, state, null, null), now, token);
             return;
         }
 
         if (state.AtUtc is { } at && now - at > MaximumAge)
-            Publish(new(report.ObservationId, RejectedTime(state, "sample_expired"), null, report), now, token);
+            Publish(new VolumeDiskTopologySnapshot(
+                report.ObservationId, RejectedTime(state, "sample_expired"), null, report), now, token);
         else
-            Publish(new(report.ObservationId, state, report, null), now, token);
+            Publish(new VolumeDiskTopologySnapshot(report.ObservationId, state, report, null), now, token);
     }
 
     public void PublishUnavailable(DateTimeOffset at, string reason) =>
-        Publish(new(null, new(WorkerSource, at, "unavailable", reason), null, null), at, CancellationToken.None);
+        Publish(new VolumeDiskTopologySnapshot(
+            null, new(WorkerSource, at, "unavailable", reason), null, null), at, CancellationToken.None);
 
     private void Publish(VolumeDiskTopologySnapshot observation, DateTimeOffset now, CancellationToken token)
     {
