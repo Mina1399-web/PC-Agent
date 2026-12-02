@@ -1,6 +1,10 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
 using HostAgent.Infrastructure.Collectors;
+using HostAgent.Infrastructure.Dashboard;
+using HostAgent.Infrastructure.Pipes;
+using HostAgent.Service;
+using System.Text.Json;
 using Xunit;
 
 namespace HostAgent.Infrastructure.Tests;
@@ -99,6 +103,44 @@ public sealed class WindowsFirewallPostureTests
         Assert.Null(report.ActiveProfileMask);
         Assert.Empty(report.Profiles);
         Assert.True(policy.Disposed);
+    }
+
+    [Fact]
+    public async Task Firewall_view_projects_bounded_cached_profiles_and_rejects_arguments()
+    {
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        var cache = new FirewallPostureCache();
+        cache.Publish(new(WindowsFirewallPostureReader.Source, FixedClock.Now, "local_settings", "partial",
+            "profile_read_incomplete", 7,
+            [new("domain", true, "available", null), new("private", null, "unavailable", "access_denied"),
+             new("public", false, "available", null), new("extra", true, "available", null)]), default);
+        var dispatcher = new DashboardDispatcher(fixture.Store, new(), new(), new FixedClock(),
+            firewallPosture: cache);
+
+        var response = await dispatcher.DispatchAsync(ViewProtocol.Request("firewall-posture", new { }), default);
+        using var json = JsonDocument.Parse(response);
+        Assert.True(json.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal("partial", json.RootElement.GetProperty("data").GetProperty("State").GetString());
+        Assert.Equal(3, json.RootElement.GetProperty("data").GetProperty("Profiles").GetArrayLength());
+        Assert.Equal("access_denied", json.RootElement.GetProperty("data").GetProperty("Profiles")[1].GetProperty("Reason").GetString());
+        await using var stream = new MemoryStream();
+        await HelperProtocol.WriteFrameAsync(stream, response, default);
+        stream.Position = 0;
+        Assert.Equal(response, await HelperProtocol.ReadFrameAsync(stream, default));
+        Assert.Throws<InvalidDataException>(() => ViewProtocol.Parse(ViewProtocol.Request("firewall-posture", new { value = 1 })));
+    }
+
+    [Fact]
+    public void Firewall_cache_marks_old_and_future_observations_stale()
+    {
+        var cache = new FirewallPostureCache();
+        cache.Publish(new(WindowsFirewallPostureReader.Source, FixedClock.Now.AddMinutes(-16), "local_settings",
+            "available", null, 1, [new("domain", true, "available", null)]), default);
+        Assert.Equal("stale", cache.Read(FixedClock.Now).State);
+        cache.Publish(new(WindowsFirewallPostureReader.Source, FixedClock.Now.AddMinutes(1), "local_settings",
+            "available", null, 1, [new("domain", true, "available", null)]), default);
+        Assert.Equal("stale", cache.Read(FixedClock.Now).State);
+        Assert.Empty(cache.Read(FixedClock.Now).Profiles);
     }
 
     private static LocalFirewallPosture Read(FakePolicy policy) =>

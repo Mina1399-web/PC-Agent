@@ -1751,6 +1751,36 @@ Složka karantény: {1}</value></data>
   <data name="DeviceHealthLimit" xml:space="preserve"><value>Sběr nebo seznam nálezů dosáhl limitu.</value></data>
   <data name="DeviceHealthChecked" xml:space="preserve"><value>Prověřeno {0} z {1} vypsaných zařízení</value></data>
   <data name="DeviceHealthFinding" xml:space="preserve"><value>Třída {0} · kód {1} · {2}</value></data>
+  <data name="FirewallPostureTitle" xml:space="preserve"><value>Lokální stav brány Windows Firewall</value></data>
+  <data name="FirewallStatusAvailable" xml:space="preserve"><value>Lokální nastavení bylo načteno</value></data>
+  <data name="FirewallStatusPartial" xml:space="preserve"><value>Některá lokální nastavení profilů nejsou úplná</value></data>
+  <data name="FirewallStatusAccessDenied" xml:space="preserve"><value>Přístup k lokálnímu nastavení Firewallu byl odepřen</value></data>
+  <data name="FirewallStatusStale" xml:space="preserve"><value>Lokální nastavení Firewallu je zastaralé</value></data>
+  <data name="FirewallStatusUnknown" xml:space="preserve"><value>Lokální nastavení Firewallu není známé</value></data>
+  <data name="FirewallStatusUnavailable" xml:space="preserve"><value>Lokální nastavení Firewallu není dostupné</value></data>
+  <data name="FirewallProfilesUnavailable" xml:space="preserve"><value>Nejsou dostupné aktuální hodnoty profilů Firewallu.</value></data>
+  <data name="FirewallProfileLine" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="FirewallProfile_domain" xml:space="preserve"><value>Doména</value></data>
+  <data name="FirewallProfile_private" xml:space="preserve"><value>Soukromý</value></data>
+  <data name="FirewallProfile_public" xml:space="preserve"><value>Veřejný</value></data>
+  <data name="FirewallProfileEnabled" xml:space="preserve"><value>zapnuto</value></data>
+  <data name="FirewallProfileDisabled" xml:space="preserve"><value>vypnuto</value></data>
+  <data name="FirewallProfileAccessDenied" xml:space="preserve"><value>přístup odepřen</value></data>
+  <data name="FirewallProfileUnknown" xml:space="preserve"><value>neznámé</value></data>
+  <data name="FirewallEvidenceUnavailable" xml:space="preserve"><value>Nejsou dostupné aktuální údaje o Firewallu.</value></data>
+  <data name="FirewallEvidenceMeta" xml:space="preserve"><value>Zdroj {0}; rozsah {1}; odečet: {2}{3}</value></data>
+  <data name="FirewallStatusReason" xml:space="preserve"><value> · {0}</value></data>
+  <data name="FirewallReasonSampleExpired" xml:space="preserve"><value>Odečet je starší než povolené okno čerstvosti.</value></data>
+  <data name="FirewallReasonInvalidSample" xml:space="preserve"><value>Čas odečtu není platný.</value></data>
+  <data name="FirewallReasonAccessDenied" xml:space="preserve"><value>Přístup k lokálnímu nastavení Firewallu byl odepřen.</value></data>
+  <data name="FirewallReasonWaitingForSample" xml:space="preserve"><value>Čeká se na první odečet.</value></data>
+  <data name="FirewallReasonReadTimeout" xml:space="preserve"><value>Čtení nastavení Firewallu překročilo časový limit.</value></data>
+  <data name="FirewallReasonNoActiveProfiles" xml:space="preserve"><value>Windows neuvedl žádný aktivní profil Firewallu.</value></data>
+  <data name="FirewallReasonUnknownProfileBits" xml:space="preserve"><value>Windows uvedl neznámý bit profilu Firewallu.</value></data>
+  <data name="FirewallReasonProfileReadIncomplete" xml:space="preserve"><value>Některá nastavení aktivních profilů nešlo načíst.</value></data>
+  <data name="FirewallReasonServiceUnavailable" xml:space="preserve"><value>Zdroj zásad Windows Firewallu není dostupný.</value></data>
+  <data name="FirewallReasonUnsupportedSource" xml:space="preserve"><value>Zdroj lokálních zásad Firewallu není podporován.</value></data>
+  <data name="FirewallReasonUnavailable" xml:space="preserve"><value>Zdroj lokálního stavu Firewallu není dostupný.</value></data>
   <data name="DefenderStatusTitle" xml:space="preserve"><value>Microsoft Defender</value></data>
   <data name="DefenderStatusActive" xml:space="preserve"><value>Aktivní ochrana</value></data>
   <data name="DefenderStatusPassive" xml:space="preserve"><value>Pasivní režim</value></data>

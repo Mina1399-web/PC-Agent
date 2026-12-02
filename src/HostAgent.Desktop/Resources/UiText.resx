@@ -1754,6 +1754,36 @@ Quarantine folder: {1}</value></data>
   <data name="DeviceHealthLimit" xml:space="preserve"><value>The scan or findings list reached its limit.</value></data>
   <data name="DeviceHealthChecked" xml:space="preserve"><value>Checked {0} of {1} enumerated devices</value></data>
   <data name="DeviceHealthFinding" xml:space="preserve"><value>Class {0} · code {1} · {2}</value></data>
+  <data name="FirewallPostureTitle" xml:space="preserve"><value>Windows Firewall local posture</value></data>
+  <data name="FirewallStatusAvailable" xml:space="preserve"><value>Local settings read successfully</value></data>
+  <data name="FirewallStatusPartial" xml:space="preserve"><value>Some local profile settings are incomplete</value></data>
+  <data name="FirewallStatusAccessDenied" xml:space="preserve"><value>Firewall local settings access denied</value></data>
+  <data name="FirewallStatusStale" xml:space="preserve"><value>Firewall local settings are stale</value></data>
+  <data name="FirewallStatusUnknown" xml:space="preserve"><value>Firewall local settings are unknown</value></data>
+  <data name="FirewallStatusUnavailable" xml:space="preserve"><value>Firewall local settings unavailable</value></data>
+  <data name="FirewallProfilesUnavailable" xml:space="preserve"><value>No current firewall profile values are available.</value></data>
+  <data name="FirewallProfileLine" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="FirewallProfile_domain" xml:space="preserve"><value>Domain</value></data>
+  <data name="FirewallProfile_private" xml:space="preserve"><value>Private</value></data>
+  <data name="FirewallProfile_public" xml:space="preserve"><value>Public</value></data>
+  <data name="FirewallProfileEnabled" xml:space="preserve"><value>enabled</value></data>
+  <data name="FirewallProfileDisabled" xml:space="preserve"><value>disabled</value></data>
+  <data name="FirewallProfileAccessDenied" xml:space="preserve"><value>access denied</value></data>
+  <data name="FirewallProfileUnknown" xml:space="preserve"><value>unknown</value></data>
+  <data name="FirewallEvidenceUnavailable" xml:space="preserve"><value>No current firewall observation is available.</value></data>
+  <data name="FirewallEvidenceMeta" xml:space="preserve"><value>Source {0}; scope {1}; observed {2}{3}</value></data>
+  <data name="FirewallStatusReason" xml:space="preserve"><value> · {0}</value></data>
+  <data name="FirewallReasonSampleExpired" xml:space="preserve"><value>The observation is older than the freshness window.</value></data>
+  <data name="FirewallReasonInvalidSample" xml:space="preserve"><value>The observation timestamp is invalid.</value></data>
+  <data name="FirewallReasonAccessDenied" xml:space="preserve"><value>Access to local firewall settings was denied.</value></data>
+  <data name="FirewallReasonWaitingForSample" xml:space="preserve"><value>Waiting for the first observation.</value></data>
+  <data name="FirewallReasonReadTimeout" xml:space="preserve"><value>The firewall settings read timed out.</value></data>
+  <data name="FirewallReasonNoActiveProfiles" xml:space="preserve"><value>Windows reported no active firewall profiles.</value></data>
+  <data name="FirewallReasonUnknownProfileBits" xml:space="preserve"><value>Windows reported an unknown firewall profile bit.</value></data>
+  <data name="FirewallReasonProfileReadIncomplete" xml:space="preserve"><value>One or more active profile settings could not be read.</value></data>
+  <data name="FirewallReasonServiceUnavailable" xml:space="preserve"><value>The Windows Firewall policy source is unavailable.</value></data>
+  <data name="FirewallReasonUnsupportedSource" xml:space="preserve"><value>The local firewall policy source is unsupported.</value></data>
+  <data name="FirewallReasonUnavailable" xml:space="preserve"><value>The local firewall posture source is unavailable.</value></data>
   <data name="DefenderStatusTitle" xml:space="preserve"><value>Microsoft Defender</value></data>
   <data name="DefenderStatusActive" xml:space="preserve"><value>Active protection</value></data>
   <data name="DefenderStatusPassive" xml:space="preserve"><value>Passive mode</value></data>

@@ -199,6 +199,12 @@
       <TextBlock x:Name="DefenderStatusText" Text="{DynamicResource Loc.DefenderStatusUnavailable}" TextWrapping="Wrap" Margin="0,8,0,4"/>
       <TextBlock x:Name="DefenderEvidenceMetaText" Text="{DynamicResource Loc.DefenderEvidenceUnavailable}" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
       </StackPanel></Border>
+      <Border Style="{StaticResource Card}" Margin="0,0,0,16"><StackPanel>
+      <TextBlock Text="{DynamicResource Loc.FirewallPostureTitle}" Style="{StaticResource SectionTitle}"/>
+      <TextBlock x:Name="FirewallStatusText" Text="{DynamicResource Loc.FirewallStatusUnavailable}" TextWrapping="Wrap" Margin="0,8,0,4"/>
+      <TextBlock x:Name="FirewallProfilesText" Text="{DynamicResource Loc.FirewallProfilesUnavailable}" TextWrapping="Wrap" Style="{StaticResource Caption}"/>
+      <TextBlock x:Name="FirewallEvidenceMetaText" Text="{DynamicResource Loc.FirewallEvidenceUnavailable}" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
+      </StackPanel></Border>
       <Border Style="{StaticResource Card}" Margin="0,0,0,16">
        <StackPanel>
         <TextBlock Text="{DynamicResource Loc.HardwareInventoryTitle}" Style="{StaticResource SectionTitle}"/>

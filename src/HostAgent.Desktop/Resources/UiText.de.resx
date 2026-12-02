@@ -1751,6 +1751,36 @@ Quarantäneordner: {1}</value></data>
   <data name="DeviceHealthLimit" xml:space="preserve"><value>Die Prüfung oder Befundliste hat ihre Grenze erreicht.</value></data>
   <data name="DeviceHealthChecked" xml:space="preserve"><value>{0} von {1} aufgelisteten Geräten geprüft</value></data>
   <data name="DeviceHealthFinding" xml:space="preserve"><value>Klasse {0} · Code {1} · {2}</value></data>
+  <data name="FirewallPostureTitle" xml:space="preserve"><value>Lokaler Status der Windows-Firewall</value></data>
+  <data name="FirewallStatusAvailable" xml:space="preserve"><value>Lokale Einstellungen erfolgreich gelesen</value></data>
+  <data name="FirewallStatusPartial" xml:space="preserve"><value>Einige lokale Profileinstellungen sind unvollständig</value></data>
+  <data name="FirewallStatusAccessDenied" xml:space="preserve"><value>Zugriff auf lokale Firewall-Einstellungen verweigert</value></data>
+  <data name="FirewallStatusStale" xml:space="preserve"><value>Lokale Firewall-Einstellungen sind veraltet</value></data>
+  <data name="FirewallStatusUnknown" xml:space="preserve"><value>Lokale Firewall-Einstellungen sind unbekannt</value></data>
+  <data name="FirewallStatusUnavailable" xml:space="preserve"><value>Lokale Firewall-Einstellungen nicht verfügbar</value></data>
+  <data name="FirewallProfilesUnavailable" xml:space="preserve"><value>Keine aktuellen Firewall-Profilwerte verfügbar.</value></data>
+  <data name="FirewallProfileLine" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="FirewallProfile_domain" xml:space="preserve"><value>Domäne</value></data>
+  <data name="FirewallProfile_private" xml:space="preserve"><value>Privat</value></data>
+  <data name="FirewallProfile_public" xml:space="preserve"><value>Öffentlich</value></data>
+  <data name="FirewallProfileEnabled" xml:space="preserve"><value>aktiviert</value></data>
+  <data name="FirewallProfileDisabled" xml:space="preserve"><value>deaktiviert</value></data>
+  <data name="FirewallProfileAccessDenied" xml:space="preserve"><value>Zugriff verweigert</value></data>
+  <data name="FirewallProfileUnknown" xml:space="preserve"><value>unbekannt</value></data>
+  <data name="FirewallEvidenceUnavailable" xml:space="preserve"><value>Keine aktuelle Firewall-Beobachtung verfügbar.</value></data>
+  <data name="FirewallEvidenceMeta" xml:space="preserve"><value>Quelle {0}; Bereich {1}; beobachtet {2}{3}</value></data>
+  <data name="FirewallStatusReason" xml:space="preserve"><value> · {0}</value></data>
+  <data name="FirewallReasonSampleExpired" xml:space="preserve"><value>Die Beobachtung ist älter als das Aktualitätsfenster.</value></data>
+  <data name="FirewallReasonInvalidSample" xml:space="preserve"><value>Der Zeitstempel der Beobachtung ist ungültig.</value></data>
+  <data name="FirewallReasonAccessDenied" xml:space="preserve"><value>Der Zugriff auf lokale Firewall-Einstellungen wurde verweigert.</value></data>
+  <data name="FirewallReasonWaitingForSample" xml:space="preserve"><value>Die erste Beobachtung wird erwartet.</value></data>
+  <data name="FirewallReasonReadTimeout" xml:space="preserve"><value>Das Lesen der Firewall-Einstellungen hat das Zeitlimit überschritten.</value></data>
+  <data name="FirewallReasonNoActiveProfiles" xml:space="preserve"><value>Windows hat keine aktiven Firewall-Profile gemeldet.</value></data>
+  <data name="FirewallReasonUnknownProfileBits" xml:space="preserve"><value>Windows hat ein unbekanntes Firewall-Profilbit gemeldet.</value></data>
+  <data name="FirewallReasonProfileReadIncomplete" xml:space="preserve"><value>Einige Einstellungen aktiver Profile konnten nicht gelesen werden.</value></data>
+  <data name="FirewallReasonServiceUnavailable" xml:space="preserve"><value>Die Windows-Firewall-Richtlinienquelle ist nicht verfügbar.</value></data>
+  <data name="FirewallReasonUnsupportedSource" xml:space="preserve"><value>Die Quelle der lokalen Firewall-Richtlinie wird nicht unterstützt.</value></data>
+  <data name="FirewallReasonUnavailable" xml:space="preserve"><value>Die Quelle des lokalen Firewall-Status ist nicht verfügbar.</value></data>
   <data name="DefenderStatusTitle" xml:space="preserve"><value>Microsoft Defender</value></data>
   <data name="DefenderStatusActive" xml:space="preserve"><value>Aktiver Schutz</value></data>
   <data name="DefenderStatusPassive" xml:space="preserve"><value>Passiver Modus</value></data>
