@@ -510,6 +510,45 @@ public sealed class DashboardViewTests
     }
 
     [Fact]
+    public async Task Process_load_marks_all_invalid_service_changes_as_invalid()
+    {
+        await using var fixture=await OperatingModeTests.Fixture.Create();
+        var sampledAt=DateTimeOffset.UtcNow;
+        await Seed(fixture.Store,"process-services",new ProcessServiceTelemetry([],[],[
+            new("",HostServiceStatus.Running,HostServiceStatus.Stopped,sampledAt),
+            new("Future",HostServiceStatus.Running,HostServiceStatus.Stopped,sampledAt.AddHours(1))
+        ]),sampledAt);
+
+        using var reply=JsonDocument.Parse(await new DashboardDispatcher(fixture.Store,new(),new(),TimeProvider.System)
+            .DispatchAsync(ViewProtocol.Request("process-load",new{}),default));
+        var load=reply.RootElement.GetProperty("data").Deserialize<ViewProcessLoad>()!;
+
+        Assert.Empty(load.ServiceChanges);
+        Assert.Equal("unavailable",load.ServiceChangeData!.Status);
+        Assert.Equal("invalid_sample",load.ServiceChangeData.Reason);
+    }
+
+    [Fact]
+    public async Task Process_load_preserves_invalid_service_change_evidence_with_valid_rows()
+    {
+        await using var fixture=await OperatingModeTests.Fixture.Create();
+        var sampledAt=DateTimeOffset.UtcNow;
+        await Seed(fixture.Store,"process-services",new ProcessServiceTelemetry([],[],[
+            new("Spooler",HostServiceStatus.Running,HostServiceStatus.Stopped,sampledAt),
+            new("",HostServiceStatus.Running,HostServiceStatus.Stopped,sampledAt),
+            new("Future",HostServiceStatus.Running,HostServiceStatus.Stopped,sampledAt.AddHours(1))
+        ]),sampledAt);
+
+        using var reply=JsonDocument.Parse(await new DashboardDispatcher(fixture.Store,new(),new(),TimeProvider.System)
+            .DispatchAsync(ViewProtocol.Request("process-load",new{}),default));
+        var load=reply.RootElement.GetProperty("data").Deserialize<ViewProcessLoad>()!;
+
+        Assert.Single(load.ServiceChanges);
+        Assert.Equal("partial",load.ServiceChangeData!.Status);
+        Assert.Equal("invalid_sample",load.ServiceChangeData.Reason);
+    }
+
+    [Fact]
     public async Task History_uses_fixed_series_and_24hour_15minute_buckets()
     {
         await using var f=await OperatingModeTests.Fixture.Create();var now=DateTimeOffset.UtcNow;
