@@ -74,6 +74,23 @@ public sealed class HealthStabilizationTests
         Assert.DoesNotContain("synthetic-sensitive-error", JsonSerializer.Serialize(health.Snapshot()));
     }
 
+    [Theory]
+    [InlineData("event_log_system_truncated")]
+    [InlineData("event_log_application_checkpoint_invalid")]
+    [InlineData("malformed_event_log_record")]
+    public void Partial_event_log_health_exposes_allowlisted_evidence_reason(string warning)
+    {
+        var health = new AgentRuntimeHealth();
+        health.SetCollectors([new CollectorCycleResult("event-log", CollectorCycleStatus.Partial, null, 0, null)
+        { WarningCodes = [warning, "synthetic-sensitive-error"] }]);
+
+        var component = Assert.Single(health.Snapshot(), value => value.Component == "event-log");
+        Assert.True(component.Degraded);
+        Assert.Equal("collector_partial", component.Code);
+        Assert.Equal(new[] { warning }, component.Reasons);
+        Assert.DoesNotContain("synthetic-sensitive-error", JsonSerializer.Serialize(health.Snapshot()));
+    }
+
     [Fact]
     public void Aggregate_health_reports_partial_availability_when_some_collectors_succeed()
     {

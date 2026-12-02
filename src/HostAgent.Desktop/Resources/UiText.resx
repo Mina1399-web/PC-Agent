@@ -1385,6 +1385,11 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data xml:space="preserve" name="ServiceCatalogUnavailable"><value>The Windows service list could not be loaded.</value></data>
   <data xml:space="preserve" name="NetworkAdapterListWasLimited"><value>The network adapter list was limited and does not include all adapters.</value></data>
   <data xml:space="preserve" name="NetworkAdapterAddressesWereLimited"><value>Some network adapter addresses were limited.</value></data>
+  <data xml:space="preserve" name="EventLogAccessDenied"><value>Access to one or more Windows event logs was denied.</value></data>
+  <data xml:space="preserve" name="EventLogUnavailable"><value>One or more Windows event logs were unavailable.</value></data>
+  <data xml:space="preserve" name="EventLogCheckpointInvalid"><value>Windows event log checkpoint evidence was invalid or reset.</value></data>
+  <data xml:space="preserve" name="EventLogEvidenceLimited"><value>Windows event log evidence was limited and may not include all records.</value></data>
+  <data xml:space="preserve" name="EventLogRecordInvalid"><value>Some Windows event log records were invalid or malformed.</value></data>
   <data xml:space="preserve" name="NetworkAdapterListTruncated"><value>The network adapter list was limited and does not include all adapters.</value></data>
   <data xml:space="preserve" name="NetworkAdapterAddressesTruncated"><value>Some network adapter addresses were limited.</value></data>
   <data xml:space="preserve" name="ServiceListWasLimited"><value>The Windows service list was limited and does not include all services.</value></data>
