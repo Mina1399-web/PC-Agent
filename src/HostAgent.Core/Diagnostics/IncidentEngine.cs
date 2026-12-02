@@ -31,8 +31,10 @@ public sealed class IncidentEngine : IIncidentEngine
                 (prior?.RecurrenceCount ?? 0) + 1, diagnosis with { IncidentState = state },
                 AddSnapshot(prior, snapshot with { IncidentId = id, DiagnosticEvidence = diagnosis.Evidence }))
             {
-                OccurrenceStartedAtUtc=prior is null || prior.State==IncidentLifecycleState.Resolved?
-                    diagnosis.ObservedAtUtc:prior.OccurrenceStartedAtUtc??prior.CreatedAtUtc
+                OccurrenceStartedAtUtc = prior is null || prior.State == IncidentLifecycleState.Resolved
+                    ? diagnosis.ObservedAtUtc : prior.OccurrenceStartedAtUtc ?? prior.CreatedAtUtc,
+                ResolvedAtUtc = prior is null || prior.State == IncidentLifecycleState.Resolved
+                    ? null : prior.ResolvedAtUtc
             };
             _incidents[diagnosis.CorrelationKey] = Clone(updated);
             return ValueTask.FromResult(Clone(updated));
@@ -55,7 +57,9 @@ public sealed class IncidentEngine : IIncidentEngine
             {
                 State = state, UpdatedAtUtc = snapshot.CapturedAtUtc,
                 LatestDiagnosis = prior.LatestDiagnosis with { IncidentState = state },
-                Snapshots = AddSnapshot(prior, snapshot with { IncidentId = incidentId, DiagnosticEvidence = prior.LatestDiagnosis.Evidence })
+                Snapshots = AddSnapshot(prior, snapshot with { IncidentId = incidentId, DiagnosticEvidence = prior.LatestDiagnosis.Evidence }),
+                ResolvedAtUtc = state == IncidentLifecycleState.Resolved
+                    ? snapshot.CapturedAtUtc : prior.ResolvedAtUtc
             };
             _incidents[prior.CorrelationKey] = Clone(updated);
             return ValueTask.FromResult(Clone(updated));

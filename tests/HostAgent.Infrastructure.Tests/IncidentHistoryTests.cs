@@ -110,6 +110,45 @@ public sealed class IncidentHistoryTests
         Assert.Null(await client.ReadIncidentPageAsync(new IncidentHistoryCursor(At.UtcTicks, Id(1)), default));
     }
 
+    [Fact]
+    public async Task Incident_detail_exposes_only_observed_recovery_timing()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"HostAgent-Recovery-{Guid.NewGuid():N}.db");
+        try
+        {
+            var incident = IncidentAt(1) with
+            {
+                State = IncidentLifecycleState.Resolved,
+                UpdatedAtUtc = At,
+                OccurrenceStartedAtUtc = At.AddMinutes(-5),
+                ResolvedAtUtc = At
+            };
+            await using var store = new SqliteHostAgentStore(path);
+            await store.SaveIncidentBundleAsync(incident, default);
+            var dispatcher = new DashboardDispatcher(store, new(), new(), TimeProvider.System);
+            var client = new DashboardController(dispatcher.DispatchAsync);
+
+            var detail = Assert.IsType<ViewIncidentDetail>(
+                await client.ReadAsync<ViewIncidentDetail>("incident", new { incidentId = incident.IncidentId }, default));
+
+            Assert.Equal(incident.OccurrenceStartedAtUtc, detail.Incident.OccurrenceStartedAtUtc);
+            Assert.Equal(incident.ResolvedAtUtc, detail.Incident.ResolvedAtUtc);
+            Assert.Equal(300, detail.Incident.RecoveryDurationSeconds);
+
+            var legacy = incident with { ResolvedAtUtc = null };
+            await store.SaveIncidentBundleAsync(legacy, default);
+            detail = Assert.IsType<ViewIncidentDetail>(
+                await client.ReadAsync<ViewIncidentDetail>("incident", new { incidentId = legacy.IncidentId }, default));
+            Assert.Null(detail.Incident.ResolvedAtUtc);
+            Assert.Null(detail.Incident.RecoveryDurationSeconds);
+        }
+        finally
+        {
+            foreach (var file in new[] { path, path + "-wal", path + "-shm" })
+                if (File.Exists(file)) File.Delete(file);
+        }
+    }
+
     private static Incident IncidentAt(int number)
     {
         var key = $"history-{number}";
