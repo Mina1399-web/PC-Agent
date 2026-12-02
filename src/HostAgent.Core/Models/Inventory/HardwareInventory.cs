@@ -12,6 +12,7 @@ public static class HardwareInventorySources
         "bios" => "Win32_BIOS",
         "firmware" => "GetFirmwareType",
         "memory" => "Win32_PhysicalMemory",
+        "gpu" => "Win32_VideoController",
         _ => null
     };
 }

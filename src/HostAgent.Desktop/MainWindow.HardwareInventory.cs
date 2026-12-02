@@ -14,7 +14,7 @@ public partial class MainWindow
     [
         ("cpu", "Processor"), ("topology", "HardwareInventoryTopology"),
         ("board", "HardwareInventoryBoard"), ("bios", "HardwareInventoryBios"),
-        ("firmware", "HardwareInventoryFirmware"), ("memory", "RAM")
+        ("firmware", "HardwareInventoryFirmware"), ("memory", "RAM"), ("gpu", "HardwareInventoryGpu")
     ];
 
     private readonly Dictionary<string, HardwareInventoryCategory?> _hardwareInventory = new();
@@ -86,15 +86,17 @@ public partial class MainWindow
 
                 var evidence = CurrentInventoryEvidence(report.Evidence, now);
                 lines.Add(DescribeInventoryEvidence(evidence));
+                if (category == "gpu" && (report.Current.Count > 0 || report.Prior.Count > 0))
+                    lines.Add(T("HardwareInventoryGpuPhysicalUnknown"));
                 if (evidence.Status is "available" or "partial")
-                    AppendInventoryItems(lines, report.Current, report.Evidence, now, historical: false);
+                    AppendInventoryItems(lines, category, report.Current, report.Evidence, now, historical: false);
                 if (report.Prior.Count > 0 || evidence.Status == "stale" && report.Current.Count > 0
                     || report.PriorOmitted > 0)
                 {
                     lines.Add(T("HardwareInventoryPrior"));
                     if (evidence.Status == "stale")
-                        AppendInventoryItems(lines, report.Current, report.Evidence, now, historical: true);
-                    AppendInventoryItems(lines, report.Prior, report.Evidence, now, historical: true);
+                        AppendInventoryItems(lines, category, report.Current, report.Evidence, now, historical: true);
+                    AppendInventoryItems(lines, category, report.Prior, report.Evidence, now, historical: true);
                     if (report.PriorOmitted > 0) lines.Add(T("HardwareInventoryPriorOmitted", report.PriorOmitted));
                 }
             }
@@ -134,7 +136,7 @@ public partial class MainWindow
         return reasonKey is null ? description : T(reasonKey) + Environment.NewLine + description;
     }
 
-    private void AppendInventoryItems(List<string> lines, IReadOnlyList<InventoryItem> items,
+    private void AppendInventoryItems(List<string> lines, string category, IReadOnlyList<InventoryItem> items,
         InventoryEvidence categoryEvidence, DateTimeOffset now, bool historical)
     {
         for (var i = 0; i < items.Count; i++)
@@ -145,9 +147,11 @@ public partial class MainWindow
                 lines.Add(DescribeInventoryEvidence(item.SlotEvidence));
             foreach (var field in item.Fields)
             {
+                if (category == "gpu" && field.Name is not ("name" or "pnp_enumeration")) continue;
                 var label = field.Name switch
                 {
                     "name" => "HardwareInventoryModel",
+                    "pnp_enumeration" when category == "gpu" => "HardwareInventoryGpuEnumeration",
                     "manufacturer" => "HardwareInventoryManufacturer",
                     "wmi_core_count" => "HardwareInventoryWmiCores",
                     "active_core_count" => "HardwareInventoryActiveCores",
@@ -164,7 +168,7 @@ public partial class MainWindow
                 if (label is null) continue;
                 var state = historical ? field.Evidence : CurrentInventoryEvidence(field.Evidence, now);
                 var canShow = state.Status == "available" && state.AtUtc is { } at && at <= now;
-                var value = canShow ? FormatInventoryValue(field) : null;
+                var value = canShow ? FormatInventoryValue(category, field) : null;
                 lines.Add(T("HardwareInventoryField", T(label), value ?? T("DataTrustUnknown")));
                 if (historical || state != categoryEvidence || value is null)
                     lines.Add(DescribeInventoryEvidence(state));
@@ -172,8 +176,23 @@ public partial class MainWindow
         }
     }
 
-    private string? FormatInventoryValue(InventoryField field)
+    private string? FormatInventoryValue(string category, InventoryField field)
     {
+        if (category == "gpu")
+        {
+            if (field.Name == "name")
+                return field.Text is { Length: > 0 and <= 64 } name && !name.Contains('\\') && !name.Any(char.IsControl)
+                    ? name : null;
+
+            return field.Text switch
+            {
+                "software_enumerated" => T("HardwareInventoryGpuSoftware"),
+                "root_enumerated" => T("HardwareInventoryGpuRoot"),
+                "pci_enumerated" => T("HardwareInventoryGpuPci"),
+                "other_enumerator" => T("HardwareInventoryGpuOther"),
+                _ => null
+            };
+        }
         if (field.Name == "boot_firmware_type")
         {
             return field.Text switch { "bios" => "BIOS", "uefi" => "UEFI", _ => null };

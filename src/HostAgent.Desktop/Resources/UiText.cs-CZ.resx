@@ -1794,6 +1794,13 @@ Složka karantény: {1}</value></data>
   <data name="HardwareInventoryTopologyNeeds64Bit" xml:space="preserve"><value>Čtení topologie procesoru vyžaduje 64bitový proces.</value></data>
   <data name="HardwareInventorySlotCollision" xml:space="preserve"><value>Windows uvedl stejnou pozici u více položek.</value></data>
   <data name="HardwareInventorySlotUnidentified" xml:space="preserve"><value>Windows neurčil pozici.</value></data>
+  <data name="HardwareInventoryGpu" xml:space="preserve"><value>Grafické adaptéry</value></data>
+  <data name="HardwareInventoryGpuPhysicalUnknown" xml:space="preserve"><value>Identita fyzického GPU je neznámá.</value></data>
+  <data name="HardwareInventoryGpuEnumeration" xml:space="preserve"><value>Způsob zjištění ve Windows</value></data>
+  <data name="HardwareInventoryGpuSoftware" xml:space="preserve"><value>Softwarově evidovaný</value></data>
+  <data name="HardwareInventoryGpuRoot" xml:space="preserve"><value>Evidovaný v kořeni systému</value></data>
+  <data name="HardwareInventoryGpuPci" xml:space="preserve"><value>Evidovaný na sběrnici PCI</value></data>
+  <data name="HardwareInventoryGpuOther" xml:space="preserve"><value>Jiný zdroj Windows</value></data>
   <data name="HardwareInventoryEntry" xml:space="preserve"><value>Položka {0}</value></data>
   <data name="HardwareInventoryModel" xml:space="preserve"><value>Model</value></data>
   <data name="HardwareInventoryManufacturer" xml:space="preserve"><value>Výrobce</value></data>

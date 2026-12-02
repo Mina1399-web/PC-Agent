@@ -156,6 +156,19 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
     private static byte[] ReplyInventory(HardwareInventoryCategory inventory)
     {
         const string code = "hardware-inventory";
+        if (inventory.Category == "gpu")
+        {
+            var current = inventory.Current.Select(GpuViewItem).ToArray();
+            var evidence = inventory.Evidence;
+            if (evidence.Status == "available" && current.Any(item => item.Fields.Any(field => field.Text is null)))
+                evidence = evidence with { Status = "partial", Reason = "incomplete_sample" };
+            inventory = inventory with
+            {
+                Evidence = evidence,
+                Current = current,
+                Prior = inventory.Prior.Select(GpuViewItem).ToArray()
+            };
+        }
         if (AdminProtocol.TryReply(true, code, inventory) is { } full) return full;
 
         // Current observations take precedence. A wire-size limit must not
@@ -171,6 +184,26 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
         }
         return AdminProtocol.Reply(false, "control_response_limit");
     }
+
+    private static InventoryItem GpuViewItem(InventoryItem item) => item with
+    {
+        // Local slot hashes are used only inside the cache to retain prior observations.
+        SlotId = null,
+        Fields = item.Fields.Where(field => field.Name is "name" or "pnp_enumeration").Select(field =>
+        {
+            var text = field.Text;
+            var allowed = field.Name == "name"
+                ? text is { Length: > 0 and <= 64 } && !text.Contains('\\') && !text.Any(char.IsControl)
+                : text is "software_enumerated" or "root_enumerated" or "pci_enumerated" or "other_enumerator";
+            return allowed
+                ? field with { Number = null }
+                : field with
+                {
+                    Text = null, Number = null,
+                    Evidence = field.Evidence with { Status = "unknown", Reason = "missing_or_invalid" }
+                };
+        }).ToArray()
+    };
 
     private async ValueTask<T> Timed<T>(string stage,Func<ValueTask<T>> action)
     {
