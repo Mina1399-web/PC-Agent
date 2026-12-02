@@ -97,8 +97,9 @@ public sealed class CollectorCycleRunner
         }
 
         using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var collectionToken = timeoutSource.Token;
         var operation = Task.Run(
-            () => InvokeJobAsync(job, timeoutSource.Token),
+            () => InvokeJobAsync(job, collectionToken),
             CancellationToken.None);
         var timeout = Task.Delay(_collectionTimeout, cancellationToken);
         var completed = await Task.WhenAny(operation, timeout);
