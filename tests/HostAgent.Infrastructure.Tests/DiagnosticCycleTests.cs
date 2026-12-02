@@ -17,7 +17,7 @@ public sealed class DiagnosticCycleTests
         var boundaryPath = Path.Combine(Path.GetTempPath(), "HostAgentTests", Guid.NewGuid().ToString("N"), "boundary.db");
         await using var boundaryStore = new SqliteHostAgentStore(boundaryPath);
         await new TelemetryCollectionJob<CpuMemoryTelemetry>(
-            new CpuCollector(Now.AddMinutes(-3)), boundaryStore, new CpuMemoryMetricProjector())
+            new CpuCollector(Now.AddMinutes(-3), 10), boundaryStore, new CpuMemoryMetricProjector())
             .CollectAndPersistAsync(CancellationToken.None);
 
         using var boundaryProcessor = new DiagnosticCycleProcessor(boundaryStore);
@@ -27,7 +27,7 @@ public sealed class DiagnosticCycleTests
         var stalePath = Path.Combine(Path.GetTempPath(), "HostAgentTests", Guid.NewGuid().ToString("N"), "stale.db");
         await using var staleStore = new SqliteHostAgentStore(stalePath);
         await new TelemetryCollectionJob<CpuMemoryTelemetry>(
-            new CpuCollector(Now.AddMinutes(-3).AddSeconds(-1)), staleStore, new CpuMemoryMetricProjector())
+            new CpuCollector(Now.AddMinutes(-3).AddSeconds(-1), 10), staleStore, new CpuMemoryMetricProjector())
             .CollectAndPersistAsync(CancellationToken.None);
 
         using var staleProcessor = new DiagnosticCycleProcessor(staleStore);
