@@ -1,3 +1,4 @@
+using System.Text.Json;
 using HostAgent.Core.Models.Telemetry;
 using Xunit;
 
@@ -76,6 +77,24 @@ public sealed class CollectorResultTests
             result.Provenance.FreshnessAt(SampleTime, TimeSpan.FromMinutes(3)));
     }
 
+    [Fact]
+    public void Additive_provenance_in_v1_payload_remains_readable_by_legacy_reader()
+    {
+        var result = CollectorResult<SystemTelemetry>.Success(
+            "system",
+            SampleTime,
+            new SystemTelemetry("Windows", "10.0", "build", SampleTime, TimeSpan.Zero, null));
+
+        var payload = JsonSerializer.Serialize(result);
+        using var document = JsonDocument.Parse(payload);
+        Assert.True(document.RootElement.TryGetProperty("Provenance", out var provenance));
+        Assert.Equal("system", provenance.GetProperty("Source").GetString());
+
+        var legacy = JsonSerializer.Deserialize<LegacyV1Payload<SystemTelemetry>>(payload);
+        Assert.NotNull(legacy);
+        Assert.Equal(result.Value, legacy!.Value);
+    }
+
     [Theory]
     [InlineData("unavailable")]
     [InlineData("failed")]
@@ -116,4 +135,6 @@ public sealed class CollectorResultTests
             EvidenceFreshness.Current,
             provenance.FreshnessAt(SampleTime.AddSeconds(1), TimeSpan.FromMinutes(3)));
     }
+
+    private sealed record LegacyV1Payload<T>(T Value) where T : class;
 }

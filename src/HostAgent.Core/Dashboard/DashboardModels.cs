@@ -48,6 +48,7 @@ public sealed record ViewInvestigation(DateTimeOffset AtUtc, IReadOnlyList<ViewE
 // Source and reason are fixed codes. AtUtc is the source observation/attempt time.
 public sealed record ViewDataState(string Source, DateTimeOffset? AtUtc, string Status, string? Reason)
 {
+    [JsonIgnore]
     public EvidenceProvenance Provenance => new(Source, AtUtc, Status, Reason);
 
     public TimeSpan? AgeAt(DateTimeOffset nowUtc) => Provenance.AgeAt(nowUtc);
