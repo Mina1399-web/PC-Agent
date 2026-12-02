@@ -18,7 +18,7 @@ public sealed class RecommendationEngine
                 "Odinstalace není nutná; nejdřív prověřte spotřebu aplikací v přehledu.",
                 "Zavřenou aplikaci lze znovu spustit; neuložená data nemusí být obnovitelná.", GuidedAction.Apps));
         foreach (var disk in snapshot.Disks.Take(8).Where(x => ViewFreshness.IsFresh(x.AtUtc,now)
-            && x.CapacityBytes > 0 && x.FreeBytes >= 0 && x.FreeBytes <= x.CapacityBytes / 10))
+            && x.LowSpaceStatus == true))
             result.Add(new("disk_space:" + disk.Drive, "Prověřit místo na disku " + disk.Drive,
                 FormattableString.Invariant($"Volné místo {100d*disk.FreeBytes/disk.CapacityBytes:0.#} % ({disk.FreeBytes} B)."),
                 "Uvolnění místa může pomoci aplikacím a aktualizacím. Odhad zrychlení není k dispozici.",

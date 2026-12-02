@@ -67,7 +67,7 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                     var incidents=await Timed("incident_heads",()=>Heads(token));
                     return Reply("serialize_overview",true,"overview",new DashboardSnapshot(now,configuration.Mode.ToString(),configuration.ReadOnly,health.Degraded,
                         cpuPoint.Point,memoryPoint.Point,uptimePoint.Point,
-                        volumes.Take(8).Select(x=>new ViewDisk(x.RootPath.TrimEnd('\\'),x.FreeBytes,x.CapacityBytes,disk.At!.Value)).ToArray(),
+                        volumes.Take(8).Select(x=>new ViewDisk(x.RootPath.TrimEnd('\\'),x.FreeBytes,x.CapacityBytes,disk.At!.Value) { IsLowSpace = x.IsLowSpace, UsedPercent = x.UsedPercent }).ToArray(),
                         TopRam(ramProcesses,process.At),
                         services?.OrderBy(x=>x.ServiceName,StringComparer.Ordinal).Take(30).Select(x=>new ViewService(SafeName(x.ServiceName),
                             Enum.IsDefined(x.Status)?x.Status.ToString():"Unknown")).ToArray()??[],
