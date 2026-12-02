@@ -207,6 +207,23 @@ public sealed class CollectorCycleRunnerTests
         Assert.Equal(1, result.ConsecutiveFailures);
     }
 
+    [Fact]
+    public async Task Unavailable_collector_preserves_warning_codes_for_health_projection()
+    {
+        var unavailable = new FakeJob(
+            "event-log",
+            _ => ValueTask.FromResult(CollectorStatus.Unavailable))
+        {
+            WarningCodes = ["event_log_system_access_denied", "event_log_application_unavailable"]
+        };
+        var runner = CreateRunner([unavailable]);
+
+        var result = Assert.Single(await runner.RunOnceAsync(CancellationToken.None));
+
+        Assert.Equal(CollectorCycleStatus.Unavailable, result.Status);
+        Assert.Equal(unavailable.WarningCodes, result.WarningCodes);
+    }
+
     private static CollectorCycleRunner CreateRunner(IReadOnlyList<FakeJob> jobs) =>
         new(
             jobs,
@@ -222,6 +239,8 @@ public sealed class CollectorCycleRunnerTests
         public string CollectorId { get; } = collectorId;
 
         public int CallCount { get; private set; }
+
+        public IReadOnlyList<string> WarningCodes { get; init; } = Array.Empty<string>();
 
         public ValueTask<CollectorStatus> CollectAndPersistAsync(CancellationToken cancellationToken)
         {
