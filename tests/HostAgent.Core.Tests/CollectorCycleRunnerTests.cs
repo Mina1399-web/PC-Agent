@@ -35,6 +35,9 @@ public sealed class CollectorCycleRunnerTests
             "blocked",
             async cancellationToken =>
             {
+                using var cancellationRegistration = cancellationToken.Register(
+                    static state => ((TaskCompletionSource)state!).TrySetResult(),
+                    cancellationObserved);
                 try
                 {
                     await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
