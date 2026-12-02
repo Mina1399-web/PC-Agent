@@ -47,7 +47,8 @@ public sealed class DashboardInteractionTests
         Refresh(window);
         var status = (TextBlock)window.FindName("FirewallStatusText");
         var profiles = (TextBlock)window.FindName("FirewallProfilesText");
-        PumpUntil(() => ((Button)window.FindName("RefreshButton")).IsEnabled && status.Text.Contains("neúplná"));
+        PumpUntil(() => ((Button)window.FindName("RefreshButton")).IsEnabled &&
+            status.Text.Contains(window.Localization.Text("FirewallStatusPartial")));
         Assert.Contains("Doména: zapnuto", profiles.Text);
         Assert.Contains("Veřejný: vypnuto", profiles.Text);
         Assert.Contains(window.Localization.Text("FirewallProfileAccessDenied"), profiles.Text);
