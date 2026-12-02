@@ -56,12 +56,13 @@ public partial class MainWindow
         ProcessRankingCoverage.Visibility = data is null ? Visibility.Collapsed : Visibility.Visible;
         var changeState=data?.ServiceChangeData;
         var changes=data?.ServiceChanges ?? [];
-        ServiceChangeEvidence.Text=data is null ? "" :
-            T("ServiceChangeCoverage",changes.Count,
-                changes.Count == 0 ? DescribeData(changeState,now) :
-                string.Join(Environment.NewLine,changes.Select(change =>
-                    T("ServiceChangeLine",change.ObservedAtUtc.ToLocalTime().ToString("G",Localization.Culture),
-                        change.ServiceName,change.PreviousState,change.CurrentState))));
+        var changeCoverage=DescribeData(changeState,now);
+        var currentChanges=changeState?.HasCurrentData(now) == true ? changes : [];
+        var changeLines=currentChanges.Count == 0 ? changeCoverage :
+            changeCoverage + Environment.NewLine + string.Join(Environment.NewLine,currentChanges.Select(change =>
+                T("ServiceChangeLine",change.ObservedAtUtc.ToLocalTime().ToString("G",Localization.Culture),
+                    change.ServiceName,change.PreviousState,change.CurrentState)));
+        ServiceChangeEvidence.Text=data is null ? "" : T("ServiceChangeCoverage",currentChanges.Count,changeLines);
         ServiceChangeEvidence.Visibility=data is null ? Visibility.Collapsed : Visibility.Visible;
         SetListState(ProcessesEmptyText, rows.Count, state);
         // Keep the source and observation time visible even when coverage is complete.

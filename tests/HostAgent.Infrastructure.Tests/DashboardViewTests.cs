@@ -471,6 +471,22 @@ public sealed class DashboardViewTests
     }
 
     [Fact]
+    public async Task Process_load_suppresses_stale_service_changes_but_preserves_their_state()
+    {
+        await using var fixture=await OperatingModeTests.Fixture.Create();
+        var sampledAt=DateTimeOffset.UtcNow.AddMinutes(-4);
+        await Seed(fixture.Store,"process-services",new ProcessServiceTelemetry([],[],[
+            new("Spooler",HostServiceStatus.Running,HostServiceStatus.Stopped,sampledAt.AddSeconds(-1))
+        ]),sampledAt);
+        using var reply=JsonDocument.Parse(await new DashboardDispatcher(fixture.Store,new(),new(),TimeProvider.System)
+            .DispatchAsync(ViewProtocol.Request("process-load",new{}),default));
+        var load=reply.RootElement.GetProperty("data").Deserialize<ViewProcessLoad>()!;
+        Assert.Empty(load.ServiceChanges);
+        Assert.Equal("stale",load.ServiceChangeData!.Status);
+        Assert.Equal("sample_expired",load.ServiceChangeData.Reason);
+    }
+
+    [Fact]
     public async Task History_uses_fixed_series_and_24hour_15minute_buckets()
     {
         await using var f=await OperatingModeTests.Fixture.Create();var now=DateTimeOffset.UtcNow;
