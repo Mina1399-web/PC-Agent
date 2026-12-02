@@ -1,0 +1,52 @@
+using HostAgent.Core.Dashboard;
+using HostAgent.Infrastructure.Collectors;
+using Microsoft.Extensions.Hosting;
+
+namespace HostAgent.Service;
+
+public sealed class SecureBootStatusCache
+{
+    public static readonly TimeSpan MaximumAge = TimeSpan.FromMinutes(15);
+    private ViewSecureBootStatus? latest;
+
+    public ViewSecureBootStatus Read(DateTimeOffset now) => At(Volatile.Read(ref latest), now)
+        ?? new(WindowsSecureBootStatusReader.Source, "unavailable", null, "waiting_for_sample", null, null);
+
+    public void Publish(SecureBootStatus report, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        Interlocked.Exchange(ref latest, new(report.Source, report.State, report.ObservedAtUtc,
+            report.Reason, report.Enabled, report.Capable));
+    }
+
+    private static ViewSecureBootStatus? At(ViewSecureBootStatus? value, DateTimeOffset now)
+    {
+        if (value is null) return null;
+        if (value.ObservedAtUtc is not { } at || at > now)
+            return value with { State = "stale", Reason = "invalid_sample" };
+        if (now - at > MaximumAge)
+            return value with { State = "stale", Reason = "sample_expired" };
+        return value;
+    }
+}
+
+internal sealed class SecureBootStatusWorker(
+    SecureBootStatusCache cache, WindowsSecureBootStatusReader reader, TimeProvider clock) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var worker = new ResilientWorker(token =>
+        {
+            cache.Publish(reader.Read(clock.GetUtcNow()), token);
+            return Task.CompletedTask;
+        }, TimeSpan.FromMinutes(5), TimeSpan.FromSeconds(5), clock, code =>
+        {
+            if (!stoppingToken.IsCancellationRequested && code is "cycle_timeout" or "cycle_failed")
+                cache.Publish(new(WindowsSecureBootStatusReader.Source, clock.GetUtcNow(), "unavailable",
+                    code == "cycle_timeout" ? "read_timeout" : "collector_unavailable", null, null),
+                    CancellationToken.None);
+        });
+        await worker.StartAsync(stoppingToken);
+        await worker.ExecuteTask!;
+    }
+}
