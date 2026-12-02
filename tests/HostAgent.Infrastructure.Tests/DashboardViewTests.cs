@@ -363,6 +363,24 @@ public sealed class DashboardViewTests
         Assert.Equal("synthetic-checkpoint",await f.Store.ReadCollectorCheckpointAsync("event-log","System",default));
     }
 
+    [Fact]
+    public async Task Investigation_exposes_bounded_system_lifecycle_evidence_without_private_payload()
+    {
+        await using var f=await OperatingModeTests.Fixture.Create();
+        var now=DateTimeOffset.UtcNow;
+        await Seed(f.Store,"system",new SystemTelemetry(
+            "Windows","10.0","test",now.AddHours(-1),TimeSpan.FromHours(1),
+            new SystemLifecycleEvent(6008,"Microsoft/Private Provider",now.AddMinutes(-5))),now);
+        using var reply=JsonDocument.Parse(await new DashboardDispatcher(f.Store,new(),new(),TimeProvider.System)
+            .DispatchAsync(ViewProtocol.Request("investigate",new{}),default));
+        var data=reply.RootElement.GetProperty("data");
+        Assert.Equal("system",data.GetProperty("SystemData").GetProperty("Source").GetString());
+        Assert.Equal("available",data.GetProperty("SystemData").GetProperty("Status").GetString());
+        Assert.Equal(6008,data.GetProperty("LastSystemLifecycleEvent").GetProperty("EventId").GetInt32());
+        Assert.Equal("Microsoft_Private_Provider",data.GetProperty("LastSystemLifecycleEvent").GetProperty("Provider").GetString());
+        Assert.DoesNotContain("Microsoft/Private Provider",reply.RootElement.GetRawText());
+    }
+
     [Theory]
     [InlineData("overview")]
     [InlineData("investigate")]

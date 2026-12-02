@@ -570,6 +570,10 @@ public partial class MainWindow:Window
             var text=T("ReadingSavedMetadataFromTheLast24HoursUpToThe256LatestSamplesEventLo")+
                 string.Join("\n",result.Events.Select(x=>T("EventRecordIDStop0x",x.AtUtc,x.EventId,x.RecordId,x.BugCheckCode,x.DumpFileName??T("NoDumpReference"))));
             text+="\n"+T("DataTrustEventCoverage",DescribeData(result.EventData,DateTimeOffset.UtcNow));
+            text+="\n"+(result.LastSystemLifecycleEvent is { } lifecycle
+                ? T("LastSystemLifecycleEvent",lifecycle.OccurredAtUtc?.ToLocalTime().ToString("G",Localization.Culture) ?? T("DataTrustNoTime"),
+                    lifecycle.EventId,lifecycle.Provider)
+                : T("LastSystemLifecycleEventUnavailable",DescribeData(result.SystemData,DateTimeOffset.UtcNow)));
             if(result.Events.Count==0 && result.EventData is {Status:"available"})
                 text+=T("NoMatchingSavedEventsWereFoundThisDoesNotProveThereAreNoneInEventLog");
             text+=T("TheseMetadataCannotIdentifyASpecificFaultyDriverDumpsAreNotSentAnywh");

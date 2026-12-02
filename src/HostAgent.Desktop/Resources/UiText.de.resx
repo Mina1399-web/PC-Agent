@@ -1714,6 +1714,8 @@ Quarantäneordner: {1}</value></data>
   <data name="DataTrustLegacy" xml:space="preserve"><value>Älterer Eintrag ohne Erfassungsstatus</value></data>
   <data name="DataTrustEmpty" xml:space="preserve"><value>Beim letzten Lesen wurden keine Einträge gefunden.</value></data>
   <data name="DataTrustEventCoverage" xml:space="preserve"><value>Vorhandene gespeicherte Einträge werden angezeigt. Aktuelle Abdeckung des Ereignisprotokolls: {0}.</value></data>
+  <data name="LastSystemLifecycleEvent" xml:space="preserve"><value>Letztes System-Lebenszyklusereignis: {0}, Ereignis-ID {1}, Anbieter {2}.</value></data>
+  <data name="LastSystemLifecycleEventUnavailable" xml:space="preserve"><value>Letztes System-Lebenszyklusereignis nicht verfügbar. Systemnachweis: {0}.</value></data>
   <data name="SubsystemHeading" xml:space="preserve"><value>Subsysteme</value></data>
   <data name="SubsystemMap" xml:space="preserve"><value>Subsystemkarte</value></data>
   <data name="SubsystemList" xml:space="preserve"><value>Subsystemliste</value></data>
