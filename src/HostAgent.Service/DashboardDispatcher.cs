@@ -104,7 +104,7 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                                     .Select(p=>new ViewNetworkProbe(p.Kind.ToString(),p.Status.ToString())).ToArray())
                                 :null
                         };
-                    return ReplyOverview(snapshot);
+                    return Timed("serialize_overview", () => ReplyOverview(snapshot));
                 case "network-diagnostics":
                     var diagnostics = await Timed("network_diagnostics", () => ReadNetworkDiagnostics(now, token));
                     return Reply("serialize_network_diagnostics", true, "network-diagnostics", diagnostics);
