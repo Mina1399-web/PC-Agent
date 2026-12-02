@@ -1382,6 +1382,11 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data xml:space="preserve" name="ServiceCatalogUnavailable"><value>Die Windows-Dienstliste konnte nicht geladen werden.</value></data>
   <data xml:space="preserve" name="NetworkAdapterListWasLimited"><value>Die Liste der Netzwerkadapter wurde begrenzt und enthält nicht alle Adapter.</value></data>
   <data xml:space="preserve" name="NetworkAdapterAddressesWereLimited"><value>Die Adressen einiger Netzwerkadapter wurden begrenzt.</value></data>
+  <data xml:space="preserve" name="EventLogAccessDenied"><value>Der Zugriff auf mindestens ein Windows-Ereignisprotokoll wurde verweigert.</value></data>
+  <data xml:space="preserve" name="EventLogUnavailable"><value>Mindestens ein Windows-Ereignisprotokoll war nicht verfügbar.</value></data>
+  <data xml:space="preserve" name="EventLogCheckpointInvalid"><value>Der Prüfpunktnachweis des Windows-Ereignisprotokolls war ungültig oder wurde zurückgesetzt.</value></data>
+  <data xml:space="preserve" name="EventLogEvidenceLimited"><value>Die Windows-Ereignisprotokollnachweise waren begrenzt und enthalten möglicherweise nicht alle Einträge.</value></data>
+  <data xml:space="preserve" name="EventLogRecordInvalid"><value>Einige Windows-Ereignisprotokolleinträge waren ungültig oder fehlerhaft.</value></data>
   <data xml:space="preserve" name="NetworkAdapterListTruncated"><value>Die Liste der Netzwerkadapter wurde begrenzt und enthält nicht alle Adapter.</value></data>
   <data xml:space="preserve" name="NetworkAdapterAddressesTruncated"><value>Die Adressen einiger Netzwerkadapter wurden begrenzt.</value></data>
   <data xml:space="preserve" name="ServiceListWasLimited"><value>Die Windows-Dienstliste wurde begrenzt und enthält nicht alle Dienste.</value></data>
