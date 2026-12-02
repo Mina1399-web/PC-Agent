@@ -24,7 +24,7 @@ public sealed class DashboardUiTests
             var now = DateTimeOffset.UtcNow;
             var stale = false;
             var fresh = new ViewDiskIoDiagnostics(now, "available",
-                [new("format_value", "read", 0, 7, false)]);
+                [new("format_value", "read", 0, 7, null), new("format_value", "write", 0, 0, false)]);
             var staleSample = fresh with { AtUtc = now.AddMinutes(-4) };
             var view = new DashboardSnapshot(now, "Shadow", true, false, null, null, null,
                 [], [], [], null, [], [], [], [])
