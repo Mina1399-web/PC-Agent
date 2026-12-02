@@ -1751,6 +1751,25 @@ Složka karantény: {1}</value></data>
   <data name="DeviceHealthLimit" xml:space="preserve"><value>Sběr nebo seznam nálezů dosáhl limitu.</value></data>
   <data name="DeviceHealthChecked" xml:space="preserve"><value>Prověřeno {0} z {1} vypsaných zařízení</value></data>
   <data name="DeviceHealthFinding" xml:space="preserve"><value>Třída {0} · kód {1} · {2}</value></data>
+  <data name="DefenderStatusTitle" xml:space="preserve"><value>Microsoft Defender</value></data>
+  <data name="DefenderStatusActive" xml:space="preserve"><value>Aktivní ochrana</value></data>
+  <data name="DefenderStatusPassive" xml:space="preserve"><value>Pasivní režim</value></data>
+  <data name="DefenderStatusDisabled" xml:space="preserve"><value>Antimalwarový modul Defenderu není zapnutý</value></data>
+  <data name="DefenderStatusPartial" xml:space="preserve"><value>Stav ochrany je neúplný</value></data>
+  <data name="DefenderStatusAccessDenied" xml:space="preserve"><value>Přístup ke stavu Defenderu byl odepřen</value></data>
+  <data name="DefenderStatusStale" xml:space="preserve"><value>Stav Defenderu je zastaralý</value></data>
+  <data name="DefenderStatusUnavailable" xml:space="preserve"><value>Stav Defenderu není dostupný</value></data>
+  <data name="DefenderEvidenceUnavailable" xml:space="preserve"><value>Aktuální odečet Defenderu není dostupný.</value></data>
+  <data name="DefenderEvidenceMeta" xml:space="preserve"><value>Zdroj {0}; odečet: {1}{2}</value></data>
+  <data name="DefenderStatusReason" xml:space="preserve"><value> · {0}</value></data>
+  <data name="DefenderReasonSampleExpired" xml:space="preserve"><value>Odečet je starší než povolené okno čerstvosti.</value></data>
+  <data name="DefenderReasonInvalidSample" xml:space="preserve"><value>Čas odečtu není platný.</value></data>
+  <data name="DefenderReasonProtectionNotEnabled" xml:space="preserve"><value>Jeden nebo více signálů ochrany není zapnutý.</value></data>
+  <data name="DefenderReasonFieldsInvalid" xml:space="preserve"><value>Některá pole stavu Defenderu chybí nebo nejsou platná.</value></data>
+  <data name="DefenderReasonAccessDenied" xml:space="preserve"><value>Přístup ke zdroji stavu Defenderu byl odepřen.</value></data>
+  <data name="DefenderReasonWaitingForSample" xml:space="preserve"><value>Čeká se na první odečet.</value></data>
+  <data name="DefenderReasonReadTimeout" xml:space="preserve"><value>Čtení stavu Defenderu překročilo časový limit.</value></data>
+  <data name="DefenderReasonUnavailable" xml:space="preserve"><value>Zdroj stavu Defenderu není dostupný.</value></data>
   <data name="NetDetailRead" xml:space="preserve"><value>Načíst poslední síťovou diagnostiku</value></data>
   <data name="NetDetailLoading" xml:space="preserve"><value>Načítám nasbíraná síťová data…</value></data>
   <data name="NetDetailUnavailable" xml:space="preserve"><value>Síťová diagnostika je nedostupná. Místní služba nemusí tento přehled podporovat.</value></data>

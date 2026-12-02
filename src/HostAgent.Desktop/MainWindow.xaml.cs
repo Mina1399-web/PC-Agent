@@ -48,6 +48,7 @@ public partial class MainWindow:Window
     private DesktopRoute _lastStandardTab = DesktopRoute.Situation;
     private Func<string>? _comparisonText;
     private DashboardSnapshot? _renderedView;
+    private ViewDefenderStatus? _defenderStatus;
     private string _renderedState="disconnected";
     private string T(string source, params object?[] args) => Localization.Text(source, args);
     private LocalizedMessages Messages => new(Localization);
@@ -196,6 +197,8 @@ public partial class MainWindow:Window
     {
         if(!await _reading.WaitAsync(0))return;
         RefreshButton.IsEnabled=false;
+        _defenderStatus=null;
+        RenderDefenderStatus();
         try
         {
             await _controller.RefreshAsync(_closing.Token);
@@ -205,6 +208,8 @@ public partial class MainWindow:Window
             RenderSnapshot(view,true);
             if(view is not null)
             {
+                _defenderStatus=await _controller.ReadAsync<ViewDefenderStatus>("defender-status",new{},_closing.Token);
+                RenderDefenderStatus();
                 _cpuHistory=await _controller.ReadAsync<ViewMetric[]>("history",new{metric="cpu"},_closing.Token)??[];
                 _memoryHistory=await _controller.ReadAsync<ViewMetric[]>("history",new{metric="memory"},_closing.Token)??[];
                 DrawChart();
@@ -237,6 +242,7 @@ public partial class MainWindow:Window
                 CpuText.Text=MemoryText.Text=UptimeText.Text=IncidentCountText.Text="—";NetworkText.Text=T("NetworkDataUnavailable");
                 SystemCpuText.Text=SystemMemoryText.Text=SystemUptimeText.Text=SystemIncidentCountText.Text="—";
                 SystemEvidenceMetaText.Text=T("DesignEvidenceSourceUnavailable");
+                _defenderStatus=null; RenderDefenderStatus();
                 DisksGrid.ItemsSource=ProcessGrid.ItemsSource=HealthGrid.ItemsSource=ServicesGrid.ItemsSource=null;
                 RenderIncidentOverview(null, replaceRows);
                 SetEmptyStates(null);
@@ -263,6 +269,7 @@ public partial class MainWindow:Window
             SystemCpuText.Text=CpuText.Text;SystemMemoryText.Text=MemoryText.Text;SystemUptimeText.Text=UptimeText.Text;
             SystemIncidentCountText.Text=IncidentCountText.Text;
             SystemEvidenceMetaText.Text=T("DesignEvidenceSourceAndTime",view.GeneratedAtUtc.ToLocalTime());
+            RenderDefenderStatus();
             NetworkText.Text=view.ConnectedAdapters is >=0 and {} count && (view.DataState?.Network.HasCurrentData(now)??true)
                 ?T("NetworkActiveAdaptersThisDoesNotVerifyInternetAccess",count):T("NetworkDataUnavailable");
             if(view.DataState?.Network is {Status:not "available"} networkState)
@@ -280,6 +287,45 @@ public partial class MainWindow:Window
             DrawChart();
             if(_refreshFailed){StatusText.Text=T("CouldNotRefreshTheDataAnotherAttemptWillRunAutomatically");UpdateOperationReadiness();}
     }
+    private void RenderDefenderStatus()
+    {
+        var status = _defenderStatus;
+        var now = DateTimeOffset.UtcNow;
+        var state = status?.State;
+        if (status is not null && status.ObservedAtUtc is not { })
+            state = "unavailable";
+        else if (status?.ObservedAtUtc is { } observed &&
+            (observed > now || now - observed > TimeSpan.FromMinutes(15)))
+                state = "stale";
+
+        DefenderStatusText.Text = T(state switch
+        {
+            "active" => "DefenderStatusActive",
+            "passive" => "DefenderStatusPassive",
+            "disabled" => "DefenderStatusDisabled",
+            "partial" => "DefenderStatusPartial",
+            "access_denied" => "DefenderStatusAccessDenied",
+            "stale" => "DefenderStatusStale",
+            _ => "DefenderStatusUnavailable"
+        });
+        DefenderEvidenceMetaText.Text = status is null
+            ? T("DefenderEvidenceUnavailable")
+            : T("DefenderEvidenceMeta",
+                status.Source,
+                status.ObservedAtUtc?.ToLocalTime().ToString("G", Localization.Culture) ?? T("DataTrustNoTime"),
+                status.Reason is null ? "" : T("DefenderStatusReason", LocalizeDefenderReason(status.Reason)));
+    }
+    private string LocalizeDefenderReason(string reason) => T(reason switch
+    {
+        "sample_expired" => "DefenderReasonSampleExpired",
+        "invalid_sample" => "DefenderReasonInvalidSample",
+        "protection_not_enabled" => "DefenderReasonProtectionNotEnabled",
+        "status_fields_missing_or_invalid" => "DefenderReasonFieldsInvalid",
+        "access_denied" => "DefenderReasonAccessDenied",
+        "waiting_for_sample" => "DefenderReasonWaitingForSample",
+        "read_timeout" or "timeout" => "DefenderReasonReadTimeout",
+        _ => "DefenderReasonUnavailable"
+    });
     private async void SmartClick(object sender, RoutedEventArgs e)
     {
         if (!SmartReadButton.IsEnabled) return;
