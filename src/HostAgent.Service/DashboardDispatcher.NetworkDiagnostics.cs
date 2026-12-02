@@ -45,6 +45,9 @@ public sealed partial class DashboardDispatcher
                 configuration = configuration with { Status = "partial", Reason = "incomplete_sample" };
             if (sample.HasWarning("some_network_adapter_details_access_denied"))
                 configuration = configuration with { Status = "partial", Reason = "access_denied" };
+            else if (sample.HasWarning("network_adapter_list_truncated")
+                || sample.HasWarning("network_adapter_addresses_truncated"))
+                configuration = configuration with { Status = "partial", Reason = "incomplete_sample" };
         }
         else if (sample.Value is not null)
         {

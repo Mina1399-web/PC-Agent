@@ -54,6 +54,13 @@ public sealed class TelemetryExplanationTests
         Assert.Contains("Seznam služeb Windows byl omezen", Explain(new[] { "service_list_truncated" }));
     }
 
+    [Fact]
+    public void Network_truncation_has_a_specific_explanation()
+    {
+        var text = Explain(new[] { "network_adapter_addresses_truncated" });
+        Assert.Contains("Počet adres některých síťových adaptérů byl omezen", text);
+    }
+
     [Theory]
     [InlineData("en", "CPU time for some processes")]
     [InlineData("de", "CPU-Zeit einiger Prozesse")]

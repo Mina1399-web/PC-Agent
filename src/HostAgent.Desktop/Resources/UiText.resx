@@ -1383,6 +1383,10 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data xml:space="preserve" name="SystemCpuCounterUnavailable"><value>Total CPU usage could not be measured.</value></data>
   <data xml:space="preserve" name="GlobalMemoryStatusUnavailable"><value>Total memory usage could not be measured.</value></data>
   <data xml:space="preserve" name="ServiceCatalogUnavailable"><value>The Windows service list could not be loaded.</value></data>
+  <data xml:space="preserve" name="NetworkAdapterListWasLimited"><value>The network adapter list was limited and does not include all adapters.</value></data>
+  <data xml:space="preserve" name="NetworkAdapterAddressesWereLimited"><value>Some network adapter addresses were limited.</value></data>
+  <data xml:space="preserve" name="NetworkAdapterListTruncated"><value>The network adapter list was limited and does not include all adapters.</value></data>
+  <data xml:space="preserve" name="NetworkAdapterAddressesTruncated"><value>Some network adapter addresses were limited.</value></data>
   <data xml:space="preserve" name="ServiceListWasLimited"><value>The Windows service list was limited and does not include all services.</value></data>
   <data xml:space="preserve" name="ServiceListTruncated"><value>The Windows service list was limited and does not include all services.</value></data>
   <data xml:space="preserve" name="SomeServiceStartModesUnavailable"><value>The startup mode of some services is unavailable.</value></data>
