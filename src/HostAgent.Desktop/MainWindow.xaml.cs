@@ -358,7 +358,7 @@ public partial class MainWindow:Window
                T("FirewallProfileLine", T("FirewallProfile_" + profile.Profile),
                    profile.Reason == "access_denied" ? T("FirewallProfileAccessDenied") :
                    profile.LocalEnabled is true ? T("FirewallProfileEnabled") :
-                   profile.LocalEnabled is false ? T("FirewallProfileDisabled") : T("FirewallProfileUnknown")))
+                   profile.LocalEnabled is false ? T("FirewallProfileDisabled") : T("FirewallProfileUnknown"))))
            : T("FirewallProfilesUnavailable");
        FirewallEvidenceMetaText.Text = posture is null
            ? T("FirewallEvidenceUnavailable")
