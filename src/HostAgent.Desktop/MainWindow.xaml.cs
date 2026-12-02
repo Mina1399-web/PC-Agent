@@ -250,6 +250,7 @@ public partial class MainWindow:Window
                 _defenderStatus=null; RenderDefenderStatus();
                 _firewallPosture=null; RenderFirewallPosture();
                 DisksGrid.ItemsSource=ProcessGrid.ItemsSource=HealthGrid.ItemsSource=ServicesGrid.ItemsSource=null;
+                DiskHealthText.Text="";
                 RenderIncidentOverview(null, replaceRows);
                 SetEmptyStates(null);
                 _diskHistoryVersion++;
@@ -287,6 +288,7 @@ public partial class MainWindow:Window
             RenderProcessRanking(view,true);
             SetEmptyStates(view);
             }
+            DiskHealthText.Text=DescribeDiskHealth(view.DiskHealth??[],view.DiskHealthState);
             RenderIncidentOverview(view, replaceRows);
             SetEmptyStates(view);
             UpdateOperationReadiness();
@@ -395,6 +397,21 @@ public partial class MainWindow:Window
         catch (OperationCanceledException) when (_closing.IsCancellationRequested) { }
         catch { _smartText = () => T("SmartPredictionUnavailable"); SmartResultText.Text = _smartText(); }
         finally { SmartReadButton.IsEnabled = true; }
+    }
+    private string DescribeDiskHealth(IReadOnlyList<ViewDiskHealth> rows,ViewDataState? state)
+    {
+        if(state is null)return T("SmartPredictionUnavailable");
+        if(state.Status=="stale")return T("SmartPredictionStale");
+        if(state.Reason=="invalid_sample")return T("SmartPredictionInvalid");
+        if(rows.Count==0 || !state.HasCurrentData(DateTimeOffset.UtcNow))
+            return T("SmartPredictionUnavailable");
+        var text=string.Join(Environment.NewLine,rows.Select(item=>T(item.Status switch
+        {
+            "FailurePredicted"=>"SmartFailurePredicted",
+            "NoFailurePredicted"=>"SmartNoFailurePredicted",
+            _=>"SmartDeviceUnavailable"
+        },item.DeviceId)));
+        return state.Status=="partial" ? T("SmartPredictionPartial")+"\n"+text : text;
     }
 
     private void MaintenanceClick(object sender,RoutedEventArgs e)

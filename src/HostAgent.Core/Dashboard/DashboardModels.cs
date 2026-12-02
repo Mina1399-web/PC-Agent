@@ -22,6 +22,7 @@ public sealed record ViewDisk(string Drive, long FreeBytes, long CapacityBytes, 
     public double? UsedPercent { get; init; }
     public bool? LowSpaceStatus => DiskSpacePolicy.Classify(IsLowSpace, CapacityBytes, FreeBytes, UsedPercent);
 }
+public sealed record ViewDiskHealth(string DeviceId, string Status, string? FailureCode);
 public sealed record ViewProcess(int Pid, string Name, double? CpuPercent, long? MemoryBytes)
 { public long? StartTimeUtcTicks {get;init;} }
 public sealed record ViewProcessLoad(IReadOnlyList<ViewProcess> TopCpu, IReadOnlyList<ViewProcess> TopRam,
@@ -128,6 +129,10 @@ public sealed record DashboardSnapshot(DateTimeOffset GeneratedAtUtc, string Mod
     public bool KillSwitch {get;init;}
     public ViewDiskIoDiagnostics? DiskIoDiagnostics {get;init;}
     public ViewNetworkChecks? NetworkChecks {get;init;}
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ViewDiskHealth>? DiskHealth {get;init;}
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ViewDataState? DiskHealthState {get;init;}
 }
 public enum GuidedAction { None, Storage, Apps, Startup, Investigate }
 public sealed record Recommendation(string Code, string Title, string Evidence, string Benefit, string Impact,

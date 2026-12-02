@@ -71,6 +71,7 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                         && Enum.IsDefined(status) && status!=System.Net.NetworkInformation.OperationalStatus.Unknown).ToArray();
                     var diskState=ListState(disk, volumes.Length, disk.Value?.Volumes?.Count, "volumes",
                         "volume_metrics_access_denied", "volume_metrics_invalid", "volume_not_ready", "volume_metrics_unavailable");
+                    var diskHealthState=DescribeDiskHealth(disk);
                     var processState=ProcessRamState(process,ramProcesses?.Length);
                     var serviceState=ListState(process, services?.Length, process.Value?.Services?.Count, "services",
                         "service_catalog_access_denied", "service_catalog_unavailable", "service_list_truncated", "some_service_states_unavailable",
@@ -80,7 +81,7 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                     var networkState=ListState(network, adapters?.Length,network.Value?.Adapters?.Count,"network",
                         "some_network_adapter_details_access_denied", "some_network_adapter_details_unavailable","no_network_adapters_available");
                     var incidents=await Timed("incident_heads",()=>Heads(token));
-                    return Reply("serialize_overview",true,"overview",new DashboardSnapshot(now,configuration.Mode.ToString(),configuration.ReadOnly,health.Degraded,
+                    var snapshot=new DashboardSnapshot(now,configuration.Mode.ToString(),configuration.ReadOnly,health.Degraded,
                         cpuPoint.Point,memoryPoint.Point,uptimePoint.Point,
                         volumes.Take(8).Select(x=>new ViewDisk(x.RootPath.TrimEnd('\\'),x.FreeBytes,x.CapacityBytes,disk.At!.Value) { IsLowSpace = x.IsLowSpace, UsedPercent = x.UsedPercent }).ToArray(),
                         TopRam(ramProcesses,process.At),
@@ -92,6 +93,8 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                             KillSwitch=configuration.KillSwitch,
                             SupportsIncidentHistory=true,
                             DataState=new(cpuPoint.State,memoryPoint.State,uptimePoint.State,diskState,processState,serviceState,networkState),
+                            DiskHealth=ProjectDiskHealth(disk.Value?.Health),
+                            DiskHealthState=diskHealthState,
                             DiskIoDiagnostics=disk.Value is not null && disk.Raw is {} raw
                                 ? ReadDiskDiagnostics(raw) : new(null,"unavailable",[]),
                             NetworkChecks=network.Value?.Probes is {} probes && network.At is {} networkAt
@@ -100,7 +103,8 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                                     .GroupBy(p=>p.Kind).Select(group=>group.First())
                                     .Select(p=>new ViewNetworkProbe(p.Kind.ToString(),p.Status.ToString())).ToArray())
                                 :null
-                        });
+                        };
+                    return ReplyOverview(snapshot);
                 case "network-diagnostics":
                     var diagnostics = await Timed("network_diagnostics", () => ReadNetworkDiagnostics(now, token));
                     return Reply("serialize_network_diagnostics", true, "network-diagnostics", diagnostics);
@@ -522,10 +526,103 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
             var root=doc.RootElement;
             if(root.GetProperty("CollectorId").GetString()!="disk"||root.GetProperty("Status").GetInt32() is not (0 or 1))
                 return null;
-            var volumes=root.GetProperty("Value").GetProperty("Volumes").Deserialize<DiskVolumeTelemetry[]>();
-            return volumes is null?null:new(volumes,null,[]);
+            var value=root.GetProperty("Value");
+            var volumes=value.GetProperty("Volumes").Deserialize<DiskVolumeTelemetry[]>();
+            return volumes is null ? null : new(volumes,null,ParseDiskHealth(value).Rows);
         }
         catch(Exception error) when(error is JsonException or InvalidOperationException or KeyNotFoundException or FormatException){return null;}
+    }
+    private static ViewDataState DescribeDiskHealth(SourceSample<DiskTelemetry> sample)
+    {
+        if(sample.Value is null)return new("disk.health",sample.At,sample.Status,sample.Reason);
+        var invalid=HasInvalidDiskHealthPayload(sample.Raw);
+        var usable=sample.Value.Health.Any(x=>x.Status is "FailurePredicted" or "NoFailurePredicted");
+        if(invalid)
+            return new("disk.health",sample.At,usable?"partial":"unavailable",
+                usable?"incomplete_sample":"invalid_sample");
+        if(sample.Value.Health.Count==0 || sample.HasWarning("smart_health_unavailable")
+            || sample.Value.Health.All(x=>x.Status=="DeviceUnavailable"))
+            return new("disk.health",sample.At,"unavailable","smart_health_unavailable");
+        if(sample.Value.Health.Any(x=>x.Status=="DeviceUnavailable"))
+            return new("disk.health",sample.At,"partial","incomplete_sample");
+        return new("disk.health",sample.At,"available",null);
+    }
+    private static IReadOnlyList<ViewDiskHealth> ProjectDiskHealth(IReadOnlyList<DiskHealthTelemetry>? health)
+        =>health?.Where(ValidDiskHealth).Take(64).Select(x=>new ViewDiskHealth(x.DeviceId,x.Status,x.FailureCode)).ToArray()??[];
+    private static bool ValidDiskHealth(DiskHealthTelemetry value)
+        =>value.DeviceId.StartsWith("PhysicalDrive",StringComparison.Ordinal)
+            &&IsCanonicalPhysicalDrive(value.DeviceId)
+            &&value.Status is "FailurePredicted" or "NoFailurePredicted" or "DeviceUnavailable"
+            &&(value.Status=="FailurePredicted"
+                ?value.FailureCode=="smart_failure_predicted"
+                :value.FailureCode is null);
+    private static bool IsCanonicalPhysicalDrive(string value)
+    {
+        var suffix=value["PhysicalDrive".Length..];
+        return suffix.Length is 1 or 2
+            &&suffix.All(char.IsAsciiDigit)
+            &&(suffix.Length==1||suffix[0]!='0')
+            &&int.TryParse(suffix,out var index)&&index is >=0 and <64;
+    }
+    private sealed record DiskHealthRead(IReadOnlyList<DiskHealthTelemetry> Rows,bool Invalid);
+    private static DiskHealthRead ParseDiskHealth(JsonElement value)
+    {
+        if(!value.TryGetProperty("Health",out var health))return new([],false);
+        if(health.ValueKind!=JsonValueKind.Array)return new([],true);
+        var candidates=new List<DiskHealthTelemetry>(Math.Min(64,health.GetArrayLength()));
+        var invalid=health.GetArrayLength()>64;
+        foreach(var item in health.EnumerateArray())
+        {
+            if(item.ValueKind!=JsonValueKind.Object
+                ||!item.TryGetProperty("DeviceId",out var device)||device.ValueKind!=JsonValueKind.String
+                ||!item.TryGetProperty("Status",out var status)||status.ValueKind!=JsonValueKind.String)
+            {
+                invalid=true;
+                continue;
+            }
+            var hasFailureCode=item.TryGetProperty("FailureCode",out var code);
+            if(hasFailureCode&&code.ValueKind is not (JsonValueKind.Null or JsonValueKind.String))
+            {
+                invalid=true;
+                continue;
+            }
+            var failureCode=hasFailureCode&&code.ValueKind==JsonValueKind.String?code.GetString():null;
+            var row=new DiskHealthTelemetry(device.GetString()!,status.GetString()!,failureCode);
+            if(!ValidDiskHealth(row))
+            {
+                invalid=true;
+                continue;
+            }
+            candidates.Add(row);
+        }
+        var conflicts=candidates.GroupBy(x=>x.DeviceId,StringComparer.Ordinal)
+            .Where(group=>group.Select(x=>(x.Status,x.FailureCode)).Distinct().Count()>1)
+            .Select(group=>group.Key).ToHashSet(StringComparer.Ordinal);
+        var duplicate=candidates.GroupBy(x=>x.DeviceId,StringComparer.Ordinal).Any(group=>group.Count()>1);
+        invalid|=duplicate;
+        var rows=candidates.Where(x=>!conflicts.Contains(x.DeviceId))
+            .GroupBy(x=>x.DeviceId,StringComparer.Ordinal).Select(group=>group.First()).Take(64).ToArray();
+        return new(rows,invalid);
+    }
+    private static bool HasInvalidDiskHealthPayload(TelemetrySnapshot? sample)
+    {
+        if(sample is null)return false;
+        try
+        {
+            using var doc=JsonDocument.Parse(sample.PayloadJson);
+            var value=doc.RootElement.GetProperty("Value");
+            return ParseDiskHealth(value).Invalid;
+        }
+        catch(Exception error) when(error is JsonException or InvalidOperationException or KeyNotFoundException)
+        {
+            return true;
+        }
+    }
+    private static byte[] ReplyOverview(DashboardSnapshot snapshot)
+    {
+        var bytes=AdminProtocol.TryReply(true,"overview",snapshot);
+        if(bytes is not null)return bytes;
+        return AdminProtocol.Reply(true,"overview",snapshot with {DiskHealth=null,DiskHealthState=null});
     }
 
     private static T? ReadPayload<T>(TelemetrySnapshot snapshot) where T:class

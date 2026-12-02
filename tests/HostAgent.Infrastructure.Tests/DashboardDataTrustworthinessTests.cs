@@ -69,6 +69,181 @@ public sealed class DashboardDataTrustworthinessTests
     }
 
     [Fact]
+    public async Task Overview_exposes_bounded_disk_failure_prediction_without_claiming_unavailable_health()
+    {
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        await Save(fixture, "disk", Now, 0, new
+        {
+            Volumes = new[] { new { RootPath = "C:\\", VolumeLabel = "System", FileSystem = "NTFS",
+                CapacityBytes = 100L, UsedBytes = 40L, FreeBytes = 60L, UsedPercent = 40d } },
+            Health = new[]
+            {
+                new { DeviceId = "PhysicalDrive0", Status = "FailurePredicted", FailureCode = "smart_failure_predicted" },
+                new { DeviceId = "PhysicalDrive1", Status = "NoFailurePredicted", FailureCode = (string?)null }
+            }
+        });
+
+        var view = await Read<DashboardSnapshot>(fixture, "overview", new { });
+
+        Assert.Equal(new[] { "PhysicalDrive0", "PhysicalDrive1" }, (view.DiskHealth??[]).Select(x => x.DeviceId));
+        Assert.Equal("available", view.DiskHealthState?.Status);
+        Assert.Null(view.DiskHealthState?.Reason);
+        Assert.Equal("FailurePredicted", view.DiskHealth![0].Status);
+    }
+
+    [Fact]
+    public async Task Overview_marks_missing_disk_health_unavailable_and_keeps_volume_data()
+    {
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        await Save(fixture, "disk", Now, 1, new
+        {
+            Volumes = new[] { new { RootPath = "C:\\", VolumeLabel = "System", FileSystem = "NTFS",
+                CapacityBytes = 100L, UsedBytes = 40L, FreeBytes = 60L, UsedPercent = 40d } },
+            Health = Array.Empty<object>()
+        }, "smart_health_unavailable");
+
+        var view = await Read<DashboardSnapshot>(fixture, "overview", new { });
+
+        Assert.Single(view.Disks);
+        Assert.Empty(view.DiskHealth??[]);
+        Assert.Equal("unavailable", view.DiskHealthState?.Status);
+        Assert.Equal("smart_health_unavailable", view.DiskHealthState?.Reason);
+    }
+
+    [Fact]
+    public async Task Invalid_disk_health_rows_do_not_discard_valid_volume_evidence()
+    {
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        await Save(fixture, "disk", Now, 0, new
+        {
+            Volumes = new[] { new { RootPath = "C:\\", VolumeLabel = "System", FileSystem = "NTFS",
+                CapacityBytes = 100L, UsedBytes = 40L, FreeBytes = 60L, UsedPercent = 40d } },
+            Health = new object?[]
+            {
+                null,
+                new { DeviceId = "PhysicalDrive 0", Status = "NoFailurePredicted", FailureCode = (string?)null },
+                new { DeviceId = "PhysicalDrive0", Status = "NoFailurePredicted", FailureCode = (string?)null }
+            }
+        });
+
+        var view = await Read<DashboardSnapshot>(fixture, "overview", new { });
+
+        Assert.Single(view.Disks);
+        Assert.Single(view.DiskHealth??[]);
+        Assert.Equal("partial", view.DiskHealthState?.Status);
+        Assert.Equal("incomplete_sample", view.DiskHealthState?.Reason);
+    }
+
+    [Fact]
+    public async Task Unavailable_disk_health_rows_are_not_reported_as_available()
+    {
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        await Save(fixture, "disk", Now, 0, new
+        {
+            Volumes = new[] { new { RootPath = "C:\\", VolumeLabel = "System", FileSystem = "NTFS",
+                CapacityBytes = 100L, UsedBytes = 40L, FreeBytes = 60L, UsedPercent = 40d } },
+            Health = new[] { new { DeviceId = "PhysicalDrive0", Status = "DeviceUnavailable", FailureCode = (string?)null } }
+        });
+
+        var view = await Read<DashboardSnapshot>(fixture, "overview", new { });
+
+        Assert.Equal("unavailable", view.DiskHealthState?.Status);
+        Assert.Equal("smart_health_unavailable", view.DiskHealthState?.Reason);
+    }
+
+    [Fact]
+    public async Task Malformed_health_with_only_unavailable_rows_is_not_reported_as_partial_coverage()
+    {
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        await Save(fixture, "disk", Now, 0, new
+        {
+            Volumes = new[] { new { RootPath = "C:\\", VolumeLabel = "System", FileSystem = "NTFS",
+                CapacityBytes = 100L, UsedBytes = 40L, FreeBytes = 60L, UsedPercent = 40d } },
+            Health = new object?[]
+            {
+                null,
+                new { DeviceId = "PhysicalDrive0", Status = "DeviceUnavailable", FailureCode = (string?)null }
+            }
+        });
+
+        var view = await Read<DashboardSnapshot>(fixture, "overview", new { });
+
+        Assert.Single(view.Disks);
+        Assert.Single(view.DiskHealth??[]);
+        Assert.Equal("unavailable", view.DiskHealthState?.Status);
+        Assert.Equal("invalid_sample", view.DiskHealthState?.Reason);
+    }
+
+    [Fact]
+    public async Task Disk_health_is_bounded_to_64_canonical_rows()
+    {
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        await Save(fixture, "disk", Now, 0, new
+        {
+            Volumes = new[] { new { RootPath = "C:\\", VolumeLabel = "System", FileSystem = "NTFS",
+                CapacityBytes = 100L, UsedBytes = 40L, FreeBytes = 60L, UsedPercent = 40d } },
+            Health = Enumerable.Range(0, 64).Select(index => new
+            {
+                DeviceId = "PhysicalDrive" + index,
+                Status = "NoFailurePredicted",
+                FailureCode = (string?)null
+            }).ToArray()
+        });
+
+        var view = await Read<DashboardSnapshot>(fixture, "overview", new { });
+
+        Assert.Equal(64, view.DiskHealth?.Count);
+        Assert.Equal("available", view.DiskHealthState?.Status);
+    }
+
+    [Fact]
+    public async Task Over_limit_disk_health_preserves_volume_data_and_marks_coverage_incomplete()
+    {
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        await Save(fixture, "disk", Now, 0, new
+        {
+            Volumes = new[] { new { RootPath = "C:\\", VolumeLabel = "System", FileSystem = "NTFS",
+                CapacityBytes = 100L, UsedBytes = 40L, FreeBytes = 60L, UsedPercent = 40d } },
+            Health = Enumerable.Range(0, 65).Select(index => new
+            {
+                DeviceId = "PhysicalDrive" + (index % 64),
+                Status = "NoFailurePredicted",
+                FailureCode = (string?)null
+            }).ToArray()
+        });
+
+        var view = await Read<DashboardSnapshot>(fixture, "overview", new { });
+
+        Assert.Single(view.Disks);
+        Assert.Equal(64, view.DiskHealth?.Count);
+        Assert.Equal("partial", view.DiskHealthState?.Status);
+        Assert.Equal("incomplete_sample", view.DiskHealthState?.Reason);
+    }
+
+    [Fact]
+    public async Task Conflicting_disk_health_rows_do_not_appear_as_complete_evidence()
+    {
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        await Save(fixture, "disk", Now, 0, new
+        {
+            Volumes = new[] { new { RootPath = "C:\\", VolumeLabel = "System", FileSystem = "NTFS",
+                CapacityBytes = 100L, UsedBytes = 40L, FreeBytes = 60L, UsedPercent = 40d } },
+            Health = new[]
+            {
+                new { DeviceId = "PhysicalDrive0", Status = "FailurePredicted", FailureCode = "smart_failure_predicted" },
+                new { DeviceId = "PhysicalDrive0", Status = "NoFailurePredicted", FailureCode = (string?)null }
+            }
+        });
+
+        var view = await Read<DashboardSnapshot>(fixture, "overview", new { });
+
+        Assert.Single(view.Disks);
+        Assert.Empty(view.DiskHealth??[]);
+        Assert.Equal("unavailable", view.DiskHealthState?.Status);
+        Assert.Equal("invalid_sample", view.DiskHealthState?.Reason);
+    }
+
+    [Fact]
     public async Task Legacy_ram_zero_requires_matching_raw_bytes_in_history()
     {
         await using var fixture = await OperatingModeTests.Fixture.Create();

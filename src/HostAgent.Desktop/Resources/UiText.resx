@@ -1410,6 +1410,9 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data xml:space="preserve" name="SmartNoFailurePredicted"><value>{0}: no failure predicted by this interface. This is not a full hardware health check.</value></data>
   <data xml:space="preserve" name="SmartNotRead"><value>SMART has not been queried in this session.</value></data>
   <data xml:space="preserve" name="SmartPredictionUnavailable"><value>SMART prediction is unavailable with this device, driver or account. This does not establish disk health.</value></data>
+  <data xml:space="preserve" name="SmartPredictionStale"><value>SMART prediction data is stale and is not shown as current evidence.</value></data>
+  <data xml:space="preserve" name="SmartPredictionInvalid"><value>SMART prediction data was invalid. Disk capacity evidence remains separate.</value></data>
+  <data xml:space="preserve" name="SmartPredictionPartial"><value>SMART prediction coverage is partial; unavailable devices are not shown as healthy.</value></data>
   <data name="WinAdminTitle" xml:space="preserve"><value>Windows administration</value></data>
   <data name="WinAdminIntro" xml:space="preserve"><value>Inspect processes, services, disks, network adapters and recent system errors here. File maintenance opens in Host Agent.</value></data>
   <data name="WinGroupNetwork" xml:space="preserve"><value>Network</value></data>
