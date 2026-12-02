@@ -3,9 +3,9 @@ using System.Runtime.InteropServices;
 
 namespace HostAgent.Infrastructure.Collectors;
 
-internal sealed record LocalFirewallProfile(string Profile, bool? LocalEnabled, string State, string? Reason);
+public sealed record LocalFirewallProfile(string Profile, bool? LocalEnabled, string State, string? Reason);
 
-internal sealed record LocalFirewallPosture(
+public sealed record LocalFirewallPosture(
     string Source, DateTimeOffset ObservedAtUtc, string Scope, string State, string? Reason,
     int? ActiveProfileMask, IReadOnlyList<LocalFirewallProfile> Profiles);
 
@@ -15,9 +15,9 @@ internal interface ILocalFirewallPolicy : IDisposable
     bool ReadLocalEnabled(int profile);
 }
 
-internal sealed class WindowsFirewallPostureReader
+public sealed class WindowsFirewallPostureReader
 {
-    private const string Source = "windows_firewall_inetfwpolicy2";
+    public const string Source = "windows_firewall_inetfwpolicy2";
     private const string Scope = "local_settings";
     private const int KnownProfileMask = 0x7;
     private static readonly (int Flag, string Name)[] KnownProfiles =
@@ -26,7 +26,7 @@ internal sealed class WindowsFirewallPostureReader
     private readonly Func<ILocalFirewallPolicy> _openPolicy;
     private readonly TimeProvider _clock;
 
-    internal WindowsFirewallPostureReader() : this(() => new ComFirewallPolicy(), TimeProvider.System) { }
+    public WindowsFirewallPostureReader() : this(() => new ComFirewallPolicy(), TimeProvider.System) { }
 
     internal WindowsFirewallPostureReader(Func<ILocalFirewallPolicy> openPolicy, TimeProvider clock)
     {
@@ -34,7 +34,7 @@ internal sealed class WindowsFirewallPostureReader
         _clock = clock;
     }
 
-    internal LocalFirewallPosture Read()
+    public LocalFirewallPosture Read()
     {
         var observedAt = _clock.GetUtcNow();
         try

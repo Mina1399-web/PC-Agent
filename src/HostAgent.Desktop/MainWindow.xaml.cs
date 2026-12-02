@@ -49,6 +49,7 @@ public partial class MainWindow:Window
     private Func<string>? _comparisonText;
     private DashboardSnapshot? _renderedView;
     private ViewDefenderStatus? _defenderStatus;
+    private ViewFirewallPosture? _firewallPosture;
     private string _renderedState="disconnected";
     private string T(string source, params object?[] args) => Localization.Text(source, args);
     private LocalizedMessages Messages => new(Localization);
@@ -198,7 +199,9 @@ public partial class MainWindow:Window
         if(!await _reading.WaitAsync(0))return;
         RefreshButton.IsEnabled=false;
         _defenderStatus=null;
+        _firewallPosture=null;
         RenderDefenderStatus();
+        RenderFirewallPosture();
         try
         {
             await _controller.RefreshAsync(_closing.Token);
@@ -210,6 +213,8 @@ public partial class MainWindow:Window
             {
                 _defenderStatus=await _controller.ReadAsync<ViewDefenderStatus>("defender-status",new{},_closing.Token);
                 RenderDefenderStatus();
+                _firewallPosture=await _controller.ReadAsync<ViewFirewallPosture>("firewall-posture",new{},_closing.Token);
+                RenderFirewallPosture();
                 _cpuHistory=await _controller.ReadAsync<ViewMetric[]>("history",new{metric="cpu"},_closing.Token)??[];
                 _memoryHistory=await _controller.ReadAsync<ViewMetric[]>("history",new{metric="memory"},_closing.Token)??[];
                 DrawChart();
@@ -243,6 +248,7 @@ public partial class MainWindow:Window
                 SystemCpuText.Text=SystemMemoryText.Text=SystemUptimeText.Text=SystemIncidentCountText.Text="—";
                 SystemEvidenceMetaText.Text=T("DesignEvidenceSourceUnavailable");
                 _defenderStatus=null; RenderDefenderStatus();
+                _firewallPosture=null; RenderFirewallPosture();
                 DisksGrid.ItemsSource=ProcessGrid.ItemsSource=HealthGrid.ItemsSource=ServicesGrid.ItemsSource=null;
                 RenderIncidentOverview(null, replaceRows);
                 SetEmptyStates(null);
@@ -270,6 +276,7 @@ public partial class MainWindow:Window
             SystemIncidentCountText.Text=IncidentCountText.Text;
             SystemEvidenceMetaText.Text=T("DesignEvidenceSourceAndTime",view.GeneratedAtUtc.ToLocalTime());
             RenderDefenderStatus();
+            RenderFirewallPosture();
             NetworkText.Text=view.ConnectedAdapters is >=0 and {} count && (view.DataState?.Network.HasCurrentData(now)??true)
                 ?T("NetworkActiveAdaptersThisDoesNotVerifyInternetAccess",count):T("NetworkDataUnavailable");
             if(view.DataState?.Network is {Status:not "available"} networkState)
@@ -325,6 +332,53 @@ public partial class MainWindow:Window
         "waiting_for_sample" => "DefenderReasonWaitingForSample",
         "read_timeout" or "timeout" => "DefenderReasonReadTimeout",
         _ => "DefenderReasonUnavailable"
+    });
+    private void RenderFirewallPosture()
+    {
+       var posture = _firewallPosture;
+       var now = DateTimeOffset.UtcNow;
+       var state = posture?.State;
+       if (posture is not null && posture.ObservedAtUtc is not { })
+           state = "unavailable";
+       else if (posture?.ObservedAtUtc is { } observed &&
+           (observed > now || now - observed > TimeSpan.FromMinutes(15)))
+           state = "stale";
+       FirewallStatusText.Text = T(state switch
+       {
+           "available" => "FirewallStatusAvailable",
+           "partial" => "FirewallStatusPartial",
+           "access_denied" => "FirewallStatusAccessDenied",
+           "stale" => "FirewallStatusStale",
+           "unknown" => "FirewallStatusUnknown",
+           _ => "FirewallStatusUnavailable"
+       });
+       var showProfiles = posture is not null && (state is "available" or "partial") && posture.Profiles.Count > 0;
+       FirewallProfilesText.Text = showProfiles
+           ? string.Join(Environment.NewLine, posture!.Profiles.Select(profile =>
+               T("FirewallProfileLine", T("FirewallProfile_" + profile.Profile),
+                   profile.Reason == "access_denied" ? T("FirewallProfileAccessDenied") :
+                   profile.LocalEnabled is true ? T("FirewallProfileEnabled") :
+                   profile.LocalEnabled is false ? T("FirewallProfileDisabled") : T("FirewallProfileUnknown"))))
+           : T("FirewallProfilesUnavailable");
+       FirewallEvidenceMetaText.Text = posture is null
+           ? T("FirewallEvidenceUnavailable")
+           : T("FirewallEvidenceMeta", posture.Source, posture.Scope,
+               posture.ObservedAtUtc?.ToLocalTime().ToString("G", Localization.Culture) ?? T("DataTrustNoTime"),
+               posture.Reason is null ? "" : T("FirewallStatusReason", LocalizeFirewallReason(posture.Reason)));
+    }
+    private string LocalizeFirewallReason(string reason) => T(reason switch
+    {
+       "sample_expired" => "FirewallReasonSampleExpired",
+       "invalid_sample" => "FirewallReasonInvalidSample",
+       "access_denied" => "FirewallReasonAccessDenied",
+       "waiting_for_sample" => "FirewallReasonWaitingForSample",
+       "read_timeout" or "timeout" => "FirewallReasonReadTimeout",
+       "no_active_profiles" => "FirewallReasonNoActiveProfiles",
+       "unknown_profile_bits" => "FirewallReasonUnknownProfileBits",
+       "profile_read_incomplete" => "FirewallReasonProfileReadIncomplete",
+       "service_unavailable" => "FirewallReasonServiceUnavailable",
+       "unsupported_source" => "FirewallReasonUnsupportedSource",
+       _ => "FirewallReasonUnavailable"
     });
     private async void SmartClick(object sender, RoutedEventArgs e)
     {

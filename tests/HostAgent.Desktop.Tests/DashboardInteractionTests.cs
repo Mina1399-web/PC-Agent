@@ -38,6 +38,37 @@ public sealed class DashboardInteractionTests
     });
 
     [Fact]
+    public Task System_card_renders_local_firewall_profile_evidence() => WithWindow((window, view) =>
+    {
+        view.FirewallPosture = new("FW", "local_settings", DateTimeOffset.UtcNow, "partial",
+            "profile_read_incomplete", 5,
+            [new("domain", true, "available", null), new("public", false, "available", null),
+             new("private", null, "unavailable", "access_denied")]);
+        Refresh(window);
+        var status = (TextBlock)window.FindName("FirewallStatusText");
+        var profiles = (TextBlock)window.FindName("FirewallProfilesText");
+        PumpUntil(() => ((Button)window.FindName("RefreshButton")).IsEnabled &&
+            status.Text.Contains(window.Localization.Text("FirewallStatusPartial")));
+        Assert.Contains("Doména: zapnuto", profiles.Text);
+        Assert.Contains("Veřejný: vypnuto", profiles.Text);
+        Assert.Contains(window.Localization.Text("FirewallProfileAccessDenied"), profiles.Text);
+        Assert.Contains(window.Localization.Text("FirewallReasonProfileReadIncomplete"),
+            ((TextBlock)window.FindName("FirewallEvidenceMetaText")).Text);
+    });
+
+    [Fact]
+    public Task System_card_hides_expired_firewall_profile_values() => WithWindow((window, view) =>
+    {
+        view.FirewallPosture = new("FW", "local_settings", DateTimeOffset.UtcNow.AddMinutes(-20), "available",
+            null, 1, [new("domain", true, "available", null)]);
+        Refresh(window);
+        var profiles = (TextBlock)window.FindName("FirewallProfilesText");
+        PumpUntil(() => ((Button)window.FindName("RefreshButton")).IsEnabled &&
+            profiles.Text.Contains(window.Localization.Text("FirewallProfilesUnavailable")));
+        Assert.DoesNotContain("zapnuto", profiles.Text);
+    });
+
+    [Fact]
     public Task System_card_clears_previous_Defender_state_while_refresh_is_pending() => WithWindow((window, view) =>
     {
         var text = (TextBlock)window.FindName("DefenderStatusText");
@@ -871,6 +902,9 @@ public sealed class DashboardInteractionTests
         public ViewMetric[]? MemoryHistory { get; set; }
         public ViewDefenderStatus DefenderStatus { get; set; } =
             new("WMI root\\Microsoft\\Windows\\Defender:MSFT_MpComputerStatus", "active", DateTimeOffset.UtcNow, null, "active", true, true, true);
+        public ViewFirewallPosture FirewallPosture { get; set; } =
+            new("windows_firewall_inetfwpolicy2", "local_settings", DateTimeOffset.UtcNow, "available", null, 1,
+                [new("domain", true, "available", null)]);
         public List<TaskCompletionSource<byte[]>> Details { get; } = [];
         public TaskCompletionSource<byte[]>? PendingOverview {get;set;}
         public bool OverviewDelayed {get;private set;}
@@ -935,6 +969,7 @@ public sealed class DashboardInteractionTests
                     : AdminProtocol.Reply(false, "view_unavailable"),
                 "history" => AdminProtocol.Reply(true, "history", request.Body.GetProperty("metric").GetString()=="memory" ? MemoryHistory??History : History),
                 "defender-status" => AdminProtocol.Reply(true, "defender-status", DefenderStatus),
+                "firewall-posture" => AdminProtocol.Reply(true, "firewall-posture", FirewallPosture),
                 "incident" => Detail("current_evidence"),
                 _ => AdminProtocol.Reply(false, "view_unavailable")
             });

@@ -95,6 +95,9 @@ builder.Services.AddHostedService<DeviceHealthWorker>();
 builder.Services.AddSingleton<WindowsDefenderStatusReader>();
 builder.Services.AddSingleton<DefenderStatusCache>();
 builder.Services.AddHostedService<DefenderStatusWorker>();
+builder.Services.AddSingleton<WindowsFirewallPostureReader>();
+builder.Services.AddSingleton<FirewallPostureCache>();
+builder.Services.AddHostedService<FirewallPostureWorker>();
 ServiceAdministration.Add(builder.Services,serviceSid);
 
 await builder.Build().RunAsync();
