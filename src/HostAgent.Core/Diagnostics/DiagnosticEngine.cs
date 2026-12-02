@@ -17,9 +17,7 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
     private static readonly TimeSpan EventCorrelationWindow = TimeSpan.FromHours(24);
     private const double SustainedCpuThresholdPercent = 85;
     private const double MemoryPressureThresholdPercent = 95;
-    private const double DiskHighThresholdPercent = 95;
     private const double DiskCriticalThresholdPercent = 98;
-    private const long CriticallyLowDiskBytes = 1024L * 1024 * 1024;
 
     public ValueTask<IReadOnlyList<Diagnosis>> EvaluateAsync(
         HostEvidence evidence,
@@ -139,8 +137,8 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
         }
 
         foreach (var volume in evidence.Disk.Volumes
-                     .Where(volume => volume.HasValidCapacity && (volume.UsedPercent >= DiskHighThresholdPercent
-                         || volume.FreeBytes < CriticallyLowDiskBytes))
+                     .Where(volume => volume.HasValidCapacity && (volume.UsedPercent >= DiskSpacePolicy.LowSpaceUsedPercent
+                         || volume.FreeBytes < DiskSpacePolicy.LowSpaceFreeBytes))
                      .OrderByDescending(static volume => volume.UsedPercent))
         {
             var relatedEvents = evidence.EventLog?.Events
@@ -175,7 +173,7 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
                 entry.OccurredAtUtc ?? evidence.SampledAtUtc)));
 
             var critical = volume.UsedPercent >= DiskCriticalThresholdPercent
-                || volume.FreeBytes < CriticallyLowDiskBytes;
+                || volume.FreeBytes < DiskSpacePolicy.LowSpaceFreeBytes;
             diagnoses.Add(CreateDiagnosis(
                 "disk_capacity:" + volume.RootPath.TrimEnd('\\').ToUpperInvariant(),
                 evidence.SampledAtUtc,

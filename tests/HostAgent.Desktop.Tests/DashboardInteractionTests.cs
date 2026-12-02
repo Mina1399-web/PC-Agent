@@ -52,7 +52,7 @@ public sealed class DashboardInteractionTests
         {
             Health=[new("cpu-memory","collector_healthy",false)],
             Incidents=[view.Incident with{Code="windows_bugcheck",AtUtc=now.AddHours(-1)}],
-            Disks=[new("C:",4,100,now)]
+            Disks=[new("C:",2_147_483_648,42_949_672_960,now) { UsedPercent = 95 }]
         };
         Refresh(window);
         Assert.Contains("Pád Windows",((TextBlock)window.FindName("TriageIncidentText")).Text);
@@ -60,7 +60,11 @@ public sealed class DashboardInteractionTests
         Assert.Contains("neprokazuje",((TextBlock)window.FindName("TriageActionText")).Text);
         Assert.Contains("místní služby Host Agent",((TextBlock)window.FindName("TriageEvidenceMetaText")).Text);
         Assert.Contains("Prohlédnout uloženou událost",((Button)window.FindName("TriageActionButton")).Content.ToString());
-        Assert.Contains("4 %",((TextBlock)window.FindName("TriageDiskText")).Text);
+        Assert.Contains("5 %",((TextBlock)window.FindName("TriageDiskText")).Text);
+        Assert.True(view.Snapshot.Disks[0].LowSpaceStatus);
+        view.Snapshot=view.Snapshot with { Disks=[new("C:",2_147_483_648,42_949_672_960,now) { UsedPercent = 94.99 }] };
+        Refresh(window);
+        Assert.Equal(Visibility.Collapsed,((TextBlock)window.FindName("TriageDiskText")).Visibility);
         Assert.Contains("0 z 1",((TextBlock)window.FindName("HealthSummaryText")).Text);
         view.Snapshot=view.Snapshot with{GeneratedAtUtc=now.AddHours(-1)};
         Refresh(window);

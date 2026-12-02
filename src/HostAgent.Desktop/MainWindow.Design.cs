@@ -131,7 +131,7 @@ public partial class MainWindow
         TriageActionButton.Content = T(incident is null ? "DesignReviewRecommendationsButton" : "DesignReviewEvidenceButton");
         TriageActionButton.Tag = incident is null ? DesktopRoute.Recommendations : DesktopRoute.Events;
         System.Windows.Automation.AutomationProperties.SetName(TriageActionButton, (string)TriageActionButton.Content);
-        var disk = view.Disks.Where(x => ViewFreshness.IsFresh(x.AtUtc, now) && x.CapacityBytes > 0 && x.FreeBytes >= 0 && x.FreeBytes <= x.CapacityBytes / 10)
+        var disk = view.Disks.Where(x => ViewFreshness.IsFresh(x.AtUtc, now) && x.LowSpaceStatus == true)
             .OrderBy(x => (double)x.FreeBytes / x.CapacityBytes).FirstOrDefault();
         TriageDiskText.Text = disk is null ? "" : T("DesignLowDisk", disk.Drive, 100d * disk.FreeBytes / disk.CapacityBytes);
         TriageDiskText.Visibility = disk is null ? Visibility.Collapsed : Visibility.Visible;

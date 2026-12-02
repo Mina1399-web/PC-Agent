@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using HostAgent.Core.Models.Incidents;
+using HostAgent.Core.Models.Telemetry;
 
 namespace HostAgent.Core.Dashboard;
 
@@ -14,7 +15,13 @@ public sealed record ViewDiskHistorySeries(string Metric, string Unit, string So
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DateTimeOffset? LatestValidSampleAtUtc { get; init; }
 }
-public sealed record ViewDisk(string Drive, long FreeBytes, long CapacityBytes, DateTimeOffset AtUtc);
+public sealed record ViewDisk(string Drive, long FreeBytes, long CapacityBytes, DateTimeOffset AtUtc)
+{
+    // Older payloads omit this; UsedPercent is optional and can be reconstructed from valid capacity/free values.
+    public bool? IsLowSpace { get; init; }
+    public double? UsedPercent { get; init; }
+    public bool? LowSpaceStatus => DiskSpacePolicy.Classify(IsLowSpace, CapacityBytes, FreeBytes, UsedPercent);
+}
 public sealed record ViewProcess(int Pid, string Name, double? CpuPercent, long? MemoryBytes)
 { public long? StartTimeUtcTicks {get;init;} }
 public sealed record ViewProcessLoad(IReadOnlyList<ViewProcess> TopCpu, IReadOnlyList<ViewProcess> TopRam,
