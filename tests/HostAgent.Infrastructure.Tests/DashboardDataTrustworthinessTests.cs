@@ -78,7 +78,7 @@ public sealed class DashboardDataTrustworthinessTests
                 CapacityBytes = 100L, UsedBytes = 40L, FreeBytes = 60L, UsedPercent = 40d } },
             Health = new[]
             {
-                new { DeviceId = "PhysicalDrive0", Status = "FailurePredicted", FailureCode = "smart_failure_predicted" },
+                new { DeviceId = "PhysicalDrive0", Status = "FailurePredicted", FailureCode = (string?)"smart_failure_predicted" },
                 new { DeviceId = "PhysicalDrive1", Status = "NoFailurePredicted", FailureCode = (string?)null }
             }
         });
@@ -230,7 +230,7 @@ public sealed class DashboardDataTrustworthinessTests
                 CapacityBytes = 100L, UsedBytes = 40L, FreeBytes = 60L, UsedPercent = 40d } },
             Health = new[]
             {
-                new { DeviceId = "PhysicalDrive0", Status = "FailurePredicted", FailureCode = "smart_failure_predicted" },
+                new { DeviceId = "PhysicalDrive0", Status = "FailurePredicted", FailureCode = (string?)"smart_failure_predicted" },
                 new { DeviceId = "PhysicalDrive0", Status = "NoFailurePredicted", FailureCode = (string?)null }
             }
         });
