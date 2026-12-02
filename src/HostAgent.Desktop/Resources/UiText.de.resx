@@ -1414,6 +1414,11 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data xml:space="preserve" name="DiskIoEvidenceNotRecorded"><value>Für diese Stichprobe wurde keine Datenträger-I/O-Diagnose aufgezeichnet.</value></data>
   <data xml:space="preserve" name="DiskIoEvidenceInvalid"><value>Die Datenträger-I/O-Diagnose war ungültig und wird nicht als aktueller Nachweis angezeigt.</value></data>
   <data xml:space="preserve" name="DiskIoEvidenceUnavailable"><value>Datenträger-I/O-Diagnose nicht verfügbar; der Datenträgerzustand ist damit nicht bestätigt.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceStale"><value>Die Datenträger-I/O-Diagnose ist veraltet und wird nicht als aktueller Nachweis angezeigt.</value></data>
+  <data xml:space="preserve" name="DiskIoRecordStatus"><value>{0}/{1}: nativer Status {2}</value></data>
+  <data xml:space="preserve" name="DiskIoRecordDataStatus"><value>Datenstatus {0}</value></data>
+  <data xml:space="preserve" name="DiskIoRecordFinite"><value>endlicher Wert</value></data>
+  <data xml:space="preserve" name="DiskIoRecordNonFinite"><value>nicht-endlicher Wert</value></data>
   <data name="WinAdminTitle" xml:space="preserve"><value>Windows-Verwaltung</value></data>
   <data name="WinAdminIntro" xml:space="preserve"><value>Hier können Sie Prozesse, Dienste, Datenträger, Netzwerkadapter und aktuelle Systemfehler prüfen. Die Dateiwartung wird in Host Agent geöffnet.</value></data>
   <data name="WinGroupNetwork" xml:space="preserve"><value>Netzwerk</value></data>

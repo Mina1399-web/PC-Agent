@@ -17,6 +17,41 @@ namespace HostAgent.Desktop.Tests;
 public sealed class DashboardUiTests
 {
     [Fact]
+    public async Task Disk_io_evidence_requires_fresh_sample_and_preserves_native_metadata()
+    {
+        await StaTest.RunAsync(() =>
+        {
+            var now = DateTimeOffset.UtcNow;
+            var stale = false;
+            var fresh = new ViewDiskIoDiagnostics(now, "available",
+                [new("format_value", "read", 0, 7, false)]);
+            var staleSample = fresh with { AtUtc = now.AddMinutes(-4) };
+            var view = new DashboardSnapshot(now, "Shadow", true, false, null, null, null,
+                [], [], [], null, [], [], [], [])
+            {
+                DiskIoDiagnostics = fresh
+            };
+            var controller = new DashboardController((payload, _) =>
+                ValueTask.FromResult(ViewProtocol.Parse(payload).Command == "overview"
+                    ? AdminProtocol.Reply(true, "overview", view with { DiskIoDiagnostics = stale ? staleSample : fresh })
+                    : AdminProtocol.Reply(true, "history", Array.Empty<ViewMetric>())));
+            var window = new MainWindow(controller, TestLocalization.Czech());
+            try
+            {
+                window.Show();
+                var evidence = (TextBlock)window.FindName("DiskIoEvidenceText");
+                PumpUntil(() => evidence.Text.Contains("stav dat 7"));
+                Assert.Contains("nekonečná nebo nečíselná hodnota", evidence.Text);
+                stale = true;
+                ((Button)window.FindName("RefreshButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                PumpUntil(() => evidence.Text.Contains("zastaralá"));
+                Assert.DoesNotContain("stav dat 7", evidence.Text);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
     public async Task Unavailable_memory_and_denied_service_list_render_their_own_data_state()
     {
         await StaTest.RunAsync(() =>
