@@ -1380,6 +1380,8 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data xml:space="preserve" name="SystemCpuCounterUnavailable"><value>Celkové využití CPU se nepodařilo změřit.</value></data>
   <data xml:space="preserve" name="GlobalMemoryStatusUnavailable"><value>Celkové využití paměti se nepodařilo změřit.</value></data>
   <data xml:space="preserve" name="ServiceCatalogUnavailable"><value>Seznam služeb Windows se nepodařilo načíst.</value></data>
+  <data xml:space="preserve" name="ServiceListWasLimited"><value>Seznam služeb Windows byl omezen a neobsahuje všechny služby.</value></data>
+  <data xml:space="preserve" name="ServiceListTruncated"><value>Seznam služeb Windows byl omezen a neobsahuje všechny služby.</value></data>
   <data xml:space="preserve" name="SomeServiceStartModesUnavailable"><value>Způsob spouštění některých služeb není dostupný.</value></data>
   <data xml:space="preserve" name="SomeServiceStatesUnavailable"><value>Aktuální stav některých služeb není dostupný.</value></data>
   <data xml:space="preserve" name="AdditionalReportedReason"><value>Další hlášený důvod: {0}</value></data>

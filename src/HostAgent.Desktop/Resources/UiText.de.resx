@@ -1380,6 +1380,8 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data xml:space="preserve" name="SystemCpuCounterUnavailable"><value>Die gesamte CPU-Auslastung konnte nicht gemessen werden.</value></data>
   <data xml:space="preserve" name="GlobalMemoryStatusUnavailable"><value>Die gesamte Speichernutzung konnte nicht gemessen werden.</value></data>
   <data xml:space="preserve" name="ServiceCatalogUnavailable"><value>Die Windows-Dienstliste konnte nicht geladen werden.</value></data>
+  <data xml:space="preserve" name="ServiceListWasLimited"><value>Die Windows-Dienstliste wurde begrenzt und enthält nicht alle Dienste.</value></data>
+  <data xml:space="preserve" name="ServiceListTruncated"><value>Die Windows-Dienstliste wurde begrenzt und enthält nicht alle Dienste.</value></data>
   <data xml:space="preserve" name="SomeServiceStartModesUnavailable"><value>Der Starttyp einiger Dienste ist nicht verfügbar.</value></data>
   <data xml:space="preserve" name="SomeServiceStatesUnavailable"><value>Der aktuelle Status einiger Dienste ist nicht verfügbar.</value></data>
   <data xml:space="preserve" name="AdditionalReportedReason"><value>Zusätzlicher gemeldeter Grund: {0}</value></data>

@@ -49,6 +49,7 @@ public sealed class DashboardDataTrustworthinessTests
     [InlineData(null, 0, "available", null)]
     [InlineData("service_catalog_access_denied", 0, "unavailable", "access_denied")]
     [InlineData("some_service_states_unavailable", 1, "partial", "incomplete_sample")]
+    [InlineData("service_list_truncated", 1, "partial", "incomplete_sample")]
     public async Task Empty_service_list_is_distinct_from_denied_and_partial_reads(
         string? warning, int rows, string status, string? reason)
     {

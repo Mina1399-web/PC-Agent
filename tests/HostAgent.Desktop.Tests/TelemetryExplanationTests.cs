@@ -48,6 +48,12 @@ public sealed class TelemetryExplanationTests
         Assert.DoesNotContain("Celkové využití CPU", Explain(new[] { "process_cpu_time_access_denied" }));
     }
 
+    [Fact]
+    public void Service_truncation_has_a_specific_explanation()
+    {
+        Assert.Contains("Seznam služeb Windows byl omezen", Explain(new[] { "service_list_truncated" }));
+    }
+
     [Theory]
     [InlineData("en", "CPU time for some processes")]
     [InlineData("de", "CPU-Zeit einiger Prozesse")]

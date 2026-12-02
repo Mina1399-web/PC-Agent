@@ -73,7 +73,7 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                         "volume_metrics_access_denied", "volume_metrics_invalid", "volume_not_ready", "volume_metrics_unavailable");
                     var processState=ProcessRamState(process,ramProcesses?.Length);
                     var serviceState=ListState(process, services?.Length, process.Value?.Services?.Count, "services",
-                        "service_catalog_access_denied", "service_catalog_unavailable", "some_service_states_unavailable",
+                        "service_catalog_access_denied", "service_catalog_unavailable", "service_list_truncated", "some_service_states_unavailable",
                         "some_service_start_modes_unavailable","some_service_triggers_unavailable");
                     if(serviceState.Status=="available" && services?.Any(x=>x.Status==HostServiceStatus.Unknown || !Enum.IsDefined(x.Status))==true)
                         serviceState=serviceState with {Status="partial",Reason="incomplete_sample"};

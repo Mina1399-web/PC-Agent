@@ -60,6 +60,7 @@ public sealed class HealthStabilizationTests
     [Theory]
     [InlineData("some_service_start_modes_unavailable")]
     [InlineData("some_service_triggers_unavailable")]
+    [InlineData("service_list_truncated")]
     public void Partial_service_metadata_health_exposes_the_bounded_reason(string warning)
     {
         var health = new AgentRuntimeHealth();
