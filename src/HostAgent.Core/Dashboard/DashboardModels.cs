@@ -35,6 +35,12 @@ public sealed record ViewIncident(string Id, string State, string Code, int Conf
     public DateTimeOffset? CreatedAtUtc { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DateTimeOffset? UpdatedAtUtc { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? OccurrenceStartedAtUtc { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? ResolvedAtUtc { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? RecoveryDurationSeconds { get; init; }
 }
 public sealed record ViewIncidentPage(IReadOnlyList<ViewIncident> Rows, IncidentHistoryCursor? Next);
 public sealed record ViewHealth(string Component, string Code, bool Degraded, IReadOnlyList<string>? Reasons = null)

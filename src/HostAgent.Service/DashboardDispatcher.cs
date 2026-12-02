@@ -473,7 +473,13 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
         =>(await store.ReadIncidentSummariesAsync(20,token)).Select(Project).ToArray();
     private static ViewIncident Project(Incident x)=>new(x.IncidentId,x.State.ToString(),SafeCause(x.LatestDiagnosis.ProbableRootCause.Code),
         x.LatestDiagnosis.Confidence,x.LatestDiagnosis.Severity.ToString(),x.LatestDiagnosis.ObservedAtUtc,x.RecurrenceCount)
-        {AffectedService=SafeAffectedService(x.LatestDiagnosis.ProbableRootCause.Code,x.LatestDiagnosis.ProbableRootCause.Subject)};
+        {
+            AffectedService=SafeAffectedService(x.LatestDiagnosis.ProbableRootCause.Code,x.LatestDiagnosis.ProbableRootCause.Subject),
+            OccurrenceStartedAtUtc=x.OccurrenceStartedAtUtc,
+            ResolvedAtUtc=x.ResolvedAtUtc,
+            RecoveryDurationSeconds=x.RecoveryDuration is { } duration
+                ? duration.TotalSeconds : null
+        };
     private static bool ValidDrive(string? name)=>name is {Length:2 or 3} && char.IsAsciiLetter(name[0]) && name[1]==':' && (name.Length==2||name[2]=='\\');
     private static string SafeName(string value)=>new(value.Take(64).Select(c=>char.IsAsciiLetterOrDigit(c)||c is '.' or '-' or '_'?c:'_').ToArray());
     private static bool IsCrash(string value)=>value=="windows_bugcheck"||value.StartsWith("bugcheck_",StringComparison.Ordinal);

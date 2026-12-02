@@ -52,6 +52,27 @@ public sealed class IncidentEngineTests
         Assert.Equal(current.IncidentId, reopened.IncidentId);
         Assert.Equal(IncidentLifecycleState.Detected, reopened.State);
         Assert.Equal(2, reopened.RecurrenceCount);
+        Assert.Null(reopened.ResolvedAtUtc);
+        Assert.Null(reopened.RecoveryDuration);
+    }
+
+    [Fact]
+    public async Task Resolution_records_observed_recovery_time_without_inventing_legacy_timing()
+    {
+        var engine = new HostAgent.Core.Diagnostics.IncidentEngine();
+        var incident = await engine.ApplyAsync(Diagnosis(Now), Snapshot(Now));
+
+        var resolved = await engine.TransitionAsync(incident.IncidentId, IncidentLifecycleState.Resolved,
+            Snapshot(Now.AddMinutes(7)));
+
+        Assert.Equal(Now.AddMinutes(7), resolved.ResolvedAtUtc);
+        Assert.Equal(TimeSpan.FromMinutes(7), resolved.RecoveryDuration);
+
+        var legacy = resolved with { ResolvedAtUtc = null };
+        engine.Restore([legacy]);
+        var restored = (await engine.TransitionAsync(legacy.IncidentId, IncidentLifecycleState.Resolved,
+            Snapshot(Now.AddMinutes(7))));
+        Assert.Null(restored.RecoveryDuration);
     }
 
     [Theory]
