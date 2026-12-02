@@ -13,7 +13,8 @@ namespace HostAgent.Service;
 
 public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceConfiguration configuration,AgentRuntimeHealth health,
     TimeProvider clock,Action<DashboardDispatchDiagnostic>? reportDiagnostic=null, HardwareInventoryCache? hardwareInventory=null, DeviceHealthCache? deviceHealth=null,
-    DefenderStatusCache? defenderStatus=null, FirewallPostureCache? firewallPosture=null)
+    DefenderStatusCache? defenderStatus=null, FirewallPostureCache? firewallPosture=null,
+    SecureBootStatusCache? secureBootStatus=null)
 {
     public async ValueTask<byte[]> DispatchAsync(byte[] payload,CancellationToken token)
     {
@@ -33,6 +34,10 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                     return Reply("serialize_firewall_posture", true, "firewall-posture",
                         firewallPosture?.Read(now) ?? new ViewFirewallPosture(WindowsFirewallPostureReader.Source,
                             "local_settings", null, "unavailable", "waiting_for_sample", null, []));
+                case "secure-boot-status":
+                    return Reply("serialize_secure_boot_status", true, "secure-boot-status",
+                        secureBootStatus?.Read(now) ?? new ViewSecureBootStatus(WindowsSecureBootStatusReader.Source,
+                            "unavailable", null, "waiting_for_sample", null, null));
                 case "hardware-inventory":
                     var category = request.Body.GetProperty("category").GetString()!;
                     var inventory = hardwareInventory?.Read(category, now)

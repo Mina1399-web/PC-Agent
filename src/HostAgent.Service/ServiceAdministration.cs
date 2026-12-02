@@ -24,7 +24,7 @@ public static class ServiceAdministration
                         logger.LogWarning("View dispatch stage {Stage} took {ElapsedMilliseconds} ms.",
                             value.Stage,value.ElapsedMilliseconds);
                 }, sp.GetService<HardwareInventoryCache>(), sp.GetService<DeviceHealthCache>(), sp.GetService<DefenderStatusCache>(),
-                sp.GetService<FirewallPostureCache>());
+                sp.GetService<FirewallPostureCache>(), sp.GetService<SecureBootStatusCache>());
         });
         services.AddHostedService(sp=>
         {

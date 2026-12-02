@@ -51,6 +51,8 @@ public sealed record ViewDefenderStatus(string Source, string State, DateTimeOff
 public sealed record ViewFirewallProfile(string Profile, bool? LocalEnabled, string State, string? Reason);
 public sealed record ViewFirewallPosture(string Source, string Scope, DateTimeOffset? ObservedAtUtc,
     string State, string? Reason, int? ActiveProfileMask, IReadOnlyList<ViewFirewallProfile> Profiles);
+public sealed record ViewSecureBootStatus(string Source, string State, DateTimeOffset? ObservedAtUtc,
+    string? Reason, bool? Enabled, bool? Capable);
 public sealed record ViewEvidence(string Source, double? Value, DateTimeOffset AtUtc);
 public sealed record ViewIncidentDetail(ViewIncident Incident, string ConfidenceScope, IReadOnlyList<ViewEvidence> Evidence, bool Truncated);
 public sealed record ViewEvent(int EventId, long? RecordId, DateTimeOffset AtUtc, uint? BugCheckCode, string? DumpFileName);
