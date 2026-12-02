@@ -352,8 +352,9 @@ public partial class MainWindow:Window
            "unknown" => "FirewallStatusUnknown",
            _ => "FirewallStatusUnavailable"
        });
-       FirewallProfilesText.Text = state is "available" or "partial" && posture?.Profiles.Count > 0
-           ? string.Join(Environment.NewLine, posture.Profiles.Select(profile =>
+       var showProfiles = posture is not null && (state is "available" or "partial") && posture.Profiles.Count > 0;
+       FirewallProfilesText.Text = showProfiles
+           ? string.Join(Environment.NewLine, posture!.Profiles.Select(profile =>
                T("FirewallProfileLine", T("FirewallProfile_" + profile.Profile),
                    profile.Reason == "access_denied" ? T("FirewallProfileAccessDenied") :
                    profile.LocalEnabled is true ? T("FirewallProfileEnabled") :
