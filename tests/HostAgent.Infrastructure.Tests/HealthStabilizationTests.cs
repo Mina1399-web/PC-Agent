@@ -92,6 +92,25 @@ public sealed class HealthStabilizationTests
     }
 
     [Fact]
+    public void Unavailable_event_log_health_preserves_allowlisted_evidence_reason()
+    {
+        var health = new AgentRuntimeHealth();
+        health.SetCollectors([new CollectorCycleResult(
+            "event-log",
+            CollectorCycleStatus.Unavailable,
+            "collector_unavailable",
+            1,
+            DateTimeOffset.UtcNow.AddMinutes(1))
+        { WarningCodes = ["event_log_system_access_denied", "synthetic-sensitive-error"] }]);
+
+        var component = Assert.Single(health.Snapshot(), value => value.Component == "event-log");
+        Assert.True(component.Degraded);
+        Assert.Equal("collector_unavailable", component.Code);
+        Assert.Equal(new[] { "event_log_system_access_denied" }, component.Reasons);
+        Assert.DoesNotContain("synthetic-sensitive-error", JsonSerializer.Serialize(health.Snapshot()));
+    }
+
+    [Fact]
     public void Aggregate_health_reports_partial_availability_when_some_collectors_succeed()
     {
         var health = new AgentRuntimeHealth();
