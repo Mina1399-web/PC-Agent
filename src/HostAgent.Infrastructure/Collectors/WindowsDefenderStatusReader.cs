@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace HostAgent.Infrastructure.Collectors;
 
-internal sealed record DefenderStatus(
+public sealed record DefenderStatus(
     string Source, DateTimeOffset ObservedAtUtc, string State, string? Reason,
     bool? AntimalwareServiceEnabled, string? RunningMode, bool? RealTimeProtectionEnabled,
     bool? OnAccessProtectionEnabled);
@@ -12,9 +12,9 @@ internal sealed record DefenderStatusProperties(
     object? AntimalwareServiceEnabled, object? RunningMode, object? RealTimeProtectionEnabled,
     object? OnAccessProtectionEnabled);
 
-internal sealed class WindowsDefenderStatusReader
+public sealed class WindowsDefenderStatusReader
 {
-    internal const string Source = @"WMI root\Microsoft\Windows\Defender:MSFT_MpComputerStatus";
+    public const string Source = @"WMI root\Microsoft\Windows\Defender:MSFT_MpComputerStatus";
     private const string Namespace = @"\\.\root\Microsoft\Windows\Defender";
     private const string StatusFields = "AMServiceEnabled, RealTimeProtectionEnabled, OnAccessProtectionEnabled";
     private static readonly TimeSpan MaximumWait = TimeSpan.FromSeconds(3);
@@ -25,7 +25,7 @@ internal sealed class WindowsDefenderStatusReader
     private readonly TimeSpan _maximumWait;
     private Task<DefenderStatus>? _pending;
 
-    internal WindowsDefenderStatusReader() : this(ReadProperties, TimeProvider.System, MaximumWait) { }
+    public WindowsDefenderStatusReader() : this(ReadProperties, TimeProvider.System, MaximumWait) { }
 
     internal WindowsDefenderStatusReader(
         Func<DefenderStatusProperties?> readProperties, TimeProvider clock, TimeSpan maximumWait)
@@ -35,7 +35,7 @@ internal sealed class WindowsDefenderStatusReader
         _maximumWait = maximumWait;
     }
 
-    internal async ValueTask<DefenderStatus> ReadAsync(CancellationToken cancellationToken = default)
+    public async ValueTask<DefenderStatus> ReadAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var observedAt = _clock.GetUtcNow();
@@ -76,14 +76,20 @@ internal sealed class WindowsDefenderStatusReader
                 "EDR Block Mode" => "edr_block",
                 _ => null
             };
+            var complete = service is true && mode is not null && realtime is not null && onAccess is not null;
+            var passive = mode is "passive" or "side_by_side_passive";
             var state = service is false
                 ? "disabled"
-                : service is not null && realtime is not null && onAccess is not null && mode is not null
+                : complete && (passive || realtime is true && onAccess is true)
                     ? "available"
                     : service is not null || realtime is not null || onAccess is not null || mode is not null
                         ? "partial" : "unknown";
             return new(Source, observedAt, state,
-                state is "available" or "disabled" ? null : "status_fields_missing_or_invalid",
+                state is "available" or "disabled"
+                    ? null
+                    : realtime is false || onAccess is false
+                        ? "protection_not_enabled"
+                        : "status_fields_missing_or_invalid",
                 service, mode, realtime, onAccess);
         }
         catch (Exception error) when (error is ManagementException or COMException or UnauthorizedAccessException

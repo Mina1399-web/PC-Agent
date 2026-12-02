@@ -45,6 +45,9 @@ public sealed record ViewIncident(string Id, string State, string Code, int Conf
 public sealed record ViewIncidentPage(IReadOnlyList<ViewIncident> Rows, IncidentHistoryCursor? Next);
 public sealed record ViewHealth(string Component, string Code, bool Degraded, IReadOnlyList<string>? Reasons = null)
 { public string ReasonSummary => string.Join(", ", Reasons ?? Array.Empty<string>()); }
+public sealed record ViewDefenderStatus(string Source, string State, DateTimeOffset? ObservedAtUtc, string? Reason,
+    string? RunningMode, bool? AntimalwareServiceEnabled, bool? RealTimeProtectionEnabled,
+    bool? OnAccessProtectionEnabled);
 public sealed record ViewEvidence(string Source, double? Value, DateTimeOffset AtUtc);
 public sealed record ViewIncidentDetail(ViewIncident Incident, string ConfidenceScope, IReadOnlyList<ViewEvidence> Evidence, bool Truncated);
 public sealed record ViewEvent(int EventId, long? RecordId, DateTimeOffset AtUtc, uint? BugCheckCode, string? DumpFileName);

@@ -14,6 +14,55 @@ namespace HostAgent.Desktop.Tests;
 public sealed class DashboardInteractionTests
 {
     [Fact]
+    public Task System_card_renders_truthful_Defender_states() => WithWindow((window, view) =>
+    {
+        var text = (TextBlock)window.FindName("DefenderStatusText");
+        var refresh = (Button)window.FindName("RefreshButton");
+        PumpUntil(() => refresh.IsEnabled && text.Text.Contains("Aktivní"));
+        view.DefenderStatus = new("WMI", "passive", DateTimeOffset.UtcNow, null, "passive", true, false, false);
+        Refresh(window);
+        PumpUntil(() => refresh.IsEnabled && text.Text == "Pasivní režim");
+        view.DefenderStatus = new("WMI", "access_denied", DateTimeOffset.UtcNow, "access_denied", null, null, null, null);
+        Refresh(window);
+        PumpUntil(() => refresh.IsEnabled && text.Text.Contains("odepřen"));
+        Assert.Contains(window.Localization.Text("DefenderReasonAccessDenied"),
+            ((TextBlock)window.FindName("DefenderEvidenceMetaText")).Text);
+        Assert.DoesNotContain("access_denied",
+            ((TextBlock)window.FindName("DefenderEvidenceMetaText")).Text);
+        view.DefenderStatus = new("WMI", "stale", DateTimeOffset.UtcNow.AddMinutes(-20), "sample_expired", null, true, true, true);
+        Refresh(window);
+        PumpUntil(() => refresh.IsEnabled && text.Text.Contains("zastaralý"));
+        Assert.DoesNotContain("Aktivní", text.Text);
+        Assert.Contains(window.Localization.Text("DefenderReasonSampleExpired"),
+            ((TextBlock)window.FindName("DefenderEvidenceMetaText")).Text);
+    });
+
+    [Fact]
+    public Task System_card_clears_previous_Defender_state_while_refresh_is_pending() => WithWindow((window, view) =>
+    {
+        var text = (TextBlock)window.FindName("DefenderStatusText");
+        PumpUntil(() => text.Text.Contains("Aktivní"));
+        view.PendingOverview = new TaskCompletionSource<byte[]>();
+        try
+        {
+            Refresh(window);
+            PumpUntil(() => view.OverviewDelayed);
+            Assert.DoesNotContain("Aktivní", text.Text);
+            Assert.Contains(window.Localization.Text("DefenderStatusUnavailable"), text.Text);
+            view.PendingOverview!.SetResult(AdminProtocol.Reply(false, "view_unavailable"));
+            PumpUntil(() => ((Button)window.FindName("RefreshButton")).IsEnabled);
+            Assert.DoesNotContain("Aktivní", text.Text);
+            Assert.Contains(window.Localization.Text("DefenderStatusUnavailable"), text.Text);
+        }
+        finally
+        {
+            if (view.PendingOverview is { Task.IsCompleted: false })
+                view.PendingOverview.SetResult(AdminProtocol.Reply(false, "view_unavailable"));
+            Drain();
+        }
+    });
+
+    [Fact]
     public Task Triage_link_selects_the_ranked_record_instead_of_the_previous_row() => WithWindow((window, view) =>
     {
         var now=DateTimeOffset.UtcNow;
@@ -820,6 +869,8 @@ public sealed class DashboardInteractionTests
         public ViewProcessLoad? ProcessLoad { get; set; }
         public int ProcessLoadRequests { get; private set; }
         public ViewMetric[]? MemoryHistory { get; set; }
+        public ViewDefenderStatus DefenderStatus { get; set; } =
+            new("WMI root\\Microsoft\\Windows\\Defender:MSFT_MpComputerStatus", "active", DateTimeOffset.UtcNow, null, "active", true, true, true);
         public List<TaskCompletionSource<byte[]>> Details { get; } = [];
         public TaskCompletionSource<byte[]>? PendingOverview {get;set;}
         public bool OverviewDelayed {get;private set;}
@@ -883,6 +934,7 @@ public sealed class DashboardInteractionTests
                 "process-load" => ProcessLoad is not null ? AdminProtocol.Reply(true, "process-load", ProcessLoad)
                     : AdminProtocol.Reply(false, "view_unavailable"),
                 "history" => AdminProtocol.Reply(true, "history", request.Body.GetProperty("metric").GetString()=="memory" ? MemoryHistory??History : History),
+                "defender-status" => AdminProtocol.Reply(true, "defender-status", DefenderStatus),
                 "incident" => Detail("current_evidence"),
                 _ => AdminProtocol.Reply(false, "view_unavailable")
             });

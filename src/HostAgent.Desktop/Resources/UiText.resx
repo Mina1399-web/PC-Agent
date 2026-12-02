@@ -1754,6 +1754,25 @@ Quarantine folder: {1}</value></data>
   <data name="DeviceHealthLimit" xml:space="preserve"><value>The scan or findings list reached its limit.</value></data>
   <data name="DeviceHealthChecked" xml:space="preserve"><value>Checked {0} of {1} enumerated devices</value></data>
   <data name="DeviceHealthFinding" xml:space="preserve"><value>Class {0} · code {1} · {2}</value></data>
+  <data name="DefenderStatusTitle" xml:space="preserve"><value>Microsoft Defender</value></data>
+  <data name="DefenderStatusActive" xml:space="preserve"><value>Active protection</value></data>
+  <data name="DefenderStatusPassive" xml:space="preserve"><value>Passive mode</value></data>
+  <data name="DefenderStatusDisabled" xml:space="preserve"><value>Defender antimalware engine is not enabled</value></data>
+  <data name="DefenderStatusPartial" xml:space="preserve"><value>Protection status is partial</value></data>
+  <data name="DefenderStatusAccessDenied" xml:space="preserve"><value>Defender status access denied</value></data>
+  <data name="DefenderStatusStale" xml:space="preserve"><value>Defender status is stale</value></data>
+  <data name="DefenderStatusUnavailable" xml:space="preserve"><value>Defender status unavailable</value></data>
+  <data name="DefenderEvidenceUnavailable" xml:space="preserve"><value>No current Defender observation is available.</value></data>
+  <data name="DefenderEvidenceMeta" xml:space="preserve"><value>Source {0}; observed {1}{2}</value></data>
+  <data name="DefenderStatusReason" xml:space="preserve"><value> · {0}</value></data>
+  <data name="DefenderReasonSampleExpired" xml:space="preserve"><value>The observation is older than the freshness window.</value></data>
+  <data name="DefenderReasonInvalidSample" xml:space="preserve"><value>The observation timestamp is invalid.</value></data>
+  <data name="DefenderReasonProtectionNotEnabled" xml:space="preserve"><value>One or more protection signals are not enabled.</value></data>
+  <data name="DefenderReasonFieldsInvalid" xml:space="preserve"><value>Some Defender status fields were missing or invalid.</value></data>
+  <data name="DefenderReasonAccessDenied" xml:space="preserve"><value>Access to the Defender status source was denied.</value></data>
+  <data name="DefenderReasonWaitingForSample" xml:space="preserve"><value>Waiting for the first observation.</value></data>
+  <data name="DefenderReasonReadTimeout" xml:space="preserve"><value>The Defender status read timed out.</value></data>
+  <data name="DefenderReasonUnavailable" xml:space="preserve"><value>The Defender status source is unavailable.</value></data>
   <data name="NetDetailRead" xml:space="preserve"><value>Read latest network diagnostics</value></data>
   <data name="NetDetailLoading" xml:space="preserve"><value>Reading the collected network data…</value></data>
   <data name="NetDetailUnavailable" xml:space="preserve"><value>Network diagnostics are unavailable. The local service may not support this view.</value></data>

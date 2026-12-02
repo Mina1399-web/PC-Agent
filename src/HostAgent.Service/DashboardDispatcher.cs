@@ -1,5 +1,6 @@
 using HostAgent.Core.Contracts;
 using HostAgent.Infrastructure.Administration;
+using HostAgent.Infrastructure.Collectors;
 using HostAgent.Infrastructure.Security;
 using HostAgent.Infrastructure.Dashboard;
 using HostAgent.Core.Dashboard;
@@ -11,7 +12,8 @@ using System.Diagnostics;
 namespace HostAgent.Service;
 
 public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceConfiguration configuration,AgentRuntimeHealth health,
-    TimeProvider clock,Action<DashboardDispatchDiagnostic>? reportDiagnostic=null, HardwareInventoryCache? hardwareInventory=null, DeviceHealthCache? deviceHealth=null)
+    TimeProvider clock,Action<DashboardDispatchDiagnostic>? reportDiagnostic=null, HardwareInventoryCache? hardwareInventory=null, DeviceHealthCache? deviceHealth=null,
+    DefenderStatusCache? defenderStatus=null)
 {
     public async ValueTask<byte[]> DispatchAsync(byte[] payload,CancellationToken token)
     {
@@ -23,6 +25,10 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                 case "device-health":
                     return Reply("serialize_device_health", true, "device-health",
                         deviceHealth?.Read(now) ?? DeviceHealthCache.Missing(null, "unknown", "waiting_for_sample"));
+                case "defender-status":
+                    return Reply("serialize_defender_status", true, "defender-status",
+                        defenderStatus?.Read(now) ?? new ViewDefenderStatus(WindowsDefenderStatusReader.Source,
+                            "unavailable", null, "waiting_for_sample", null, null, null, null));
                 case "hardware-inventory":
                     var category = request.Body.GetProperty("category").GetString()!;
                     var inventory = hardwareInventory?.Read(category, now)

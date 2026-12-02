@@ -92,6 +92,9 @@ builder.Services.AddHostedService<VolumeDiskTopologyWorker>();
 builder.Services.AddSingleton<WindowsDeviceHealthReader>();
 builder.Services.AddSingleton<DeviceHealthCache>();
 builder.Services.AddHostedService<DeviceHealthWorker>();
+builder.Services.AddSingleton<WindowsDefenderStatusReader>();
+builder.Services.AddSingleton<DefenderStatusCache>();
+builder.Services.AddHostedService<DefenderStatusWorker>();
 ServiceAdministration.Add(builder.Services,serviceSid);
 
 await builder.Build().RunAsync();
