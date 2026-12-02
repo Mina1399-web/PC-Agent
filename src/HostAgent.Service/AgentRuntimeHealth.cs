@@ -15,7 +15,7 @@ public sealed class AgentRuntimeHealth
         "process_working_set_access_denied", "process_start_time_access_denied",
         "service_catalog_unavailable", "service_list_truncated", "some_service_states_unavailable", "some_executable_paths_unavailable",
         "some_service_start_modes_unavailable", "some_service_triggers_unavailable",
-        "some_network_adapter_details_unavailable", "no_network_adapters_available", "windows_version_registry_unavailable",
+        "some_network_adapter_details_unavailable", "network_adapter_list_truncated", "network_adapter_addresses_truncated", "no_network_adapters_available", "windows_version_registry_unavailable",
         "shutdown_history_unavailable"
     };
     private readonly ConcurrentDictionary<string, ComponentHealth> _components = new(StringComparer.Ordinal);

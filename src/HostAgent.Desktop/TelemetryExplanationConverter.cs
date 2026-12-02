@@ -39,6 +39,8 @@ public sealed class TelemetryExplanationConverter : IValueConverter
             "some_service_start_modes_unavailable" => "SomeServiceStartModesUnavailable",
             "some_service_states_unavailable" => "SomeServiceStatesUnavailable",
             "some_service_triggers_unavailable" => "SomeServiceTriggersUnavailable",
+            "network_adapter_list_truncated" => "NetworkAdapterListTruncated",
+            "network_adapter_addresses_truncated" => "NetworkAdapterAddressesTruncated",
             _ => null
         };
         return key is null

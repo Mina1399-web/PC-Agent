@@ -106,6 +106,20 @@ public sealed class NetworkDiagnosticsTests
     }
 
     [Fact]
+    public async Task Adapter_truncation_warning_preserves_partial_network_state()
+    {
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        await Save(fixture, Now, new NetworkTelemetry([Adapter], []),
+            "network_adapter_list_truncated");
+
+        var report = await Read(fixture);
+
+        Assert.Equal("partial", report.Configuration.Status);
+        Assert.Equal("incomplete_sample", report.Configuration.Reason);
+        Assert.Single(report.Adapters);
+    }
+
+    [Fact]
     public async Task Disabled_missing_gateway_and_timeout_keep_distinct_reasons()
     {
         await using var fixture = await OperatingModeTests.Fixture.Create();
