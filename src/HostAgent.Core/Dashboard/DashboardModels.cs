@@ -87,6 +87,9 @@ public sealed record ViewNetworkDiagnostics(ViewDataState Configuration, IReadOn
 public sealed record ViewNetworkAdapter(string Status, int? GatewayCount, int? DnsCount)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AdapterId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? Ipv4GatewayCount { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

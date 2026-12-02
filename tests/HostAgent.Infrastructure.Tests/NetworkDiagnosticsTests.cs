@@ -11,11 +11,14 @@ namespace HostAgent.Infrastructure.Tests;
 public sealed class NetworkDiagnosticsTests
 {
     private const string PrivateValue = "fixture-private-192.0.2.1";
+    private const string AdapterIdValue = "adapter-id-001";
+    private const string PrivateName = "fixture-private-adapter-name";
+    private const string PrivateDescription = "fixture-private-adapter-description";
     private const string PrivateIpv4 = "192.0.2.192";
     private const string PrivateIpv6 = "fe80::a4%27";
     private static readonly DateTimeOffset Now = DateTimeOffset.UtcNow;
     private static readonly NetworkAdapterTelemetry Adapter =
-        new(PrivateValue, PrivateValue, PrivateValue, "Up", [PrivateValue],
+        new(AdapterIdValue, PrivateName, PrivateDescription, "Up", [PrivateValue],
             [PrivateIpv4, PrivateIpv6], [PrivateIpv6, PrivateIpv4]);
 
     [Fact]
@@ -34,6 +37,7 @@ public sealed class NetworkDiagnosticsTests
         Assert.Equal(16, report.Adapters.Count);
         Assert.All(report.Adapters, row => Assert.Equal(new ViewNetworkAdapter("Up", 2, 2)
         {
+            AdapterId = AdapterIdValue,
             Ipv4GatewayCount = 1,
             Ipv6GatewayCount = 1,
             Ipv4DnsCount = 1,
@@ -96,7 +100,9 @@ public sealed class NetworkDiagnosticsTests
 
         Assert.Equal("partial", report.Configuration.Status);
         Assert.Equal("access_denied", report.Configuration.Reason);
-        Assert.Equal(1, Assert.Single(report.Adapters).Ipv4DnsCount);
+        var row = Assert.Single(report.Adapters);
+        Assert.Equal(AdapterIdValue, row.AdapterId);
+        Assert.Equal(1, row.Ipv4DnsCount);
     }
 
     [Fact]
@@ -169,7 +175,8 @@ public sealed class NetworkDiagnosticsTests
             var bytes = await dispatcher.DispatchAsync(request, token);
             Assert.InRange(bytes.Length, 1, HelperProtocol.MaximumFrameBytes);
             var payload = System.Text.Encoding.UTF8.GetString(bytes);
-            Assert.DoesNotContain(PrivateValue, payload);
+            Assert.DoesNotContain(PrivateName, payload);
+            Assert.DoesNotContain(PrivateDescription, payload);
             Assert.DoesNotContain(PrivateIpv4, payload);
             Assert.DoesNotContain(PrivateIpv6, payload);
             using var frame = new MemoryStream();
