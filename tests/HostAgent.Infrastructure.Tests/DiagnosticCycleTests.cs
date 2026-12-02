@@ -11,6 +11,29 @@ namespace HostAgent.Infrastructure.Tests;
 
 public sealed class DiagnosticCycleTests
 {
+    [Fact]
+    public async Task Telemetry_at_three_minute_boundary_is_included_but_older_data_is_excluded()
+    {
+        var boundaryPath = Path.Combine(Path.GetTempPath(), "HostAgentTests", Guid.NewGuid().ToString("N"), "boundary.db");
+        await using var boundaryStore = new SqliteHostAgentStore(boundaryPath);
+        await new TelemetryCollectionJob<CpuMemoryTelemetry>(
+            new CpuCollector(Now.AddMinutes(-3), 10), boundaryStore, new CpuMemoryMetricProjector())
+            .CollectAndPersistAsync(CancellationToken.None);
+
+        using var boundaryProcessor = new DiagnosticCycleProcessor(boundaryStore);
+        var incident = Assert.Single(await boundaryProcessor.ProcessAsync(Now, CancellationToken.None));
+        Assert.Equal("memory_pressure", incident.LatestDiagnosis.ProbableRootCause.Code);
+
+        var stalePath = Path.Combine(Path.GetTempPath(), "HostAgentTests", Guid.NewGuid().ToString("N"), "stale.db");
+        await using var staleStore = new SqliteHostAgentStore(stalePath);
+        await new TelemetryCollectionJob<CpuMemoryTelemetry>(
+            new CpuCollector(Now.AddMinutes(-3).AddSeconds(-1), 10), staleStore, new CpuMemoryMetricProjector())
+            .CollectAndPersistAsync(CancellationToken.None);
+
+        using var staleProcessor = new DiagnosticCycleProcessor(staleStore);
+        Assert.Empty(await staleProcessor.ProcessAsync(Now, CancellationToken.None));
+    }
+
     private static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-10-11T12:00:00Z");
 
     [Fact]

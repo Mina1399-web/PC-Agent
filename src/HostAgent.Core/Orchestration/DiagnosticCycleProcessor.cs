@@ -62,7 +62,7 @@ public sealed class DiagnosticCycleProcessor(IHostAgentStore store) : IDisposabl
             var cpuAt = (DateTimeOffset?)null;
             async ValueTask<T?> Latest<T>(string collectorId) where T : class
             {
-                var records = await store.ReadTelemetrySnapshotsAsync(collectorId, nowUtc.AddMinutes(-2), nowUtc, 1, cancellationToken);
+                var records = await store.ReadTelemetrySnapshotsAsync(collectorId, nowUtc.AddMinutes(-3), nowUtc, 1, cancellationToken);
                 if (records.Count == 0) return null;
                 var record = records[0];
                 var attempt = await store.ReadLatestServiceHealthAsync(collectorId, nowUtc, cancellationToken);
