@@ -11,13 +11,15 @@ internal static class WindowsProcessCpuSample
     internal static ProcessTimeSample Read(int pid, ICollection<string> warnings)
     {
         if (pid <= 0) return default;
-        const uint queryLimitedInformation = 0x1000;
-        using var handle = OpenProcess(queryLimitedInformation, false, pid);
+        const uint queryInformation = 0x0400;
+        using var handle = OpenProcess(queryInformation, false, pid);
         if (handle.IsInvalid)
             return Unavailable(pid, Marshal.GetLastWin32Error(), warnings);
         if (!GetProcessTimes(handle, out var creation, out var exit, out var kernel, out var user))
             return Unavailable(pid, Marshal.GetLastWin32Error(), warnings);
-        return FromTimes(creation, exit, kernel, user);
+        var sample = FromTimes(creation, exit, kernel, user);
+        if (sample.Exited) return sample;
+        return sample with { WorkingSetBytes = ReadWorkingSet(handle, pid, warnings) };
     }
 
     internal static ProcessTimeSample FromTimes(long creation, long exit, long kernel, long user)
@@ -40,15 +42,49 @@ internal static class WindowsProcessCpuSample
         return default;
     }
 
+    private static long? ReadWorkingSet(SafeProcessHandle handle, int pid, ICollection<string> warnings)
+    {
+        var counters = new ProcessMemoryCounters { Size = (uint)Marshal.SizeOf<ProcessMemoryCounters>() };
+        if (GetProcessMemoryInfo(handle, ref counters, counters.Size) &&
+            counters.WorkingSetSize <= long.MaxValue)
+            return (long)counters.WorkingSetSize;
+
+        var error = new Win32Exception(Marshal.GetLastWin32Error());
+        if (ProcessMetricFailure.Classify(error, pid) is { } warning) warnings.Add(warning);
+        if (ProcessMetricFailure.ClassifyStage(error, pid, ProcessMetricReadStage.WorkingSet) is { } detail)
+            warnings.Add(detail);
+        return null;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ProcessMemoryCounters
+    {
+        public uint Size;
+        public uint PageFaultCount;
+        public nuint PeakWorkingSetSize;
+        public nuint WorkingSetSize;
+        public nuint QuotaPeakPagedPoolUsage;
+        public nuint QuotaPagedPoolUsage;
+        public nuint QuotaPeakNonPagedPoolUsage;
+        public nuint QuotaNonPagedPoolUsage;
+        public nuint PagefileUsage;
+        public nuint PeakPagefileUsage;
+    }
+
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern SafeProcessHandle OpenProcess(uint desiredAccess, [MarshalAs(UnmanagedType.Bool)] bool inherit, int pid);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetProcessTimes(SafeProcessHandle process, out long creation, out long exit, out long kernel, out long user);
+
+    [DllImport("psapi.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetProcessMemoryInfo(SafeProcessHandle process, ref ProcessMemoryCounters counters, uint size);
 }
 
-internal readonly record struct ProcessTimeSample(DateTimeOffset? StartedAt, TimeSpan? CpuTime, bool Exited);
+internal readonly record struct ProcessTimeSample(
+    DateTimeOffset? StartedAt, TimeSpan? CpuTime, bool Exited, long? WorkingSetBytes = null);
 
 internal sealed class ProcessCpuTracker
 {

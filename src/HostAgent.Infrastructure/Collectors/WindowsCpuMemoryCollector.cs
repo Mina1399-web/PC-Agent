@@ -139,7 +139,7 @@ public sealed class WindowsCpuMemoryCollector : ITelemetryCollector<CpuMemoryTel
                     var cpuPercent = _processCpu.Record(id, sample, DateTimeOffset.UtcNow, Environment.ProcessorCount);
                     if (sample.Exited) continue;
                     seenProcessIds.Add(id);
-                    var memory = ProcessMetricFailure.WorkingSet(process, id, warnings);
+                    var memory = sample.WorkingSetBytes;
                     if (memory is null && cpuPercent is null) continue;
                     var path = TryGetExecutablePath(process);
                     observations.Add(new(id, name, cpuPercent, memory, path));

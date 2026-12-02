@@ -72,7 +72,7 @@ public sealed class WindowsProcessServicesCollector : ITelemetryCollector<Proces
                     var cpuPercent = _processCpu.Record(id, sample, now, Environment.ProcessorCount);
                     if (sample.Exited) continue;
                     seen.Add(id);
-                    var memory = ProcessMetricFailure.WorkingSet(process, id, warnings);
+                    var memory = sample.WorkingSetBytes;
                     if (memory is null && cpuPercent is null) continue;
                     var path = TryGetExecutablePath(process,warnings);
                     var verified = sample.StartedAt is { } startedAt && startedAt <= now;
