@@ -59,7 +59,7 @@ public sealed class CollectorResultTests
         Assert.Equal("access_denied", result.Provenance.InvalidityReason);
         Assert.Equal(TimeSpan.FromMinutes(5), result.Provenance.AgeAt(SampleTime.AddMinutes(5)));
         Assert.Equal(
-            EvidenceFreshness.Stale,
+            EvidenceFreshness.Unknown,
             result.Provenance.FreshnessAt(SampleTime.AddMinutes(5), TimeSpan.FromMinutes(3)));
     }
 
