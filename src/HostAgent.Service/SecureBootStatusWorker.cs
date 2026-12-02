@@ -15,17 +15,19 @@ public sealed class SecureBootStatusCache
     public void Publish(SecureBootStatus report, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        Interlocked.Exchange(ref latest, new(report.Source, report.State, report.ObservedAtUtc,
-            report.Reason, report.Enabled, report.Capable));
+        Interlocked.Exchange(ref latest, new(report.Source,
+            report.State == "unavailable" && report.Reason == "access_denied"
+                ? "access_denied" : report.State,
+            report.ObservedAtUtc, report.Reason, report.Enabled, report.Capable));
     }
 
     private static ViewSecureBootStatus? At(ViewSecureBootStatus? value, DateTimeOffset now)
     {
         if (value is null) return null;
         if (value.ObservedAtUtc is not { } at || at > now)
-            return value with { State = "stale", Reason = "invalid_sample" };
+            return value with { State = "stale", Reason = "invalid_sample", Enabled = null, Capable = null };
         if (now - at > MaximumAge)
-            return value with { State = "stale", Reason = "sample_expired" };
+            return value with { State = "stale", Reason = "sample_expired", Enabled = null, Capable = null };
         return value;
     }
 }

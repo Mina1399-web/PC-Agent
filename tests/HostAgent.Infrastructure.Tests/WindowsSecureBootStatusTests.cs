@@ -1,5 +1,6 @@
 using HostAgent.Infrastructure.Collectors;
 using HostAgent.Infrastructure.Dashboard;
+using HostAgent.Service;
 using Xunit;
 
 namespace HostAgent.Infrastructure.Tests;
@@ -40,5 +41,22 @@ public sealed class WindowsSecureBootStatusTests
         Assert.Throws<InvalidDataException>(() =>
             ViewProtocol.Parse(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
                 new { version = 1, command = "secure-boot-status", body = new { value = 1 } })));
+    }
+
+    [Fact]
+    public void Cache_hides_stale_values_and_projects_access_denied()
+    {
+        var cache = new SecureBootStatusCache();
+        cache.Publish(new(WindowsSecureBootStatusReader.Source, ObservedAt, "available", null, true, true),
+            CancellationToken.None);
+
+        var stale = cache.Read(ObservedAt.AddMinutes(16));
+        Assert.Equal("stale", stale.State);
+        Assert.Null(stale.Enabled);
+        Assert.Null(stale.Capable);
+
+        cache.Publish(new(WindowsSecureBootStatusReader.Source, ObservedAt, "unavailable",
+            "access_denied", null, null), CancellationToken.None);
+        Assert.Equal("access_denied", cache.Read(ObservedAt.AddMinutes(1)).State);
     }
 }
