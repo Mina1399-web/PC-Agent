@@ -1407,6 +1407,9 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data xml:space="preserve" name="SmartNoFailurePredicted"><value>{0}: toto rozhraní nepředpovídá selhání. Nejde o úplnou kontrolu zdraví hardwaru.</value></data>
   <data xml:space="preserve" name="SmartNotRead"><value>SMART zatím nebyl v tomto okně dotázán.</value></data>
   <data xml:space="preserve" name="SmartPredictionUnavailable"><value>SMART predikce není pro tento disk, ovladač nebo účet dostupná. Zdraví disku tím není ověřené.</value></data>
+  <data xml:space="preserve" name="SmartPredictionStale"><value>Data SMART predikce jsou zastaralá a nejsou zobrazena jako aktuální důkaz.</value></data>
+  <data xml:space="preserve" name="SmartPredictionInvalid"><value>Data SMART predikce byla neplatná. Důkaz o kapacitě disku zůstává oddělený.</value></data>
+  <data xml:space="preserve" name="SmartPredictionPartial"><value>Pokrytí SMART predikce je částečné; nedostupná zařízení nejsou zobrazena jako bez závad.</value></data>
   <data name="WinAdminTitle" xml:space="preserve"><value>Správa Windows</value></data>
   <data name="WinAdminIntro" xml:space="preserve"><value>Tady můžete prověřit procesy, služby, disky, síťové adaptéry a nedávné systémové chyby. Údržba souborů se otevře v Host Agentu.</value></data>
   <data name="WinGroupNetwork" xml:space="preserve"><value>Síť</value></data>

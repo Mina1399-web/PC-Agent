@@ -1407,6 +1407,9 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data xml:space="preserve" name="SmartNoFailurePredicted"><value>{0}: Diese Schnittstelle meldet keinen erwarteten Ausfall. Dies ist keine vollständige Hardwareprüfung.</value></data>
   <data xml:space="preserve" name="SmartNotRead"><value>SMART wurde in dieser Sitzung noch nicht abgefragt.</value></data>
   <data xml:space="preserve" name="SmartPredictionUnavailable"><value>SMART-Prognose ist für dieses Gerät, diesen Treiber oder dieses Konto nicht verfügbar. Der Zustand des Datenträgers ist damit nicht bestätigt.</value></data>
+  <data xml:space="preserve" name="SmartPredictionStale"><value>SMART-Prognosedaten sind veraltet und werden nicht als aktueller Nachweis angezeigt.</value></data>
+  <data xml:space="preserve" name="SmartPredictionInvalid"><value>SMART-Prognosedaten waren ungültig. Der Nachweis der Datenträgerkapazität bleibt davon getrennt.</value></data>
+  <data xml:space="preserve" name="SmartPredictionPartial"><value>Die SMART-Prognoseabdeckung ist unvollständig; nicht verfügbare Geräte werden nicht als fehlerfrei angezeigt.</value></data>
   <data name="WinAdminTitle" xml:space="preserve"><value>Windows-Verwaltung</value></data>
   <data name="WinAdminIntro" xml:space="preserve"><value>Hier können Sie Prozesse, Dienste, Datenträger, Netzwerkadapter und aktuelle Systemfehler prüfen. Die Dateiwartung wird in Host Agent geöffnet.</value></data>
   <data name="WinGroupNetwork" xml:space="preserve"><value>Netzwerk</value></data>
