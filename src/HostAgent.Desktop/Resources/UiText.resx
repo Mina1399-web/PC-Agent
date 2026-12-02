@@ -1719,6 +1719,8 @@ Quarantine folder: {1}</value></data>
   <data name="DataTrustEventCoverage" xml:space="preserve"><value>Saved entries are shown where present. Current Event Log coverage: {0}.</value></data>
   <data name="LastSystemLifecycleEvent" xml:space="preserve"><value>Last system lifecycle event: {0}, Event ID {1}, provider {2}.</value></data>
   <data name="LastSystemLifecycleEventUnavailable" xml:space="preserve"><value>Last system lifecycle event unavailable. System evidence: {0}.</value></data>
+  <data name="ServiceChangeCoverage" xml:space="preserve"><value>Recent service state changes ({0}): {1}</value></data>
+  <data name="ServiceChangeLine" xml:space="preserve"><value>{0} · {1}: {2} -&gt; {3}</value></data>
   <data name="SubsystemHeading" xml:space="preserve"><value>Subsystems</value></data>
   <data name="SubsystemMap" xml:space="preserve"><value>Subsystem map</value></data>
   <data name="SubsystemList" xml:space="preserve"><value>Subsystem list</value></data>

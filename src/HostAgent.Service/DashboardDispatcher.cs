@@ -418,8 +418,29 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
         var ram=rows?.Where(row=>row.MemoryBytes is >=0).ToArray();
         var topCpu=cpu?.OrderByDescending(row=>row.CpuUsagePercent).ThenBy(row=>row.ProcessId).Take(10)
             .Select(row=>ProjectProcess(row,sample.At)).ToArray()??[];
+        var changes=sample.Value?.ServiceChanges?
+            .Where(change => change is not null
+                && !string.IsNullOrWhiteSpace(change.ServiceName)
+                && Enum.IsDefined(change.PreviousStatus)
+                && Enum.IsDefined(change.CurrentStatus)
+                && sample.At is { } at && change.ObservedAtUtc <= at)
+            .OrderByDescending(change => change.ObservedAtUtc)
+            .Take(32)
+            .Select(change => new ViewServiceStateChange(
+                SafeName(change.ServiceName),
+                change.PreviousStatus.ToString(),
+                change.CurrentStatus.ToString(),
+                change.ObservedAtUtc))
+            .ToArray() ?? [];
+        var changeState=ListState(sample,changes.Length,sample.Value?.ServiceChanges?.Count,"service-changes",
+            "service_catalog_access_denied","service_catalog_unavailable","service_list_truncated",
+            "some_service_states_unavailable");
         return new(topCpu,TopRam(ram,sample.At),rows?.Length??0,cpu?.Length??0,ram?.Length??0,
-            ProcessCpuState(sample,rows?.Length,cpu?.Length),ProcessRamState(sample,ram?.Length));
+            ProcessCpuState(sample,rows?.Length,cpu?.Length),ProcessRamState(sample,ram?.Length))
+        {
+            ServiceChanges=changes,
+            ServiceChangeData=changeState
+        };
     }
 
     private static double? VerifiedProcessCpu(ProcessTelemetry process,DateTimeOffset? sampledAt)

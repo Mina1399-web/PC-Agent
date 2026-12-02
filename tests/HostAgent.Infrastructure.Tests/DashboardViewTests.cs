@@ -439,7 +439,9 @@ public sealed class DashboardViewTests
             .Append(new(45,"Legacy",null,100,3,start))
             .Append(new(46,"Unknown",null,100,4,null){CpuIdentityVerified=true})
             .ToArray();
-        await Seed(fixture.Store,"process-services",new ProcessServiceTelemetry(rows,[],[]),now);
+        await Seed(fixture.Store,"process-services",new ProcessServiceTelemetry(rows,[],[
+            new("Spooler",HostServiceStatus.Running,HostServiceStatus.Stopped,now.AddSeconds(-5))
+        ]),now);
         var bytes=await new DashboardDispatcher(fixture.Store,new(),new(),TimeProvider.System)
             .DispatchAsync(ViewProtocol.Request("overview",new{}),default);
         Assert.InRange(bytes.Length,1,16_384);
@@ -461,6 +463,11 @@ public sealed class DashboardViewTests
         Assert.Equal(rows.Length-1,load.RamMeasured);
         Assert.Equal("partial",load.CpuState.Status);
         Assert.Equal(now,load.CpuState.AtUtc);
+        Assert.Single(load.ServiceChanges);
+        Assert.Equal("Spooler",load.ServiceChanges[0].ServiceName);
+        Assert.Equal("Running",load.ServiceChanges[0].PreviousState);
+        Assert.Equal("Stopped",load.ServiceChanges[0].CurrentState);
+        Assert.Equal("available",load.ServiceChangeData!.Status);
     }
 
     [Fact]

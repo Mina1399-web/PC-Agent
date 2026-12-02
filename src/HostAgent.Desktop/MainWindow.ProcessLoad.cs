@@ -54,6 +54,15 @@ public partial class MainWindow
             ? T("ProcessRankingCoverage", cpu ? data.CpuMeasured : data.RamMeasured, data.Sampled)
             : "";
         ProcessRankingCoverage.Visibility = data is null ? Visibility.Collapsed : Visibility.Visible;
+        var changeState=data?.ServiceChangeData;
+        var changes=data?.ServiceChanges ?? [];
+        ServiceChangeEvidence.Text=data is null ? "" :
+            T("ServiceChangeCoverage",changes.Count,
+                changes.Count == 0 ? DescribeData(changeState,now) :
+                string.Join(Environment.NewLine,changes.Select(change =>
+                    T("ServiceChangeLine",change.ObservedAtUtc.ToLocalTime().ToString("G",Localization.Culture),
+                        change.ServiceName,change.PreviousState,change.CurrentState))));
+        ServiceChangeEvidence.Visibility=data is null ? Visibility.Collapsed : Visibility.Visible;
         SetListState(ProcessesEmptyText, rows.Count, state);
         // Keep the source and observation time visible even when coverage is complete.
         ProcessesEmptyText.Visibility = Visibility.Visible;
