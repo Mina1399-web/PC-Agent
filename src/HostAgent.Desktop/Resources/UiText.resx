@@ -1413,6 +1413,15 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data xml:space="preserve" name="SmartPredictionStale"><value>SMART prediction data is stale and is not shown as current evidence.</value></data>
   <data xml:space="preserve" name="SmartPredictionInvalid"><value>SMART prediction data was invalid. Disk capacity evidence remains separate.</value></data>
   <data xml:space="preserve" name="SmartPredictionPartial"><value>SMART prediction coverage is partial; unavailable devices are not shown as healthy.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceAvailable"><value>Disk I/O diagnostics are available ({0} records): {1}. These are collector diagnostics, not a disk-health verdict.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceNotRecorded"><value>Disk I/O diagnostics were not recorded for this sample.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceInvalid"><value>Disk I/O diagnostics were invalid and are not shown as current evidence.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceUnavailable"><value>Disk I/O diagnostics are unavailable; this does not establish disk health.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceStale"><value>Disk I/O diagnostics are stale and are not shown as current evidence.</value></data>
+  <data xml:space="preserve" name="DiskIoRecordStatus"><value>{0}/{1}: native status {2}</value></data>
+  <data xml:space="preserve" name="DiskIoRecordDataStatus"><value>data status {0}</value></data>
+  <data xml:space="preserve" name="DiskIoRecordFinite"><value>finite value</value></data>
+  <data xml:space="preserve" name="DiskIoRecordNonFinite"><value>non-finite value</value></data>
   <data name="WinAdminTitle" xml:space="preserve"><value>Windows administration</value></data>
   <data name="WinAdminIntro" xml:space="preserve"><value>Inspect processes, services, disks, network adapters and recent system errors here. File maintenance opens in Host Agent.</value></data>
   <data name="WinGroupNetwork" xml:space="preserve"><value>Network</value></data>

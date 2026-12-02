@@ -17,6 +17,41 @@ namespace HostAgent.Desktop.Tests;
 public sealed class DashboardUiTests
 {
     [Fact]
+    public async Task Disk_io_evidence_requires_fresh_sample_and_preserves_native_metadata()
+    {
+        await StaTest.RunAsync(() =>
+        {
+            var now = DateTimeOffset.UtcNow;
+            var stale = false;
+            var fresh = new ViewDiskIoDiagnostics(now, "available",
+                [new("format_value", "read", 0, 7, null), new("format_value", "write", 0, 0, false)]);
+            var staleSample = fresh with { AtUtc = now.AddMinutes(-4) };
+            var view = new DashboardSnapshot(now, "Shadow", true, false, null, null, null,
+                [], [], [], null, [], [], [], [])
+            {
+                DiskIoDiagnostics = fresh
+            };
+            var controller = new DashboardController((payload, _) =>
+                ValueTask.FromResult(ViewProtocol.Parse(payload).Command == "overview"
+                    ? AdminProtocol.Reply(true, "overview", view with { DiskIoDiagnostics = stale ? staleSample : fresh })
+                    : AdminProtocol.Reply(true, "history", Array.Empty<ViewMetric>())));
+            var window = new MainWindow(controller, TestLocalization.Czech());
+            try
+            {
+                window.Show();
+                var evidence = (TextBlock)window.FindName("DiskIoEvidenceText");
+                PumpUntil(() => evidence.Text.Contains("stav dat 7"));
+                Assert.Contains("nekonečná nebo nečíselná hodnota", evidence.Text);
+                stale = true;
+                ((Button)window.FindName("RefreshButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                PumpUntil(() => evidence.Text.Contains("zastaralá"));
+                Assert.DoesNotContain("stav dat 7", evidence.Text);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
     public async Task Unavailable_memory_and_denied_service_list_render_their_own_data_state()
     {
         await StaTest.RunAsync(() =>
@@ -66,7 +101,10 @@ public sealed class DashboardUiTests
                 var view=new DashboardSnapshot(now,"Shadow",true,false,new(now,42),new(now,64),new(now,7200),
                     [new("C:",5_368_709_120,137_438_953_472,now)],[new(42,"Ukázkový proces",1,1_610_612_736){StartTimeUtcTicks=100}],
                     [new("Ukázková služba","Running")],1,[incident,incident with{Id=Guid.NewGuid().ToString("N"),State="Resolved",Code="memory_pressure"}],
-                    [new("cpu-memory","collector_ok",false),new("disk","smart_unavailable",false)],[],[]);
+                    [new("cpu-memory","collector_ok",false),new("disk","smart_unavailable",false)],[],[])
+                {
+                    DiskIoDiagnostics = new(now, "available", [new("format_value", "read", 0, 0, true)])
+                };
                 var history=Enumerable.Range(0,96).Where(i=>i is <40 or >52)
                     .Select(i=>new ViewMetric(now.AddMinutes(-15*(96-i)),42+16*Math.Sin(i/8d))).ToArray();
                 var controller=new DashboardController((payload,_)=>
@@ -95,6 +133,7 @@ public sealed class DashboardUiTests
                 Assert.Equal(((TextBlock)window.FindName("MemoryText")).Text,((TextBlock)window.FindName("SystemMemoryText")).Text);
                 Assert.Contains("místní služby Host Agent",((TextBlock)window.FindName("SystemEvidenceMetaText")).Text);
                 Assert.Single(((DataGrid)window.FindName("DisksGrid")).Items.Cast<object>());
+                Assert.Contains("Diagnostika I/O disku", ((TextBlock)window.FindName("DiskIoEvidenceText")).Text);
                 Assert.Single(((DataGrid)window.FindName("ServicesGrid")).Items.Cast<object>());
                 PumpUntil(()=>((Canvas)window.FindName("Chart")).Children.OfType<Polyline>().Count()==4);
                 var chartLines=((Canvas)window.FindName("Chart")).Children.OfType<Polyline>().ToArray();

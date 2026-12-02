@@ -250,7 +250,7 @@ public partial class MainWindow:Window
                 _defenderStatus=null; RenderDefenderStatus();
                 _firewallPosture=null; RenderFirewallPosture();
                 DisksGrid.ItemsSource=ProcessGrid.ItemsSource=HealthGrid.ItemsSource=ServicesGrid.ItemsSource=null;
-                DiskHealthText.Text="";
+                DiskHealthText.Text=DiskIoEvidenceText.Text="";
                 RenderIncidentOverview(null, replaceRows);
                 SetEmptyStates(null);
                 _diskHistoryVersion++;
@@ -289,6 +289,7 @@ public partial class MainWindow:Window
             SetEmptyStates(view);
             }
             DiskHealthText.Text=DescribeDiskHealth(view.DiskHealth??[],view.DiskHealthState);
+            DiskIoEvidenceText.Text=DescribeDiskIo(view.DiskIoDiagnostics);
             RenderIncidentOverview(view, replaceRows);
             SetEmptyStates(view);
             UpdateOperationReadiness();
@@ -412,6 +413,29 @@ public partial class MainWindow:Window
             _=>"SmartDeviceUnavailable"
         },item.DeviceId)));
         return state.Status=="partial" ? T("SmartPredictionPartial")+"\n"+text : text;
+    }
+
+    private string DescribeDiskIo(ViewDiskIoDiagnostics? evidence)
+    {
+        if(evidence is null)return T("DiskIoEvidenceUnavailable");
+        if(evidence.AtUtc is not { } at)return T("DiskIoEvidenceUnavailable");
+        if(!ViewFreshness.IsFresh(at,DateTimeOffset.UtcNow))return T("DiskIoEvidenceStale");
+        return evidence.Status switch
+        {
+            "available" => T("DiskIoEvidenceAvailable", evidence.Records.Count,
+                string.Join(", ", evidence.Records.Select(DescribeDiskIoRecord))),
+            "not_recorded" => T("DiskIoEvidenceNotRecorded"),
+            "invalid" => T("DiskIoEvidenceInvalid"),
+            _ => T("DiskIoEvidenceUnavailable")
+        };
+    }
+
+    private string DescribeDiskIoRecord(ViewDiskIoDiagnostic record)
+    {
+        var text=T("DiskIoRecordStatus",record.Stage,record.Counter,record.Status);
+        if(record.DataStatus is { } dataStatus)text+=" "+T("DiskIoRecordDataStatus",dataStatus);
+        if(record.ValueFinite is { } finite)text+=" "+T(finite?"DiskIoRecordFinite":"DiskIoRecordNonFinite");
+        return text;
     }
 
     private void MaintenanceClick(object sender,RoutedEventArgs e)

@@ -1410,6 +1410,15 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data xml:space="preserve" name="SmartPredictionStale"><value>Data SMART predikce jsou zastaralá a nejsou zobrazena jako aktuální důkaz.</value></data>
   <data xml:space="preserve" name="SmartPredictionInvalid"><value>Data SMART predikce byla neplatná. Důkaz o kapacitě disku zůstává oddělený.</value></data>
   <data xml:space="preserve" name="SmartPredictionPartial"><value>Pokrytí SMART predikce je částečné; nedostupná zařízení nejsou zobrazena jako bez závad.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceAvailable"><value>Diagnostika I/O disku je dostupná ({0} záznamů): {1}. Jde o diagnostiku kolektoru, nikoli o verdikt zdraví disku.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceNotRecorded"><value>Diagnostika I/O disku nebyla pro tento vzorek zaznamenána.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceInvalid"><value>Diagnostika I/O disku byla neplatná a není zobrazena jako aktuální důkaz.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceUnavailable"><value>Diagnostika I/O disku není dostupná; tím není potvrzeno zdraví disku.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceStale"><value>Diagnostika I/O disku je zastaralá a není zobrazena jako aktuální důkaz.</value></data>
+  <data xml:space="preserve" name="DiskIoRecordStatus"><value>{0}/{1}: nativní stav {2}</value></data>
+  <data xml:space="preserve" name="DiskIoRecordDataStatus"><value>stav dat {0}</value></data>
+  <data xml:space="preserve" name="DiskIoRecordFinite"><value>konečná hodnota</value></data>
+  <data xml:space="preserve" name="DiskIoRecordNonFinite"><value>nekonečná nebo nečíselná hodnota</value></data>
   <data name="WinAdminTitle" xml:space="preserve"><value>Správa Windows</value></data>
   <data name="WinAdminIntro" xml:space="preserve"><value>Tady můžete prověřit procesy, služby, disky, síťové adaptéry a nedávné systémové chyby. Údržba souborů se otevře v Host Agentu.</value></data>
   <data name="WinGroupNetwork" xml:space="preserve"><value>Síť</value></data>
