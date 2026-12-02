@@ -385,21 +385,21 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
 
     private static ViewDataState ListState<T>(SourceSample<T> sample,int? count,int? rawCount,string source,
         params string[] relevantWarnings) where T:class
-        => ListState(sample,count,rawCount,source,null,false,relevantWarnings);
+        => ListState(sample,count,rawCount,source,null,false,false,relevantWarnings);
 
     private static ViewDataState ListState<T>(SourceSample<T> sample,int? count,int? rawCount,string source,
         bool truncated, params string[] relevantWarnings) where T:class
-        => ListState(sample,count,rawCount,source,null,truncated,relevantWarnings);
+        => ListState(sample,count,rawCount,source,null,truncated,false,relevantWarnings);
 
     private static ViewDataState ListState<T>(SourceSample<T> sample,int? count,int? rawCount,string source,
         int? validatedCount,
-        bool truncated, params string[] relevantWarnings) where T:class
+        bool truncated, bool missing, params string[] relevantWarnings) where T:class
     {
         if(sample.Value is null)return sample.Describe(source);
         if(count is null)return new(source,sample.At,"unavailable","invalid_sample");
         var warnings=relevantWarnings.Where(sample.HasWarning).ToArray();
         var denied=warnings.Any(code=>code.EndsWith("_access_denied",StringComparison.Ordinal));
-        var invalid=rawCount is { } raw && (validatedCount ?? count) is { } valid && valid!=raw
+        var invalid=missing || rawCount is { } raw && (validatedCount ?? count) is { } valid && valid!=raw
             || warnings.Contains("volume_metrics_invalid");
         var limited=truncated || invalid || warnings.Length>0 || (sample.Status=="partial" && sample.Warnings.Length==0);
         if(!limited)return new(source,sample.At,"available",null);
@@ -428,7 +428,8 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
         var ram=rows?.Where(row=>row.MemoryBytes is >=0).ToArray();
         var topCpu=cpu?.OrderByDescending(row=>row.CpuUsagePercent).ThenBy(row=>row.ProcessId).Take(10)
             .Select(row=>ProjectProcess(row,sample.At)).ToArray()??[];
-        var validChanges=sample.Value?.ServiceChanges?
+        var rawChanges=sample.Value?.ServiceChanges;
+        var validChanges=rawChanges?
             .Where(change => change is not null
                 && !string.IsNullOrWhiteSpace(change.ServiceName)
                 && Enum.IsDefined(change.PreviousStatus)
@@ -447,6 +448,7 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
         var changeState=ListState(sample,changes.Length,sample.Value?.ServiceChanges?.Count,"service-changes",
             validChanges.Length,
             validChanges.Length>changes.Length,
+            rawChanges is null,
             "service_catalog_access_denied","service_catalog_unavailable","service_list_truncated",
             "some_service_states_unavailable");
         return new(topCpu,TopRam(ram,sample.At),rows?.Length??0,cpu?.Length??0,ram?.Length??0,

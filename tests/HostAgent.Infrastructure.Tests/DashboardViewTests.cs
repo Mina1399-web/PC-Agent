@@ -549,6 +549,25 @@ public sealed class DashboardViewTests
     }
 
     [Fact]
+    public async Task Process_load_marks_missing_service_changes_as_invalid_without_losing_process_rankings()
+    {
+        await using var fixture=await OperatingModeTests.Fixture.Create();
+        var sampledAt=DateTimeOffset.UtcNow;
+        await Seed(fixture.Store,"process-services",new ProcessServiceTelemetry([
+            new(42,"Busy",null,null,1_000,sampledAt){CpuIdentityVerified=true}
+        ],[],null!),sampledAt);
+
+        using var reply=JsonDocument.Parse(await new DashboardDispatcher(fixture.Store,new(),new(),TimeProvider.System)
+            .DispatchAsync(ViewProtocol.Request("process-load",new{}),default));
+        var load=reply.RootElement.GetProperty("data").Deserialize<ViewProcessLoad>()!;
+
+        Assert.Equal(42,Assert.Single(load.TopRam).Pid);
+        Assert.Empty(load.ServiceChanges);
+        Assert.Equal("unavailable",load.ServiceChangeData!.Status);
+        Assert.Equal("invalid_sample",load.ServiceChangeData.Reason);
+    }
+
+    [Fact]
     public async Task History_uses_fixed_series_and_24hour_15minute_buckets()
     {
         await using var f=await OperatingModeTests.Fixture.Create();var now=DateTimeOffset.UtcNow;
