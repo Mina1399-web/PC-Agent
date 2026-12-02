@@ -809,12 +809,12 @@ Graf se zobrazí po získání uložených měření.</comment>
     <comment>Source (cs-CZ): Úložiště a vyčištění…</comment>
   </data>
   <data xml:space="preserve" name="AppsAndUninstall">
-    <value>Apps und Deinstallation…</value>
-    <comment>Source (cs-CZ): Aplikace a odinstalace…</comment>
+    <value>Installierte Apps (schreibgeschützt)</value>
+    <comment>Source (cs-CZ): Nainstalované aplikace (pouze pro čtení)</comment>
   </data>
   <data xml:space="preserve" name="StartupApps">
-    <value>Autostart-Programme…</value>
-    <comment>Source (cs-CZ): Programy po spuštění…</comment>
+    <value>Autostarteinträge (schreibgeschützt)</value>
+    <comment>Source (cs-CZ): Položky po spuštění (pouze pro čtení)</comment>
   </data>
   <data xml:space="preserve" name="Confirm">
     <value>Bestätigen</value>

@@ -439,13 +439,15 @@ public sealed class DashboardInteractionTests
         Assert.Equal("",Assert.IsType<TextBox>(window.FindName("TicksInput")).Text);
     });
 
-    private static Task WithWindow(Action<MainWindow, FakeView> check) => StaTest.RunAsync(() =>
+    private static Task WithWindow(Action<MainWindow, FakeView> check,
+        Func<WindowsArea, WindowsInventory>? readWindowsInventory = null) => StaTest.RunAsync(() =>
     {
         MainWindow? window = null;
         try
         {
             var view = new FakeView();
-            window = new MainWindow(new DashboardController(view.Send),TestLocalization.Czech());
+            window = new MainWindow(new DashboardController(view.Send), TestLocalization.Czech(), null,
+                readWindowsInventory ?? WindowsAdministration.Read);
             window.Show();
             PumpUntil(() => ((TextBlock)window.FindName("CpuText")).Text.Contains("42"));
             check(window, view);
@@ -611,6 +613,51 @@ public sealed class DashboardInteractionTests
         Assert.DoesNotContain("Earlier BIOS", output.Text);
         Assert.Contains(window.Localization.Text("DataTrustUnavailable"), output.Text);
     });
+
+    [Fact]
+    public Task Read_only_inventory_links_publish_localized_names_and_open_the_intended_view() => WithWindow((window, _) =>
+    {
+        var tabs = Assert.IsType<TabControl>(window.FindName("DashboardTabs"));
+        var maintenance = Assert.IsType<TabItem>(window.FindName("MaintenanceTab"));
+        var windowsTools = Assert.IsType<TabItem>(window.FindName("WindowsAdministrationTab"));
+        var area = Assert.IsType<ComboBox>(window.FindName("WindowsInventoryArea"));
+        var applications = Assert.IsType<Button>(window.FindName("ApplicationsInventoryButton"));
+        var startup = Assert.IsType<Button>(window.FindName("StartupInventoryButton"));
+        tabs.SelectedItem = maintenance;
+
+        foreach (var (language, appsLabel, startupLabel) in new[]
+        {
+            ("cs-CZ", "Nainstalované aplikace (pouze pro čtení)", "Položky po spuštění (pouze pro čtení)"),
+            ("en", "Installed apps (read-only)", "Startup items (read-only)"),
+            ("de", "Installierte Apps (schreibgeschützt)", "Autostarteinträge (schreibgeschützt)")
+        })
+        {
+            window.Localization.SelectLanguage(language);
+            window.UpdateLayout();
+            CheckName(applications, appsLabel);
+            CheckName(startup, startupLabel);
+        }
+
+        Open(applications, "Applications");
+        Open(startup, "Startup");
+
+        static void CheckName(Button button, string label)
+        {
+            var peer = new System.Windows.Automation.Peers.ButtonAutomationPeer(button);
+            Assert.Equal(label, Assert.IsType<string>(button.Content));
+            Assert.Equal(label, peer.GetName());
+            Assert.True(button.IsTabStop);
+            Assert.True(peer.IsKeyboardFocusable());
+        }
+
+        void Open(Button button, string destination)
+        {
+            tabs.SelectedItem = maintenance;
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Same(windowsTools, tabs.SelectedItem);
+            Assert.Equal(destination, Assert.IsType<ComboBoxItem>(area.SelectedItem).Tag);
+        }
+    }, static _ => new WindowsInventory([]));
 
     [Fact]
     public Task Network_detail_is_opt_in_and_keeps_the_newest_reply() => WithWindow((window, view) =>
