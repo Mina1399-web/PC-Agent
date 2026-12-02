@@ -145,6 +145,7 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                     // Read stored evidence only: no checkpoint changes, probes, process launches or dump uploads.
                     var logs=await Timed("telemetry_event_log",()=>store.ReadTelemetrySnapshotsAsync("event-log",now.AddHours(-24),now,256,token));
                     var eventSource=await Latest<EventLogTelemetry>("event-log",now,token);
+                    var systemSource=await Timed("telemetry_system",()=>Latest<SystemTelemetry>("system",now,token));
                     var eventState=ListState(eventSource,eventSource.Value?.Events?.Count,eventSource.Value?.Events?.Count,"event-log",
                         eventSource.Warnings);
                     if(eventState.Status=="available" && (logs.Count==256 || logs.Any(log=>!IsCompleteEventSample(log))))
@@ -160,7 +161,12 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                     var investigateHeads=await Timed("incident_heads",()=>Heads(token));
                     return Reply("serialize_investigation",true,"investigate",new ViewInvestigation(now,
                         events.Distinct().OrderByDescending(x=>x.AtUtc).Take(16).ToArray(),investigateHeads,
-                        "stored_metadata_only_latest_256_samples_no_driver_attribution"){EventData=eventState});
+                        "stored_metadata_only_latest_256_samples_no_driver_attribution")
+                    {
+                        EventData=eventState,
+                        SystemData=systemSource.Describe("system"),
+                        LastSystemLifecycleEvent=ProjectLifecycle(systemSource.Value, now)
+                    });
             }
         }
         catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
@@ -445,9 +451,23 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                 return incomplete?new(source,sample.At,"unavailable","incomplete_sample"):new(source,sample.At,"available",null);
             return new(source,sample.At,"unknown","waiting_for_sample");
         }
+
         return measured<count||count!=sample.Value.Processes.Count||incomplete||denied
             ?new(source,sample.At,"partial",denied?"access_denied":"incomplete_sample")
             :new(source,sample.At,"available",null);
+    }
+
+    private static ViewSystemLifecycleEvent? ProjectLifecycle(SystemTelemetry? telemetry, DateTimeOffset now)
+    {
+        if (telemetry?.LastLifecycleEvent is not { } lifecycle
+            || lifecycle.EventId <= 0
+            || string.IsNullOrWhiteSpace(lifecycle.Provider)
+            || lifecycle.OccurredAtUtc is { } occurred && occurred > now)
+            return null;
+        return new ViewSystemLifecycleEvent(
+            lifecycle.EventId,
+            SafeName(lifecycle.Provider),
+            lifecycle.OccurredAtUtc);
     }
 
     private sealed record SourceSample<T>(T? Value,TelemetrySnapshot? Raw,DateTimeOffset? At,string Status,string? Reason,string[] Warnings)

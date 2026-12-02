@@ -1714,6 +1714,8 @@ Složka karantény: {1}</value></data>
   <data name="DataTrustLegacy" xml:space="preserve"><value>Starší záznam bez stavu kolektoru</value></data>
   <data name="DataTrustEmpty" xml:space="preserve"><value>Poslední čtení nenašlo žádnou položku.</value></data>
   <data name="DataTrustEventCoverage" xml:space="preserve"><value>Zobrazeny případné uložené položky. Aktuální pokrytí protokolu událostí: {0}.</value></data>
+  <data name="LastSystemLifecycleEvent" xml:space="preserve"><value>Poslední událost životního cyklu systému: {0}, ID události {1}, poskytovatel {2}.</value></data>
+  <data name="LastSystemLifecycleEventUnavailable" xml:space="preserve"><value>Poslední událost životního cyklu systému není dostupná. Důkaz systému: {0}.</value></data>
   <data name="SubsystemHeading" xml:space="preserve"><value>Subsystémy</value></data>
   <data name="SubsystemMap" xml:space="preserve"><value>Mapa subsystémů</value></data>
   <data name="SubsystemList" xml:space="preserve"><value>Seznam subsystémů</value></data>

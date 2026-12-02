@@ -57,7 +57,12 @@ public sealed record ViewEvidence(string Source, double? Value, DateTimeOffset A
 public sealed record ViewIncidentDetail(ViewIncident Incident, string ConfidenceScope, IReadOnlyList<ViewEvidence> Evidence, bool Truncated);
 public sealed record ViewEvent(int EventId, long? RecordId, DateTimeOffset AtUtc, uint? BugCheckCode, string? DumpFileName);
 public sealed record ViewInvestigation(DateTimeOffset AtUtc, IReadOnlyList<ViewEvent> Events, IReadOnlyList<ViewIncident> Incidents, string Limitation)
-{ public ViewDataState? EventData { get; init; } }
+{
+    public ViewDataState? EventData { get; init; }
+    public ViewDataState? SystemData { get; init; }
+    public ViewSystemLifecycleEvent? LastSystemLifecycleEvent { get; init; }
+}
+public sealed record ViewSystemLifecycleEvent(int EventId, string Provider, DateTimeOffset? OccurredAtUtc);
 
 // Source and reason are fixed codes. AtUtc is the source observation/attempt time.
 public sealed record ViewDataState(string Source, DateTimeOffset? AtUtc, string Status, string? Reason)
