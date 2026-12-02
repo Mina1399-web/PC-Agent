@@ -35,6 +35,7 @@ public sealed class TelemetryExplanationConverter : IValueConverter
             "system_cpu_counter_unavailable" => "SystemCpuCounterUnavailable",
             "global_memory_status_unavailable" => "GlobalMemoryStatusUnavailable",
             "service_catalog_unavailable" => "ServiceCatalogUnavailable",
+            "service_list_truncated" => "ServiceListTruncated",
             "some_service_start_modes_unavailable" => "SomeServiceStartModesUnavailable",
             "some_service_states_unavailable" => "SomeServiceStatesUnavailable",
             "some_service_triggers_unavailable" => "SomeServiceTriggersUnavailable",
