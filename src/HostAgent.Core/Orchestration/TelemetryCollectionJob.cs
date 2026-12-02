@@ -7,6 +7,8 @@ namespace HostAgent.Core.Orchestration;
 
 public sealed class TelemetryCollectionJob<TPayload> : ITelemetryCollectionJob where TPayload : class
 {
+    // Schema v1 readers select Value; additive result metadata such as Provenance remains
+    // persisted without requiring a schema-version bump.
     public const int PayloadSchemaVersion = 1;
 
     private readonly ITelemetryCollector<TPayload> _collector;

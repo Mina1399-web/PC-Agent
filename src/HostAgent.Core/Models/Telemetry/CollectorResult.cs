@@ -38,6 +38,18 @@ public sealed record CollectorResult<T> where T : class
 
     public IReadOnlyList<string> Warnings { get; }
 
+    public EvidenceProvenance Provenance => new(
+        CollectorId,
+        SampledAtUtc,
+        Status switch
+        {
+            CollectorStatus.Success => "available",
+            CollectorStatus.Partial => "partial",
+            CollectorStatus.Unavailable or CollectorStatus.Failed => "unavailable",
+            _ => "unknown"
+        },
+        ErrorCode ?? Warnings.FirstOrDefault());
+
     public static CollectorResult<T> Success(
         string collectorId,
         DateTimeOffset sampledAtUtc,

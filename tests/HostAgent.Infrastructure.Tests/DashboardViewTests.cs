@@ -16,6 +16,45 @@ namespace HostAgent.Infrastructure.Tests;
 
 public sealed class DashboardViewTests
 {
+    [Fact]
+    public void Overview_payload_preserves_provenance_in_process_and_serializes_exact_data_state_keys()
+    {
+        var observedAtUtc = DateTimeOffset.Parse("2026-12-02T10:00:00Z");
+        var state = new ViewDataState("cpu", observedAtUtc, "available", null);
+        var snapshot = new DashboardSnapshot(
+            state.AtUtc!.Value,
+            "Shadow",
+            true,
+            false,
+            null,
+            null,
+            null,
+            [],
+            [],
+            [],
+            null,
+            [],
+            [],
+            [],
+            [])
+        {
+            DataState = new ViewOverviewData(state, state, state, state, state, state, state)
+        };
+
+        Assert.Equal(new EvidenceProvenance("cpu", observedAtUtc, "available", null), state.Provenance);
+        using var payload = JsonDocument.Parse(AdminProtocol.Reply(true, "overview", snapshot));
+        var data = payload.RootElement.GetProperty("data");
+        Assert.True(data.TryGetProperty("DataState", out var dataState));
+        var cpuState = dataState.GetProperty("Cpu");
+        Assert.Equal(new[] { "Source", "AtUtc", "Status", "Reason" },
+            cpuState.EnumerateObject().Select(property => property.Name).ToArray());
+        Assert.Equal("cpu", cpuState.GetProperty("Source").GetString());
+        Assert.Equal(observedAtUtc, cpuState.GetProperty("AtUtc").GetDateTimeOffset());
+        Assert.Equal("available", cpuState.GetProperty("Status").GetString());
+        Assert.True(cpuState.GetProperty("Reason").ValueKind is JsonValueKind.Null);
+        Assert.False(cpuState.TryGetProperty("Provenance", out _));
+    }
+
     [Theory]
     [InlineData("overview")]
     [InlineData("incident")]
