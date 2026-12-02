@@ -439,7 +439,9 @@ public sealed class DashboardViewTests
             .Append(new(45,"Legacy",null,100,3,start))
             .Append(new(46,"Unknown",null,100,4,null){CpuIdentityVerified=true})
             .ToArray();
-        await Seed(fixture.Store,"process-services",new ProcessServiceTelemetry(rows,[],[]),now);
+        await Seed(fixture.Store,"process-services",new ProcessServiceTelemetry(rows,[],[
+            new("Spooler",HostServiceStatus.Running,HostServiceStatus.Stopped,now.AddSeconds(-5))
+        ]),now);
         var bytes=await new DashboardDispatcher(fixture.Store,new(),new(),TimeProvider.System)
             .DispatchAsync(ViewProtocol.Request("overview",new{}),default);
         Assert.InRange(bytes.Length,1,16_384);
@@ -461,6 +463,108 @@ public sealed class DashboardViewTests
         Assert.Equal(rows.Length-1,load.RamMeasured);
         Assert.Equal("partial",load.CpuState.Status);
         Assert.Equal(now,load.CpuState.AtUtc);
+        Assert.Single(load.ServiceChanges);
+        Assert.Equal("Spooler",load.ServiceChanges[0].ServiceName);
+        Assert.Equal("Running",load.ServiceChanges[0].PreviousState);
+        Assert.Equal("Stopped",load.ServiceChanges[0].CurrentState);
+        Assert.Equal("available",load.ServiceChangeData!.Status);
+    }
+
+    [Fact]
+    public async Task Process_load_suppresses_stale_service_changes_but_preserves_their_state()
+    {
+        await using var fixture=await OperatingModeTests.Fixture.Create();
+        var sampledAt=DateTimeOffset.UtcNow.AddMinutes(-4);
+        await Seed(fixture.Store,"process-services",new ProcessServiceTelemetry([],[],[
+            new("Spooler",HostServiceStatus.Running,HostServiceStatus.Stopped,sampledAt.AddSeconds(-1))
+        ]),sampledAt);
+        using var reply=JsonDocument.Parse(await new DashboardDispatcher(fixture.Store,new(),new(),TimeProvider.System)
+            .DispatchAsync(ViewProtocol.Request("process-load",new{}),default));
+        var load=reply.RootElement.GetProperty("data").Deserialize<ViewProcessLoad>()!;
+        Assert.Empty(load.ServiceChanges);
+        Assert.Equal("stale",load.ServiceChangeData!.Status);
+        Assert.Equal("sample_expired",load.ServiceChangeData.Reason);
+    }
+
+    [Fact]
+    public async Task Process_load_marks_valid_service_change_truncation_as_incomplete_not_invalid()
+    {
+        await using var fixture=await OperatingModeTests.Fixture.Create();
+        var sampledAt=DateTimeOffset.UtcNow;
+        var changes=Enumerable.Range(1,33)
+            .Select(index=>new ServiceStateChange(
+                $"Service{index}",
+                HostServiceStatus.Running,
+                HostServiceStatus.Stopped,
+                sampledAt.AddSeconds(-index)))
+            .ToArray();
+        await Seed(fixture.Store,"process-services",new ProcessServiceTelemetry([],[],changes),sampledAt);
+
+        using var reply=JsonDocument.Parse(await new DashboardDispatcher(fixture.Store,new(),new(),TimeProvider.System)
+            .DispatchAsync(ViewProtocol.Request("process-load",new{}),default));
+        var load=reply.RootElement.GetProperty("data").Deserialize<ViewProcessLoad>()!;
+
+        Assert.Equal(32,load.ServiceChanges.Count);
+        Assert.Equal("partial",load.ServiceChangeData!.Status);
+        Assert.Equal("incomplete_sample",load.ServiceChangeData.Reason);
+    }
+
+    [Fact]
+    public async Task Process_load_marks_all_invalid_service_changes_as_invalid()
+    {
+        await using var fixture=await OperatingModeTests.Fixture.Create();
+        var sampledAt=DateTimeOffset.UtcNow;
+        await Seed(fixture.Store,"process-services",new ProcessServiceTelemetry([],[],[
+            new("",HostServiceStatus.Running,HostServiceStatus.Stopped,sampledAt),
+            new("Future",HostServiceStatus.Running,HostServiceStatus.Stopped,sampledAt.AddHours(1))
+        ]),sampledAt);
+
+        using var reply=JsonDocument.Parse(await new DashboardDispatcher(fixture.Store,new(),new(),TimeProvider.System)
+            .DispatchAsync(ViewProtocol.Request("process-load",new{}),default));
+        var load=reply.RootElement.GetProperty("data").Deserialize<ViewProcessLoad>()!;
+
+        Assert.Empty(load.ServiceChanges);
+        Assert.Equal("unavailable",load.ServiceChangeData!.Status);
+        Assert.Equal("invalid_sample",load.ServiceChangeData.Reason);
+    }
+
+    [Fact]
+    public async Task Process_load_preserves_invalid_service_change_evidence_with_valid_rows()
+    {
+        await using var fixture=await OperatingModeTests.Fixture.Create();
+        var sampledAt=DateTimeOffset.UtcNow;
+        await Seed(fixture.Store,"process-services",new ProcessServiceTelemetry([],[],[
+            new("Spooler",HostServiceStatus.Running,HostServiceStatus.Stopped,sampledAt),
+            new("",HostServiceStatus.Running,HostServiceStatus.Stopped,sampledAt),
+            new("Future",HostServiceStatus.Running,HostServiceStatus.Stopped,sampledAt.AddHours(1))
+        ]),sampledAt);
+
+        using var reply=JsonDocument.Parse(await new DashboardDispatcher(fixture.Store,new(),new(),TimeProvider.System)
+            .DispatchAsync(ViewProtocol.Request("process-load",new{}),default));
+        var load=reply.RootElement.GetProperty("data").Deserialize<ViewProcessLoad>()!;
+
+        Assert.Single(load.ServiceChanges);
+        Assert.Equal("partial",load.ServiceChangeData!.Status);
+        Assert.Equal("invalid_sample",load.ServiceChangeData.Reason);
+    }
+
+    [Fact]
+    public async Task Process_load_marks_missing_service_changes_as_invalid_without_losing_process_rankings()
+    {
+        await using var fixture=await OperatingModeTests.Fixture.Create();
+        var sampledAt=DateTimeOffset.UtcNow;
+        await Seed(fixture.Store,"process-services",new ProcessServiceTelemetry([
+            new(42,"Busy",null,null,1_000,sampledAt){CpuIdentityVerified=true}
+        ],[],null!),sampledAt);
+
+        using var reply=JsonDocument.Parse(await new DashboardDispatcher(fixture.Store,new(),new(),TimeProvider.System)
+            .DispatchAsync(ViewProtocol.Request("process-load",new{}),default));
+        var load=reply.RootElement.GetProperty("data").Deserialize<ViewProcessLoad>()!;
+
+        Assert.Equal(42,Assert.Single(load.TopRam).Pid);
+        Assert.Empty(load.ServiceChanges);
+        Assert.Equal("unavailable",load.ServiceChangeData!.Status);
+        Assert.Equal("invalid_sample",load.ServiceChangeData.Reason);
     }
 
     [Fact]

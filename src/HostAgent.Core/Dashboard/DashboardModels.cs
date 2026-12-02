@@ -26,7 +26,16 @@ public sealed record ViewProcess(int Pid, string Name, double? CpuPercent, long?
 { public long? StartTimeUtcTicks {get;init;} }
 public sealed record ViewProcessLoad(IReadOnlyList<ViewProcess> TopCpu, IReadOnlyList<ViewProcess> TopRam,
     int Sampled, int CpuMeasured, int RamMeasured,
-    ViewDataState CpuState, ViewDataState RamState);
+    ViewDataState CpuState, ViewDataState RamState)
+{
+    public IReadOnlyList<ViewServiceStateChange> ServiceChanges { get; init; } = [];
+    public ViewDataState? ServiceChangeData { get; init; }
+}
+public sealed record ViewServiceStateChange(
+    string ServiceName,
+    string PreviousState,
+    string CurrentState,
+    DateTimeOffset ObservedAtUtc);
 public sealed record ViewService(string Name, string State);
 public sealed record ViewIncident(string Id, string State, string Code, int Confidence, string Severity, DateTimeOffset AtUtc, int Recurrences)
 {
