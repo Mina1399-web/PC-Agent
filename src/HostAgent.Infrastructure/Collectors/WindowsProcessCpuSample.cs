@@ -11,15 +11,15 @@ internal static class WindowsProcessCpuSample
     internal static ProcessTimeSample Read(int pid, ICollection<string> warnings)
     {
         if (pid <= 0) return default;
-        const uint queryInformation = 0x0400;
-        using var handle = OpenProcess(queryInformation, false, pid);
+        const uint queryLimitedInformation = 0x1000;
+        using var handle = OpenProcess(queryLimitedInformation, false, pid);
         if (handle.IsInvalid)
             return Unavailable(pid, Marshal.GetLastWin32Error(), warnings);
         if (!GetProcessTimes(handle, out var creation, out var exit, out var kernel, out var user))
             return Unavailable(pid, Marshal.GetLastWin32Error(), warnings);
         var sample = FromTimes(creation, exit, kernel, user);
         if (sample.Exited) return sample;
-        return sample with { WorkingSetBytes = ReadWorkingSet(handle, pid, warnings) };
+        return WithWorkingSet(sample, ReadWorkingSet(handle, pid, warnings));
     }
 
     internal static ProcessTimeSample FromTimes(long creation, long exit, long kernel, long user)
@@ -28,6 +28,12 @@ internal static class WindowsProcessCpuSample
         if (creation <= 0 || kernel < 0 || user < 0 || kernel > long.MaxValue - user) return default;
         try { return new(DateTimeOffset.FromFileTime(creation).ToUniversalTime(), TimeSpan.FromTicks(kernel + user), false); }
         catch (ArgumentOutOfRangeException) { return default; }
+    }
+
+    internal static ProcessTimeSample WithWorkingSet(ProcessTimeSample sample, long? workingSetBytes)
+    {
+        if (sample.Exited || sample.StartedAt is null || sample.CpuTime is null) return sample;
+        return sample with { WorkingSetBytes = workingSetBytes };
     }
 
     private static ProcessTimeSample Unavailable(int pid, int nativeError, ICollection<string> warnings)
