@@ -83,6 +83,25 @@ public sealed class DashboardDataTrustworthinessTests
         Assert.Equal(0d, point.Value);
     }
 
+    [Fact]
+    public async Task Legacy_snapshot_without_provenance_remains_readable()
+    {
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        await Save(fixture, "cpu-memory", Now.AddSeconds(-10), 0, new
+        {
+            CpuUsagePercent = 15,
+            TotalPhysicalMemoryBytes = 100,
+            AvailablePhysicalMemoryBytes = 100,
+            MemoryPressurePercent = 0
+        });
+
+        var view = await Read<DashboardSnapshot>(fixture, "overview", new { });
+        var state = Assert.IsType<ViewOverviewData>(view.DataState).Memory;
+
+        Assert.Equal("available", state.Status);
+        Assert.Equal(0d, view.Memory?.Value);
+    }
+
     private static async Task Save(OperatingModeTests.Fixture fixture, string collector, DateTimeOffset at,
         int status, object value, string? warning = null) =>
         await fixture.Store.SaveTelemetrySnapshotAsync(new(Guid.NewGuid(), collector, 1, at,
