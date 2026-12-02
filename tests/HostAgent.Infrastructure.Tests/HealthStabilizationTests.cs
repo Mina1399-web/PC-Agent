@@ -100,7 +100,7 @@ public sealed class HealthStabilizationTests
             CollectorCycleStatus.Unavailable,
             "collector_unavailable",
             1,
-            DateTimeOffset.UtcNow.AddMinutes(1))
+            new DateTimeOffset(2026, 10, 6, 12, 1, 0, TimeSpan.Zero))
         { WarningCodes = ["event_log_system_access_denied", "synthetic-sensitive-error"] }]);
 
         var component = Assert.Single(health.Snapshot(), value => value.Component == "event-log");
