@@ -1797,6 +1797,13 @@ Quarantine folder: {1}</value></data>
   <data name="HardwareInventoryTopologyNeeds64Bit" xml:space="preserve"><value>Reading CPU topology requires a 64-bit process.</value></data>
   <data name="HardwareInventorySlotCollision" xml:space="preserve"><value>Windows reported the same slot for several entries.</value></data>
   <data name="HardwareInventorySlotUnidentified" xml:space="preserve"><value>Windows did not identify the slot.</value></data>
+  <data name="HardwareInventoryGpu" xml:space="preserve"><value>Graphics adapters</value></data>
+  <data name="HardwareInventoryGpuPhysicalUnknown" xml:space="preserve"><value>Physical GPU identity is unknown.</value></data>
+  <data name="HardwareInventoryGpuEnumeration" xml:space="preserve"><value>Windows enumeration</value></data>
+  <data name="HardwareInventoryGpuSoftware" xml:space="preserve"><value>Software-enumerated</value></data>
+  <data name="HardwareInventoryGpuRoot" xml:space="preserve"><value>Root-enumerated</value></data>
+  <data name="HardwareInventoryGpuPci" xml:space="preserve"><value>PCI-enumerated</value></data>
+  <data name="HardwareInventoryGpuOther" xml:space="preserve"><value>Other Windows enumerator</value></data>
   <data name="HardwareInventoryEntry" xml:space="preserve"><value>Entry {0}</value></data>
   <data name="HardwareInventoryModel" xml:space="preserve"><value>Model</value></data>
   <data name="HardwareInventoryManufacturer" xml:space="preserve"><value>Manufacturer</value></data>

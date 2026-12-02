@@ -547,7 +547,9 @@ public sealed class DashboardInteractionTests
         Assert.True(button.IsVisible);
         Assert.Empty(view.HardwareInventoryRequests);
         var now = DateTimeOffset.UtcNow;
-        view.HardwareInventoryReply = category =>
+        const string rawGpuId = @"PCI\VEN_FF00\PRIVATE_GPU_INSTANCE";
+        var slotHash = new string('a', 64);
+        HardwareInventoryCategory? Reply(string category)
         {
             var state = new InventoryEvidence(HardwareInventorySources.ForCategory(category)!, now, "available", null);
             InventoryItem Item(params InventoryField[] fields) => new(null, state, state, fields);
@@ -565,13 +567,29 @@ public sealed class DashboardInteractionTests
                     [Item(new("capacity_bytes", null, 8L << 30, state),
                           new("configured_clock_mhz_reported", null, null,
                               state with { Status = "unknown", Reason = "missing_or_placeholder" }))], []),
+                "gpu" => new(category, state,
+                [
+                    new InventoryItem(slotHash, state, state with { Status = "unknown" },
+                    [
+                        new("name", "Fixture GPU PCI", null, state),
+                        new("pnp_enumeration", "pci_enumerated", null, state),
+                        new("pnp_instance_id", rawGpuId, null, state)
+                    ]),
+                    Item(new("name", "Fixture GPU software", null, state),
+                         new("pnp_enumeration", "software_enumerated", null, state))
+                ], []),
                 _ => throw new ArgumentOutOfRangeException(nameof(category))
             };
-        };
+        }
+        view.HardwareInventoryReply = Reply;
 
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        PumpUntil(() => output.Text.Contains("Fixture CPU", StringComparison.Ordinal));
-        Assert.Equal(new[] { "cpu", "topology", "board", "bios", "firmware", "memory" }, view.HardwareInventoryRequests);
+        PumpUntil(() => output.Text.Contains("Fixture GPU software", StringComparison.Ordinal));
+        Assert.Equal(new[] { "cpu", "topology", "board", "bios", "firmware", "memory", "gpu" }, view.HardwareInventoryRequests);
+        Assert.Contains("Fixture GPU PCI", output.Text);
+        Assert.Contains("Win32_VideoController", output.Text);
+        Assert.DoesNotContain(rawGpuId, output.Text);
+        Assert.DoesNotContain(slotHash, output.Text);
         Assert.DoesNotContain("Invalid current BIOS", output.Text);
         Assert.Contains("UEFI", output.Text);
         Assert.Contains("Win32_PhysicalMemory", output.Text);
@@ -603,13 +621,24 @@ public sealed class DashboardInteractionTests
                 Assert.Contains(window.Localization.Text("DataTrustAccessDenied"), provider.Value);
                 Assert.Contains(window.Localization.Text("HardwareInventoryGiB", 8), provider.Value);
                 Assert.Contains(window.Localization.Text("HardwareInventoryPriorOmitted", 1), provider.Value);
+                Assert.Contains(window.Localization.Text("HardwareInventoryGpuPhysicalUnknown"), provider.Value);
+                Assert.Contains(window.Localization.Text("HardwareInventoryGpuPci"), provider.Value);
+                Assert.Contains(window.Localization.Text("HardwareInventoryGpuSoftware"), provider.Value);
             }
             if (dark) Assert.NotSame(original, output.Foreground);
         }
 
+        view.HardwareInventoryReply = category => category == "gpu" ? null : Reply(category);
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var unavailableGpu = window.Localization.Text("HardwareInventoryGpu")
+            + Environment.NewLine + window.Localization.Text("DataTrustUnavailable");
+        PumpUntil(() => output.Text.Contains(unavailableGpu, StringComparison.Ordinal));
+        Assert.Contains("Fixture CPU", output.Text);
+        Assert.DoesNotContain("Fixture GPU PCI", output.Text);
+
         view.HardwareInventoryReply = _ => null;
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        PumpUntil(() => view.HardwareInventoryRequests.Count == 12 && !output.Text.Contains("Fixture CPU"));
+        PumpUntil(() => view.HardwareInventoryRequests.Count == 21 && !output.Text.Contains("Fixture CPU"));
         Assert.DoesNotContain("Earlier BIOS", output.Text);
         Assert.Contains(window.Localization.Text("DataTrustUnavailable"), output.Text);
     });

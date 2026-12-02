@@ -59,10 +59,10 @@ public sealed class HardwareInventoryCache
 }
 
 internal sealed class HardwareInventoryWorker(
-    HardwareInventoryCache cache, WindowsHardwareInventory reader, TimeProvider clock) : BackgroundService
+    HardwareInventoryCache cache, WindowsHardwareInventory reader, WindowsGpuInventory gpuReader, TimeProvider clock) : BackgroundService
 {
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        Task.WhenAll(new[] { "cpu", "topology", "board", "bios", "firmware", "memory" }
+        Task.WhenAll(new[] { "cpu", "topology", "board", "bios", "firmware", "memory", "gpu" }
             .Select(category => RunCategory(category, stoppingToken)));
 
     private async Task RunCategory(string category, CancellationToken stoppingToken)
@@ -71,11 +71,12 @@ internal sealed class HardwareInventoryWorker(
         // other inventory providers. ResilientWorker never overlaps a source
         // whose preceding native call has not returned after a timeout.
         using var worker = new ResilientWorker(
-            token =>
+            async token =>
             {
-                var observation = reader.Read(category, token);
+                var observation = category == "gpu"
+                    ? await gpuReader.ReadAsync(token)
+                    : reader.Read(category, token);
                 cache.Publish(observation, token);
-                return Task.CompletedTask;
             },
             TimeSpan.FromMinutes(30), TimeSpan.FromSeconds(5), clock, code =>
             {

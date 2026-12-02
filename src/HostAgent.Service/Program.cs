@@ -83,6 +83,7 @@ builder.Services.AddSingleton<ITelemetryCollectionJob>(services => new Telemetry
     services.GetRequiredService<ITelemetryMetricProjector<EventLogTelemetry>>()));
 ServiceRuntime.AddWorkers(builder.Services,configuration);
 builder.Services.AddSingleton<WindowsHardwareInventory>();
+builder.Services.AddSingleton<WindowsGpuInventory>();
 builder.Services.AddSingleton<HardwareInventoryCache>();
 builder.Services.AddHostedService<HardwareInventoryWorker>();
 builder.Services.AddSingleton<WindowsVolumeDiskTopologyReader>();

@@ -1794,6 +1794,13 @@ Quarantäneordner: {1}</value></data>
   <data name="HardwareInventoryTopologyNeeds64Bit" xml:space="preserve"><value>Zum Auslesen der CPU-Topologie ist ein 64-Bit-Prozess erforderlich.</value></data>
   <data name="HardwareInventorySlotCollision" xml:space="preserve"><value>Windows hat mehreren Einträgen denselben Steckplatz zugeordnet.</value></data>
   <data name="HardwareInventorySlotUnidentified" xml:space="preserve"><value>Windows hat den Steckplatz nicht identifiziert.</value></data>
+  <data name="HardwareInventoryGpu" xml:space="preserve"><value>Grafikadapter</value></data>
+  <data name="HardwareInventoryGpuPhysicalUnknown" xml:space="preserve"><value>Die Identität der physischen GPU ist unbekannt.</value></data>
+  <data name="HardwareInventoryGpuEnumeration" xml:space="preserve"><value>Windows-Auflistung</value></data>
+  <data name="HardwareInventoryGpuSoftware" xml:space="preserve"><value>Per Software erfasst</value></data>
+  <data name="HardwareInventoryGpuRoot" xml:space="preserve"><value>Per Root-Enumerator erfasst</value></data>
+  <data name="HardwareInventoryGpuPci" xml:space="preserve"><value>Per PCI erfasst</value></data>
+  <data name="HardwareInventoryGpuOther" xml:space="preserve"><value>Anderer Windows-Enumerator</value></data>
   <data name="HardwareInventoryEntry" xml:space="preserve"><value>Eintrag {0}</value></data>
   <data name="HardwareInventoryModel" xml:space="preserve"><value>Modell</value></data>
   <data name="HardwareInventoryManufacturer" xml:space="preserve"><value>Hersteller</value></data>
