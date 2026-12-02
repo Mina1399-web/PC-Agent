@@ -385,13 +385,17 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
 
     private static ViewDataState ListState<T>(SourceSample<T> sample,int? count,int? rawCount,string source,
         params string[] relevantWarnings) where T:class
+        => ListState(sample,count,rawCount,source,false,relevantWarnings);
+
+    private static ViewDataState ListState<T>(SourceSample<T> sample,int? count,int? rawCount,string source,
+        bool truncated, params string[] relevantWarnings) where T:class
     {
         if(sample.Value is null)return sample.Describe(source);
         if(count is null)return new(source,sample.At,"unavailable","invalid_sample");
         var warnings=relevantWarnings.Where(sample.HasWarning).ToArray();
         var denied=warnings.Any(code=>code.EndsWith("_access_denied",StringComparison.Ordinal));
-        var invalid=count!=rawCount || warnings.Contains("volume_metrics_invalid");
-        var limited=invalid || warnings.Length>0 || (sample.Status=="partial" && sample.Warnings.Length==0);
+        var invalid=(!truncated && count!=rawCount) || warnings.Contains("volume_metrics_invalid");
+        var limited=truncated || invalid || warnings.Length>0 || (sample.Status=="partial" && sample.Warnings.Length==0);
         if(!limited)return new(source,sample.At,"available",null);
         var reason=denied?"access_denied":invalid?"invalid_sample":"incomplete_sample";
         return new(source,sample.At,count==0&&(invalid||warnings.Length>0)?"unavailable":"partial",reason);
@@ -418,21 +422,24 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
         var ram=rows?.Where(row=>row.MemoryBytes is >=0).ToArray();
         var topCpu=cpu?.OrderByDescending(row=>row.CpuUsagePercent).ThenBy(row=>row.ProcessId).Take(10)
             .Select(row=>ProjectProcess(row,sample.At)).ToArray()??[];
-        var changes=sample.Value?.ServiceChanges?
+        var validChanges=sample.Value?.ServiceChanges?
             .Where(change => change is not null
                 && !string.IsNullOrWhiteSpace(change.ServiceName)
                 && Enum.IsDefined(change.PreviousStatus)
                 && Enum.IsDefined(change.CurrentStatus)
                 && sample.At is { } at && change.ObservedAtUtc <= at)
             .OrderByDescending(change => change.ObservedAtUtc)
+            .ToArray() ?? [];
+        var changes=validChanges
             .Take(32)
             .Select(change => new ViewServiceStateChange(
                 SafeName(change.ServiceName),
                 change.PreviousStatus.ToString(),
                 change.CurrentStatus.ToString(),
                 change.ObservedAtUtc))
-            .ToArray() ?? [];
-        var changeState=ListState(sample,changes.Length,sample.Value?.ServiceChanges?.Count,"service-changes",
+            .ToArray();
+        var changeState=ListState(sample,changes.Length,validChanges.Length,"service-changes",
+            validChanges.Length>changes.Length,
             "service_catalog_access_denied","service_catalog_unavailable","service_list_truncated",
             "some_service_states_unavailable");
         return new(topCpu,TopRam(ram,sample.At),rows?.Length??0,cpu?.Length??0,ram?.Length??0,

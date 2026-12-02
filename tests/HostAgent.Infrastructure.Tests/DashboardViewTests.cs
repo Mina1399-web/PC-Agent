@@ -487,6 +487,29 @@ public sealed class DashboardViewTests
     }
 
     [Fact]
+    public async Task Process_load_marks_valid_service_change_truncation_as_incomplete_not_invalid()
+    {
+        await using var fixture=await OperatingModeTests.Fixture.Create();
+        var sampledAt=DateTimeOffset.UtcNow;
+        var changes=Enumerable.Range(1,33)
+            .Select(index=>new ServiceStateChange(
+                $"Service{index}",
+                HostServiceStatus.Running,
+                HostServiceStatus.Stopped,
+                sampledAt.AddSeconds(-index)))
+            .ToArray();
+        await Seed(fixture.Store,"process-services",new ProcessServiceTelemetry([],[],changes),sampledAt);
+
+        using var reply=JsonDocument.Parse(await new DashboardDispatcher(fixture.Store,new(),new(),TimeProvider.System)
+            .DispatchAsync(ViewProtocol.Request("process-load",new{}),default));
+        var load=reply.RootElement.GetProperty("data").Deserialize<ViewProcessLoad>()!;
+
+        Assert.Equal(32,load.ServiceChanges.Count);
+        Assert.Equal("partial",load.ServiceChangeData!.Status);
+        Assert.Equal("incomplete_sample",load.ServiceChangeData.Reason);
+    }
+
+    [Fact]
     public async Task History_uses_fixed_series_and_24hour_15minute_buckets()
     {
         await using var f=await OperatingModeTests.Fixture.Create();var now=DateTimeOffset.UtcNow;
