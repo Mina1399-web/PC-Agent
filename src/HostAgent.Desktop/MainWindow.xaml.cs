@@ -250,7 +250,7 @@ public partial class MainWindow:Window
                 _defenderStatus=null; RenderDefenderStatus();
                 _firewallPosture=null; RenderFirewallPosture();
                 DisksGrid.ItemsSource=ProcessGrid.ItemsSource=HealthGrid.ItemsSource=ServicesGrid.ItemsSource=null;
-                DiskHealthText.Text="";
+                DiskHealthText.Text=DiskIoEvidenceText.Text="";
                 RenderIncidentOverview(null, replaceRows);
                 SetEmptyStates(null);
                 _diskHistoryVersion++;
@@ -289,6 +289,7 @@ public partial class MainWindow:Window
             SetEmptyStates(view);
             }
             DiskHealthText.Text=DescribeDiskHealth(view.DiskHealth??[],view.DiskHealthState);
+            DiskIoEvidenceText.Text=DescribeDiskIo(view.DiskIoDiagnostics);
             RenderIncidentOverview(view, replaceRows);
             SetEmptyStates(view);
             UpdateOperationReadiness();
@@ -412,6 +413,19 @@ public partial class MainWindow:Window
             _=>"SmartDeviceUnavailable"
         },item.DeviceId)));
         return state.Status=="partial" ? T("SmartPredictionPartial")+"\n"+text : text;
+    }
+
+    private string DescribeDiskIo(ViewDiskIoDiagnostics? evidence)
+    {
+        if(evidence is null)return T("DiskIoEvidenceUnavailable");
+        return evidence.Status switch
+        {
+            "available" => T("DiskIoEvidenceAvailable", evidence.Records.Count,
+                string.Join(", ", evidence.Records.Select(record => $"{record.Stage}/{record.Counter}:{record.Status}"))),
+            "not_recorded" => T("DiskIoEvidenceNotRecorded"),
+            "invalid" => T("DiskIoEvidenceInvalid"),
+            _ => T("DiskIoEvidenceUnavailable")
+        };
     }
 
     private void MaintenanceClick(object sender,RoutedEventArgs e)

@@ -1410,6 +1410,10 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data xml:space="preserve" name="SmartPredictionStale"><value>SMART-Prognosedaten sind veraltet und werden nicht als aktueller Nachweis angezeigt.</value></data>
   <data xml:space="preserve" name="SmartPredictionInvalid"><value>SMART-Prognosedaten waren ungültig. Der Nachweis der Datenträgerkapazität bleibt davon getrennt.</value></data>
   <data xml:space="preserve" name="SmartPredictionPartial"><value>Die SMART-Prognoseabdeckung ist unvollständig; nicht verfügbare Geräte werden nicht als fehlerfrei angezeigt.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceAvailable"><value>Datenträger-I/O-Diagnose verfügbar ({0} Datensätze): {1}. Dies ist eine Kollektor-Diagnose, keine Aussage zum Datenträgerzustand.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceNotRecorded"><value>Für diese Stichprobe wurde keine Datenträger-I/O-Diagnose aufgezeichnet.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceInvalid"><value>Die Datenträger-I/O-Diagnose war ungültig und wird nicht als aktueller Nachweis angezeigt.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceUnavailable"><value>Datenträger-I/O-Diagnose nicht verfügbar; der Datenträgerzustand ist damit nicht bestätigt.</value></data>
   <data name="WinAdminTitle" xml:space="preserve"><value>Windows-Verwaltung</value></data>
   <data name="WinAdminIntro" xml:space="preserve"><value>Hier können Sie Prozesse, Dienste, Datenträger, Netzwerkadapter und aktuelle Systemfehler prüfen. Die Dateiwartung wird in Host Agent geöffnet.</value></data>
   <data name="WinGroupNetwork" xml:space="preserve"><value>Netzwerk</value></data>
