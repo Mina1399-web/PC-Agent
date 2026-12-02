@@ -96,14 +96,27 @@ public sealed record CollectorResult<T> where T : class
         DateTimeOffset sampledAtUtc,
         string errorCode)
     {
+        return Unavailable(collectorId, sampledAtUtc, errorCode, Array.Empty<string>());
+    }
+
+    public static CollectorResult<T> Unavailable(
+        string collectorId,
+        DateTimeOffset sampledAtUtc,
+        string errorCode,
+        IEnumerable<string> warnings)
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(errorCode);
+        ArgumentNullException.ThrowIfNull(warnings);
+        var warningList = warnings.Where(static warning => !string.IsNullOrWhiteSpace(warning))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
         return new CollectorResult<T>(
             collectorId,
             sampledAtUtc,
             CollectorStatus.Unavailable,
             null,
             errorCode,
-            Array.Empty<string>());
+            Array.AsReadOnly(warningList));
     }
 
     public static CollectorResult<T> Failed(

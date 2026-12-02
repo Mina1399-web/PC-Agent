@@ -24,6 +24,23 @@ public sealed class CollectorResultTests
     }
 
     [Fact]
+    public void Unavailable_result_can_preserve_bounded_warning_codes()
+    {
+        var result = CollectorResult<SystemTelemetry>.Unavailable(
+            "event-log",
+            SampleTime,
+            "event_logs_access_denied",
+            ["event_log_system_access_denied", "event_log_application_access_denied",
+             "event_log_system_access_denied", ""]);
+
+        Assert.Equal(CollectorStatus.Unavailable, result.Status);
+        Assert.Equal("event_logs_access_denied", result.ErrorCode);
+        Assert.Equal(
+            new[] { "event_log_system_access_denied", "event_log_application_access_denied" },
+            result.Warnings);
+    }
+
+    [Fact]
     public void Partial_result_keeps_available_data_and_marks_degraded_fields()
     {
         var telemetry = new SystemTelemetry(
