@@ -34,6 +34,7 @@ public sealed partial class DashboardDispatcher
                     configuration = configuration with { Status = "partial", Reason = "incomplete_sample" };
                 rows.Add(new(status.ToString(), adapter.Gateways?.Count, adapter.DnsServers?.Count)
                 {
+                    AdapterId = string.IsNullOrWhiteSpace(adapter.Id) ? null : adapter.Id,
                     Ipv4GatewayCount = gateways.Ipv4,
                     Ipv6GatewayCount = gateways.Ipv6,
                     Ipv4DnsCount = dns.Ipv4,

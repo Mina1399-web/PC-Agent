@@ -34,6 +34,7 @@ public sealed class NetworkDiagnosticsTests
         Assert.Equal(16, report.Adapters.Count);
         Assert.All(report.Adapters, row => Assert.Equal(new ViewNetworkAdapter("Up", 2, 2)
         {
+            AdapterId = PrivateValue,
             Ipv4GatewayCount = 1,
             Ipv6GatewayCount = 1,
             Ipv4DnsCount = 1,
@@ -96,7 +97,9 @@ public sealed class NetworkDiagnosticsTests
 
         Assert.Equal("partial", report.Configuration.Status);
         Assert.Equal("access_denied", report.Configuration.Reason);
-        Assert.Equal(1, Assert.Single(report.Adapters).Ipv4DnsCount);
+        var row = Assert.Single(report.Adapters);
+        Assert.Equal(PrivateValue, row.AdapterId);
+        Assert.Equal(1, row.Ipv4DnsCount);
     }
 
     [Fact]
