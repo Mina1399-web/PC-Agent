@@ -115,8 +115,8 @@ public sealed class CollectionCoordinatorTests
             var incidents = await processor.ProcessAsync(now, default);
 
             var cpuIncident = Assert.Single(incidents, incident =>
-                incident.LatestDiagnosis.ProbableRootCause.Code == "cpu_process_saturation");
-            Assert.Equal(85, cpuIncident.LatestDiagnosis.Confidence);
+                incident.LatestDiagnosis.ProbableRootCause.Code == "cpu_host_saturation");
+            Assert.Equal(60, cpuIncident.LatestDiagnosis.Confidence);
             Assert.Equal(expectedFailureCode, processor.TelemetryFailureCode);
         }
         finally

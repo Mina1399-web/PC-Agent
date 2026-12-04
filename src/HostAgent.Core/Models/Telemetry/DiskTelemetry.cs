@@ -19,6 +19,11 @@ public sealed record DiskVolumeTelemetry(
     [JsonIgnore]
     public bool HasValidCapacity => CapacityBytes > 0 && FreeBytes >= 0 && FreeBytes <= CapacityBytes
         && UsedPercent is >= 0 and <= 100;
+
+    // Matches the existing disk-capacity diagnosis: at least 95% used or less than 1 GiB free.
+    // Null means the sample is invalid/unknown; this is capacity pressure, not media failure.
+    [JsonIgnore]
+    public bool? IsLowSpace => DiskSpacePolicy.Classify(null, CapacityBytes, FreeBytes, UsedPercent);
 }
 
 public sealed record DiskIoTelemetry(

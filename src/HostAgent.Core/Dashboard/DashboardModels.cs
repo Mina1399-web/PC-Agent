@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using HostAgent.Core.Models.Incidents;
+using HostAgent.Core.Models.Telemetry;
 
 namespace HostAgent.Core.Dashboard;
 
@@ -9,8 +10,18 @@ public sealed record ViewDiskHistory(DateTimeOffset FromUtc, DateTimeOffset Thro
     int BucketMinutes, IReadOnlyList<ViewDiskHistorySeries> Series);
 public sealed record ViewDiskHistorySeries(string Metric, string Unit, string Source,
     string Coverage, string? CoverageReason, IReadOnlyList<double?> Values, ViewMetric? Current,
-    ViewDataState CurrentState);
-public sealed record ViewDisk(string Drive, long FreeBytes, long CapacityBytes, DateTimeOffset AtUtc);
+    ViewDataState CurrentState)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? LatestValidSampleAtUtc { get; init; }
+}
+public sealed record ViewDisk(string Drive, long FreeBytes, long CapacityBytes, DateTimeOffset AtUtc)
+{
+    // Older payloads omit this; UsedPercent is optional and can be reconstructed from valid capacity/free values.
+    public bool? IsLowSpace { get; init; }
+    public double? UsedPercent { get; init; }
+    public bool? LowSpaceStatus => DiskSpacePolicy.Classify(IsLowSpace, CapacityBytes, FreeBytes, UsedPercent);
+}
 public sealed record ViewProcess(int Pid, string Name, double? CpuPercent, long? MemoryBytes)
 { public long? StartTimeUtcTicks {get;init;} }
 public sealed record ViewProcessLoad(IReadOnlyList<ViewProcess> TopCpu, IReadOnlyList<ViewProcess> TopRam,
@@ -24,10 +35,24 @@ public sealed record ViewIncident(string Id, string State, string Code, int Conf
     public DateTimeOffset? CreatedAtUtc { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DateTimeOffset? UpdatedAtUtc { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? OccurrenceStartedAtUtc { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? ResolvedAtUtc { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? RecoveryDurationSeconds { get; init; }
 }
 public sealed record ViewIncidentPage(IReadOnlyList<ViewIncident> Rows, IncidentHistoryCursor? Next);
 public sealed record ViewHealth(string Component, string Code, bool Degraded, IReadOnlyList<string>? Reasons = null)
 { public string ReasonSummary => string.Join(", ", Reasons ?? Array.Empty<string>()); }
+public sealed record ViewDefenderStatus(string Source, string State, DateTimeOffset? ObservedAtUtc, string? Reason,
+    string? RunningMode, bool? AntimalwareServiceEnabled, bool? RealTimeProtectionEnabled,
+    bool? OnAccessProtectionEnabled);
+public sealed record ViewFirewallProfile(string Profile, bool? LocalEnabled, string State, string? Reason);
+public sealed record ViewFirewallPosture(string Source, string Scope, DateTimeOffset? ObservedAtUtc,
+    string State, string? Reason, int? ActiveProfileMask, IReadOnlyList<ViewFirewallProfile> Profiles);
+public sealed record ViewSecureBootStatus(string Source, string State, DateTimeOffset? ObservedAtUtc,
+    string? Reason, bool? Enabled, bool? Capable);
 public sealed record ViewEvidence(string Source, double? Value, DateTimeOffset AtUtc);
 public sealed record ViewIncidentDetail(ViewIncident Incident, string ConfidenceScope, IReadOnlyList<ViewEvidence> Evidence, bool Truncated);
 public sealed record ViewEvent(int EventId, long? RecordId, DateTimeOffset AtUtc, uint? BugCheckCode, string? DumpFileName);
@@ -37,6 +62,15 @@ public sealed record ViewInvestigation(DateTimeOffset AtUtc, IReadOnlyList<ViewE
 // Source and reason are fixed codes. AtUtc is the source observation/attempt time.
 public sealed record ViewDataState(string Source, DateTimeOffset? AtUtc, string Status, string? Reason)
 {
+    [JsonIgnore]
+    public EvidenceProvenance Provenance => new(Source, AtUtc, Status, Reason);
+
+    public TimeSpan? AgeAt(DateTimeOffset nowUtc) => Provenance.AgeAt(nowUtc);
+
+    public EvidenceFreshness FreshnessAt(
+        DateTimeOffset nowUtc,
+        TimeSpan maximumAge) => Provenance.FreshnessAt(nowUtc, maximumAge);
+
     public bool HasCurrentData(DateTimeOffset now) => Status is "available" or "partial"
         && AtUtc is { } at && ViewFreshness.IsFresh(at, now);
 }
@@ -50,7 +84,23 @@ public sealed record ViewNetworkChecks(DateTimeOffset AtUtc, bool Enabled, IRead
 
 public sealed record ViewNetworkDiagnostics(ViewDataState Configuration, IReadOnlyList<ViewNetworkAdapter> Adapters,
     bool AdapterLimitReached, IReadOnlyList<ViewNetworkDiagnosticProbe> Probes);
-public sealed record ViewNetworkAdapter(string Status, int? GatewayCount, int? DnsCount);
+public sealed record ViewNetworkAdapter(string Status, int? GatewayCount, int? DnsCount)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AdapterId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Ipv4GatewayCount { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Ipv6GatewayCount { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Ipv4DnsCount { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Ipv6DnsCount { get; init; }
+}
 public sealed record ViewNetworkDiagnosticProbe(string Kind, ViewDataState State, double? Milliseconds, double? PacketLossPercent);
 public sealed record DashboardSnapshot(DateTimeOffset GeneratedAtUtc, string Mode, bool ReadOnly, bool Degraded,
     ViewMetric? Cpu, ViewMetric? Memory, ViewMetric? Uptime, IReadOnlyList<ViewDisk> Disks,

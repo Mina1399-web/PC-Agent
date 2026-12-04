@@ -9,6 +9,7 @@ namespace HostAgent.Infrastructure.Collectors;
 public sealed class WindowsProcessServicesCollector : ITelemetryCollector<ProcessServiceTelemetry>
 {
     public const int MaximumProcesses = 4096;
+    public const int MaximumServices = 2048;
     private readonly object _sync = new();
     private readonly ProcessCpuTracker _processCpu = new();
     private readonly Dictionary<string, HostServiceStatus> _previousServices = new(StringComparer.OrdinalIgnoreCase);
@@ -72,7 +73,7 @@ public sealed class WindowsProcessServicesCollector : ITelemetryCollector<Proces
                     var cpuPercent = _processCpu.Record(id, sample, now, Environment.ProcessorCount);
                     if (sample.Exited) continue;
                     seen.Add(id);
-                    var memory = ProcessMetricFailure.WorkingSet(process, id, warnings);
+                    var memory = sample.WorkingSetBytes;
                     if (memory is null && cpuPercent is null) continue;
                     var path = TryGetExecutablePath(process,warnings);
                     var verified = sample.StartedAt is { } startedAt && startedAt <= now;
@@ -122,14 +123,21 @@ public sealed class WindowsProcessServicesCollector : ITelemetryCollector<Proces
             return Array.Empty<ServiceTelemetry>();
         }
 
-        var services = new List<ServiceTelemetry>(controllers.Length);
+        var services = new List<ServiceTelemetry>(Math.Min(controllers.Length, MaximumServices));
         var stateChanges = new List<ServiceStateChange>();
         var currentStates = new Dictionary<string, HostServiceStatus>(StringComparer.OrdinalIgnoreCase);
-        foreach (var controller in controllers)
+        if (IsServiceCatalogTruncated(controllers.Length))
+            warnings.Add("service_list_truncated");
+
+        for (var index = 0; index < controllers.Length; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var controller = controllers[index];
             using (controller)
             {
+                if (index >= MaximumServices)
+                    continue;
+
                 try
                 {
                     var status = MapStatus(controller.Status);
@@ -186,6 +194,8 @@ public sealed class WindowsProcessServicesCollector : ITelemetryCollector<Proces
         changes = stateChanges.AsReadOnly();
         return services.AsReadOnly();
     }
+
+    internal static bool IsServiceCatalogTruncated(int serviceCount) => serviceCount > MaximumServices;
 
     private static string? TryGetExecutablePath(Process process, ICollection<string> warnings)
     {

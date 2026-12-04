@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using HostAgent.Core.Dashboard;
+using HostAgent.Core.Models.Inventory;
 using HostAgent.Desktop;
 using HostAgent.Infrastructure.Administration;
 using HostAgent.Infrastructure.Dashboard;
@@ -12,6 +13,86 @@ namespace HostAgent.Desktop.Tests;
 
 public sealed class DashboardInteractionTests
 {
+    [Fact]
+    public Task System_card_renders_truthful_Defender_states() => WithWindow((window, view) =>
+    {
+        var text = (TextBlock)window.FindName("DefenderStatusText");
+        var refresh = (Button)window.FindName("RefreshButton");
+        PumpUntil(() => refresh.IsEnabled && text.Text.Contains("Aktivní"));
+        view.DefenderStatus = new("WMI", "passive", DateTimeOffset.UtcNow, null, "passive", true, false, false);
+        Refresh(window);
+        PumpUntil(() => refresh.IsEnabled && text.Text == "Pasivní režim");
+        view.DefenderStatus = new("WMI", "access_denied", DateTimeOffset.UtcNow, "access_denied", null, null, null, null);
+        Refresh(window);
+        PumpUntil(() => refresh.IsEnabled && text.Text.Contains("odepřen"));
+        Assert.Contains(window.Localization.Text("DefenderReasonAccessDenied"),
+            ((TextBlock)window.FindName("DefenderEvidenceMetaText")).Text);
+        Assert.DoesNotContain("access_denied",
+            ((TextBlock)window.FindName("DefenderEvidenceMetaText")).Text);
+        view.DefenderStatus = new("WMI", "stale", DateTimeOffset.UtcNow.AddMinutes(-20), "sample_expired", null, true, true, true);
+        Refresh(window);
+        PumpUntil(() => refresh.IsEnabled && text.Text.Contains("zastaralý"));
+        Assert.DoesNotContain("Aktivní", text.Text);
+        Assert.Contains(window.Localization.Text("DefenderReasonSampleExpired"),
+            ((TextBlock)window.FindName("DefenderEvidenceMetaText")).Text);
+    });
+
+    [Fact]
+    public Task System_card_renders_local_firewall_profile_evidence() => WithWindow((window, view) =>
+    {
+        view.FirewallPosture = new("FW", "local_settings", DateTimeOffset.UtcNow, "partial",
+            "profile_read_incomplete", 5,
+            [new("domain", true, "available", null), new("public", false, "available", null),
+             new("private", null, "unavailable", "access_denied")]);
+        Refresh(window);
+        var status = (TextBlock)window.FindName("FirewallStatusText");
+        var profiles = (TextBlock)window.FindName("FirewallProfilesText");
+        PumpUntil(() => ((Button)window.FindName("RefreshButton")).IsEnabled &&
+            status.Text.Contains(window.Localization.Text("FirewallStatusPartial")));
+        Assert.Contains("Doména: zapnuto", profiles.Text);
+        Assert.Contains("Veřejný: vypnuto", profiles.Text);
+        Assert.Contains(window.Localization.Text("FirewallProfileAccessDenied"), profiles.Text);
+        Assert.Contains(window.Localization.Text("FirewallReasonProfileReadIncomplete"),
+            ((TextBlock)window.FindName("FirewallEvidenceMetaText")).Text);
+    });
+
+    [Fact]
+    public Task System_card_hides_expired_firewall_profile_values() => WithWindow((window, view) =>
+    {
+        view.FirewallPosture = new("FW", "local_settings", DateTimeOffset.UtcNow.AddMinutes(-20), "available",
+            null, 1, [new("domain", true, "available", null)]);
+        Refresh(window);
+        var profiles = (TextBlock)window.FindName("FirewallProfilesText");
+        PumpUntil(() => ((Button)window.FindName("RefreshButton")).IsEnabled &&
+            profiles.Text.Contains(window.Localization.Text("FirewallProfilesUnavailable")));
+        Assert.DoesNotContain("zapnuto", profiles.Text);
+    });
+
+    [Fact]
+    public Task System_card_clears_previous_Defender_state_while_refresh_is_pending() => WithWindow((window, view) =>
+    {
+        var text = (TextBlock)window.FindName("DefenderStatusText");
+        PumpUntil(() => text.Text.Contains("Aktivní"));
+        view.PendingOverview = new TaskCompletionSource<byte[]>();
+        try
+        {
+            Refresh(window);
+            PumpUntil(() => view.OverviewDelayed);
+            Assert.DoesNotContain("Aktivní", text.Text);
+            Assert.Contains(window.Localization.Text("DefenderStatusUnavailable"), text.Text);
+            view.PendingOverview!.SetResult(AdminProtocol.Reply(false, "view_unavailable"));
+            PumpUntil(() => ((Button)window.FindName("RefreshButton")).IsEnabled);
+            Assert.DoesNotContain("Aktivní", text.Text);
+            Assert.Contains(window.Localization.Text("DefenderStatusUnavailable"), text.Text);
+        }
+        finally
+        {
+            if (view.PendingOverview is { Task.IsCompleted: false })
+                view.PendingOverview.SetResult(AdminProtocol.Reply(false, "view_unavailable"));
+            Drain();
+        }
+    });
+
     [Fact]
     public Task Triage_link_selects_the_ranked_record_instead_of_the_previous_row() => WithWindow((window, view) =>
     {
@@ -51,7 +132,7 @@ public sealed class DashboardInteractionTests
         {
             Health=[new("cpu-memory","collector_healthy",false)],
             Incidents=[view.Incident with{Code="windows_bugcheck",AtUtc=now.AddHours(-1)}],
-            Disks=[new("C:",4,100,now)]
+            Disks=[new("C:",2_147_483_648,42_949_672_960,now) { UsedPercent = 95 }]
         };
         Refresh(window);
         Assert.Contains("Pád Windows",((TextBlock)window.FindName("TriageIncidentText")).Text);
@@ -59,7 +140,11 @@ public sealed class DashboardInteractionTests
         Assert.Contains("neprokazuje",((TextBlock)window.FindName("TriageActionText")).Text);
         Assert.Contains("místní služby Host Agent",((TextBlock)window.FindName("TriageEvidenceMetaText")).Text);
         Assert.Contains("Prohlédnout uloženou událost",((Button)window.FindName("TriageActionButton")).Content.ToString());
-        Assert.Contains("4 %",((TextBlock)window.FindName("TriageDiskText")).Text);
+        Assert.Contains("5 %",((TextBlock)window.FindName("TriageDiskText")).Text);
+        Assert.True(view.Snapshot.Disks[0].LowSpaceStatus);
+        view.Snapshot=view.Snapshot with { Disks=[new("C:",2_147_483_648,42_949_672_960,now) { UsedPercent = 94.99 }] };
+        Refresh(window);
+        Assert.Equal(Visibility.Collapsed,((TextBlock)window.FindName("TriageDiskText")).Visibility);
         Assert.Contains("0 z 1",((TextBlock)window.FindName("HealthSummaryText")).Text);
         view.Snapshot=view.Snapshot with{GeneratedAtUtc=now.AddHours(-1)};
         Refresh(window);
@@ -438,13 +523,15 @@ public sealed class DashboardInteractionTests
         Assert.Equal("",Assert.IsType<TextBox>(window.FindName("TicksInput")).Text);
     });
 
-    private static Task WithWindow(Action<MainWindow, FakeView> check) => StaTest.RunAsync(() =>
+    private static Task WithWindow(Action<MainWindow, FakeView> check,
+        Func<WindowsArea, WindowsInventory>? readWindowsInventory = null) => StaTest.RunAsync(() =>
     {
         MainWindow? window = null;
         try
         {
             var view = new FakeView();
-            window = new MainWindow(new DashboardController(view.Send),TestLocalization.Czech());
+            window = new MainWindow(new DashboardController(view.Send), TestLocalization.Czech(), null,
+                readWindowsInventory ?? WindowsAdministration.Read);
             window.Show();
             PumpUntil(() => ((TextBlock)window.FindName("CpuText")).Text.Contains("42"));
             check(window, view);
@@ -533,6 +620,159 @@ public sealed class DashboardInteractionTests
     });
 
     [Fact]
+    public Task Hardware_inventory_is_read_only_bounded_and_accessible_from_system() => WithWindow((window, view) =>
+    {
+        var tabs = Assert.IsType<TabControl>(window.FindName("DashboardTabs"));
+        tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(tab => Equals(tab.Tag, DesktopRoute.System));
+        window.UpdateLayout();
+
+        var button = Assert.IsType<Button>(window.FindName("HardwareInventoryRead"));
+        var output = Assert.IsType<TextBox>(window.FindName("HardwareInventoryText"));
+        Assert.True(button.IsVisible);
+        Assert.Empty(view.HardwareInventoryRequests);
+        var now = DateTimeOffset.UtcNow;
+        const string rawGpuId = @"PCI\VEN_FF00\PRIVATE_GPU_INSTANCE";
+        var slotHash = new string('a', 64);
+        HardwareInventoryCategory? Reply(string category)
+        {
+            var state = new InventoryEvidence(HardwareInventorySources.ForCategory(category)!, now, "available", null);
+            InventoryItem Item(params InventoryField[] fields) => new(null, state, state, fields);
+            return category switch
+            {
+                "cpu" => new(category, state, [Item(new InventoryField("name", "Fixture CPU", null, state))], []),
+                "topology" => new(category, state, [Item(new InventoryField("active_core_count", null, 4, state))], []),
+                "board" => new(category, state with { Status = "unknown", AtUtc = null, Reason = "waiting_for_sample" }, [], []),
+                "bios" => new(category, state with { Status = "unavailable", Reason = "access_denied" },
+                    [Item(new InventoryField("manufacturer", "Invalid current BIOS", null, state))],
+                    [Item(new InventoryField("manufacturer", "Earlier BIOS", null, state with { AtUtc = now.AddHours(-3) }))])
+                    { PriorOmitted = 1 },
+                "firmware" => new(category, state, [Item(new InventoryField("boot_firmware_type", "uefi", null, state))], []),
+                "memory" => new(category, state with { Status = "partial", Reason = "incomplete_sample" },
+                    [Item(new("capacity_bytes", null, 8L << 30, state),
+                          new("configured_clock_mhz_reported", null, null,
+                              state with { Status = "unknown", Reason = "missing_or_placeholder" }))], []),
+                "gpu" => new(category, state,
+                [
+                    new InventoryItem(slotHash, state, state with { Status = "unknown" },
+                    [
+                        new("name", "Fixture GPU PCI", null, state),
+                        new("pnp_enumeration", "pci_enumerated", null, state),
+                        new("pnp_instance_id", rawGpuId, null, state)
+                    ]),
+                    Item(new("name", "Fixture GPU software", null, state),
+                         new("pnp_enumeration", "software_enumerated", null, state))
+                ], []),
+                _ => throw new ArgumentOutOfRangeException(nameof(category))
+            };
+        }
+        view.HardwareInventoryReply = Reply;
+
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        PumpUntil(() => output.Text.Contains("Fixture GPU software", StringComparison.Ordinal));
+        Assert.Equal(new[] { "cpu", "topology", "board", "bios", "firmware", "memory", "gpu" }, view.HardwareInventoryRequests);
+        Assert.Contains("Fixture GPU PCI", output.Text);
+        Assert.Contains("Win32_VideoController", output.Text);
+        Assert.DoesNotContain(rawGpuId, output.Text);
+        Assert.DoesNotContain(slotHash, output.Text);
+        Assert.DoesNotContain("Invalid current BIOS", output.Text);
+        Assert.Contains("UEFI", output.Text);
+        Assert.Contains("Win32_PhysicalMemory", output.Text);
+        Assert.True(output.Text.IndexOf("Earlier BIOS", StringComparison.Ordinal)
+            > output.Text.IndexOf(window.Localization.Text("HardwareInventoryPrior"), StringComparison.Ordinal));
+
+        var original = output.Foreground;
+        foreach (var dark in new[] { false, true })
+        {
+            if (dark) ((Button)window.FindName("ThemeButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            foreach (var language in new[] { "cs-CZ", "en", "de" })
+            {
+                window.Localization.SelectLanguage(language);
+                window.UpdateLayout();
+                var root = new System.Windows.Automation.Peers.WindowAutomationPeer(window);
+                var buttonPeer = FindPublishedPeer(root, button);
+                Assert.NotNull(buttonPeer);
+                Assert.True(buttonPeer.IsKeyboardFocusable());
+                Assert.Equal(window.Localization.Text("HardwareInventoryRead"), buttonPeer.GetName());
+                var outputPeer = FindPublishedPeer(root, output);
+                Assert.NotNull(outputPeer);
+                Assert.Equal(window.Localization.Text("HardwareInventoryTitle"), outputPeer.GetName());
+                var provider = Assert.IsAssignableFrom<System.Windows.Automation.Provider.IValueProvider>(
+                    outputPeer.GetPattern(System.Windows.Automation.Peers.PatternInterface.Value));
+                Assert.True(provider.IsReadOnly);
+                Assert.Contains(window.Localization.Text("DataTrustPartial"), provider.Value);
+                Assert.Contains(window.Localization.Text("DataTrustUnknown"), provider.Value);
+                Assert.Contains(window.Localization.Text("DataTrustUnavailable"), provider.Value);
+                Assert.Contains(window.Localization.Text("DataTrustAccessDenied"), provider.Value);
+                Assert.Contains(window.Localization.Text("HardwareInventoryGiB", 8), provider.Value);
+                Assert.Contains(window.Localization.Text("HardwareInventoryPriorOmitted", 1), provider.Value);
+                Assert.Contains(window.Localization.Text("HardwareInventoryGpuPhysicalUnknown"), provider.Value);
+                Assert.Contains(window.Localization.Text("HardwareInventoryGpuPci"), provider.Value);
+                Assert.Contains(window.Localization.Text("HardwareInventoryGpuSoftware"), provider.Value);
+            }
+            if (dark) Assert.NotSame(original, output.Foreground);
+        }
+
+        view.HardwareInventoryReply = category => category == "gpu" ? null : Reply(category);
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var unavailableGpu = window.Localization.Text("HardwareInventoryGpu")
+            + Environment.NewLine + window.Localization.Text("DataTrustUnavailable");
+        PumpUntil(() => output.Text.Contains(unavailableGpu, StringComparison.Ordinal));
+        Assert.Contains("Fixture CPU", output.Text);
+        Assert.DoesNotContain("Fixture GPU PCI", output.Text);
+
+        view.HardwareInventoryReply = _ => null;
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        PumpUntil(() => view.HardwareInventoryRequests.Count == 21 && !output.Text.Contains("Fixture CPU"));
+        Assert.DoesNotContain("Earlier BIOS", output.Text);
+        Assert.Contains(window.Localization.Text("DataTrustUnavailable"), output.Text);
+    });
+
+    [Fact]
+    public Task Read_only_inventory_links_publish_localized_names_and_open_the_intended_view() => WithWindow((window, _) =>
+    {
+        var tabs = Assert.IsType<TabControl>(window.FindName("DashboardTabs"));
+        var maintenance = Assert.IsType<TabItem>(window.FindName("MaintenanceTab"));
+        var windowsTools = Assert.IsType<TabItem>(window.FindName("WindowsAdministrationTab"));
+        var area = Assert.IsType<ComboBox>(window.FindName("WindowsInventoryArea"));
+        var applications = Assert.IsType<Button>(window.FindName("ApplicationsInventoryButton"));
+        var startup = Assert.IsType<Button>(window.FindName("StartupInventoryButton"));
+        tabs.SelectedItem = maintenance;
+
+        foreach (var (language, appsLabel, startupLabel) in new[]
+        {
+            ("cs-CZ", "Nainstalované aplikace (pouze pro čtení)", "Položky po spuštění (pouze pro čtení)"),
+            ("en", "Installed apps (read-only)", "Startup items (read-only)"),
+            ("de", "Installierte Apps (schreibgeschützt)", "Autostarteinträge (schreibgeschützt)")
+        })
+        {
+            window.Localization.SelectLanguage(language);
+            window.UpdateLayout();
+            CheckName(applications, appsLabel);
+            CheckName(startup, startupLabel);
+        }
+
+        Open(applications, "Applications");
+        Open(startup, "Startup");
+
+        static void CheckName(Button button, string label)
+        {
+            var peer = new System.Windows.Automation.Peers.ButtonAutomationPeer(button);
+            Assert.Equal(label, Assert.IsType<string>(button.Content));
+            Assert.Equal(label, peer.GetName());
+            Assert.True(button.IsTabStop);
+            Assert.True(peer.IsKeyboardFocusable());
+        }
+
+        void Open(Button button, string destination)
+        {
+            tabs.SelectedItem = maintenance;
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Same(windowsTools, tabs.SelectedItem);
+            Assert.Equal(destination, Assert.IsType<ComboBoxItem>(area.SelectedItem).Tag);
+        }
+    }, static _ => new WindowsInventory([]));
+
+    [Fact]
     public Task Network_detail_is_opt_in_and_keeps_the_newest_reply() => WithWindow((window, view) =>
     {
         ((TabControl)window.FindName("DashboardTabs")).SelectedItem = window.FindName("WindowsAdministrationTab");
@@ -585,7 +825,8 @@ public sealed class DashboardInteractionTests
         void Reply(int request,params ViewDiskHistorySeries[] series) =>
             view.DiskRequests[request].Reply.SetResult(AdminProtocol.Reply(true,"disk-history",
                 new ViewDiskHistory(now.AddHours(-24),now,15,series)));
-        Reply(1,Series("latency","ms"));
+        var lastSample=now.AddHours(-23.5).AddSeconds(37);
+        Reply(1,Series("latency","ms") with { LatestValidSampleAtUtc = lastSample });
         var chart=Assert.IsType<Canvas>(window.FindName("DiskHistoryChart"));
         var summary=Assert.IsType<GroupBox>(window.FindName("DiskHistorySummary"));
         PumpUntil(()=>chart.Children.OfType<System.Windows.Shapes.Polyline>().Count()==2);
@@ -600,6 +841,19 @@ public sealed class DashboardInteractionTests
         Assert.Contains(window.Localization.Text("DiskHistoryLatency"),peer.GetName());
         Assert.Contains("ms",peer.GetName());
         Assert.DoesNotContain("B/s",peer.GetName());
+        var status=Assert.IsType<TextBlock>(window.FindName("DiskHistoryStatus"));
+        var historicalTime=window.Localization.Text("DiskHistoryLastSample",
+            lastSample.ToLocalTime().ToString("G",window.Localization.Culture));
+        Assert.Contains(historicalTime,status.Text);
+        Assert.Contains(historicalTime,peer.GetName());
+
+        selector.SelectedIndex=1;
+        Reply(2,Series("read","B/s"),Series("write","B/s"));
+        var unknownTime=window.Localization.Text("DiskHistoryLastSample",window.Localization.Text("DataTrustUnknown"));
+        PumpUntil(()=>status.Text.Contains(unknownTime));
+        Assert.DoesNotContain(historicalTime,status.Text);
+        Assert.Contains(unknownTime,peer.GetName());
+
         selector.SelectedIndex=0;
         Assert.Equal(Visibility.Collapsed,((StackPanel)window.FindName("DiskHistoryPanel")).Visibility);
         Assert.True(((Canvas)window.FindName("Chart")).IsVisible);
@@ -646,11 +900,18 @@ public sealed class DashboardInteractionTests
         public ViewProcessLoad? ProcessLoad { get; set; }
         public int ProcessLoadRequests { get; private set; }
         public ViewMetric[]? MemoryHistory { get; set; }
+        public ViewDefenderStatus DefenderStatus { get; set; } =
+            new("WMI root\\Microsoft\\Windows\\Defender:MSFT_MpComputerStatus", "active", DateTimeOffset.UtcNow, null, "active", true, true, true);
+        public ViewFirewallPosture FirewallPosture { get; set; } =
+            new("windows_firewall_inetfwpolicy2", "local_settings", DateTimeOffset.UtcNow, "available", null, 1,
+                [new("domain", true, "available", null)]);
         public List<TaskCompletionSource<byte[]>> Details { get; } = [];
         public TaskCompletionSource<byte[]>? PendingOverview {get;set;}
         public bool OverviewDelayed {get;private set;}
         public List<(string Group, TaskCompletionSource<byte[]> Reply)> DiskRequests { get; } = [];
 
+        public List<string> HardwareInventoryRequests { get; } = [];
+        public Func<string, HardwareInventoryCategory?>? HardwareInventoryReply { get; set; }
         public int DeviceHealthRequests { get; private set; }
         public List<TaskCompletionSource<byte[]>> NetworkRequests { get; } = [];
 
@@ -665,6 +926,14 @@ public sealed class DashboardInteractionTests
         {
             var request = ViewProtocol.Parse(bytes);
             if(request.Command=="overview"&&PendingOverview is not null){OverviewDelayed=true;return new(PendingOverview.Task);}
+            if (request.Command == "hardware-inventory")
+            {
+                var category = request.Body.GetProperty("category").GetString()!;
+                HardwareInventoryRequests.Add(category);
+                return ValueTask.FromResult(HardwareInventoryReply?.Invoke(category) is { } reply
+                    ? AdminProtocol.Reply(true, "hardware-inventory", reply)
+                    : AdminProtocol.Reply(false, "view_unavailable"));
+            }
             if (request.Command == "device-health")
             {
                 DeviceHealthRequests++;
@@ -699,6 +968,8 @@ public sealed class DashboardInteractionTests
                 "process-load" => ProcessLoad is not null ? AdminProtocol.Reply(true, "process-load", ProcessLoad)
                     : AdminProtocol.Reply(false, "view_unavailable"),
                 "history" => AdminProtocol.Reply(true, "history", request.Body.GetProperty("metric").GetString()=="memory" ? MemoryHistory??History : History),
+                "defender-status" => AdminProtocol.Reply(true, "defender-status", DefenderStatus),
+                "firewall-posture" => AdminProtocol.Reply(true, "firewall-posture", FirewallPosture),
                 "incident" => Detail("current_evidence"),
                 _ => AdminProtocol.Reply(false, "view_unavailable")
             });

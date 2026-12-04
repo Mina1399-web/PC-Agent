@@ -39,7 +39,10 @@ nový kompletní scan Windows Event Logu. Chybějící uložený záznam nedokaz
 ztrátu události. Checkpointy se nemění, dumpy se neodesílají ani neanalyzují.
 
 **Doporučení** vycházejí z důkazů: CPU/RAM alespoň 90 % po nejméně čtyři
-minuty, volné místo do 10 %, nebo čerstvý nevyřešený bugcheck. Pro doporučení
+minuty, disk s využitím alespoň 95 % nebo s méně než 1 GiB volného místa,
+nebo čerstvý nevyřešený bugcheck. Tento práh je záměrně odlišný od dřívějšího
+pravidla „volné místo do 10 %“: zachovává 95%/1 GiB politiku napříč
+diagnostikou, triage i doporučeními a neprohlašuje stav média. Pro doporučení
 se používají konzervativní minutová minima; krátká špička nestačí. Každá karta
 uvádí přínos, dopad a limity návratu. Instalace náhodného „optimalizátoru“,
 automatická změna ovladačů ani mazání osobních dat se nenavrhují.

@@ -1,4 +1,6 @@
 using HostAgent.Core.Dashboard;
+using HostAgent.Core.Models.Telemetry;
+using System.Text.Json;
 using Xunit;
 
 namespace HostAgent.Core.Tests;
@@ -28,6 +30,38 @@ public sealed class DashboardRecommendationTests
         Assert.Equal(GuidedAction.Storage,card.Action);
         Assert.Contains("5",card.Evidence);
         Assert.Contains("záloh",card.Rollback);
+    }
+
+    [Fact]
+    public void Disk_recommendation_uses_the_same_low_space_boundaries_as_disk_triage()
+    {
+        ViewDisk Observe(double usedPercent, long freeBytes, long capacityBytes)
+        {
+            var volume = new DiskVolumeTelemetry("C:\\", "", "NTFS", capacityBytes,
+                capacityBytes - freeBytes, freeBytes, usedPercent);
+            return new("C:", freeBytes, capacityBytes, Now) { IsLowSpace = volume.IsLowSpace, UsedPercent = volume.UsedPercent };
+        }
+
+        var engine = new RecommendationEngine();
+        Assert.Single(engine.Evaluate(Empty with { Disks = [Observe(95, 2_147_483_648, 42_949_672_960)] }, Now));
+        Assert.Empty(engine.Evaluate(Empty with { Disks = [Observe(94.99, 2_147_483_648, 42_949_672_960)] }, Now));
+        Assert.Single(engine.Evaluate(Empty with { Disks = [Observe(50, 1_073_741_823, 4_294_967_296)] }, Now));
+        Assert.Empty(engine.Evaluate(Empty with { Disks = [Observe(50, 1_073_741_824, 4_294_967_296)] }, Now));
+    }
+
+    [Fact]
+    public void Legacy_view_disk_payload_without_low_space_fields_recovers_warning_from_valid_capacity()
+    {
+        const string payload = """{"Drive":"C:","FreeBytes":4,"CapacityBytes":100,"AtUtc":"2026-10-12T12:00:00+00:00"}""";
+        var disk = Assert.IsType<ViewDisk>(JsonSerializer.Deserialize<ViewDisk>(payload));
+
+        Assert.Null(disk.IsLowSpace);
+        Assert.Null(disk.UsedPercent);
+        Assert.True(disk.LowSpaceStatus);
+        Assert.Single(new RecommendationEngine().Evaluate(Empty with { Disks = [disk] }, Now));
+        var invalid = disk with { CapacityBytes = 0 };
+        Assert.Null(invalid.LowSpaceStatus);
+        Assert.Empty(new RecommendationEngine().Evaluate(Empty with { Disks = [invalid] }, Now));
     }
 
     [Fact]

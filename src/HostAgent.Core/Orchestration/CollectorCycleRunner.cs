@@ -132,7 +132,8 @@ public sealed class CollectorCycleRunner
                     job.CollectorId,
                     state,
                     "collector_unavailable",
-                    CollectorCycleStatus.Unavailable),
+                    CollectorCycleStatus.Unavailable,
+                    warningCodes: job.WarningCodes),
                 CollectorStatus.Failed => RecordFailure(job.CollectorId, state, "collector_failed"),
                 _ => RecordFailure(job.CollectorId, state, "collector_status_unknown")
             };
@@ -169,7 +170,8 @@ public sealed class CollectorCycleRunner
         ExecutionState state,
         string failureCode,
         CollectorCycleStatus status = CollectorCycleStatus.Failed,
-        bool keepRunning = false)
+        bool keepRunning = false,
+        IReadOnlyList<string>? warningCodes = null)
     {
         lock (_statesLock)
         {
@@ -182,7 +184,8 @@ public sealed class CollectorCycleRunner
                 status,
                 failureCode,
                 state.ConsecutiveFailures,
-                retryAt);
+                retryAt)
+            { WarningCodes = warningCodes?.ToArray() ?? Array.Empty<string>() };
         }
     }
 

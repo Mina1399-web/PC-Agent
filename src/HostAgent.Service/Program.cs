@@ -83,11 +83,24 @@ builder.Services.AddSingleton<ITelemetryCollectionJob>(services => new Telemetry
     services.GetRequiredService<ITelemetryMetricProjector<EventLogTelemetry>>()));
 ServiceRuntime.AddWorkers(builder.Services,configuration);
 builder.Services.AddSingleton<WindowsHardwareInventory>();
+builder.Services.AddSingleton<WindowsGpuInventory>();
 builder.Services.AddSingleton<HardwareInventoryCache>();
 builder.Services.AddHostedService<HardwareInventoryWorker>();
+builder.Services.AddSingleton<WindowsVolumeDiskTopologyReader>();
+builder.Services.AddSingleton<VolumeDiskTopologyCache>();
+builder.Services.AddHostedService<VolumeDiskTopologyWorker>();
 builder.Services.AddSingleton<WindowsDeviceHealthReader>();
 builder.Services.AddSingleton<DeviceHealthCache>();
 builder.Services.AddHostedService<DeviceHealthWorker>();
+builder.Services.AddSingleton<WindowsDefenderStatusReader>();
+builder.Services.AddSingleton<DefenderStatusCache>();
+builder.Services.AddHostedService<DefenderStatusWorker>();
+builder.Services.AddSingleton<WindowsFirewallPostureReader>();
+builder.Services.AddSingleton<FirewallPostureCache>();
+builder.Services.AddHostedService<FirewallPostureWorker>();
+builder.Services.AddSingleton<WindowsSecureBootStatusReader>();
+builder.Services.AddSingleton<SecureBootStatusCache>();
+builder.Services.AddHostedService<SecureBootStatusWorker>();
 ServiceAdministration.Add(builder.Services,serviceSid);
 
 await builder.Build().RunAsync();

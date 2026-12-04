@@ -17,9 +17,7 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
     private static readonly TimeSpan EventCorrelationWindow = TimeSpan.FromHours(24);
     private const double SustainedCpuThresholdPercent = 85;
     private const double MemoryPressureThresholdPercent = 95;
-    private const double DiskHighThresholdPercent = 95;
     private const double DiskCriticalThresholdPercent = 98;
-    private const long CriticallyLowDiskBytes = 1024L * 1024 * 1024;
 
     public ValueTask<IReadOnlyList<Diagnosis>> EvaluateAsync(
         HostEvidence evidence,
@@ -57,58 +55,45 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
             return;
         }
 
-        var topProcesses = evidence.CpuMemory?.TopProcessesByCpu
-            .Where(static process => process.CpuUsagePercent is >= 0 && double.IsFinite(process.CpuUsagePercent.Value))
-            .OrderByDescending(static process => process.CpuUsagePercent)
-            .ToArray() ?? [];
-        var totalProcessCpu = topProcesses.Sum(static process => process.CpuUsagePercent!.Value);
-        var dominant = topProcesses.FirstOrDefault() is { } top
-            && top.CpuUsagePercent >= 50
-            && totalProcessCpu > 0
-            && top.CpuUsagePercent >= totalProcessCpu * 0.6
-                ? top
-                : null;
         var evidenceItems = sustained
             .Select(sample => Evidence(
                 "cpu.usage.percent",
                 $"CPU usage was {sample.Value.ToString("F1", CultureInfo.InvariantCulture)}%.",
                 sample.Value,
                 sample.SampledAtUtc))
-            .ToList();
-        if (dominant is not null)
-        {
-            evidenceItems.Add(Evidence(
-                "process.cpu",
-                $"Process {dominant.ProcessName} (PID {dominant.ProcessId}) used {dominant.CpuUsagePercent!.Value.ToString("F1", CultureInfo.InvariantCulture)}% CPU.",
-                dominant.CpuUsagePercent.Value,
-                evidence.SampledAtUtc));
-        }
-
-        var confidence = Math.Min(100, 60 + (dominant is null ? 0 : 25) + Math.Min(15, (sustained.Count - 5) * 3));
+            .ToArray();
+        var confidence = 60 + Math.Min(15, (sustained.Count - 5) * 3);
         diagnoses.Add(CreateDiagnosis(
-            "cpu_sustained:" + (dominant?.ProcessId.ToString(CultureInfo.InvariantCulture) ?? "host"),
+            "cpu_sustained:host",
             evidence.SampledAtUtc,
             DiagnosisSeverity.High,
             confidence,
             evidenceItems,
-            dominant is null
-                ? new ProbableRootCause("cpu_host_saturation", "Sustained host CPU saturation", null)
-                : new ProbableRootCause(
-                    "cpu_process_saturation",
-                    "A single process dominates sustained CPU load",
-                    $"{dominant.ProcessName} (PID {dominant.ProcessId})"),
+            new ProbableRootCause("cpu_host_saturation", "Sustained host CPU saturation", null),
             [],
-            new RemediationRecommendation("inspect_cpu_process", "Review the dominant process and confirm that its workload is expected.")));
+            new RemediationRecommendation("inspect_host_cpu_load",
+                "Review CPU usage over time and check whether the current workload is expected.")));
     }
 
     private static IReadOnlyList<MetricSample> GetSustainedCpuSamples(IReadOnlyList<MetricSample> samples)
     {
+        var observations = samples
+            .GroupBy(static sample => sample.SampledAtUtc)
+            .Select(static group => new
+            {
+                Sample = group.First(),
+                HasConflictingValues = group.Select(static sample => sample.Value).Distinct().Skip(1).Any()
+            })
+            .OrderBy(static observation => observation.Sample.SampledAtUtc)
+            .ToArray();
         var suffix = new List<MetricSample>();
-        for (var index = samples.Count - 1; index >= 0; index--)
+        for (var index = observations.Length - 1; index >= 0; index--)
         {
-            var sample = samples[index];
-            if (sample.Value is not (>= SustainedCpuThresholdPercent and <= 100)
-                || (!suffix.Count.Equals(0)
+            var observation = observations[index];
+            var sample = observation.Sample;
+            if (observation.HasConflictingValues
+                || sample.Value is not (>= SustainedCpuThresholdPercent and <= 100)
+                || (suffix.Count > 0
                     && suffix[^1].SampledAtUtc - sample.SampledAtUtc > TimeSpan.FromSeconds(90)))
             {
                 break;
@@ -152,8 +137,8 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
         }
 
         foreach (var volume in evidence.Disk.Volumes
-                     .Where(volume => volume.HasValidCapacity && (volume.UsedPercent >= DiskHighThresholdPercent
-                         || volume.FreeBytes < CriticallyLowDiskBytes))
+                     .Where(volume => volume.HasValidCapacity && (volume.UsedPercent >= DiskSpacePolicy.LowSpaceUsedPercent
+                         || volume.FreeBytes < DiskSpacePolicy.LowSpaceFreeBytes))
                      .OrderByDescending(static volume => volume.UsedPercent))
         {
             var relatedEvents = evidence.EventLog?.Events
@@ -188,7 +173,7 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
                 entry.OccurredAtUtc ?? evidence.SampledAtUtc)));
 
             var critical = volume.UsedPercent >= DiskCriticalThresholdPercent
-                || volume.FreeBytes < CriticallyLowDiskBytes;
+                || volume.FreeBytes < DiskSpacePolicy.LowSpaceFreeBytes;
             diagnoses.Add(CreateDiagnosis(
                 "disk_capacity:" + volume.RootPath.TrimEnd('\\').ToUpperInvariant(),
                 evidence.SampledAtUtc,

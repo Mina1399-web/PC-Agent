@@ -809,12 +809,12 @@ Graf se zobrazí po získání uložených měření.</comment>
     <comment>Source (cs-CZ): Úložiště a vyčištění…</comment>
   </data>
   <data xml:space="preserve" name="AppsAndUninstall">
-    <value>Aplikace a odinstalace…</value>
-    <comment>Source (cs-CZ): Aplikace a odinstalace…</comment>
+    <value>Nainstalované aplikace (pouze pro čtení)</value>
+    <comment>Source (cs-CZ): Nainstalované aplikace (pouze pro čtení)</comment>
   </data>
   <data xml:space="preserve" name="StartupApps">
-    <value>Programy po spuštění…</value>
-    <comment>Source (cs-CZ): Programy po spuštění…</comment>
+    <value>Položky po spuštění (pouze pro čtení)</value>
+    <comment>Source (cs-CZ): Položky po spuštění (pouze pro čtení)</comment>
   </data>
   <data xml:space="preserve" name="Confirm">
     <value>Potvrdit</value>
@@ -1380,6 +1380,17 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data xml:space="preserve" name="SystemCpuCounterUnavailable"><value>Celkové využití CPU se nepodařilo změřit.</value></data>
   <data xml:space="preserve" name="GlobalMemoryStatusUnavailable"><value>Celkové využití paměti se nepodařilo změřit.</value></data>
   <data xml:space="preserve" name="ServiceCatalogUnavailable"><value>Seznam služeb Windows se nepodařilo načíst.</value></data>
+  <data xml:space="preserve" name="NetworkAdapterListWasLimited"><value>Seznam síťových adaptérů byl omezen a neobsahuje všechny adaptéry.</value></data>
+  <data xml:space="preserve" name="NetworkAdapterAddressesWereLimited"><value>Počet adres některých síťových adaptérů byl omezen.</value></data>
+  <data xml:space="preserve" name="EventLogAccessDenied"><value>Přístup k jednomu nebo více protokolům událostí Windows byl odepřen.</value></data>
+  <data xml:space="preserve" name="EventLogUnavailable"><value>Jeden nebo více protokolů událostí Windows nebylo dostupných.</value></data>
+  <data xml:space="preserve" name="EventLogCheckpointInvalid"><value>Důkaz kontrolního bodu protokolu událostí Windows byl neplatný nebo resetovaný.</value></data>
+  <data xml:space="preserve" name="EventLogEvidenceLimited"><value>Důkazy z protokolů událostí Windows byly omezeny a nemusí obsahovat všechny záznamy.</value></data>
+  <data xml:space="preserve" name="EventLogRecordInvalid"><value>Některé záznamy protokolů událostí Windows byly neplatné nebo poškozené.</value></data>
+  <data xml:space="preserve" name="NetworkAdapterListTruncated"><value>Seznam síťových adaptérů byl omezen a neobsahuje všechny adaptéry.</value></data>
+  <data xml:space="preserve" name="NetworkAdapterAddressesTruncated"><value>Počet adres některých síťových adaptérů byl omezen.</value></data>
+  <data xml:space="preserve" name="ServiceListWasLimited"><value>Seznam služeb Windows byl omezen a neobsahuje všechny služby.</value></data>
+  <data xml:space="preserve" name="ServiceListTruncated"><value>Seznam služeb Windows byl omezen a neobsahuje všechny služby.</value></data>
   <data xml:space="preserve" name="SomeServiceStartModesUnavailable"><value>Způsob spouštění některých služeb není dostupný.</value></data>
   <data xml:space="preserve" name="SomeServiceStatesUnavailable"><value>Aktuální stav některých služeb není dostupný.</value></data>
   <data xml:space="preserve" name="AdditionalReportedReason"><value>Další hlášený důvod: {0}</value></data>
@@ -1719,6 +1730,7 @@ Složka karantény: {1}</value></data>
   <data name="DiskHistoryLoading" xml:space="preserve"><value>Načítá se historie disku…</value></data>
   <data name="DiskHistoryUnavailable" xml:space="preserve"><value>Historie disku je nedostupná. Pro opakování znovu vyberte graf.</value></data>
   <data name="DiskHistoryCoverage" xml:space="preserve"><value>{0} · {1} z {2} intervalů · {3}. Aktuálně: {4} · {5}</value></data>
+  <data name="DiskHistoryLastSample" xml:space="preserve"><value>Poslední vzorek v historii: {0}</value></data>
   <data name="DiskHistoryWindow" xml:space="preserve"><value>{0:g} až {1:g} · stupnice 0–{2:G4} {3}</value></data>
   <data name="DiskHistoryWindowEmpty" xml:space="preserve"><value>{0:g} až {1:g}</value></data>
   <data name="DiskHistoryCapacity" xml:space="preserve"><value>Překročen limit uložených vzorků</value></data>
@@ -1750,12 +1762,62 @@ Složka karantény: {1}</value></data>
   <data name="DeviceHealthLimit" xml:space="preserve"><value>Sběr nebo seznam nálezů dosáhl limitu.</value></data>
   <data name="DeviceHealthChecked" xml:space="preserve"><value>Prověřeno {0} z {1} vypsaných zařízení</value></data>
   <data name="DeviceHealthFinding" xml:space="preserve"><value>Třída {0} · kód {1} · {2}</value></data>
+  <data name="FirewallPostureTitle" xml:space="preserve"><value>Lokální stav brány Windows Firewall</value></data>
+  <data name="FirewallStatusAvailable" xml:space="preserve"><value>Lokální nastavení bylo načteno</value></data>
+  <data name="FirewallStatusPartial" xml:space="preserve"><value>Některá lokální nastavení profilů nejsou úplná</value></data>
+  <data name="FirewallStatusAccessDenied" xml:space="preserve"><value>Přístup k lokálnímu nastavení Firewallu byl odepřen</value></data>
+  <data name="FirewallStatusStale" xml:space="preserve"><value>Lokální nastavení Firewallu je zastaralé</value></data>
+  <data name="FirewallStatusUnknown" xml:space="preserve"><value>Lokální nastavení Firewallu není známé</value></data>
+  <data name="FirewallStatusUnavailable" xml:space="preserve"><value>Lokální nastavení Firewallu není dostupné</value></data>
+  <data name="FirewallProfilesUnavailable" xml:space="preserve"><value>Nejsou dostupné aktuální hodnoty profilů Firewallu.</value></data>
+  <data name="FirewallProfileLine" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="FirewallProfile_domain" xml:space="preserve"><value>Doména</value></data>
+  <data name="FirewallProfile_private" xml:space="preserve"><value>Soukromý</value></data>
+  <data name="FirewallProfile_public" xml:space="preserve"><value>Veřejný</value></data>
+  <data name="FirewallProfileEnabled" xml:space="preserve"><value>zapnuto</value></data>
+  <data name="FirewallProfileDisabled" xml:space="preserve"><value>vypnuto</value></data>
+  <data name="FirewallProfileAccessDenied" xml:space="preserve"><value>přístup odepřen</value></data>
+  <data name="FirewallProfileUnknown" xml:space="preserve"><value>neznámé</value></data>
+  <data name="FirewallEvidenceUnavailable" xml:space="preserve"><value>Nejsou dostupné aktuální údaje o Firewallu.</value></data>
+  <data name="FirewallEvidenceMeta" xml:space="preserve"><value>Zdroj {0}; rozsah {1}; odečet: {2}{3}</value></data>
+  <data name="FirewallStatusReason" xml:space="preserve"><value> · {0}</value></data>
+  <data name="FirewallReasonSampleExpired" xml:space="preserve"><value>Odečet je starší než povolené okno čerstvosti.</value></data>
+  <data name="FirewallReasonInvalidSample" xml:space="preserve"><value>Čas odečtu není platný.</value></data>
+  <data name="FirewallReasonAccessDenied" xml:space="preserve"><value>Přístup k lokálnímu nastavení Firewallu byl odepřen.</value></data>
+  <data name="FirewallReasonWaitingForSample" xml:space="preserve"><value>Čeká se na první odečet.</value></data>
+  <data name="FirewallReasonReadTimeout" xml:space="preserve"><value>Čtení nastavení Firewallu překročilo časový limit.</value></data>
+  <data name="FirewallReasonNoActiveProfiles" xml:space="preserve"><value>Windows neuvedl žádný aktivní profil Firewallu.</value></data>
+  <data name="FirewallReasonUnknownProfileBits" xml:space="preserve"><value>Windows uvedl neznámý bit profilu Firewallu.</value></data>
+  <data name="FirewallReasonProfileReadIncomplete" xml:space="preserve"><value>Některá nastavení aktivních profilů nešlo načíst.</value></data>
+  <data name="FirewallReasonServiceUnavailable" xml:space="preserve"><value>Zdroj zásad Windows Firewallu není dostupný.</value></data>
+  <data name="FirewallReasonUnsupportedSource" xml:space="preserve"><value>Zdroj lokálních zásad Firewallu není podporován.</value></data>
+  <data name="FirewallReasonUnavailable" xml:space="preserve"><value>Zdroj lokálního stavu Firewallu není dostupný.</value></data>
+  <data name="DefenderStatusTitle" xml:space="preserve"><value>Microsoft Defender</value></data>
+  <data name="DefenderStatusActive" xml:space="preserve"><value>Aktivní ochrana</value></data>
+  <data name="DefenderStatusPassive" xml:space="preserve"><value>Pasivní režim</value></data>
+  <data name="DefenderStatusDisabled" xml:space="preserve"><value>Antimalwarový modul Defenderu není zapnutý</value></data>
+  <data name="DefenderStatusPartial" xml:space="preserve"><value>Stav ochrany je neúplný</value></data>
+  <data name="DefenderStatusAccessDenied" xml:space="preserve"><value>Přístup ke stavu Defenderu byl odepřen</value></data>
+  <data name="DefenderStatusStale" xml:space="preserve"><value>Stav Defenderu je zastaralý</value></data>
+  <data name="DefenderStatusUnavailable" xml:space="preserve"><value>Stav Defenderu není dostupný</value></data>
+  <data name="DefenderEvidenceUnavailable" xml:space="preserve"><value>Aktuální odečet Defenderu není dostupný.</value></data>
+  <data name="DefenderEvidenceMeta" xml:space="preserve"><value>Zdroj {0}; odečet: {1}{2}</value></data>
+  <data name="DefenderStatusReason" xml:space="preserve"><value> · {0}</value></data>
+  <data name="DefenderReasonSampleExpired" xml:space="preserve"><value>Odečet je starší než povolené okno čerstvosti.</value></data>
+  <data name="DefenderReasonInvalidSample" xml:space="preserve"><value>Čas odečtu není platný.</value></data>
+  <data name="DefenderReasonProtectionNotEnabled" xml:space="preserve"><value>Jeden nebo více signálů ochrany není zapnutý.</value></data>
+  <data name="DefenderReasonFieldsInvalid" xml:space="preserve"><value>Některá pole stavu Defenderu chybí nebo nejsou platná.</value></data>
+  <data name="DefenderReasonAccessDenied" xml:space="preserve"><value>Přístup ke zdroji stavu Defenderu byl odepřen.</value></data>
+  <data name="DefenderReasonWaitingForSample" xml:space="preserve"><value>Čeká se na první odečet.</value></data>
+  <data name="DefenderReasonReadTimeout" xml:space="preserve"><value>Čtení stavu Defenderu překročilo časový limit.</value></data>
+  <data name="DefenderReasonUnavailable" xml:space="preserve"><value>Zdroj stavu Defenderu není dostupný.</value></data>
   <data name="NetDetailRead" xml:space="preserve"><value>Načíst poslední síťovou diagnostiku</value></data>
   <data name="NetDetailLoading" xml:space="preserve"><value>Načítám nasbíraná síťová data…</value></data>
   <data name="NetDetailUnavailable" xml:space="preserve"><value>Síťová diagnostika je nedostupná. Místní služba nemusí tento přehled podporovat.</value></data>
   <data name="NetDetailPassive" xml:space="preserve"><value>Pasivní konfigurace adaptérů</value></data>
   <data name="NetDetailEmpty" xml:space="preserve"><value>Nasbíraný seznam adaptérů je prázdný.</value></data>
   <data name="NetDetailAdapter" xml:space="preserve"><value>Adaptér {0} · {1} · Položky bran: {2} · Položky DNS: {3}</value></data>
+  <data name="NetDetailAddressFamilies" xml:space="preserve"><value>Nastavené brány: IPv4 {0}, IPv6 {1} · Nastavené DNS: IPv4 {2}, IPv6 {3}</value></data>
   <data name="NetDetailLimited" xml:space="preserve"><value>Zobrazeno prvních 16 adaptérů z nasbíraného seznamu.</value></data>
   <data name="NetDetailUp" xml:space="preserve"><value>Aktivní</value></data>
   <data name="NetDetailDown" xml:space="preserve"><value>Neaktivní</value></data>
@@ -1774,4 +1836,44 @@ Složka karantény: {1}</value></data>
   <data name="NetDetailElapsed" xml:space="preserve"><value>Doba překladu názvu: {0:0.##} ms</value></data>
   <data name="NetDetailRtt" xml:space="preserve"><value>Doba odezvy ICMP: {0:0.##} ms</value></data>
   <data name="NetDetailLoss" xml:space="preserve"><value>Ztráta paketů ICMP: {0:0.##} %</value></data>
+  <data name="HardwareInventoryTitle" xml:space="preserve"><value>Přehled hardwaru</value></data>
+  <data name="HardwareInventoryRead" xml:space="preserve"><value>Načíst přehled hardwaru</value></data>
+  <data name="HardwareInventoryPrompt" xml:space="preserve"><value>Načtěte přehled hardwaru zjištěného systémem Windows.</value></data>
+  <data name="HardwareInventoryLoading" xml:space="preserve"><value>Načítá se přehled hardwaru…</value></data>
+  <data name="HardwareInventoryTopology" xml:space="preserve"><value>Topologie procesoru</value></data>
+  <data name="HardwareInventoryBoard" xml:space="preserve"><value>Základní deska</value></data>
+  <data name="HardwareInventoryBios" xml:space="preserve"><value>Údaje o BIOSu</value></data>
+  <data name="HardwareInventoryFirmware" xml:space="preserve"><value>Firmware při startu</value></data>
+  <data name="HardwareInventoryPrior" xml:space="preserve"><value>Dřívější záznamy</value></data>
+  <data name="HardwareInventoryPriorOmitted" xml:space="preserve"><value>Starší položky vynechané kvůli limitu odpovědi: {0}</value></data>
+  <data name="HardwareInventoryWaiting" xml:space="preserve"><value>Čeká se na první záznam hardwaru.</value></data>
+  <data name="HardwareInventoryNoItems" xml:space="preserve"><value>Windows pro tuto kategorii nevrátil žádné položky.</value></data>
+  <data name="HardwareInventoryLimit" xml:space="preserve"><value>Čtení dosáhlo limitu počtu položek.</value></data>
+  <data name="HardwareInventoryMissingField" xml:space="preserve"><value>Windows nevrátil použitelnou hodnotu.</value></data>
+  <data name="HardwareInventoryInvalidTime" xml:space="preserve"><value>Čas záznamu je neplatný.</value></data>
+  <data name="HardwareInventoryTopologyNeeds64Bit" xml:space="preserve"><value>Čtení topologie procesoru vyžaduje 64bitový proces.</value></data>
+  <data name="HardwareInventorySlotCollision" xml:space="preserve"><value>Windows uvedl stejnou pozici u více položek.</value></data>
+  <data name="HardwareInventorySlotUnidentified" xml:space="preserve"><value>Windows neurčil pozici.</value></data>
+  <data name="HardwareInventoryGpu" xml:space="preserve"><value>Grafické adaptéry</value></data>
+  <data name="HardwareInventoryGpuPhysicalUnknown" xml:space="preserve"><value>Identita fyzického GPU je neznámá.</value></data>
+  <data name="HardwareInventoryGpuEnumeration" xml:space="preserve"><value>Způsob zjištění ve Windows</value></data>
+  <data name="HardwareInventoryGpuSoftware" xml:space="preserve"><value>Softwarově evidovaný</value></data>
+  <data name="HardwareInventoryGpuRoot" xml:space="preserve"><value>Evidovaný v kořeni systému</value></data>
+  <data name="HardwareInventoryGpuPci" xml:space="preserve"><value>Evidovaný na sběrnici PCI</value></data>
+  <data name="HardwareInventoryGpuOther" xml:space="preserve"><value>Jiný zdroj Windows</value></data>
+  <data name="HardwareInventoryEntry" xml:space="preserve"><value>Položka {0}</value></data>
+  <data name="HardwareInventoryModel" xml:space="preserve"><value>Model</value></data>
+  <data name="HardwareInventoryManufacturer" xml:space="preserve"><value>Výrobce</value></data>
+  <data name="HardwareInventoryWmiCores" xml:space="preserve"><value>Počet jader podle WMI</value></data>
+  <data name="HardwareInventoryActiveCores" xml:space="preserve"><value>Aktivní jádra</value></data>
+  <data name="HardwareInventoryLogical" xml:space="preserve"><value>Aktivní logické procesory</value></data>
+  <data name="HardwareInventoryProduct" xml:space="preserve"><value>Produkt</value></data>
+  <data name="HardwareInventoryVersion" xml:space="preserve"><value>Verze</value></data>
+  <data name="HardwareInventoryBootType" xml:space="preserve"><value>Typ firmwaru při startu</value></data>
+  <data name="HardwareInventoryCapacity" xml:space="preserve"><value>Kapacita</value></data>
+  <data name="HardwareInventoryClock" xml:space="preserve"><value>Hlášená nastavená frekvence</value></data>
+  <data name="HardwareInventoryMemoryType" xml:space="preserve"><value>Kód typu paměti SMBIOS</value></data>
+  <data name="HardwareInventoryField" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="HardwareInventoryGiB" xml:space="preserve"><value>{0:0.##} GiB</value></data>
+  <data name="HardwareInventoryMHz" xml:space="preserve"><value>{0:N0} MHz</value></data>
 </root>

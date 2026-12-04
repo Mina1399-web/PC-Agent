@@ -61,7 +61,7 @@ Expected SMART unavailability remains a partial disk capability result but does 
 
 ## Local storage
 
-SQLite is local-only. Schema changes use ordered migrations recorded in a schema-version table. Raw telemetry rows are time-stamped independently of the sampling period. Store telemetry snapshots, baseline samples/statistics, incidents, incident snapshots, diagnostic evidence, append-oriented audit records, remediation attempts, and service health. Keep detailed metrics for at least 30 days, then preserve hourly and daily aggregates. Retention never removes audit rows. All SQL values use parameters. Database unavailability degrades health and disables remediation while read-only monitoring continues when possible.
+SQLite is local-only. Schema changes use ordered migrations recorded in a schema-version table. Raw telemetry rows are time-stamped independently of the sampling period. Store telemetry snapshots, baseline samples/statistics, incidents, incident snapshots, diagnostic evidence, append-oriented audit records, remediation attempts, and service health. Telemetry snapshot schema v1 persists the collector result envelope, including additive evidence provenance; v1 readers select `Value` and ignore unknown envelope fields. Keep detailed metrics for at least 30 days, then preserve hourly and daily aggregates. Retention never removes audit rows. All SQL values use parameters. Database unavailability degrades health and disables remediation while read-only monitoring continues when possible.
 
 ## Baselines and diagnostics
 

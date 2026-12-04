@@ -809,12 +809,12 @@ Graf se zobrazí po získání uložených měření.</comment>
     <comment>Source (cs-CZ): Úložiště a vyčištění…</comment>
   </data>
   <data xml:space="preserve" name="AppsAndUninstall">
-    <value>Apps und Deinstallation…</value>
-    <comment>Source (cs-CZ): Aplikace a odinstalace…</comment>
+    <value>Installierte Apps (schreibgeschützt)</value>
+    <comment>Source (cs-CZ): Nainstalované aplikace (pouze pro čtení)</comment>
   </data>
   <data xml:space="preserve" name="StartupApps">
-    <value>Autostart-Programme…</value>
-    <comment>Source (cs-CZ): Programy po spuštění…</comment>
+    <value>Autostarteinträge (schreibgeschützt)</value>
+    <comment>Source (cs-CZ): Položky po spuštění (pouze pro čtení)</comment>
   </data>
   <data xml:space="preserve" name="Confirm">
     <value>Bestätigen</value>
@@ -1380,6 +1380,17 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data xml:space="preserve" name="SystemCpuCounterUnavailable"><value>Die gesamte CPU-Auslastung konnte nicht gemessen werden.</value></data>
   <data xml:space="preserve" name="GlobalMemoryStatusUnavailable"><value>Die gesamte Speichernutzung konnte nicht gemessen werden.</value></data>
   <data xml:space="preserve" name="ServiceCatalogUnavailable"><value>Die Windows-Dienstliste konnte nicht geladen werden.</value></data>
+  <data xml:space="preserve" name="NetworkAdapterListWasLimited"><value>Die Liste der Netzwerkadapter wurde begrenzt und enthält nicht alle Adapter.</value></data>
+  <data xml:space="preserve" name="NetworkAdapterAddressesWereLimited"><value>Die Adressen einiger Netzwerkadapter wurden begrenzt.</value></data>
+  <data xml:space="preserve" name="EventLogAccessDenied"><value>Der Zugriff auf mindestens ein Windows-Ereignisprotokoll wurde verweigert.</value></data>
+  <data xml:space="preserve" name="EventLogUnavailable"><value>Mindestens ein Windows-Ereignisprotokoll war nicht verfügbar.</value></data>
+  <data xml:space="preserve" name="EventLogCheckpointInvalid"><value>Der Prüfpunktnachweis des Windows-Ereignisprotokolls war ungültig oder wurde zurückgesetzt.</value></data>
+  <data xml:space="preserve" name="EventLogEvidenceLimited"><value>Die Windows-Ereignisprotokollnachweise waren begrenzt und enthalten möglicherweise nicht alle Einträge.</value></data>
+  <data xml:space="preserve" name="EventLogRecordInvalid"><value>Einige Windows-Ereignisprotokolleinträge waren ungültig oder fehlerhaft.</value></data>
+  <data xml:space="preserve" name="NetworkAdapterListTruncated"><value>Die Liste der Netzwerkadapter wurde begrenzt und enthält nicht alle Adapter.</value></data>
+  <data xml:space="preserve" name="NetworkAdapterAddressesTruncated"><value>Die Adressen einiger Netzwerkadapter wurden begrenzt.</value></data>
+  <data xml:space="preserve" name="ServiceListWasLimited"><value>Die Windows-Dienstliste wurde begrenzt und enthält nicht alle Dienste.</value></data>
+  <data xml:space="preserve" name="ServiceListTruncated"><value>Die Windows-Dienstliste wurde begrenzt und enthält nicht alle Dienste.</value></data>
   <data xml:space="preserve" name="SomeServiceStartModesUnavailable"><value>Der Starttyp einiger Dienste ist nicht verfügbar.</value></data>
   <data xml:space="preserve" name="SomeServiceStatesUnavailable"><value>Der aktuelle Status einiger Dienste ist nicht verfügbar.</value></data>
   <data xml:space="preserve" name="AdditionalReportedReason"><value>Zusätzlicher gemeldeter Grund: {0}</value></data>
@@ -1719,6 +1730,7 @@ Quarantäneordner: {1}</value></data>
   <data name="DiskHistoryLoading" xml:space="preserve"><value>Datenträgerverlauf wird geladen…</value></data>
   <data name="DiskHistoryUnavailable" xml:space="preserve"><value>Datenträgerverlauf ist nicht verfügbar. Wählen Sie das Diagramm erneut aus.</value></data>
   <data name="DiskHistoryCoverage" xml:space="preserve"><value>{0} · {1} von {2} Intervallen · {3}. Aktuell: {4} · {5}</value></data>
+  <data name="DiskHistoryLastSample" xml:space="preserve"><value>Letzter historischer Messwert: {0}</value></data>
   <data name="DiskHistoryWindow" xml:space="preserve"><value>{0:g} bis {1:g} · Skala 0–{2:G4} {3}</value></data>
   <data name="DiskHistoryWindowEmpty" xml:space="preserve"><value>{0:g} bis {1:g}</value></data>
   <data name="DiskHistoryCapacity" xml:space="preserve"><value>Grenze gespeicherter Messwerte überschritten</value></data>
@@ -1750,12 +1762,62 @@ Quarantäneordner: {1}</value></data>
   <data name="DeviceHealthLimit" xml:space="preserve"><value>Die Prüfung oder Befundliste hat ihre Grenze erreicht.</value></data>
   <data name="DeviceHealthChecked" xml:space="preserve"><value>{0} von {1} aufgelisteten Geräten geprüft</value></data>
   <data name="DeviceHealthFinding" xml:space="preserve"><value>Klasse {0} · Code {1} · {2}</value></data>
+  <data name="FirewallPostureTitle" xml:space="preserve"><value>Lokaler Status der Windows-Firewall</value></data>
+  <data name="FirewallStatusAvailable" xml:space="preserve"><value>Lokale Einstellungen erfolgreich gelesen</value></data>
+  <data name="FirewallStatusPartial" xml:space="preserve"><value>Einige lokale Profileinstellungen sind unvollständig</value></data>
+  <data name="FirewallStatusAccessDenied" xml:space="preserve"><value>Zugriff auf lokale Firewall-Einstellungen verweigert</value></data>
+  <data name="FirewallStatusStale" xml:space="preserve"><value>Lokale Firewall-Einstellungen sind veraltet</value></data>
+  <data name="FirewallStatusUnknown" xml:space="preserve"><value>Lokale Firewall-Einstellungen sind unbekannt</value></data>
+  <data name="FirewallStatusUnavailable" xml:space="preserve"><value>Lokale Firewall-Einstellungen nicht verfügbar</value></data>
+  <data name="FirewallProfilesUnavailable" xml:space="preserve"><value>Keine aktuellen Firewall-Profilwerte verfügbar.</value></data>
+  <data name="FirewallProfileLine" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="FirewallProfile_domain" xml:space="preserve"><value>Domäne</value></data>
+  <data name="FirewallProfile_private" xml:space="preserve"><value>Privat</value></data>
+  <data name="FirewallProfile_public" xml:space="preserve"><value>Öffentlich</value></data>
+  <data name="FirewallProfileEnabled" xml:space="preserve"><value>aktiviert</value></data>
+  <data name="FirewallProfileDisabled" xml:space="preserve"><value>deaktiviert</value></data>
+  <data name="FirewallProfileAccessDenied" xml:space="preserve"><value>Zugriff verweigert</value></data>
+  <data name="FirewallProfileUnknown" xml:space="preserve"><value>unbekannt</value></data>
+  <data name="FirewallEvidenceUnavailable" xml:space="preserve"><value>Keine aktuelle Firewall-Beobachtung verfügbar.</value></data>
+  <data name="FirewallEvidenceMeta" xml:space="preserve"><value>Quelle {0}; Bereich {1}; beobachtet {2}{3}</value></data>
+  <data name="FirewallStatusReason" xml:space="preserve"><value> · {0}</value></data>
+  <data name="FirewallReasonSampleExpired" xml:space="preserve"><value>Die Beobachtung ist älter als das Aktualitätsfenster.</value></data>
+  <data name="FirewallReasonInvalidSample" xml:space="preserve"><value>Der Zeitstempel der Beobachtung ist ungültig.</value></data>
+  <data name="FirewallReasonAccessDenied" xml:space="preserve"><value>Der Zugriff auf lokale Firewall-Einstellungen wurde verweigert.</value></data>
+  <data name="FirewallReasonWaitingForSample" xml:space="preserve"><value>Die erste Beobachtung wird erwartet.</value></data>
+  <data name="FirewallReasonReadTimeout" xml:space="preserve"><value>Das Lesen der Firewall-Einstellungen hat das Zeitlimit überschritten.</value></data>
+  <data name="FirewallReasonNoActiveProfiles" xml:space="preserve"><value>Windows hat keine aktiven Firewall-Profile gemeldet.</value></data>
+  <data name="FirewallReasonUnknownProfileBits" xml:space="preserve"><value>Windows hat ein unbekanntes Firewall-Profilbit gemeldet.</value></data>
+  <data name="FirewallReasonProfileReadIncomplete" xml:space="preserve"><value>Einige Einstellungen aktiver Profile konnten nicht gelesen werden.</value></data>
+  <data name="FirewallReasonServiceUnavailable" xml:space="preserve"><value>Die Windows-Firewall-Richtlinienquelle ist nicht verfügbar.</value></data>
+  <data name="FirewallReasonUnsupportedSource" xml:space="preserve"><value>Die Quelle der lokalen Firewall-Richtlinie wird nicht unterstützt.</value></data>
+  <data name="FirewallReasonUnavailable" xml:space="preserve"><value>Die Quelle des lokalen Firewall-Status ist nicht verfügbar.</value></data>
+  <data name="DefenderStatusTitle" xml:space="preserve"><value>Microsoft Defender</value></data>
+  <data name="DefenderStatusActive" xml:space="preserve"><value>Aktiver Schutz</value></data>
+  <data name="DefenderStatusPassive" xml:space="preserve"><value>Passiver Modus</value></data>
+  <data name="DefenderStatusDisabled" xml:space="preserve"><value>Die Defender-Antimalware-Engine ist nicht aktiviert</value></data>
+  <data name="DefenderStatusPartial" xml:space="preserve"><value>Schutzstatus ist unvollständig</value></data>
+  <data name="DefenderStatusAccessDenied" xml:space="preserve"><value>Zugriff auf Defender-Status verweigert</value></data>
+  <data name="DefenderStatusStale" xml:space="preserve"><value>Defender-Status ist veraltet</value></data>
+  <data name="DefenderStatusUnavailable" xml:space="preserve"><value>Defender-Status nicht verfügbar</value></data>
+  <data name="DefenderEvidenceUnavailable" xml:space="preserve"><value>Keine aktuelle Defender-Beobachtung verfügbar.</value></data>
+  <data name="DefenderEvidenceMeta" xml:space="preserve"><value>Quelle {0}; beobachtet {1}{2}</value></data>
+  <data name="DefenderStatusReason" xml:space="preserve"><value> · {0}</value></data>
+  <data name="DefenderReasonSampleExpired" xml:space="preserve"><value>Die Beobachtung ist älter als das Aktualitätsfenster.</value></data>
+  <data name="DefenderReasonInvalidSample" xml:space="preserve"><value>Der Zeitstempel der Beobachtung ist ungültig.</value></data>
+  <data name="DefenderReasonProtectionNotEnabled" xml:space="preserve"><value>Ein oder mehrere Schutzsignale sind nicht aktiviert.</value></data>
+  <data name="DefenderReasonFieldsInvalid" xml:space="preserve"><value>Einige Defender-Statusfelder fehlen oder sind ungültig.</value></data>
+  <data name="DefenderReasonAccessDenied" xml:space="preserve"><value>Der Zugriff auf die Defender-Statusquelle wurde verweigert.</value></data>
+  <data name="DefenderReasonWaitingForSample" xml:space="preserve"><value>Die erste Beobachtung wird erwartet.</value></data>
+  <data name="DefenderReasonReadTimeout" xml:space="preserve"><value>Das Lesen des Defender-Status hat das Zeitlimit überschritten.</value></data>
+  <data name="DefenderReasonUnavailable" xml:space="preserve"><value>Die Defender-Statusquelle ist nicht verfügbar.</value></data>
   <data name="NetDetailRead" xml:space="preserve"><value>Letzte Netzwerkdiagnose laden</value></data>
   <data name="NetDetailLoading" xml:space="preserve"><value>Erfasste Netzwerkdaten werden geladen…</value></data>
   <data name="NetDetailUnavailable" xml:space="preserve"><value>Die Netzwerkdiagnose ist nicht verfügbar. Der lokale Dienst unterstützt diese Ansicht möglicherweise nicht.</value></data>
   <data name="NetDetailPassive" xml:space="preserve"><value>Passive Adapterkonfiguration</value></data>
   <data name="NetDetailEmpty" xml:space="preserve"><value>Die erfasste Adapterliste ist leer.</value></data>
   <data name="NetDetailAdapter" xml:space="preserve"><value>Adapter {0} · {1} · Gateway-Einträge: {2} · DNS-Einträge: {3}</value></data>
+  <data name="NetDetailAddressFamilies" xml:space="preserve"><value>Konfigurierte Gateways: IPv4 {0}, IPv6 {1} · Konfigurierte DNS-Server: IPv4 {2}, IPv6 {3}</value></data>
   <data name="NetDetailLimited" xml:space="preserve"><value>Die ersten 16 Adapter der erfassten Liste werden angezeigt.</value></data>
   <data name="NetDetailUp" xml:space="preserve"><value>Aktiv</value></data>
   <data name="NetDetailDown" xml:space="preserve"><value>Inaktiv</value></data>
@@ -1774,4 +1836,44 @@ Quarantäneordner: {1}</value></data>
   <data name="NetDetailElapsed" xml:space="preserve"><value>Dauer der Namensauflösung: {0:0.##} ms</value></data>
   <data name="NetDetailRtt" xml:space="preserve"><value>ICMP-Umlaufzeit: {0:0.##} ms</value></data>
   <data name="NetDetailLoss" xml:space="preserve"><value>ICMP-Paketverlust: {0:0.##} %</value></data>
+  <data name="HardwareInventoryTitle" xml:space="preserve"><value>Hardwareinventar</value></data>
+  <data name="HardwareInventoryRead" xml:space="preserve"><value>Hardwareinventar laden</value></data>
+  <data name="HardwareInventoryPrompt" xml:space="preserve"><value>Laden Sie das von Windows gemeldete Hardwareinventar.</value></data>
+  <data name="HardwareInventoryLoading" xml:space="preserve"><value>Hardwareinventar wird geladen…</value></data>
+  <data name="HardwareInventoryTopology" xml:space="preserve"><value>CPU-Topologie</value></data>
+  <data name="HardwareInventoryBoard" xml:space="preserve"><value>Hauptplatine</value></data>
+  <data name="HardwareInventoryBios" xml:space="preserve"><value>BIOS-Informationen</value></data>
+  <data name="HardwareInventoryFirmware" xml:space="preserve"><value>Startfirmware</value></data>
+  <data name="HardwareInventoryPrior" xml:space="preserve"><value>Frühere Beobachtungen</value></data>
+  <data name="HardwareInventoryPriorOmitted" xml:space="preserve"><value>Wegen des Antwortlimits ausgelassene frühere Einträge: {0}</value></data>
+  <data name="HardwareInventoryWaiting" xml:space="preserve"><value>Die erste Inventarerfassung steht noch aus.</value></data>
+  <data name="HardwareInventoryNoItems" xml:space="preserve"><value>Windows hat für diese Kategorie keine Einträge geliefert.</value></data>
+  <data name="HardwareInventoryLimit" xml:space="preserve"><value>Die Inventarerfassung hat ihr Eintragslimit erreicht.</value></data>
+  <data name="HardwareInventoryMissingField" xml:space="preserve"><value>Windows hat keinen verwendbaren Wert geliefert.</value></data>
+  <data name="HardwareInventoryInvalidTime" xml:space="preserve"><value>Der Erfassungszeitpunkt ist ungültig.</value></data>
+  <data name="HardwareInventoryTopologyNeeds64Bit" xml:space="preserve"><value>Zum Auslesen der CPU-Topologie ist ein 64-Bit-Prozess erforderlich.</value></data>
+  <data name="HardwareInventorySlotCollision" xml:space="preserve"><value>Windows hat mehreren Einträgen denselben Steckplatz zugeordnet.</value></data>
+  <data name="HardwareInventorySlotUnidentified" xml:space="preserve"><value>Windows hat den Steckplatz nicht identifiziert.</value></data>
+  <data name="HardwareInventoryGpu" xml:space="preserve"><value>Grafikadapter</value></data>
+  <data name="HardwareInventoryGpuPhysicalUnknown" xml:space="preserve"><value>Die Identität der physischen GPU ist unbekannt.</value></data>
+  <data name="HardwareInventoryGpuEnumeration" xml:space="preserve"><value>Windows-Auflistung</value></data>
+  <data name="HardwareInventoryGpuSoftware" xml:space="preserve"><value>Per Software erfasst</value></data>
+  <data name="HardwareInventoryGpuRoot" xml:space="preserve"><value>Per Root-Enumerator erfasst</value></data>
+  <data name="HardwareInventoryGpuPci" xml:space="preserve"><value>Per PCI erfasst</value></data>
+  <data name="HardwareInventoryGpuOther" xml:space="preserve"><value>Anderer Windows-Enumerator</value></data>
+  <data name="HardwareInventoryEntry" xml:space="preserve"><value>Eintrag {0}</value></data>
+  <data name="HardwareInventoryModel" xml:space="preserve"><value>Modell</value></data>
+  <data name="HardwareInventoryManufacturer" xml:space="preserve"><value>Hersteller</value></data>
+  <data name="HardwareInventoryWmiCores" xml:space="preserve"><value>Von WMI gemeldete Kerne</value></data>
+  <data name="HardwareInventoryActiveCores" xml:space="preserve"><value>Aktive Kerne</value></data>
+  <data name="HardwareInventoryLogical" xml:space="preserve"><value>Aktive logische Prozessoren</value></data>
+  <data name="HardwareInventoryProduct" xml:space="preserve"><value>Produkt</value></data>
+  <data name="HardwareInventoryVersion" xml:space="preserve"><value>Version</value></data>
+  <data name="HardwareInventoryBootType" xml:space="preserve"><value>Typ der Startfirmware</value></data>
+  <data name="HardwareInventoryCapacity" xml:space="preserve"><value>Kapazität</value></data>
+  <data name="HardwareInventoryClock" xml:space="preserve"><value>Gemeldete konfigurierte Taktfrequenz</value></data>
+  <data name="HardwareInventoryMemoryType" xml:space="preserve"><value>SMBIOS-Speichertypcode</value></data>
+  <data name="HardwareInventoryField" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="HardwareInventoryGiB" xml:space="preserve"><value>{0:0.##} GiB</value></data>
+  <data name="HardwareInventoryMHz" xml:space="preserve"><value>{0:N0} MHz</value></data>
 </root>

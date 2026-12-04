@@ -9,6 +9,8 @@ namespace HostAgent.Infrastructure.Collectors;
 
 public sealed class WindowsNetworkCollector(bool enableProbes=false) : ITelemetryCollector<NetworkTelemetry>
 {
+    public const int MaximumAdapters = 64;
+    public const int MaximumAddressesPerAdapter = 128;
     private const string InternetProbeAddress = "1.1.1.1";
     private const string DnsProbeHost = "example.com";
     private static readonly TimeSpan PingTimeout = TimeSpan.FromMilliseconds(800);
@@ -75,11 +77,17 @@ public sealed class WindowsNetworkCollector(bool enableProbes=false) : ITelemetr
 
     private static IReadOnlyList<NetworkAdapterTelemetry> ReadAdapters(ICollection<string> warnings)
     {
-        var adapters = new List<NetworkAdapterTelemetry>();
+        var adapters = new List<NetworkAdapterTelemetry>(MaximumAdapters);
+        var adapterListTruncated = false;
         foreach (var networkInterface in NetworkInterface.GetAllNetworkInterfaces())
         {
             if (networkInterface.NetworkInterfaceType == NetworkInterfaceType.Loopback)
             {
+                continue;
+            }
+            if (adapters.Count >= MaximumAdapters)
+            {
+                adapterListTruncated = true;
                 continue;
             }
 
@@ -91,20 +99,17 @@ public sealed class WindowsNetworkCollector(bool enableProbes=false) : ITelemetr
                     networkInterface.Name,
                     networkInterface.Description,
                     networkInterface.OperationalStatus.ToString(),
-                    properties.UnicastAddresses
+                    LimitAddresses(properties.UnicastAddresses
                         .Select(static address => address.Address.ToString())
-                        .Distinct(StringComparer.OrdinalIgnoreCase)
-                        .ToArray(),
-                    properties.GatewayAddresses
+                        .Distinct(StringComparer.OrdinalIgnoreCase), warnings),
+                    LimitAddresses(properties.GatewayAddresses
                         .Select(static gateway => gateway.Address)
                         .Where(static address => !IPAddress.Any.Equals(address) && !IPAddress.IPv6Any.Equals(address))
                         .Select(static address => address.ToString())
-                        .Distinct(StringComparer.OrdinalIgnoreCase)
-                        .ToArray(),
-                    properties.DnsAddresses
+                        .Distinct(StringComparer.OrdinalIgnoreCase), warnings),
+                    LimitAddresses(properties.DnsAddresses
                         .Select(static address => address.ToString())
-                        .Distinct(StringComparer.OrdinalIgnoreCase)
-                        .ToArray()));
+                        .Distinct(StringComparer.OrdinalIgnoreCase), warnings)));
             }
             catch (NetworkInformationException error)
             {
@@ -113,7 +118,20 @@ public sealed class WindowsNetworkCollector(bool enableProbes=false) : ITelemetr
             }
         }
 
+        if (adapterListTruncated)
+            warnings.Add("network_adapter_list_truncated");
+
         return adapters.AsReadOnly();
+    }
+
+    internal static IReadOnlyList<string> LimitAddresses(IEnumerable<string> addresses, ICollection<string> warnings)
+    {
+        var bounded = addresses.Take(MaximumAddressesPerAdapter + 1).ToArray();
+        if (bounded.Length <= MaximumAddressesPerAdapter)
+            return bounded;
+
+        warnings.Add("network_adapter_addresses_truncated");
+        return bounded[..MaximumAddressesPerAdapter];
     }
 
     private static async ValueTask<NetworkProbeResult> ProbeAddressAsync(

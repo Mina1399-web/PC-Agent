@@ -1,5 +1,6 @@
 using HostAgent.Core.Contracts;
 using HostAgent.Infrastructure.Administration;
+using HostAgent.Infrastructure.Collectors;
 using HostAgent.Infrastructure.Security;
 using HostAgent.Infrastructure.Dashboard;
 using HostAgent.Core.Dashboard;
@@ -11,7 +12,9 @@ using System.Diagnostics;
 namespace HostAgent.Service;
 
 public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceConfiguration configuration,AgentRuntimeHealth health,
-    TimeProvider clock,Action<DashboardDispatchDiagnostic>? reportDiagnostic=null, HardwareInventoryCache? hardwareInventory=null, DeviceHealthCache? deviceHealth=null)
+    TimeProvider clock,Action<DashboardDispatchDiagnostic>? reportDiagnostic=null, HardwareInventoryCache? hardwareInventory=null, DeviceHealthCache? deviceHealth=null,
+    DefenderStatusCache? defenderStatus=null, FirewallPostureCache? firewallPosture=null,
+    SecureBootStatusCache? secureBootStatus=null)
 {
     public async ValueTask<byte[]> DispatchAsync(byte[] payload,CancellationToken token)
     {
@@ -23,6 +26,18 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                 case "device-health":
                     return Reply("serialize_device_health", true, "device-health",
                         deviceHealth?.Read(now) ?? DeviceHealthCache.Missing(null, "unknown", "waiting_for_sample"));
+                case "defender-status":
+                    return Reply("serialize_defender_status", true, "defender-status",
+                        defenderStatus?.Read(now) ?? new ViewDefenderStatus(WindowsDefenderStatusReader.Source,
+                            "unavailable", null, "waiting_for_sample", null, null, null, null));
+                case "firewall-posture":
+                    return Reply("serialize_firewall_posture", true, "firewall-posture",
+                        firewallPosture?.Read(now) ?? new ViewFirewallPosture(WindowsFirewallPostureReader.Source,
+                            "local_settings", null, "unavailable", "waiting_for_sample", null, []));
+                case "secure-boot-status":
+                    return Reply("serialize_secure_boot_status", true, "secure-boot-status",
+                        secureBootStatus?.Read(now) ?? new ViewSecureBootStatus(WindowsSecureBootStatusReader.Source,
+                            "unavailable", null, "waiting_for_sample", null, null));
                 case "hardware-inventory":
                     var category = request.Body.GetProperty("category").GetString()!;
                     var inventory = hardwareInventory?.Read(category, now)
@@ -58,7 +73,7 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                         "volume_metrics_access_denied", "volume_metrics_invalid", "volume_not_ready", "volume_metrics_unavailable");
                     var processState=ProcessRamState(process,ramProcesses?.Length);
                     var serviceState=ListState(process, services?.Length, process.Value?.Services?.Count, "services",
-                        "service_catalog_access_denied", "service_catalog_unavailable", "some_service_states_unavailable",
+                        "service_catalog_access_denied", "service_catalog_unavailable", "service_list_truncated", "some_service_states_unavailable",
                         "some_service_start_modes_unavailable","some_service_triggers_unavailable");
                     if(serviceState.Status=="available" && services?.Any(x=>x.Status==HostServiceStatus.Unknown || !Enum.IsDefined(x.Status))==true)
                         serviceState=serviceState with {Status="partial",Reason="incomplete_sample"};
@@ -67,7 +82,7 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                     var incidents=await Timed("incident_heads",()=>Heads(token));
                     return Reply("serialize_overview",true,"overview",new DashboardSnapshot(now,configuration.Mode.ToString(),configuration.ReadOnly,health.Degraded,
                         cpuPoint.Point,memoryPoint.Point,uptimePoint.Point,
-                        volumes.Take(8).Select(x=>new ViewDisk(x.RootPath.TrimEnd('\\'),x.FreeBytes,x.CapacityBytes,disk.At!.Value)).ToArray(),
+                        volumes.Take(8).Select(x=>new ViewDisk(x.RootPath.TrimEnd('\\'),x.FreeBytes,x.CapacityBytes,disk.At!.Value) { IsLowSpace = x.IsLowSpace, UsedPercent = x.UsedPercent }).ToArray(),
                         TopRam(ramProcesses,process.At),
                         services?.OrderBy(x=>x.ServiceName,StringComparer.Ordinal).Take(30).Select(x=>new ViewService(SafeName(x.ServiceName),
                             Enum.IsDefined(x.Status)?x.Status.ToString():"Unknown")).ToArray()??[],
@@ -156,6 +171,19 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
     private static byte[] ReplyInventory(HardwareInventoryCategory inventory)
     {
         const string code = "hardware-inventory";
+        if (inventory.Category == "gpu")
+        {
+            var current = inventory.Current.Select(GpuViewItem).ToArray();
+            var evidence = inventory.Evidence;
+            if (evidence.Status == "available" && current.Any(item => item.Fields.Any(field => field.Text is null)))
+                evidence = evidence with { Status = "partial", Reason = "incomplete_sample" };
+            inventory = inventory with
+            {
+                Evidence = evidence,
+                Current = current,
+                Prior = inventory.Prior.Select(GpuViewItem).ToArray()
+            };
+        }
         if (AdminProtocol.TryReply(true, code, inventory) is { } full) return full;
 
         // Current observations take precedence. A wire-size limit must not
@@ -171,6 +199,26 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
         }
         return AdminProtocol.Reply(false, "control_response_limit");
     }
+
+    private static InventoryItem GpuViewItem(InventoryItem item) => item with
+    {
+        // Local slot hashes are used only inside the cache to retain prior observations.
+        SlotId = null,
+        Fields = item.Fields.Where(field => field.Name is "name" or "pnp_enumeration").Select(field =>
+        {
+            var text = field.Text;
+            var allowed = field.Name == "name"
+                ? text is { Length: > 0 and <= 64 } && !text.Contains('\\') && !text.Any(char.IsControl)
+                : text is "software_enumerated" or "root_enumerated" or "pci_enumerated" or "other_enumerator";
+            return allowed
+                ? field with { Number = null }
+                : field with
+                {
+                    Text = null, Number = null,
+                    Evidence = field.Evidence with { Status = "unknown", Reason = "missing_or_invalid" }
+                };
+        }).ToArray()
+    };
 
     private async ValueTask<T> Timed<T>(string stage,Func<ValueTask<T>> action)
     {
@@ -440,7 +488,13 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
         =>(await store.ReadIncidentSummariesAsync(20,token)).Select(Project).ToArray();
     private static ViewIncident Project(Incident x)=>new(x.IncidentId,x.State.ToString(),SafeCause(x.LatestDiagnosis.ProbableRootCause.Code),
         x.LatestDiagnosis.Confidence,x.LatestDiagnosis.Severity.ToString(),x.LatestDiagnosis.ObservedAtUtc,x.RecurrenceCount)
-        {AffectedService=SafeAffectedService(x.LatestDiagnosis.ProbableRootCause.Code,x.LatestDiagnosis.ProbableRootCause.Subject)};
+        {
+            AffectedService=SafeAffectedService(x.LatestDiagnosis.ProbableRootCause.Code,x.LatestDiagnosis.ProbableRootCause.Subject),
+            OccurrenceStartedAtUtc=x.OccurrenceStartedAtUtc,
+            ResolvedAtUtc=x.ResolvedAtUtc,
+            RecoveryDurationSeconds=x.RecoveryDuration is { } duration
+                ? duration.TotalSeconds : null
+        };
     private static bool ValidDrive(string? name)=>name is {Length:2 or 3} && char.IsAsciiLetter(name[0]) && name[1]==':' && (name.Length==2||name[2]=='\\');
     private static string SafeName(string value)=>new(value.Take(64).Select(c=>char.IsAsciiLetterOrDigit(c)||c is '.' or '-' or '_'?c:'_').ToArray());
     private static bool IsCrash(string value)=>value=="windows_bugcheck"||value.StartsWith("bugcheck_",StringComparison.Ordinal);

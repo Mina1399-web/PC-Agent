@@ -1,6 +1,7 @@
 using HostAgent.Core.Models.Diagnosis;
 using HostAgent.Core.Models.Baseline;
 using HostAgent.Core.Models.Telemetry;
+using System.Text.Json.Serialization;
 using DiagnosisModel = HostAgent.Core.Models.Diagnosis.Diagnosis;
 
 namespace HostAgent.Core.Models.Incidents;
@@ -40,6 +41,15 @@ public sealed record Incident(
 {
     // Optional for existing schema-3 JSON; old incidents fall back to CreatedAtUtc until reopening.
     public DateTimeOffset? OccurrenceStartedAtUtc { get; init; }
+    // Optional for existing incidents; null means that recovery was not observed.
+    public DateTimeOffset? ResolvedAtUtc { get; init; }
+
+    [JsonIgnore]
+    public TimeSpan? RecoveryDuration =>
+        ResolvedAtUtc is { } resolvedAt
+        && resolvedAt >= (OccurrenceStartedAtUtc ?? CreatedAtUtc)
+            ? resolvedAt - (OccurrenceStartedAtUtc ?? CreatedAtUtc)
+            : null;
 }
 
 public sealed record IncidentSnapshot(

@@ -194,6 +194,28 @@
        <Border Style="{StaticResource Card}" Margin="0,0,8,0" Padding="12"><StackPanel><TextBlock Text="{DynamicResource Loc.Uptime}" Style="{StaticResource Caption}"/><TextBlock x:Name="SystemUptimeText" Text="—" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/></StackPanel></Border>
        <Border Style="{StaticResource Card}" Margin="0" Padding="12"><StackPanel><TextBlock Text="{DynamicResource Loc.OpenIncidents}" Style="{StaticResource Caption}"/><TextBlock x:Name="SystemIncidentCountText" Text="—" FontSize="22" FontWeight="SemiBold"/></StackPanel></Border>
       </UniformGrid></StackPanel></Border>
+      <Border Style="{StaticResource Card}" Margin="0,0,0,16"><StackPanel>
+      <TextBlock Text="{DynamicResource Loc.DefenderStatusTitle}" Style="{StaticResource SectionTitle}"/>
+      <TextBlock x:Name="DefenderStatusText" Text="{DynamicResource Loc.DefenderStatusUnavailable}" TextWrapping="Wrap" Margin="0,8,0,4"/>
+      <TextBlock x:Name="DefenderEvidenceMetaText" Text="{DynamicResource Loc.DefenderEvidenceUnavailable}" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
+      </StackPanel></Border>
+      <Border Style="{StaticResource Card}" Margin="0,0,0,16"><StackPanel>
+      <TextBlock Text="{DynamicResource Loc.FirewallPostureTitle}" Style="{StaticResource SectionTitle}"/>
+      <TextBlock x:Name="FirewallStatusText" Text="{DynamicResource Loc.FirewallStatusUnavailable}" TextWrapping="Wrap" Margin="0,8,0,4"/>
+      <TextBlock x:Name="FirewallProfilesText" Text="{DynamicResource Loc.FirewallProfilesUnavailable}" TextWrapping="Wrap" Style="{StaticResource Caption}"/>
+      <TextBlock x:Name="FirewallEvidenceMetaText" Text="{DynamicResource Loc.FirewallEvidenceUnavailable}" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
+      </StackPanel></Border>
+      <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+       <StackPanel>
+        <TextBlock Text="{DynamicResource Loc.HardwareInventoryTitle}" Style="{StaticResource SectionTitle}"/>
+        <Button x:Name="HardwareInventoryRead" Content="{DynamicResource Loc.HardwareInventoryRead}"
+                Click="ReadHardwareInventoryClick" HorizontalAlignment="Left"/>
+        <TextBox x:Name="HardwareInventoryText" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="320"
+                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,8,0,0"
+                 Text="{DynamicResource Loc.HardwareInventoryPrompt}"
+                 AutomationProperties.Name="{DynamicResource Loc.HardwareInventoryTitle}"/>
+       </StackPanel>
+      </Border>
      <Border Style="{StaticResource Card}" Margin="0,0,0,16"><StackPanel><TextBlock Text="{DynamicResource Loc.AgentComponents}" Style="{StaticResource SectionTitle}"/><TextBlock x:Name="HealthEmptyText" Text="{DynamicResource Loc.ComponentStatusIsNotAvailableYet}" Style="{StaticResource Caption}" Margin="0,0,0,12"/><DataGrid x:Name="HealthGrid" Height="270" AutomationProperties.Name="{DynamicResource Loc.AgentComponentStatus}"><DataGrid.Columns><DataGridTextColumn ElementStyle="{StaticResource GridText}" local:DesktopLocalization.HeaderKey="Component" Binding="{Binding Component, Converter={StaticResource TechnicalText}}" Width="*"/><DataGridTextColumn ElementStyle="{StaticResource GridText}" local:DesktopLocalization.HeaderKey="HealthCode" Binding="{Binding Code, Converter={StaticResource TechnicalText}}" Width="*" MinWidth="180"/><DataGridTextColumn local:DesktopLocalization.HeaderKey="LimitedReasons" Binding="{Binding Reasons, Converter={StaticResource TelemetryExplanation}}" Width="2*"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=Text}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn><DataGridCheckBoxColumn local:DesktopLocalization.HeaderKey="Limitations" Binding="{Binding Degraded}" Width="90"/></DataGrid.Columns></DataGrid></StackPanel></Border>
      <Border Style="{StaticResource Card}" Margin="0,0,0,16"><StackPanel>
       <TextBlock Text="{DynamicResource Loc.DeviceHealthTitle}" Style="{StaticResource SectionTitle}"/>
@@ -224,7 +246,7 @@
       <WrapPanel><Button x:Name="OperationButton" Style="{StaticResource PrimaryButton}" Content="{DynamicResource Loc.ReviewAction}" Click="OperationClick" IsEnabled="False"/><Button Content="{DynamicResource Loc.BlockAllRepairs}" Click="KillSwitchClick"/></WrapPanel>
       <Button Content="{DynamicResource Loc.CompareStatusAfterAction}" Click="CompareClick" HorizontalAlignment="Left" Margin="0,8,0,8"/><TextBlock x:Name="ComparisonText" Style="{StaticResource Caption}" AutomationProperties.LiveSetting="Polite"/>
      </StackPanel></Border>
-     <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="{DynamicResource Loc.WindowsSettings}" Style="{StaticResource SectionTitle}"/><TextBlock Text="{DynamicResource Loc.InAppWindowsManagementIntro}" Style="{StaticResource Caption}" Margin="0,0,0,16"/><WrapPanel><Button Content="{DynamicResource Loc.StorageAndCleanup}" Click="StorageClick"/><Button Content="{DynamicResource Loc.AppsAndUninstall}" Click="AppsClick"/><Button Content="{DynamicResource Loc.StartupApps}" Click="StartupClick"/><Button Content="{DynamicResource Loc.WinAdminTitle}" Click="WindowsAdministrationClick"/></WrapPanel></StackPanel></Border>
+     <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="{DynamicResource Loc.WindowsSettings}" Style="{StaticResource SectionTitle}"/><TextBlock Text="{DynamicResource Loc.InAppWindowsManagementIntro}" Style="{StaticResource Caption}" Margin="0,0,0,16"/><WrapPanel><Button Content="{DynamicResource Loc.StorageAndCleanup}" Click="StorageClick"/><Button x:Name="ApplicationsInventoryButton" Content="{DynamicResource Loc.AppsAndUninstall}" AutomationProperties.Name="{DynamicResource Loc.AppsAndUninstall}" Click="AppsClick"/><Button x:Name="StartupInventoryButton" Content="{DynamicResource Loc.StartupApps}" AutomationProperties.Name="{DynamicResource Loc.StartupApps}" Click="StartupClick"/><Button Content="{DynamicResource Loc.WinAdminTitle}" Click="WindowsAdministrationClick"/></WrapPanel></StackPanel></Border>
     </StackPanel></ScrollViewer>
    </TabItem>
    <TabItem x:Name="WindowsAdministrationTab" AutomationProperties.Name="{DynamicResource Loc.DesignNavTools}" Tag="{x:Static local:DesktopRoute.WindowsTools}">

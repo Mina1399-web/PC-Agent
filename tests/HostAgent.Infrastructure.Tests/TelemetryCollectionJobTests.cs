@@ -42,6 +42,10 @@ public sealed class TelemetryCollectionJobTests
             using var payload = JsonDocument.Parse(snapshot.PayloadJson);
             Assert.Equal((int)CollectorStatus.Success, payload.RootElement.GetProperty("Status").GetInt32());
             Assert.Equal(42, payload.RootElement.GetProperty("Value").GetProperty("Value").GetInt32());
+            var provenance = payload.RootElement.GetProperty("Provenance");
+            Assert.Equal("sample", provenance.GetProperty("Source").GetString());
+            Assert.Equal("available", provenance.GetProperty("Status").GetString());
+            Assert.Equal(SampleTime, provenance.GetProperty("ObservedAtUtc").GetDateTimeOffset());
             Assert.Equal("sample-checkpoint", await store.ReadCollectorCheckpointAsync(
                 "sample",
                 "sample-key",

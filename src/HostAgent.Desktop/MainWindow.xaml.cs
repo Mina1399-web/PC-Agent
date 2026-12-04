@@ -48,6 +48,8 @@ public partial class MainWindow:Window
     private DesktopRoute _lastStandardTab = DesktopRoute.Situation;
     private Func<string>? _comparisonText;
     private DashboardSnapshot? _renderedView;
+    private ViewDefenderStatus? _defenderStatus;
+    private ViewFirewallPosture? _firewallPosture;
     private string _renderedState="disconnected";
     private string T(string source, params object?[] args) => Localization.Text(source, args);
     private LocalizedMessages Messages => new(Localization);
@@ -116,6 +118,7 @@ public partial class MainWindow:Window
         _tray.ContextMenuStrip.Items[1].Text=T("ExitDashboard");
         if(_hasRefreshed)RenderSnapshot(_renderedView,false);
         else SubsystemView.Render(null, Localization, DateTimeOffset.UtcNow);
+        if(!_hasRefreshed)RenderHardwareInventory();
         if(_comparisonText is not null)ComparisonText.Text=_comparisonText();
         if(_smartText is not null)SmartResultText.Text=_smartText();
         RenderWindowsInventory();
@@ -195,6 +198,10 @@ public partial class MainWindow:Window
     {
         if(!await _reading.WaitAsync(0))return;
         RefreshButton.IsEnabled=false;
+        _defenderStatus=null;
+        _firewallPosture=null;
+        RenderDefenderStatus();
+        RenderFirewallPosture();
         try
         {
             await _controller.RefreshAsync(_closing.Token);
@@ -204,6 +211,10 @@ public partial class MainWindow:Window
             RenderSnapshot(view,true);
             if(view is not null)
             {
+                _defenderStatus=await _controller.ReadAsync<ViewDefenderStatus>("defender-status",new{},_closing.Token);
+                RenderDefenderStatus();
+                _firewallPosture=await _controller.ReadAsync<ViewFirewallPosture>("firewall-posture",new{},_closing.Token);
+                RenderFirewallPosture();
                 _cpuHistory=await _controller.ReadAsync<ViewMetric[]>("history",new{metric="cpu"},_closing.Token)??[];
                 _memoryHistory=await _controller.ReadAsync<ViewMetric[]>("history",new{metric="memory"},_closing.Token)??[];
                 DrawChart();
@@ -222,6 +233,7 @@ public partial class MainWindow:Window
                 view=null;
                 _renderedState="stale";
             }
+            RenderHardwareInventory();
             RenderDeviceHealth();
             SetDataTooltips(view,now);
             RenderDesignMetrics(view);
@@ -235,6 +247,8 @@ public partial class MainWindow:Window
                 CpuText.Text=MemoryText.Text=UptimeText.Text=IncidentCountText.Text="—";NetworkText.Text=T("NetworkDataUnavailable");
                 SystemCpuText.Text=SystemMemoryText.Text=SystemUptimeText.Text=SystemIncidentCountText.Text="—";
                 SystemEvidenceMetaText.Text=T("DesignEvidenceSourceUnavailable");
+                _defenderStatus=null; RenderDefenderStatus();
+                _firewallPosture=null; RenderFirewallPosture();
                 DisksGrid.ItemsSource=ProcessGrid.ItemsSource=HealthGrid.ItemsSource=ServicesGrid.ItemsSource=null;
                 RenderIncidentOverview(null, replaceRows);
                 SetEmptyStates(null);
@@ -261,6 +275,8 @@ public partial class MainWindow:Window
             SystemCpuText.Text=CpuText.Text;SystemMemoryText.Text=MemoryText.Text;SystemUptimeText.Text=UptimeText.Text;
             SystemIncidentCountText.Text=IncidentCountText.Text;
             SystemEvidenceMetaText.Text=T("DesignEvidenceSourceAndTime",view.GeneratedAtUtc.ToLocalTime());
+            RenderDefenderStatus();
+            RenderFirewallPosture();
             NetworkText.Text=view.ConnectedAdapters is >=0 and {} count && (view.DataState?.Network.HasCurrentData(now)??true)
                 ?T("NetworkActiveAdaptersThisDoesNotVerifyInternetAccess",count):T("NetworkDataUnavailable");
             if(view.DataState?.Network is {Status:not "available"} networkState)
@@ -278,6 +294,92 @@ public partial class MainWindow:Window
             DrawChart();
             if(_refreshFailed){StatusText.Text=T("CouldNotRefreshTheDataAnotherAttemptWillRunAutomatically");UpdateOperationReadiness();}
     }
+    private void RenderDefenderStatus()
+    {
+        var status = _defenderStatus;
+        var now = DateTimeOffset.UtcNow;
+        var state = status?.State;
+        if (status is not null && status.ObservedAtUtc is not { })
+            state = "unavailable";
+        else if (status?.ObservedAtUtc is { } observed &&
+            (observed > now || now - observed > TimeSpan.FromMinutes(15)))
+                state = "stale";
+
+        DefenderStatusText.Text = T(state switch
+        {
+            "active" => "DefenderStatusActive",
+            "passive" => "DefenderStatusPassive",
+            "disabled" => "DefenderStatusDisabled",
+            "partial" => "DefenderStatusPartial",
+            "access_denied" => "DefenderStatusAccessDenied",
+            "stale" => "DefenderStatusStale",
+            _ => "DefenderStatusUnavailable"
+        });
+        DefenderEvidenceMetaText.Text = status is null
+            ? T("DefenderEvidenceUnavailable")
+            : T("DefenderEvidenceMeta",
+                status.Source,
+                status.ObservedAtUtc?.ToLocalTime().ToString("G", Localization.Culture) ?? T("DataTrustNoTime"),
+                status.Reason is null ? "" : T("DefenderStatusReason", LocalizeDefenderReason(status.Reason)));
+    }
+    private string LocalizeDefenderReason(string reason) => T(reason switch
+    {
+        "sample_expired" => "DefenderReasonSampleExpired",
+        "invalid_sample" => "DefenderReasonInvalidSample",
+        "protection_not_enabled" => "DefenderReasonProtectionNotEnabled",
+        "status_fields_missing_or_invalid" => "DefenderReasonFieldsInvalid",
+        "access_denied" => "DefenderReasonAccessDenied",
+        "waiting_for_sample" => "DefenderReasonWaitingForSample",
+        "read_timeout" or "timeout" => "DefenderReasonReadTimeout",
+        _ => "DefenderReasonUnavailable"
+    });
+    private void RenderFirewallPosture()
+    {
+       var posture = _firewallPosture;
+       var now = DateTimeOffset.UtcNow;
+       var state = posture?.State;
+       if (posture is not null && posture.ObservedAtUtc is not { })
+           state = "unavailable";
+       else if (posture?.ObservedAtUtc is { } observed &&
+           (observed > now || now - observed > TimeSpan.FromMinutes(15)))
+           state = "stale";
+       FirewallStatusText.Text = T(state switch
+       {
+           "available" => "FirewallStatusAvailable",
+           "partial" => "FirewallStatusPartial",
+           "access_denied" => "FirewallStatusAccessDenied",
+           "stale" => "FirewallStatusStale",
+           "unknown" => "FirewallStatusUnknown",
+           _ => "FirewallStatusUnavailable"
+       });
+       var showProfiles = posture is not null && (state is "available" or "partial") && posture.Profiles.Count > 0;
+       FirewallProfilesText.Text = showProfiles
+           ? string.Join(Environment.NewLine, posture!.Profiles.Select(profile =>
+               T("FirewallProfileLine", T("FirewallProfile_" + profile.Profile),
+                   profile.Reason == "access_denied" ? T("FirewallProfileAccessDenied") :
+                   profile.LocalEnabled is true ? T("FirewallProfileEnabled") :
+                   profile.LocalEnabled is false ? T("FirewallProfileDisabled") : T("FirewallProfileUnknown"))))
+           : T("FirewallProfilesUnavailable");
+       FirewallEvidenceMetaText.Text = posture is null
+           ? T("FirewallEvidenceUnavailable")
+           : T("FirewallEvidenceMeta", posture.Source, posture.Scope,
+               posture.ObservedAtUtc?.ToLocalTime().ToString("G", Localization.Culture) ?? T("DataTrustNoTime"),
+               posture.Reason is null ? "" : T("FirewallStatusReason", LocalizeFirewallReason(posture.Reason)));
+    }
+    private string LocalizeFirewallReason(string reason) => T(reason switch
+    {
+       "sample_expired" => "FirewallReasonSampleExpired",
+       "invalid_sample" => "FirewallReasonInvalidSample",
+       "access_denied" => "FirewallReasonAccessDenied",
+       "waiting_for_sample" => "FirewallReasonWaitingForSample",
+       "read_timeout" or "timeout" => "FirewallReasonReadTimeout",
+       "no_active_profiles" => "FirewallReasonNoActiveProfiles",
+       "unknown_profile_bits" => "FirewallReasonUnknownProfileBits",
+       "profile_read_incomplete" => "FirewallReasonProfileReadIncomplete",
+       "service_unavailable" => "FirewallReasonServiceUnavailable",
+       "unsupported_source" => "FirewallReasonUnsupportedSource",
+       _ => "FirewallReasonUnavailable"
+    });
     private async void SmartClick(object sender, RoutedEventArgs e)
     {
         if (!SmartReadButton.IsEnabled) return;
@@ -373,7 +475,17 @@ public partial class MainWindow:Window
             var disk=card.Code.StartsWith("disk_space:",StringComparison.Ordinal)?card.Code["disk_space:".Length..]:null;
             var button=new Button{Content=disk is not null?T("DiskMaintenancePreview"):card.Action==GuidedAction.Investigate?T("ReviewSavedEvidence"):T("OpenWindowsManagement"),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,10,0,0)};
             if(disk is not null)button.IsEnabled=MaintenanceWindow.MatchesDefaultVolume(disk);
-            button.Click+=async(_,_)=>{if(disk is not null)await OpenDiskCleanup(disk);else if(card.Action==GuidedAction.Investigate)await Investigate();else OpenManagementArea(card.Action);};
+            button.Click += async (_, _) =>
+            {
+                if (disk is not null) await OpenDiskCleanup(disk);
+                else if (card is { Code: "analyze_crash", Action: GuidedAction.Investigate, IncidentId: { } id })
+                {
+                    NavigateTo(DesktopRoute.Events);
+                    SelectIncidentForEvidence(id);
+                }
+                else if (card.Action == GuidedAction.Investigate) await Investigate();
+                else OpenManagementArea(card.Action);
+            };
             panel.Children.Add(button);RecommendationsPanel.Children.Add(new Border{Child=panel,Style=(Style)FindResource("Card"),Margin=new Thickness(0,0,0,16)});
         }
     }
@@ -404,7 +516,7 @@ public partial class MainWindow:Window
             var detail=await _controller.ReadAsync<ViewIncidentDetail>("incident",new{incidentId=incident.Id},_closing.Token);
             if(_closing.IsCancellationRequested||requestVersion!=_detailRequestVersion
                 ||SelectedEventIncident?.Id!=incident.Id)return;
-            _selectedDetail=detail;
+            _selectedDetail = detail?.Incident?.Id == incident.Id ? detail : null;
             _detailLoading=false;RenderDetail();
         }
         catch(OperationCanceledException) when(_closing.IsCancellationRequested){}

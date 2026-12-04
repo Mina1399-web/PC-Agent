@@ -46,4 +46,15 @@ public sealed class ProcessCpuIdentityTests
         Assert.Equal(start,observation.StartedAt);
         Assert.Equal(TimeSpan.FromTicks(12),observation.CpuTime);
     }
+
+    [Fact]
+    public void Working_set_is_only_attached_to_an_identified_process()
+    {
+        var start = new DateTimeOffset(2026,11,21,12,0,0,TimeSpan.Zero);
+        var identified = new ProcessTimeSample(start, TimeSpan.FromTicks(12), false);
+        var unknown = new ProcessTimeSample(null, null, false);
+
+        Assert.Equal(1234, WindowsProcessCpuSample.WithWorkingSet(identified, 1234).WorkingSetBytes);
+        Assert.Null(WindowsProcessCpuSample.WithWorkingSet(unknown, 1234).WorkingSetBytes);
+    }
 }

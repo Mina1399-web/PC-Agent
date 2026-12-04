@@ -49,6 +49,7 @@ public sealed class DashboardDataTrustworthinessTests
     [InlineData(null, 0, "available", null)]
     [InlineData("service_catalog_access_denied", 0, "unavailable", "access_denied")]
     [InlineData("some_service_states_unavailable", 1, "partial", "incomplete_sample")]
+    [InlineData("service_list_truncated", 1, "partial", "incomplete_sample")]
     public async Task Empty_service_list_is_distinct_from_denied_and_partial_reads(
         string? warning, int rows, string status, string? reason)
     {
@@ -81,6 +82,25 @@ public sealed class DashboardDataTrustworthinessTests
         var point = Assert.Single(await Read<ViewMetric[]>(fixture, "history", new { metric = "memory" }));
         Assert.Equal(valid, point.AtUtc);
         Assert.Equal(0d, point.Value);
+    }
+
+    [Fact]
+    public async Task Legacy_snapshot_without_provenance_remains_readable()
+    {
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        await Save(fixture, "cpu-memory", Now.AddSeconds(-10), 0, new
+        {
+            CpuUsagePercent = 15,
+            TotalPhysicalMemoryBytes = 100,
+            AvailablePhysicalMemoryBytes = 100,
+            MemoryPressurePercent = 0
+        });
+
+        var view = await Read<DashboardSnapshot>(fixture, "overview", new { });
+        var state = Assert.IsType<ViewOverviewData>(view.DataState).Memory;
+
+        Assert.Equal("available", state.Status);
+        Assert.Equal(0d, view.Memory?.Value);
     }
 
     private static async Task Save(OperatingModeTests.Fixture fixture, string collector, DateTimeOffset at,

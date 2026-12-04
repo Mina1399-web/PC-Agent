@@ -35,9 +35,19 @@ public sealed class TelemetryExplanationConverter : IValueConverter
             "system_cpu_counter_unavailable" => "SystemCpuCounterUnavailable",
             "global_memory_status_unavailable" => "GlobalMemoryStatusUnavailable",
             "service_catalog_unavailable" => "ServiceCatalogUnavailable",
+            "service_list_truncated" => "ServiceListTruncated",
             "some_service_start_modes_unavailable" => "SomeServiceStartModesUnavailable",
             "some_service_states_unavailable" => "SomeServiceStatesUnavailable",
             "some_service_triggers_unavailable" => "SomeServiceTriggersUnavailable",
+            "network_adapter_list_truncated" => "NetworkAdapterListTruncated",
+            "network_adapter_addresses_truncated" => "NetworkAdapterAddressesTruncated",
+            "event_log_system_access_denied" or "event_log_application_access_denied" => "EventLogAccessDenied",
+            "event_log_system_unavailable" or "event_log_application_unavailable" => "EventLogUnavailable",
+            "event_log_system_checkpoint_invalid" or "event_log_application_checkpoint_invalid"
+                or "event_log_system_bookmark_invalid" or "event_log_application_bookmark_invalid"
+                or "event_log_system_reset_detected" or "event_log_application_reset_detected" => "EventLogCheckpointInvalid",
+            "event_log_system_truncated" or "event_log_application_truncated" => "EventLogEvidenceLimited",
+            "unexpected_event_log_level" or "malformed_event_log_record" => "EventLogRecordInvalid",
             _ => null
         };
         return key is null

@@ -13,9 +13,13 @@ public sealed class AgentRuntimeHealth
         "some_process_metrics_unavailable", "some_process_metrics_access_denied", "some_process_start_times_unavailable", "process_list_truncated",
         "process_identity_access_denied", "process_name_access_denied", "process_cpu_time_access_denied",
         "process_working_set_access_denied", "process_start_time_access_denied",
-        "service_catalog_unavailable", "some_service_states_unavailable", "some_executable_paths_unavailable",
+        "service_catalog_unavailable", "service_list_truncated", "some_service_states_unavailable", "some_executable_paths_unavailable",
         "some_service_start_modes_unavailable", "some_service_triggers_unavailable",
-        "some_network_adapter_details_unavailable", "no_network_adapters_available", "windows_version_registry_unavailable",
+        "some_network_adapter_details_unavailable", "network_adapter_list_truncated", "network_adapter_addresses_truncated", "no_network_adapters_available", "windows_version_registry_unavailable",
+        "event_log_system_access_denied", "event_log_application_access_denied", "event_log_system_unavailable", "event_log_application_unavailable",
+        "event_log_system_checkpoint_invalid", "event_log_application_checkpoint_invalid", "event_log_system_bookmark_invalid", "event_log_application_bookmark_invalid",
+        "event_log_system_reset_detected", "event_log_application_reset_detected", "event_log_system_truncated", "event_log_application_truncated",
+        "unexpected_event_log_level", "malformed_event_log_record",
         "shutdown_history_unavailable"
     };
     private readonly ConcurrentDictionary<string, ComponentHealth> _components = new(StringComparer.Ordinal);

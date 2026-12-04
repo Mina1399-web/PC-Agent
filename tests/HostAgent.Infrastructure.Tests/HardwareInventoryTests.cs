@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
 using System.Text.Json;
+using HostAgent.Core.Models.Inventory;
 using HostAgent.Infrastructure.Collectors;
 using HostAgent.Infrastructure.Dashboard;
 using HostAgent.Infrastructure.Pipes;
@@ -12,9 +13,9 @@ namespace HostAgent.Infrastructure.Tests;
 public sealed class HardwareInventoryTests
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 21, 9, 0, 0, TimeSpan.Zero);
-    private sealed class Clock : TimeProvider
+    private sealed class Clock(DateTimeOffset? at = null) : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => Now;
+        public override DateTimeOffset GetUtcNow() => at ?? Now;
     }
 
     [Fact]
@@ -141,7 +142,7 @@ public sealed class HardwareInventoryTests
     }
 
     [Theory]
-    [InlineData("""{"category":"gpu"}""")]
+    [InlineData("""{"category":"gpus"}""")]
     [InlineData("""{"category":"cpu","computer":"elsewhere"}""")]
     [InlineData("""{"category":null}""")]
     public void View_protocol_rejects_other_categories_and_extra_fields(string body)
@@ -165,6 +166,95 @@ public sealed class HardwareInventoryTests
         Assert.Equal("cpu", json.RootElement.GetProperty("data").GetProperty("Category").GetString());
         Assert.Contains("Fixture CPU", Encoding.UTF8.GetString(response));
         Assert.DoesNotContain("Fixture board", Encoding.UTF8.GetString(response));
+    }
+
+    [Fact]
+    public async Task Gpu_view_keeps_two_adapters_without_locators_and_preserves_stale_and_denied_provenance()
+    {
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        var cache = new HardwareInventoryCache();
+        var clock = new Clock();
+        var provider = new WindowsGpuInventory(clock, () =>
+            [
+                new("Fixture GPU PCI", @"PCI\VEN_FA90&DEV_0001\PRIVATE_PCI_INSTANCE"),
+                new("Fixture GPU software", @"SWD\Graphics\PRIVATE_SOFTWARE_INSTANCE")
+            ], TimeSpan.FromSeconds(3));
+        var available = await provider.ReadAsync(default);
+        var internalSlot = available.Current[0].SlotId!;
+        Assert.NotNull(internalSlot);
+        cache.Publish(available, default);
+
+        var dispatcher = new DashboardDispatcher(fixture.Store, new(), new(), clock, hardwareInventory: cache);
+        var result = await ReadGpuView(dispatcher, internalSlot);
+        Assert.Equal("Win32_VideoController", result.Evidence.Source);
+        Assert.Equal(Now, result.Evidence.AtUtc);
+        Assert.Equal("partial", result.Evidence.Status);
+        Assert.Collection(result.Current,
+            item => AssertRow(item, "Fixture GPU PCI", "pci_enumerated"),
+            item => AssertRow(item, "Fixture GPU software", "software_enumerated"));
+        Assert.Equal(internalSlot, cache.Read("gpu", Now).Current[0].SlotId);
+
+        var expired = new DashboardDispatcher(fixture.Store, new(), new(), new Clock(Now.AddHours(3)), hardwareInventory: cache);
+        var stale = await ReadGpuView(expired, internalSlot);
+        Assert.Equal("stale", stale.Evidence.Status);
+        Assert.Empty(stale.Current);
+        Assert.Equal(2, stale.Prior.Count);
+        Assert.All(stale.Prior, item => Assert.Null(item.SlotId));
+
+        var deniedReader = new WindowsGpuInventory(clock,
+            () => throw new UnauthorizedAccessException("PRIVATE_ERROR"), TimeSpan.FromSeconds(3));
+        cache.Publish(await deniedReader.ReadAsync(default), default);
+        var denied = await ReadGpuView(dispatcher, internalSlot);
+        Assert.Equal("unavailable", denied.Evidence.Status);
+        Assert.Equal("access_denied", denied.Evidence.Reason);
+        Assert.Empty(denied.Current);
+        Assert.Equal(2, denied.Prior.Count);
+
+        static void AssertRow(InventoryItem item, string name, string enumeration)
+        {
+            Assert.Null(item.SlotId);
+            Assert.Equal("unknown", item.DeviceIdentity.Status);
+            Assert.Equal(name, Assert.Single(item.Fields, field => field.Name == "name").Text);
+            Assert.Equal(enumeration, Assert.Single(item.Fields, field => field.Name == "pnp_enumeration").Text);
+        }
+    }
+
+    [Fact]
+    public async Task Gpu_view_preserves_adapter_bound_and_redacts_an_identifier_in_the_reported_name()
+    {
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        var clock = new Clock();
+        var cache = new HardwareInventoryCache();
+        var provider = new WindowsGpuInventory(clock, () =>
+            Enumerable.Range(0, WindowsHardwareInventory.MaximumItems + 1).Select(i =>
+                new WindowsGpuInventory.AdapterRow(i == 0 ? @"PCI\VEN_FA90&DEV_0001\PRIVATE_GPU_NAME" : new string('漢', 64),
+                    $@"PCI\VEN_FA90&DEV_0001\PRIVATE_PCI_INSTANCE{i}")).ToArray(), TimeSpan.FromSeconds(3));
+        cache.Publish(await provider.ReadAsync(default), default);
+        var dispatcher = new DashboardDispatcher(fixture.Store, new(), new(), clock, hardwareInventory: cache);
+
+        var result = await ReadGpuView(dispatcher);
+
+        Assert.Equal("partial", result.Evidence.Status);
+        Assert.Equal("enumeration_limit", result.Evidence.Reason);
+        Assert.Equal(WindowsHardwareInventory.MaximumItems, result.Current.Count);
+        var name = Assert.Single(result.Current[0].Fields, field => field.Name == "name");
+        Assert.Null(name.Text);
+        Assert.Equal("unknown", name.Evidence.Status);
+        Assert.All(result.Current, item => Assert.Null(item.SlotId));
+    }
+
+    private static async Task<HardwareInventoryCategory> ReadGpuView(DashboardDispatcher dispatcher, string? slot = null)
+    {
+        var response = await dispatcher.DispatchAsync(ViewProtocol.Request("hardware-inventory", new { category = "gpu" }), default);
+        var payload = Encoding.UTF8.GetString(response);
+        Assert.DoesNotContain("PRIVATE_", payload);
+        if (slot is not null) Assert.DoesNotContain(slot, payload);
+        using var frame = new MemoryStream();
+        await HelperProtocol.WriteFrameAsync(frame, response, default);
+        frame.Position = 0;
+        using var json = JsonDocument.Parse(await HelperProtocol.ReadFrameAsync(frame, default));
+        Assert.True(json.RootElement.GetProperty("ok").GetBoolean());
+        return Assert.IsType<HardwareInventoryCategory>(json.RootElement.GetProperty("data").Deserialize<HardwareInventoryCategory>());
     }
 
     [Theory]

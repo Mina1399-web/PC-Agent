@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using HostAgent.Core.Dashboard;
@@ -15,6 +16,45 @@ namespace HostAgent.Infrastructure.Tests;
 
 public sealed class DashboardViewTests
 {
+    [Fact]
+    public void Overview_payload_preserves_provenance_in_process_and_serializes_exact_data_state_keys()
+    {
+        var observedAtUtc = DateTimeOffset.Parse("2026-12-02T10:00:00Z");
+        var state = new ViewDataState("cpu", observedAtUtc, "available", null);
+        var snapshot = new DashboardSnapshot(
+            state.AtUtc!.Value,
+            "Shadow",
+            true,
+            false,
+            null,
+            null,
+            null,
+            [],
+            [],
+            [],
+            null,
+            [],
+            [],
+            [],
+            [])
+        {
+            DataState = new ViewOverviewData(state, state, state, state, state, state, state)
+        };
+
+        Assert.Equal(new EvidenceProvenance("cpu", observedAtUtc, "available", null), state.Provenance);
+        using var payload = JsonDocument.Parse(AdminProtocol.Reply(true, "overview", snapshot));
+        var data = payload.RootElement.GetProperty("data");
+        Assert.True(data.TryGetProperty("DataState", out var dataState));
+        var cpuState = dataState.GetProperty("Cpu");
+        Assert.Equal(new[] { "Source", "AtUtc", "Status", "Reason" },
+            cpuState.EnumerateObject().Select(property => property.Name).ToArray());
+        Assert.Equal("cpu", cpuState.GetProperty("Source").GetString());
+        Assert.Equal(observedAtUtc, cpuState.GetProperty("AtUtc").GetDateTimeOffset());
+        Assert.Equal("available", cpuState.GetProperty("Status").GetString());
+        Assert.True(cpuState.GetProperty("Reason").ValueKind is JsonValueKind.Null);
+        Assert.False(cpuState.TryGetProperty("Provenance", out _));
+    }
+
     [Theory]
     [InlineData("overview")]
     [InlineData("incident")]
@@ -426,8 +466,13 @@ public sealed class DashboardViewTests
         const string read="disk.read.bytes_per_second";
         const string write="disk.write.bytes_per_second";
         await fixture.Store.SaveMetricSampleAsync(new(Guid.NewGuid(),read,"host",now.AddHours(-24),0),default);
-        await fixture.Store.SaveMetricSampleAsync(new(Guid.NewGuid(),read,"host",now.AddHours(-23.5),2_000),default);
+        var lastRead=now.AddHours(-23.5);
+        var lastWrite=now.AddHours(-23).AddSeconds(37);
+        await fixture.Store.SaveMetricSampleAsync(new(Guid.NewGuid(),read,"host",lastRead,2_000),default);
+        await fixture.Store.SaveMetricSampleAsync(new(Guid.NewGuid(),read,"host",now.AddMinutes(-2),-1),default);
+        await fixture.Store.SaveMetricSampleAsync(new(Guid.NewGuid(),read,"host",now.AddSeconds(1),3_000),default);
         await fixture.Store.SaveMetricSampleAsync(new(Guid.NewGuid(),write,"host",now.AddHours(-24).AddSeconds(-1),99),default);
+        await fixture.Store.SaveMetricSampleAsync(new(Guid.NewGuid(),write,"host",lastWrite,0),default);
         await fixture.Store.SaveMetricSampleAsync(new(Guid.NewGuid(),write,"device",now,97),default);
         await Seed(fixture.Store,"disk",new DiskTelemetry([],new(false,null,null,null,"disk_io_query_unavailable"),[]),now);
         var dispatcher=new DashboardDispatcher(fixture.Store,new(),new(),new DiskHistoryClock(now));
@@ -446,7 +491,11 @@ public sealed class DashboardViewTests
         Assert.Equal("unavailable",series.CurrentState.Status);
         Assert.Equal(now,series.CurrentState.AtUtc);
         Assert.Equal("disk_io_query_unavailable",series.CurrentState.Reason);
-        Assert.All(history.Series[1].Values,value=>Assert.Null(value));
+        Assert.Equal(lastRead,series.LatestValidSampleAtUtc);
+        Assert.Null(series.Values[^1]);
+        var writeSeries=history.Series[1];
+        Assert.Equal(lastWrite,writeSeries.LatestValidSampleAtUtc);
+        Assert.Equal(0d,writeSeries.Values[4]);
         Assert.Throws<InvalidDataException>(()=>ViewProtocol.Request("disk-history",new{group="cpu"}));
         Assert.Throws<InvalidDataException>(()=>ViewProtocol.Request("disk-history",new{group="latency",scope="device"}));
     }
@@ -481,6 +530,54 @@ public sealed class DashboardViewTests
         Assert.Equal("ms",latencyRow.Unit);
         Assert.Equal(0d,latencyRow.Current!.Value);
         Assert.Equal("unknown",latencyRow.Coverage);
+        Assert.Null(latencyRow.LatestValidSampleAtUtc);
+        Assert.False(latency.RootElement.GetProperty("data").GetProperty("Series")[0]
+            .TryGetProperty("LatestValidSampleAtUtc",out _));
+    }
+
+    [Theory]
+    [InlineData(19_999,false)]
+    [InlineData(20_000,true)]
+    public async Task Disk_history_preserves_latest_latency_only_for_uncapped_history(int count,bool capped)
+    {
+        await using var fixture=await OperatingModeTests.Fixture.Create();
+        var now=new DateTimeOffset(2026,11,21,12,0,0,TimeSpan.Zero);
+        var lastLatency=now.AddMinutes(-10).AddSeconds(29);
+        await Seed(fixture.Store,"disk",new DiskTelemetry([],new(true,4,5,6,null),[]),lastLatency);
+        var store=DispatchProxy.Create<IHostAgentStore,DiskHistoryCapacityStoreProxy>();
+        var proxy=(DiskHistoryCapacityStoreProxy)(object)store;
+        proxy.Inner=fixture.Store;
+        proxy.Rows=Enumerable.Repeat(new MetricSample(Guid.NewGuid(),"disk.latency.milliseconds","host",
+            lastLatency,0),count).ToArray();
+
+        var dispatcher=new DashboardDispatcher(store,new(),new(),new DiskHistoryClock(now));
+        using var reply=JsonDocument.Parse(await dispatcher.DispatchAsync(
+            ViewProtocol.Request("disk-history",new{group="latency"}),default));
+        var row=Assert.Single(reply.RootElement.GetProperty("data").Deserialize<ViewDiskHistory>()!.Series);
+
+        Assert.Equal(capped?"unavailable":"partial",row.Coverage);
+        Assert.Equal(capped?"history_capacity":"incomplete_sample",row.CoverageReason);
+        Assert.Equal(capped?(DateTimeOffset?)null:lastLatency,row.LatestValidSampleAtUtc);
+        Assert.Equal(capped?(double?)null:0d,row.Values[^1]);
+        Assert.Null(row.Current);
+        Assert.Equal("stale",row.CurrentState.Status);
+    }
+
+    public class DiskHistoryCapacityStoreProxy : DispatchProxy
+    {
+        public IHostAgentStore Inner { get; set; } = null!;
+        public IReadOnlyList<MetricSample> Rows { get; set; } = [];
+
+        protected override object? Invoke(MethodInfo? targetMethod,object?[]? args)
+        {
+            if(targetMethod!.Name!=nameof(IHostAgentStore.ReadMetricSeriesAsync))
+                return targetMethod.Invoke(Inner,args);
+
+            Assert.Equal("disk.latency.milliseconds",args![0]);
+            Assert.Equal("host",args[1]);
+            Assert.Equal(20_000,args[4]);
+            return ValueTask.FromResult(Rows);
+        }
     }
 
     private sealed class DiskHistoryClock(DateTimeOffset now):TimeProvider
