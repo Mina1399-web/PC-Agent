@@ -7,6 +7,7 @@ using HostAgent.Core.Models.Incidents;
 using HostAgent.Core.Models.Telemetry;
 using HostAgent.Infrastructure.Dashboard;
 using HostAgent.Infrastructure.Administration;
+using HostAgent.Infrastructure.Pipes;
 using HostAgent.Service;
 using HostAgent.Core.Orchestration;
 using HostAgent.Core.Contracts;
@@ -464,9 +465,9 @@ public sealed class DashboardViewTests
     {
         var now=DateTimeOffset.UtcNow;
         var state=new ViewDataState("cpu-memory",now,"available",null);
-        DashboardSnapshot Make(int reasonLength, bool includePhysical) => new(now,"Shadow",true,false,
+        DashboardSnapshot Make(string padding, bool includePhysical) => new(now,"Shadow",true,false,
             new(now,0),new(now,100),null,[],[],[],null,[],
-            Enumerable.Range(0,16).Select(_=>new ViewHealth("synthetic","x",false,[new string('r',reasonLength)])).ToArray(),[],[])
+            Enumerable.Range(0,16).Select(index=>new ViewHealth("synthetic",index==0?padding:"x",false)).ToArray(),[],[])
         {
             DataState=new ViewOverviewData(state,state,state,state,state,state,state),
             PhysicalMemory=includePhysical?new(1_048_576,0,now):null,
@@ -474,20 +475,24 @@ public sealed class DashboardViewTests
             DiskHealthState=state
         };
 
-        var candidates=Enumerable.Range(700,600).Select(length=>new
-        {
-            Snapshot=Make(length,true),
-            LegacyBytes=AdminProtocol.TryReply(true,"overview",Make(length,false)),
-            ExtendedLength=JsonSerializer.SerializeToUtf8Bytes(new{version=1,ok=true,code="overview",data=Make(length,true)}).Length
-        }).First(candidate=>candidate.LegacyBytes is { Length: <= 16_384 }
-            && candidate.ExtendedLength > 16_384);
-        Assert.True(candidates.LegacyBytes!.Length<=16_384);
-        Assert.True(candidates.ExtendedLength>16_384);
-        Assert.Null(AdminProtocol.TryReply(true,"overview",candidates.Snapshot));
+        const int cap=HelperProtocol.MaximumFrameBytes;
+        var emptyPadding=Make("x",false);
+        var emptyLegacyBytes=Assert.IsType<byte[]>(AdminProtocol.TryReply(true,"overview",emptyPadding));
+        var paddingLength=cap-emptyLegacyBytes.Length;
+        Assert.True(paddingLength>0);
+        var legacy=Make(new string('p',paddingLength+1),false);
+        var legacyBytes=Assert.IsType<byte[]>(AdminProtocol.TryReply(true,"overview",legacy));
+        Assert.Equal(cap,legacyBytes.Length);
+        var extended=legacy with { PhysicalMemory=new(1_048_576,0,now) };
+        var extendedLength=JsonSerializer.SerializeToUtf8Bytes(new{version=1,ok=true,code="overview",data=extended}).Length;
+        Assert.True(extendedLength>cap);
+        Assert.Null(AdminProtocol.TryReply(true,"overview",extended));
         var method=typeof(DashboardDispatcher).GetMethod("ReplyOverview",BindingFlags.NonPublic|BindingFlags.Static)!;
-        var bytes=Assert.IsType<byte[]>(method.Invoke(null,[candidates.Snapshot]));
-        Assert.InRange(bytes.Length,1,16_384);
+        var bytes=Assert.IsType<byte[]>(method.Invoke(null,[extended]));
+        Assert.Equal(legacyBytes,bytes);
+        Assert.InRange(bytes.Length,1,cap);
         using var reply=JsonDocument.Parse(bytes);
+        Assert.True(reply.RootElement.GetProperty("ok").GetBoolean());
         var data=reply.RootElement.GetProperty("data");
         Assert.False(data.TryGetProperty("PhysicalMemory",out _));
         Assert.True(data.TryGetProperty("DiskHealth",out _));
