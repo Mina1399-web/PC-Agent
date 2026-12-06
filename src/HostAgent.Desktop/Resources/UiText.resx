@@ -1898,4 +1898,26 @@ Quarantine folder: {1}</value></data>
   <data name="HardwareInventoryField" xml:space="preserve"><value>{0}: {1}</value></data>
   <data name="HardwareInventoryGiB" xml:space="preserve"><value>{0:0.##} GiB</value></data>
   <data name="HardwareInventoryMHz" xml:space="preserve"><value>{0:N0} MHz</value></data>
+  <data name="RamCurrentPercent" xml:space="preserve"><value>Current memory use: {0}%</value></data>
+  <data name="RamCapacityLine" xml:space="preserve"><value>Capacity: {0} · available: {1} · used: {2}</value></data>
+  <data name="RamCapacityUnavailable" xml:space="preserve"><value>Capacity is not evidenced by this reading. The usage percentage may still be available.</value></data>
+  <data name="RamHistoryHeading" xml:space="preserve"><value>Usage over the last 24 hours</value></data>
+  <data name="RamHistoryUnavailable" xml:space="preserve"><value>History could not be loaded.</value></data>
+  <data name="RamHistoryEmpty" xml:space="preserve"><value>No measurements are stored for this period.</value></data>
+  <data name="RamHistoryStale" xml:space="preserve"><value>The latest point from {0} is stale.</value></data>
+  <data name="RamHistoryCoverage" xml:space="preserve"><value>{0} points; latest measurement {1}. Gaps in the chart represent missing data.</value></data>
+  <data name="RamHistoryGaps" xml:space="preserve"><value>{0} points and {1} gaps; latest measurement {2}. Missing values are not filled.</value></data>
+  <data name="RamHistoryState" xml:space="preserve"><value>History status: {0}</value></data>
+  <data name="RamTopRamHeading" xml:space="preserve"><value>Processes with the highest measured memory use</value></data>
+  <data name="RamTopNotCause" xml:space="preserve"><value>The ranking shows use in the measured sample and does not identify a cause.</value></data>
+  <data name="RamTopUnavailable" xml:space="preserve"><value>The process ranking is unavailable. The overall memory measurement remains separate.</value></data>
+  <data name="RamTopEmpty" xml:space="preserve"><value>No process memory use was measured in this sample.</value></data>
+  <data name="RamIncidentsHeading" xml:space="preserve"><value>Related incidents from the latest 20 loaded records (24 h)</value></data>
+  <data name="RamNoIncidents" xml:space="preserve"><value>No related incident is present in the loaded range.</value></data>
+  <data name="RamIncidentCount" xml:space="preserve"><value>Matching incidents from at most 20 loaded records: {0}</value></data>
+  <data name="RamOpenIncidentEvidence" xml:space="preserve"><value>Open evidence · {0} · {1}</value></data>
+  <data name="RamRecommendationHeading" xml:space="preserve"><value>Recommended next step</value></data>
+  <data name="RamNoCurrentRecommendation" xml:space="preserve"><value>The current measurement does not support this recommendation.</value></data>
+  <data name="RamNoSafeAction" xml:space="preserve"><value>No safe automatic action is available for this situation.</value></data>
+  <data name="RamOpenApps" xml:space="preserve"><value>Review app usage</value></data>
 </root>

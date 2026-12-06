@@ -91,6 +91,8 @@ public sealed record ViewDataState(string Source, DateTimeOffset? AtUtc, string 
 }
 public sealed record ViewOverviewData(ViewDataState Cpu, ViewDataState Memory, ViewDataState Uptime,
     ViewDataState Disks, ViewDataState Processes, ViewDataState Services, ViewDataState Network);
+// Optional read-only capacity detail. Absence preserves compatibility with older peers.
+public sealed record ViewPhysicalMemory(long TotalBytes, long AvailableBytes, DateTimeOffset AtUtc);
 // Availability describes diagnostic metadata, never the health of the disk.
 public sealed record ViewDiskIoDiagnostic(string Stage, string Counter, uint Status, uint? DataStatus, bool? ValueFinite);
 public sealed record ViewDiskIoDiagnostics(DateTimeOffset? AtUtc, string Status, IReadOnlyList<ViewDiskIoDiagnostic> Records);
@@ -124,6 +126,8 @@ public sealed record DashboardSnapshot(DateTimeOffset GeneratedAtUtc, string Mod
     IReadOnlyList<ViewMetric> RecentCpu, IReadOnlyList<ViewMetric> RecentMemory)
 {
     public ViewOverviewData? DataState {get;init;}
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ViewPhysicalMemory? PhysicalMemory { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool SupportsIncidentHistory {get;init;}
     public bool KillSwitch {get;init;}

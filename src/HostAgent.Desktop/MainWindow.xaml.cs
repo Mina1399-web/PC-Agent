@@ -37,6 +37,7 @@ public partial class MainWindow:Window
     private readonly System.Windows.Forms.NotifyIcon _tray=new(){Text="Host Agent",Icon=System.Drawing.SystemIcons.Information};
     private readonly Func<bool>? _confirmDeveloperMode;
     private ViewMetric[] _cpuHistory=[],_memoryHistory=[];
+    private bool _memoryHistoryLoaded;
     private ViewIncidentDetail? _selectedDetail;
     private string? _selectedOperationIncidentId;
     private int _detailRequestVersion;
@@ -69,6 +70,15 @@ public partial class MainWindow:Window
         _diskHealthReader = diskHealthReader ?? new WindowsDiskHealthReader();
         _readWindowsInventory=readWindowsInventory;
         InitializeComponent();_controller=controller;
+        SubsystemView.LoadRamProcessLoadAsync = async snapshot =>
+        {
+            if (!ReferenceEquals(snapshot, _controller.Snapshot)) return null;
+            var load = await _controller.ReadAsync<ViewProcessLoad>("process-load", new { }, _closing.Token);
+            return ReferenceEquals(snapshot, _controller.Snapshot)
+                && load is { TopRam.Count: <= 10, RamState: not null } ? load : null;
+        };
+        SubsystemView.IncidentEvidenceRequested = OpenRamIncidentEvidence;
+        SubsystemView.GuidedActionRequested = OpenManagementArea;
         Localization.Apply(this);
         InitializeDesign();
         ApplyDesktopMode();
@@ -216,7 +226,10 @@ public partial class MainWindow:Window
                 _firewallPosture=await _controller.ReadAsync<ViewFirewallPosture>("firewall-posture",new{},_closing.Token);
                 RenderFirewallPosture();
                 _cpuHistory=await _controller.ReadAsync<ViewMetric[]>("history",new{metric="cpu"},_closing.Token)??[];
-                _memoryHistory=await _controller.ReadAsync<ViewMetric[]>("history",new{metric="memory"},_closing.Token)??[];
+                var memoryHistory=await _controller.ReadAsync<ViewMetric[]>("history",new{metric="memory"},_closing.Token);
+                _memoryHistoryLoaded=memoryHistory is not null;
+                _memoryHistory=memoryHistory??[];
+                SubsystemView.SetRamHistory(_memoryHistory,_memoryHistoryLoaded);
                 DrawChart();
             }
         }
@@ -256,7 +269,7 @@ public partial class MainWindow:Window
                 _diskHistoryVersion++;
                 _diskHistory=null;
                 _diskHistoryLoading=false;
-                _cpuHistory=[];_memoryHistory=[];DrawChart();RecommendationsPanel.Children.Clear();OperationButton.IsEnabled=false;
+                _cpuHistory=[];_memoryHistory=[];_memoryHistoryLoaded=false;SubsystemView.SetRamHistory([],false);DrawChart();RecommendationsPanel.Children.Clear();OperationButton.IsEnabled=false;
                 RecommendationsPanel.Children.Add(Notice(T("RecommendationsAreUnavailableWithoutCurrentMeasurementsCheckTheLocal")));
                 OperationHintText.Text=T("ActionsAreBlockedTheCurrentServiceStatusIsUnavailable");
                 _selectedDetail=null;DetailText.Text=T("DetailsAreUnavailableAPreviousStatusIsNotCurrentEvidence");return;

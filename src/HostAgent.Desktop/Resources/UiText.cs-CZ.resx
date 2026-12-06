@@ -1895,4 +1895,26 @@ Složka karantény: {1}</value></data>
   <data name="HardwareInventoryField" xml:space="preserve"><value>{0}: {1}</value></data>
   <data name="HardwareInventoryGiB" xml:space="preserve"><value>{0:0.##} GiB</value></data>
   <data name="HardwareInventoryMHz" xml:space="preserve"><value>{0:N0} MHz</value></data>
+  <data name="RamCurrentPercent" xml:space="preserve"><value>Aktuální využití paměti: {0} %</value></data>
+  <data name="RamCapacityLine" xml:space="preserve"><value>Kapacita: {0} · dostupné: {1} · využité: {2}</value></data>
+  <data name="RamCapacityUnavailable" xml:space="preserve"><value>Kapacita není doložená tímto měřením. Procento využití může zůstat dostupné.</value></data>
+  <data name="RamHistoryHeading" xml:space="preserve"><value>Využití za posledních 24 hodin</value></data>
+  <data name="RamHistoryUnavailable" xml:space="preserve"><value>Historii se nepodařilo načíst.</value></data>
+  <data name="RamHistoryEmpty" xml:space="preserve"><value>Pro toto období nejsou uložená měření.</value></data>
+  <data name="RamHistoryStale" xml:space="preserve"><value>Nejnovější bod z {0} je zastaralý.</value></data>
+  <data name="RamHistoryCoverage" xml:space="preserve"><value>{0} bodů; poslední měření {1}. Mezery v grafu odpovídají chybějícím datům.</value></data>
+  <data name="RamHistoryGaps" xml:space="preserve"><value>{0} bodů a {1} mezer; poslední měření {2}. Chybějící hodnoty se nedopočítávají.</value></data>
+  <data name="RamHistoryState" xml:space="preserve"><value>Stav historie: {0}</value></data>
+  <data name="RamTopRamHeading" xml:space="preserve"><value>Procesy s nejvyšší naměřenou spotřebou</value></data>
+  <data name="RamTopNotCause" xml:space="preserve"><value>Žebříček ukazuje spotřebu v měřeném vzorku, neurčuje příčinu problému.</value></data>
+  <data name="RamTopUnavailable" xml:space="preserve"><value>Žebříček procesů není dostupný. Celkové měření paměti zůstává samostatné.</value></data>
+  <data name="RamTopEmpty" xml:space="preserve"><value>V tomto měření nebyl zjištěn žádný proces se spotřebou paměti.</value></data>
+  <data name="RamIncidentsHeading" xml:space="preserve"><value>Související incidenty z posledních 20 načtených záznamů (24 h)</value></data>
+  <data name="RamNoIncidents" xml:space="preserve"><value>V načteném rozsahu není související incident.</value></data>
+  <data name="RamIncidentCount" xml:space="preserve"><value>Načteno odpovídajících incidentů z nejvýše 20 záznamů: {0}</value></data>
+  <data name="RamOpenIncidentEvidence" xml:space="preserve"><value>Otevřít důkazy · {0} · {1}</value></data>
+  <data name="RamRecommendationHeading" xml:space="preserve"><value>Doporučený postup</value></data>
+  <data name="RamNoCurrentRecommendation" xml:space="preserve"><value>Aktuální měření toto doporučení nepodporuje.</value></data>
+  <data name="RamNoSafeAction" xml:space="preserve"><value>Pro tuto situaci není dostupná bezpečná automatická akce.</value></data>
+  <data name="RamOpenApps" xml:space="preserve"><value>Zkontrolovat využití aplikací</value></data>
 </root>

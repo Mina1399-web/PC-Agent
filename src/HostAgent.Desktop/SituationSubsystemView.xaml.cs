@@ -1,10 +1,13 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Shapes;
 using HostAgent.Core.Dashboard;
 
 namespace HostAgent.Desktop;
@@ -26,12 +29,21 @@ public partial class SituationSubsystemView : UserControl
     private DateTimeOffset _now;
     private bool _syncingChoices;
     private bool _settingDetailState;
+    private ViewMetric[] _ramHistory = [];
+    private bool _ramHistoryLoaded;
+    private ViewProcessLoad? _ramProcessLoad;
+    private long _ramProcessRequestVersion;
     private Window? _layoutWindow;
     private ScrollViewer? _viewport;
+
+    internal Func<DashboardSnapshot, Task<ViewProcessLoad?>>? LoadRamProcessLoadAsync { get; set; }
+    internal Action<string?>? IncidentEvidenceRequested { get; set; }
+    internal Action<GuidedAction>? GuidedActionRequested { get; set; }
 
     public SituationSubsystemView()
     {
         InitializeComponent();
+        RamHistoryChart.SizeChanged += (_, _) => RenderRamHistoryChart();
         _mapButtons = CreateChoices(Map, map: true);
         _listButtons = CreateChoices(SubsystemList, map: false);
         SyncChoices();
@@ -58,6 +70,8 @@ public partial class SituationSubsystemView : UserControl
 
     internal void Render(DashboardSnapshot? snapshot, DesktopLocalization localization, DateTimeOffset now)
     {
+        var snapshotChanged = !ReferenceEquals(_snapshot, snapshot);
+        if (snapshotChanged) _ramProcessLoad = null;
         _snapshot = snapshot;
         _localization = localization;
         _now = now;
@@ -75,6 +89,14 @@ public partial class SituationSubsystemView : UserControl
         }
         RenderCenter(localization);
         RenderSelection();
+        if (snapshotChanged && _selected == Subsystem.Memory) RequestRamProcessLoad();
+    }
+
+    internal void SetRamHistory(ViewMetric[] points, bool loaded)
+    {
+        _ramHistory = points ?? [];
+        _ramHistoryLoaded = loaded;
+        if (_selected == Subsystem.Memory) RenderRamDetails();
     }
 
     private static string Label(Subsystem id, DesktopLocalization loc) => id switch
@@ -99,6 +121,7 @@ public partial class SituationSubsystemView : UserControl
 
     private void Open(Subsystem id, FrameworkElement opener, bool focusDetail = false)
     {
+        if (_selected != id) _ramProcessRequestVersion++;
         _selected = id;
         _opener = opener;
         SyncChoices();
@@ -106,6 +129,7 @@ public partial class SituationSubsystemView : UserControl
         SetDetailToggle(true);
         Detail.Visibility = Visibility.Visible;
         ArrangeLayout();
+        if (id == Subsystem.Memory) RequestRamProcessLoad();
         if (focusDetail)
         {
             Detail.UpdateLayout();
@@ -260,6 +284,16 @@ public partial class SituationSubsystemView : UserControl
     {
         if (_localization is not { } loc) return;
         DetailTitle.Text = Label(_selected, loc);
+        RamContent.Visibility = _selected == Subsystem.Memory ? Visibility.Visible : Visibility.Collapsed;
+        DetailValue.Visibility = _selected == Subsystem.Memory ? Visibility.Collapsed : Visibility.Visible;
+        if (_selected == Subsystem.Memory)
+        {
+            var ramReading = ReadArea(Subsystem.Memory, loc);
+            DetailStatus.Text = DataTrustDisplay.Describe(loc, ramReading.State);
+            DetailValue.Text = ramReading.Value ?? loc.Text("SubsystemNoCurrentValue");
+            RenderRamDetails();
+            return;
+        }
         if (_selected == Subsystem.Processes)
         {
             var processes = ReadProcesses(loc);
@@ -274,6 +308,204 @@ public partial class SituationSubsystemView : UserControl
         var reading = ReadArea(_selected, loc);
         DetailStatus.Text = DataTrustDisplay.Describe(loc, reading.State);
         DetailValue.Text = reading.Value ?? loc.Text("SubsystemNoCurrentValue");
+    }
+
+    private void RequestRamProcessLoad()
+    {
+        var load = LoadRamProcessLoadAsync;
+        var snapshot = _snapshot;
+        if (_selected != Subsystem.Memory || snapshot is null || load is null) return;
+        var version = ++_ramProcessRequestVersion;
+        _ = LoadRamProcessLoadCore(load, snapshot, version);
+    }
+
+    private async Task LoadRamProcessLoadCore(Func<DashboardSnapshot, Task<ViewProcessLoad?>> load,
+        DashboardSnapshot snapshot, long version)
+    {
+        ViewProcessLoad? value;
+        try { value = await load(snapshot); }
+        catch { value = null; }
+        // A slow response from another area, or an older overview instance,
+        // must never replace the currently selected RAM detail.
+        if (version != _ramProcessRequestVersion || _selected != Subsystem.Memory
+            || !ReferenceEquals(snapshot, _snapshot)) return;
+        _ramProcessLoad = value;
+        RenderRamDetails();
+    }
+
+    private void RenderRamDetails()
+    {
+        if (_localization is not { } loc || _selected != Subsystem.Memory) return;
+        var now = _now;
+        var memory = ReadArea(Subsystem.Memory, loc);
+        var current = memory.State is { } currentState && currentState.HasCurrentData(now)
+            && _snapshot?.Memory is { Value: >= 0 and <= 100 } point
+            && point.AtUtc == currentState.AtUtc ? point.Value : (double?)null;
+        var physical = _snapshot?.PhysicalMemory;
+        var physicalValid = physical is { TotalBytes: > 0, AvailableBytes: >= 0 } p
+            && p.AvailableBytes <= p.TotalBytes && p.AtUtc == memory.State?.AtUtc
+            && memory.State?.HasCurrentData(now) == true;
+        var capacityState = memory.State is { Status: "stale" } staleState
+            ? staleState
+            : physicalValid
+                ? (memory.State!) with { Source = "cpu-memory", AtUtc = physical!.AtUtc }
+                : new ViewDataState("cpu-memory", physical?.AtUtc, physical is null ? "unknown" : "unavailable",
+                    physical is null ? "legacy_sample" : "invalid_sample");
+        var capacity = physicalValid && capacityState.HasCurrentData(now) && physical is { TotalBytes: > 0, AvailableBytes: >= 0 } valid
+            && valid.AvailableBytes <= valid.TotalBytes && valid.AtUtc == capacityState.AtUtc
+            ? loc.Text("RamCapacityLine", ByteSizeConverter.Format(valid.TotalBytes, loc.Culture),
+                ByteSizeConverter.Format(valid.AvailableBytes, loc.Culture),
+                ByteSizeConverter.Format(valid.TotalBytes - valid.AvailableBytes, loc.Culture))
+            : loc.Text("RamCapacityUnavailable") + " · " + DataTrustDisplay.Describe(loc, capacityState);
+        RamCapacityText.Text = (current is { } percent
+            ? loc.Text("RamCurrentPercent", percent.ToString("0.#", loc.Culture)) + "\n" : "") + capacity;
+
+        RenderRamHistory(loc, now);
+        RenderRamProcesses(loc, now);
+        RenderRamIncidents(loc, now);
+        RenderRamRecommendation(loc, now);
+    }
+
+    private void RenderRamHistory(DesktopLocalization loc, DateTimeOffset now)
+    {
+        var valid = _ramHistory.Where(point => point is not null && double.IsFinite(point.Value)
+                && point.Value is >= 0 and <= 100 && point.AtUtc <= now && now - point.AtUtc <= TimeSpan.FromHours(24))
+            .OrderBy(point => point.AtUtc).ToArray();
+        var latest = valid.LastOrDefault();
+        string stateKey;
+        string text;
+        if (!_ramHistoryLoaded)
+        {
+            stateKey = "DataTrustUnavailable";
+            text = loc.Text("RamHistoryUnavailable");
+        }
+        else if (valid.Length == 0)
+        {
+            stateKey = "DataTrustEmpty";
+            text = loc.Text("RamHistoryEmpty");
+        }
+        else if (now - latest!.AtUtc > TimeSpan.FromMinutes(3))
+        {
+            stateKey = "DataTrustStale";
+            text = loc.Text("RamHistoryStale", latest.AtUtc.ToLocalTime().ToString("G", loc.Culture));
+        }
+        else
+        {
+            var gaps = CountHistoryGaps(valid);
+            stateKey = gaps == 0 ? "DataTrustAvailable" : "DataTrustPartial";
+            text = gaps == 0
+                ? loc.Text("RamHistoryCoverage", valid.Length, latest.AtUtc.ToLocalTime().ToString("G", loc.Culture))
+                : loc.Text("RamHistoryGaps", valid.Length, gaps, latest.AtUtc.ToLocalTime().ToString("G", loc.Culture));
+        }
+        RamHistoryText.Text = loc.Text("RamHistoryState", loc.Text(stateKey)) + "\n" + text;
+        RenderRamHistoryChart(valid);
+    }
+
+    internal static int CountHistoryGaps(IReadOnlyList<ViewMetric> points)
+    {
+        var gaps = 0;
+        for (var index = 1; index < points.Count; index++)
+            if (points[index].AtUtc - points[index - 1].AtUtc > TimeSpan.FromMinutes(20)) gaps++;
+        return gaps;
+    }
+
+    private void RenderRamHistoryChart() => RenderRamHistoryChart(_ramHistory.Where(point => point is not null
+        && double.IsFinite(point.Value) && point.Value is >= 0 and <= 100 && point.AtUtc <= _now
+        && _now - point.AtUtc <= TimeSpan.FromHours(24)).OrderBy(point => point.AtUtc).ToArray());
+
+    private void RenderRamHistoryChart(IReadOnlyList<ViewMetric> points)
+    {
+        RamHistoryChart.Children.Clear();
+        var width = RamHistoryChart.ActualWidth;
+        var height = RamHistoryChart.ActualHeight;
+        if (width <= 1 || height <= 1 || points.Count == 0) return;
+        var start = _now.AddHours(-24);
+        var segments = new System.Collections.Generic.List<Polyline>();
+        Polyline? segment = null;
+        ViewMetric? previous = null;
+        foreach (var point in points)
+        {
+            if (previous is { } before && point.AtUtc - before.AtUtc > TimeSpan.FromMinutes(20)) segment = null;
+            if (segment is null)
+            {
+                segment = new Polyline { Stroke = (Brush)FindResource("AccentBrush"), StrokeThickness = 2 };
+                segments.Add(segment);
+            }
+            var x = Math.Clamp((point.AtUtc - start).TotalHours / 24d, 0, 1) * width;
+            var y = (100 - point.Value) / 100d * height;
+            segment.Points.Add(new Point(x, y));
+            previous = point;
+        }
+        foreach (var line in segments)
+            if (line.Points.Count >= 2) RamHistoryChart.Children.Add(line);
+            else if (line.Points.Count == 1)
+                RamHistoryChart.Children.Add(new Ellipse { Width = 5, Height = 5,
+                    Fill = (Brush)FindResource("AccentBrush"), Margin = new Thickness(line.Points[0].X - 2.5, line.Points[0].Y - 2.5, 0, 0) });
+    }
+
+    private void RenderRamProcesses(DesktopLocalization loc, DateTimeOffset now)
+    {
+        var load = _ramProcessLoad;
+        var state = CurrentState(load?.RamState, now);
+        RamTopStateText.Text = DataTrustDisplay.Describe(loc, state);
+        if (state?.HasCurrentData(now) != true)
+        {
+            RamTopProcessesText.Text = loc.Text("RamTopUnavailable");
+            return;
+        }
+        var rows = load?.TopRam.Where(row => row is not null && row.MemoryBytes is >= 0
+                && row.Name is { Length: > 0 }).OrderByDescending(row => row.MemoryBytes).Take(10).ToArray() ?? [];
+        RamTopProcessesText.Text = rows.Length == 0 ? loc.Text("RamTopEmpty")
+            : string.Join("\n", rows.Select(row => row.Name + " · " + ByteSizeConverter.Format(row.MemoryBytes!.Value, loc.Culture)));
+    }
+
+    private void RenderRamIncidents(DesktopLocalization loc, DateTimeOffset now)
+    {
+        RamIncidentLinks.Children.Clear();
+        var incidents = _snapshot?.Incidents.Where(item => item.Code == "memory_pressure"
+                && item.AtUtc <= now && now - item.AtUtc <= TimeSpan.FromHours(24))
+            .OrderByDescending(item => item.AtUtc).ToArray() ?? [];
+        RamIncidentsText.Text = incidents.Length == 0 ? loc.Text("RamNoIncidents")
+            : loc.Text("RamIncidentCount", incidents.Length);
+        foreach (var incident in incidents)
+        {
+            var button = new Button { Content = loc.Text("RamOpenIncidentEvidence", incident.AtUtc.ToLocalTime().ToString("G", loc.Culture),
+                TechnicalText.Format(incident.Severity, loc.Culture)), Tag = incident.Id,
+                HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
+            button.Click += (_, _) => IncidentEvidenceRequested?.Invoke(button.Tag as string);
+            RamIncidentLinks.Children.Add(button);
+        }
+    }
+
+    private void RenderRamRecommendation(DesktopLocalization loc, DateTimeOffset now)
+    {
+        RamRecommendationAction.Visibility = Visibility.Collapsed;
+        if (_snapshot is not { } snapshot)
+        {
+            RamRecommendationText.Text = loc.Text("RamNoCurrentRecommendation");
+            return;
+        }
+        var recommendation = new RecommendationEngine().Evaluate(snapshot, now)
+            .FirstOrDefault(card => card.Code == "sustained_memory");
+        if (recommendation is null)
+        {
+            RamRecommendationText.Text = loc.Text("RamNoCurrentRecommendation");
+            return;
+        }
+        var localized = RecommendationText.Localize(recommendation, snapshot, loc);
+        RamRecommendationText.Text = localized.Title + "\n" + localized.Evidence + "\n"
+            + localized.Benefit + "\n" + localized.Impact + "\n" + localized.Rollback;
+        if (localized.Action == GuidedAction.Apps)
+        {
+            RamRecommendationAction.Visibility = Visibility.Visible;
+            RamRecommendationAction.Tag = localized.Action;
+        }
+        else RamRecommendationText.Text += "\n" + loc.Text("RamNoSafeAction");
+    }
+
+    private void OpenRamRecommendation(object sender, RoutedEventArgs e)
+    {
+        if (RamRecommendationAction.Tag is GuidedAction action) GuidedActionRequested?.Invoke(action);
     }
 
     private string AvailabilityKey(Subsystem id, DesktopLocalization loc)
