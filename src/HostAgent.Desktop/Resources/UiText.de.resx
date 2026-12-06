@@ -1917,4 +1917,21 @@ Quarantäneordner: {1}</value></data>
   <data name="RamNoCurrentRecommendation" xml:space="preserve"><value>Die aktuelle Messung stützt diese Empfehlung nicht.</value></data>
   <data name="RamNoSafeAction" xml:space="preserve"><value>Für diese Situation ist keine sichere automatische Aktion verfügbar.</value></data>
   <data name="RamOpenApps" xml:space="preserve"><value>App-Nutzung prüfen</value></data>
+  <data name="OrbitNetworkCurrentHeading" xml:space="preserve"><value>Aktueller Netzwerkstatus</value></data>
+  <data name="OrbitNetworkProbesEnabled" xml:space="preserve"><value>Optionale Sonden waren für die Messung um {0} aktiviert.</value></data>
+  <data name="OrbitNetworkProbesDisabled" xml:space="preserve"><value>Optionale Sonden waren für die Messung um {0} deaktiviert.</value></data>
+  <data name="OrbitNetworkProbeSettingsStale" xml:space="preserve"><value>Der Sondenstatus ist veraltet; zuletzt um {0} erfasst.</value></data>
+  <data name="OrbitNetworkProbeSettingsUnknown" xml:space="preserve"><value>Der Status der Sondeneinstellung ist unbekannt.</value></data>
+  <data name="OrbitNetworkIncidentsHeading" xml:space="preserve"><value>Zugehörige Vorfälle</value></data>
+  <data name="OrbitNetworkStoredIncidentsCount" xml:space="preserve"><value>Gespeicherte Vorfälle mit aktuellen Netzwerkdiagnosecodes in geladenen Einträgen: {0}</value></data>
+  <data name="OrbitNetworkNoStoredIncidents" xml:space="preserve"><value>In den geladenen Einträgen gibt es keinen Vorfall mit einem aktuellen Netzwerkdiagnosecode.</value></data>
+  <data name="OrbitNetworkLegacyIncidentRecordsCount" xml:space="preserve"><value>Gespeicherte Einträge mit älteren Netzwerkdiagnosecodes im geladenen Bereich: {0}</value></data>
+  <data name="OrbitNetworkNoLegacyIncidentRecords" xml:space="preserve"><value>Im geladenen Bereich gibt es keinen Eintrag mit einem älteren Netzwerkdiagnosecode.</value></data>
+  <data name="OrbitNetworkIncidentsUnavailable" xml:space="preserve"><value>Gespeicherte Netzwerkvorfallsdaten sind nicht verfügbar.</value></data>
+  <data name="OrbitNetworkOpenIncidentEvidence" xml:space="preserve"><value>Nachweis zum gespeicherten Vorfall öffnen · {0} · {1}</value></data>
+  <data name="OrbitNetworkLimitsHeading" xml:space="preserve"><value>Verfügbare Daten und Grenzen</value></data>
+  <data name="OrbitNetworkNoThroughputHistory" xml:space="preserve"><value>Download-/Upload-Durchsatz und dessen Verlauf sind aus keiner verifizierten Quelle verfügbar.</value></data>
+  <data name="OrbitNetworkLatestProbeSampleOnly" xml:space="preserve"><value>Diese Ansicht liest nur die zuletzt gespeicherte Sondenmessung; sie lädt keinen Sondenverlauf.</value></data>
+  <data name="OrbitNetworkOpenTools" xml:space="preserve"><value>Windows-Tools für optionale Sonden öffnen</value></data>
+  <data name="NetDetailIcmpAverageRtt" xml:space="preserve"><value>Durchschnittliche Antwortzeit erfolgreicher ICMP-Antworten: {0:0.##} ms</value></data>
 </root>

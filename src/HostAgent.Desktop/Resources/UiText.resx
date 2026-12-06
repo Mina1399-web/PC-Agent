@@ -1920,4 +1920,21 @@ Quarantine folder: {1}</value></data>
   <data name="RamNoCurrentRecommendation" xml:space="preserve"><value>The current measurement does not support this recommendation.</value></data>
   <data name="RamNoSafeAction" xml:space="preserve"><value>No safe automatic action is available for this situation.</value></data>
   <data name="RamOpenApps" xml:space="preserve"><value>Review app usage</value></data>
+  <data name="OrbitNetworkCurrentHeading" xml:space="preserve"><value>Current network state</value></data>
+  <data name="OrbitNetworkProbesEnabled" xml:space="preserve"><value>Optional probes were enabled for the reading at {0}.</value></data>
+  <data name="OrbitNetworkProbesDisabled" xml:space="preserve"><value>Optional probes were disabled for the reading at {0}.</value></data>
+  <data name="OrbitNetworkProbeSettingsStale" xml:space="preserve"><value>Probe settings are stale; last recorded at {0}.</value></data>
+  <data name="OrbitNetworkProbeSettingsUnknown" xml:space="preserve"><value>Probe setting state is unknown.</value></data>
+  <data name="OrbitNetworkIncidentsHeading" xml:space="preserve"><value>Related incidents</value></data>
+  <data name="OrbitNetworkStoredIncidentsCount" xml:space="preserve"><value>Stored incidents with current network diagnosis codes in loaded records: {0}</value></data>
+  <data name="OrbitNetworkNoStoredIncidents" xml:space="preserve"><value>No incident with a current network diagnosis code is present in the loaded records.</value></data>
+  <data name="OrbitNetworkLegacyIncidentRecordsCount" xml:space="preserve"><value>Stored records with earlier network diagnosis codes in the loaded range: {0}</value></data>
+  <data name="OrbitNetworkNoLegacyIncidentRecords" xml:space="preserve"><value>No record with an earlier network diagnosis code is present in the loaded range.</value></data>
+  <data name="OrbitNetworkIncidentsUnavailable" xml:space="preserve"><value>Saved network incident data is unavailable.</value></data>
+  <data name="OrbitNetworkOpenIncidentEvidence" xml:space="preserve"><value>Open saved incident evidence · {0} · {1}</value></data>
+  <data name="OrbitNetworkLimitsHeading" xml:space="preserve"><value>Available data and limits</value></data>
+  <data name="OrbitNetworkNoThroughputHistory" xml:space="preserve"><value>Download/upload throughput and its history are not available from a verified source.</value></data>
+  <data name="OrbitNetworkLatestProbeSampleOnly" xml:space="preserve"><value>This detail reads only the latest saved probe sample; it does not load probe history.</value></data>
+  <data name="OrbitNetworkOpenTools" xml:space="preserve"><value>Open Windows tools for optional probes</value></data>
+  <data name="NetDetailIcmpAverageRtt" xml:space="preserve"><value>Average round-trip time for successful ICMP replies: {0:0.##} ms</value></data>
 </root>

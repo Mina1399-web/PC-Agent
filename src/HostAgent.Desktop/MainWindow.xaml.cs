@@ -77,8 +77,10 @@ public partial class MainWindow:Window
             return ReferenceEquals(snapshot, _controller.Snapshot)
                 && load is { TopRam.Count: <= 10, RamState: not null } ? load : null;
         };
+        SubsystemView.LoadNetworkDiagnosticsAsync = ReadNetworkDiagnosticsForSnapshot;
         SubsystemView.IncidentEvidenceRequested = OpenRamIncidentEvidence;
         SubsystemView.GuidedActionRequested = OpenManagementArea;
+        SubsystemView.NetworkToolsRequested = () => OpenManagementArea(WindowsArea.Network);
         Localization.Apply(this);
         InitializeDesign();
         ApplyDesktopMode();
@@ -144,6 +146,7 @@ public partial class MainWindow:Window
     private void ApplyDesktopMode()
     {
         var developer=DeveloperFeaturesEnabled;
+        SubsystemView.CanOpenNetworkTools=developer;
         if(DashboardTabs.SelectedItem is TabItem active &&
             !DesktopModePolicy.CanNavigateTo(active.Tag as DesktopRoute?, _desktopMode))
             NavigateTo(_lastStandardTab,focus:false);

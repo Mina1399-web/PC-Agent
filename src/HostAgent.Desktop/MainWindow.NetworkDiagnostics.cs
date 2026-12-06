@@ -24,16 +24,26 @@ public partial class MainWindow
         ViewNetworkDiagnostics? response = null;
         try
         {
-            response = await _controller.ReadAsync<ViewNetworkDiagnostics>("network-diagnostics", new { }, _closing.Token);
+            response = await ReadNetworkDiagnosticsForSnapshot(null);
         }
         catch (OperationCanceledException) when (_closing.IsCancellationRequested) { return; }
         if (_closing.IsCancellationRequested || version != _networkDiagnosticVersion) return;
-        if (response is { Configuration: not null, Adapters.Count: <= 16, Probes.Count: 3 }
-            && response.Adapters.All(row => row is not null)
-            && response.Probes.All(probe => probe is { State: not null }))
-            _networkDiagnostic = response;
+        _networkDiagnostic = response;
         _networkDiagnosticLoading = false;
         RenderNetworkDiagnostics();
+    }
+
+    private async Task<ViewNetworkDiagnostics?> ReadNetworkDiagnosticsForSnapshot(DashboardSnapshot? expectedSnapshot)
+    {
+        if (_closing.IsCancellationRequested || expectedSnapshot is not null
+            && !ReferenceEquals(expectedSnapshot, _controller.Snapshot)) return null;
+        var response = await _controller.ReadAsync<ViewNetworkDiagnostics>("network-diagnostics", new { }, _closing.Token);
+        return !_closing.IsCancellationRequested && (expectedSnapshot is null
+            || ReferenceEquals(expectedSnapshot, _controller.Snapshot))
+            && response is { Configuration: not null, Adapters.Count: <= 16, Probes.Count: 3 }
+            && response.Adapters.All(row => row is not null)
+            && response.Probes.All(probe => probe is { State: not null })
+                ? response : null;
     }
 
     private void ClearNetworkDiagnostics()

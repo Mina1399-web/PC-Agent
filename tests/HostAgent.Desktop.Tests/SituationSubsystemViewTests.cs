@@ -19,6 +19,308 @@ public sealed class SituationSubsystemViewTests
     private static readonly DateTimeOffset Now = new(2026, 11, 21, 12, 0, 0, TimeSpan.Zero);
     private static readonly ViewDataState Available = new("collector", Now, "available", null);
 
+    [Theory]
+    [InlineData(900)]
+    [InlineData(420)]
+    public Task Network_detail_shows_passive_counts_and_stored_probe_results_without_identifiers(double width) =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = TestLocalization.CzechStandard();
+            var view = new SituationSubsystemView { CanOpenNetworkTools = true };
+            var window = new Window { Content = view, Width = width, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                window.Show();
+                var snapshot = Snapshot() with
+                {
+                    ConnectedAdapters = 2,
+                    NetworkChecks = new(Now, true, [new("Gateway", "Succeeded"), new("InternetIp", "Succeeded"),
+                        new("DnsResolution", "Succeeded")])
+                };
+                var openTools = false;
+                view.NetworkToolsRequested = () => openTools = true;
+                view.LoadNetworkDiagnosticsAsync = _ => Task.FromResult<ViewNetworkDiagnostics?>(new(
+                    Available with { Source = "network" },
+                    [new("Up", 1, 1) { AdapterId = "private-guid", Ipv4GatewayCount = 1,
+                        Ipv6GatewayCount = 0, Ipv4DnsCount = 1, Ipv6DnsCount = 1 }], false,
+                    [new("Gateway", new("ICMP", Now, "available", null), 12, 0),
+                        new("InternetIp", new("ICMP", Now, "partial", "response_loss"), 24, 33.3),
+                        new("DnsResolution", new("DNS", Now, "available", null), 8, null)]));
+                view.Render(snapshot, loc, Now);
+                window.UpdateLayout();
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                Assert.Equal(width >= 760 ? Visibility.Visible : Visibility.Collapsed, Find<Grid>(view, "Map").Visibility);
+                Choices(view, "SubsystemList")[4].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                window.UpdateLayout();
+                Assert.Equal(Visibility.Visible, Find<StackPanel>(view, "NetworkContent").Visibility);
+
+                Assert.Contains(loc.Text("NetworkActiveAdaptersThisDoesNotVerifyInternetAccess", 2), Text(view, "NetworkCurrentText"));
+                Assert.Contains("Adaptér 1", Text(view, "NetworkAdaptersText"));
+                Assert.Contains("IPv4 1", Text(view, "NetworkAdaptersText"));
+                Assert.Contains("IPv6 1", Text(view, "NetworkAdaptersText"));
+                Assert.DoesNotContain("private-guid", Text(view, "NetworkAdaptersText"));
+                Assert.Contains(loc.Text("NetDetailIcmpAverageRtt", 12d), Text(view, "NetworkIcmpText"));
+                Assert.Contains(loc.Text("NetDetailPartialResponse"), Text(view, "NetworkIcmpText"));
+                Assert.Contains(loc.Text("NetDetailLoss", 33.3d), Text(view, "NetworkIcmpText"));
+                Assert.Contains(loc.Text("NetDetailElapsed", 8d), Text(view, "NetworkDnsText"));
+                Assert.Contains(loc.Text("OrbitNetworkProbesEnabled", Now.ToLocalTime().ToString("G", loc.Culture)),
+                    Text(view, "NetworkProbeSettingsText"));
+                var toolsAction = Find<Button>(view, "NetworkToolsAction");
+                Assert.Equal(Visibility.Visible, toolsAction.Visibility);
+                Assert.False(openTools);
+                toolsAction.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.True(openTools);
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
+    public Task Network_detail_distinguishes_disabled_stale_denied_and_unknown_probe_data() =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = TestLocalization.CzechStandard();
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                window.Show();
+                var staleAt = Now.AddMinutes(-4);
+                var snapshot = Snapshot() with { NetworkChecks = new(Now, false, []) };
+                view.LoadNetworkDiagnosticsAsync = _ => Task.FromResult<ViewNetworkDiagnostics?>(new(
+                    new("network", Now, "unavailable", "access_denied"), [], false,
+                    [new("Gateway", new("ICMP", Now, "unavailable", "probe_disabled"), null, null),
+                        new("InternetIp", new("ICMP", staleAt, "partial", "response_loss"), 14, 100),
+                        new("DnsResolution", new("DNS", Now, "partial", "secret-target=1.2.3.4"), null, null)]));
+                view.Render(snapshot, loc, Now);
+                Choices(view, "SubsystemList")[4].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+                Assert.Contains(loc.Text("OrbitNetworkProbesDisabled", Now.ToLocalTime().ToString("G", loc.Culture)),
+                    Text(view, "NetworkProbeSettingsText"));
+                Assert.Contains(loc.Text("DataTrustAccessDenied"), Text(view, "NetworkDiagnosticStateText"));
+                Assert.Contains(loc.Text("NetDetailDisabled"), Text(view, "NetworkIcmpText"));
+                Assert.Contains(loc.Text("DataTrustStale"), Text(view, "NetworkIcmpText"));
+                Assert.DoesNotContain(loc.Text("NetDetailLoss", 100d), Text(view, "NetworkIcmpText"));
+                Assert.Contains(loc.Text("DataTrustPartial"), Text(view, "NetworkDnsText"));
+                Assert.DoesNotContain("secret-target", Text(view, "NetworkDnsText"));
+                Assert.Equal(Visibility.Collapsed, Find<Button>(view, "NetworkToolsAction").Visibility);
+
+                view.LoadNetworkDiagnosticsAsync = _ => Task.FromResult<ViewNetworkDiagnostics?>(new(
+                    Available with { Source = "network" }, [], false, []));
+                var staleChecks = new ViewNetworkChecks(Now.AddMinutes(-4), true, []);
+                view.Render(Snapshot() with { NetworkChecks = staleChecks }, loc, Now);
+                Assert.Contains(loc.Text("OrbitNetworkProbeSettingsStale", staleChecks.AtUtc.ToLocalTime().ToString("G", loc.Culture)),
+                    Text(view, "NetworkProbeSettingsText"));
+                Assert.Contains(loc.Text("NetDetailEmpty"), Text(view, "NetworkAdaptersText"));
+
+                view.Render(Snapshot(), loc, Now);
+                Assert.Contains(loc.Text("OrbitNetworkProbeSettingsUnknown"), Text(view, "NetworkProbeSettingsText"));
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
+    public Task Network_missing_diagnostic_report_keeps_probe_labels_and_reports_unavailable() =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = TestLocalization.CzechStandard();
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                view.LoadNetworkDiagnosticsAsync = _ => Task.FromResult<ViewNetworkDiagnostics?>(null);
+                view.Render(Snapshot(), loc, Now);
+                window.Show();
+                Choices(view, "SubsystemList")[4].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Contains(loc.Text("NetDetailGateway"), Text(view, "NetworkIcmpText"));
+                Assert.Contains(loc.Text("NetDetailInternet"), Text(view, "NetworkIcmpText"));
+                Assert.Contains(loc.Text("NetDetailDns"), Text(view, "NetworkDnsText"));
+                Assert.Contains(loc.Text("NetDetailUnavailable"), Text(view, "NetworkDiagnosticStateText"));
+                Assert.Contains(loc.Text("NetDetailUnavailable"), Text(view, "NetworkIcmpText"));
+                view.Render(null, loc, Now);
+                Assert.Contains(loc.Text("SubsystemNoCurrentValue"), Text(view, "NetworkCurrentText"));
+                Assert.Equal(loc.Text("OrbitNetworkIncidentsUnavailable"), Text(view, "NetworkCurrentIncidentsText"));
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
+    public Task Network_probe_shows_measured_full_packet_loss_without_inventing_latency() =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = TestLocalization.CzechStandard();
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                view.LoadNetworkDiagnosticsAsync = _ => Task.FromResult<ViewNetworkDiagnostics?>(new(
+                    Available with { Source = "network" }, [], false,
+                    [new("Gateway", new("ICMP", Now, "unavailable", "read_timeout"), null, 100),
+                        new("InternetIp", new("ICMP", Now, "unavailable", "read_timeout"), null, 100),
+                        new("DnsResolution", new("DNS", Now, "unavailable", "read_timeout"), null, null)]));
+                view.Render(Snapshot(), loc, Now);
+                window.Show();
+                Choices(view, "SubsystemList")[4].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+                Assert.Contains(loc.Text("NetDetailLoss", 100d), Text(view, "NetworkIcmpText"));
+                Assert.DoesNotContain(" ms", Text(view, "NetworkIcmpText"));
+                Assert.Contains(loc.Text("NetDetailTimeout"), Text(view, "NetworkIcmpText"));
+            }
+            finally { window.Close(); }
+        });
+
+    [Theory]
+    [InlineData("cs-CZ")]
+    [InlineData("en")]
+    [InlineData("de")]
+    public Task Network_detail_uses_localized_headings_and_probe_state(string language) =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = new DesktopLocalization(new TranslationPreferences(language), CultureInfo.GetCultureInfo(language));
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                view.LoadNetworkDiagnosticsAsync = _ => Task.FromResult<ViewNetworkDiagnostics?>(new(
+                    Available with { Source = "network" }, [], false,
+                    [new("Gateway", new("ICMP", Now, "unavailable", "probe_disabled"), null, null),
+                        new("InternetIp", new("ICMP", Now, "unavailable", "probe_disabled"), null, null),
+                        new("DnsResolution", new("DNS", Now, "unavailable", "probe_disabled"), null, null)]));
+                view.Render(Snapshot() with { NetworkChecks = new(Now, false, []) }, loc, Now);
+                window.Show();
+                Choices(view, "SubsystemList")[4].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+                Assert.Equal(loc.Text("OrbitNetworkCurrentHeading"), Text(view, "NetworkCurrentHeading"));
+                Assert.Equal(loc.Text("NetDetailPassive"), Text(view, "NetworkAdaptersHeading"));
+                Assert.Equal(loc.Text("OrbitNetworkIncidentsHeading"), Text(view, "NetworkIncidentsHeading"));
+                Assert.Contains(loc.Text("OrbitNetworkProbesDisabled", Now.ToLocalTime().ToString("G", loc.Culture)),
+                    Text(view, "NetworkProbeSettingsText"));
+                Assert.Contains(loc.Text("NetDetailGateway"), Text(view, "NetworkIcmpText"));
+                Assert.Contains(loc.Text("NetDetailDns"), Text(view, "NetworkDnsText"));
+                Assert.Contains(loc.Text("OrbitNetworkNoThroughputHistory"),
+                    Text(view, "NetworkThroughputLimitText"));
+                Assert.Contains(loc.Text("OrbitNetworkLatestProbeSampleOnly"),
+                    Text(view, "NetworkProbeHistoryLimitText"));
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
+    public Task Network_incidents_use_only_known_codes_and_preserve_exact_evidence_ids() =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = TestLocalization.CzechStandard();
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                string? selected = null;
+                var codes = new[] { "gateway_failure", "dns_failure", "internet_connectivity_failure",
+                    "gateway_unreachable", "dns_resolution_failure", "internet_unreachable", "network_unavailable" };
+                var known = codes.Select((code, index) => new ViewIncident("incident-" + index, "Active", code, 75,
+                    "High", Now.AddMinutes(-index), 1)).ToArray();
+                var unrelated = known[0] with { Id = "unrelated-id", Code = "disk_capacity" };
+                view.IncidentEvidenceRequested = id => selected = id;
+                window.Show();
+                view.Render(Snapshot() with { Incidents = known.Append(unrelated).ToArray() }, loc, Now);
+                Choices(view, "SubsystemList")[4].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+                var currentLinks = Find<StackPanel>(view, "NetworkCurrentIncidentLinks").Children.OfType<Button>().ToArray();
+                var historicalLinks = Find<StackPanel>(view, "NetworkHistoricalIncidentLinks").Children.OfType<Button>().ToArray();
+                Assert.Equal(3, currentLinks.Length);
+                Assert.Equal(4, historicalLinks.Length);
+                Assert.Equal(codes.Take(3).Select(code => "incident-" + Array.IndexOf(codes, code)).OrderBy(id => id),
+                    currentLinks.Select(button => (string)button.Tag).OrderBy(id => id));
+                historicalLinks.Single(button => Equals(button.Tag, "incident-4"))
+                    .RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Equal("incident-4", selected);
+                Assert.Contains(loc.Text("OrbitNetworkStoredIncidentsCount", 3), Text(view, "NetworkCurrentIncidentsText"));
+                Assert.Contains(loc.Text("OrbitNetworkLegacyIncidentRecordsCount", 4), Text(view, "NetworkHistoricalIncidentsText"));
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
+    public Task Delayed_network_read_cannot_replace_a_new_area_detail() =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = TestLocalization.CzechStandard();
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            var pending = new TaskCompletionSource<ViewNetworkDiagnostics?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            try
+            {
+                view.LoadNetworkDiagnosticsAsync = _ => pending.Task;
+                view.Render(Snapshot(), loc, Now);
+                window.Show();
+                var choices = Choices(view, "SubsystemList");
+                choices[4].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Contains(loc.Text("NetDetailLoading"), Text(view, "NetworkDiagnosticStateText"));
+                choices[0].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                pending.SetResult(new(Available, [], false, []));
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+
+                Assert.Equal("CPU", Text(view, "DetailTitle"));
+                Assert.Equal(Visibility.Collapsed, Find<StackPanel>(view, "NetworkContent").Visibility);
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
+    public Task Delayed_network_read_cannot_replace_a_newer_network_snapshot() =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = TestLocalization.CzechStandard();
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            var first = new TaskCompletionSource<ViewNetworkDiagnostics?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var second = new TaskCompletionSource<ViewNetworkDiagnostics?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var calls = 0;
+            view.LoadNetworkDiagnosticsAsync = _ => ++calls == 1 ? first.Task : second.Task;
+            try
+            {
+                view.Render(Snapshot(), loc, Now);
+                window.Show();
+                Choices(view, "SubsystemList")[4].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                view.Render(Snapshot() with { GeneratedAtUtc = Now.AddSeconds(1), ConnectedAdapters = 3 },
+                    loc, Now.AddSeconds(1));
+                Assert.Equal(2, calls);
+
+                first.SetResult(Report("Up", Now));
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                Assert.Contains(loc.Text("NetDetailLoading"), Text(view, "NetworkDiagnosticStateText"));
+                Assert.DoesNotContain("Aktivní", Text(view, "NetworkAdaptersText"));
+
+                second.SetResult(Report("Down", Now.AddSeconds(1)));
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                Assert.Contains("Neaktivní", Text(view, "NetworkAdaptersText"));
+                Assert.Contains(loc.Text("NetworkActiveAdaptersThisDoesNotVerifyInternetAccess", 3),
+                    Text(view, "NetworkCurrentText"));
+            }
+            finally { window.Close(); }
+
+            static ViewNetworkDiagnostics Report(string status, DateTimeOffset at) => new(
+                new("network", at, "available", null), [new(status, 1, 1)], false,
+                [new("Gateway", new("ICMP", at, "available", null), 1, 0),
+                    new("InternetIp", new("ICMP", at, "available", null), 1, 0),
+                    new("DnsResolution", new("DNS", at, "available", null), 1, null)]);
+        });
+
     [Fact]
     public Task Ram_detail_keeps_zero_capacity_valid_and_marks_legacy_or_mismatched_capacity_unknown() =>
         StaTest.RunAsync(() =>
@@ -371,7 +673,7 @@ public sealed class SituationSubsystemViewTests
         Assert.Contains("0 B", Text(view, valueName));
         Assert.Contains("1 KiB", Text(view, valueName));
         list[4].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-        Assert.Equal(loc.Text("NetworkActiveAdaptersThisDoesNotVerifyInternetAccess", 0), Text(view, valueName));
+        Assert.Equal(loc.Text("NetworkActiveAdaptersThisDoesNotVerifyInternetAccess", 0), Text(view, "NetworkCurrentText"));
         list[5].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Assert.Contains(loc.Text("DataTrustEmpty"), Text(view, valueName));
         Assert.Contains(loc.Text("WinInventoryProcesses"), Text(view, statusName));
@@ -492,6 +794,14 @@ public sealed class SituationSubsystemViewTests
 
     private static T Find<T>(SituationSubsystemView view, string name) => Assert.IsAssignableFrom<T>(view.FindName(name));
     private static string Text(SituationSubsystemView view, string name) => Find<TextBlock>(view, name).Text;
+
+    private sealed class TranslationPreferences(string language) : IDesktopPreferences
+    {
+        public string? ReadLanguage() => language;
+        public void SaveLanguage(string value) { }
+        public DesktopMode ReadDesktopMode() => DesktopMode.Standard;
+        public void SaveDesktopMode(DesktopMode mode) { }
+    }
 
     private static IEnumerable<AutomationPeer> Descendants(AutomationPeer peer) =>
         (peer.GetChildren() ?? []).SelectMany(child => new[] { child }.Concat(Descendants(child)));
