@@ -102,6 +102,7 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Margin="0,0,12,28">
       <TextBlock Text="{DynamicResource Loc.DesignSituationTitle}" FontSize="28" FontWeight="SemiBold"/>
       <TextBlock Text="{DynamicResource Loc.DesignSituationIntro}" Style="{StaticResource Caption}" Margin="0,4,0,12"/>
+      <local:SituationSubsystemView x:Name="SubsystemView" Margin="0,0,0,16"/>
       <Border Style="{StaticResource Card}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="3,0,0,0" Padding="16" Margin="0,0,0,16">
       <StackPanel>
        <TextBlock Text="{DynamicResource Loc.DesignAttention}" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8"/>
@@ -154,7 +155,6 @@
        <TextBlock x:Name="DiskHistoryWindow" TextWrapping="Wrap" Style="{StaticResource Caption}"/>
       </StackPanel>
      </StackPanel></Border>
-     <local:SituationSubsystemView x:Name="SubsystemView" Margin="0,0,0,16"/>
      <Border Background="{DynamicResource SelectedBrush}" CornerRadius="6" Padding="14,12" Margin="0,0,0,16"><TextBlock x:Name="NetworkText" Foreground="{DynamicResource RailTextBrush}" Text="{DynamicResource Loc.NetworkWaitingForMeasurements}" TextWrapping="Wrap" FontSize="13"/></Border>
      <Border Style="{StaticResource Card}" Margin="0,0,0,16"><StackPanel><TextBlock Text="{DynamicResource Loc.Storage}" Style="{StaticResource SectionTitle}"/><TextBlock x:Name="DisksEmptyText" Text="{DynamicResource Loc.DiskCapacitiesAreNotAvailableYet}" Style="{StaticResource Caption}" Margin="0,0,0,12"/>
       <DataGrid x:Name="DisksGrid" MaxHeight="210" AutomationProperties.Name="{DynamicResource Loc.DiskCapacityAndFreeSpace}"><DataGrid.Columns><DataGridTextColumn ElementStyle="{StaticResource GridText}" local:DesktopLocalization.HeaderKey="Disk" Binding="{Binding Drive}" Width="*"/><DataGridTextColumn ElementStyle="{StaticResource GridText}" local:DesktopLocalization.HeaderKey="FreeSpace" Binding="{Binding FreeBytes, Converter={StaticResource Bytes}}" Width="*"/><DataGridTextColumn ElementStyle="{StaticResource GridText}" local:DesktopLocalization.HeaderKey="TotalCapacity" Binding="{Binding CapacityBytes, Converter={StaticResource Bytes}}" Width="*"/></DataGrid.Columns></DataGrid>

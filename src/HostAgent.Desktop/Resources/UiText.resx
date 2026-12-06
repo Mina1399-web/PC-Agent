@@ -1733,6 +1733,9 @@ Quarantine folder: {1}</value></data>
   <data name="LastSystemLifecycleEventUnavailable" xml:space="preserve"><value>Last system lifecycle event unavailable. System evidence: {0}.</value></data>
   <data name="ServiceChangeCoverage" xml:space="preserve"><value>Recent service state changes ({0}): {1}</value></data>
   <data name="ServiceChangeLine" xml:space="preserve"><value>{0} · {1}: {2} -&gt; {3}</value></data>
+  <data name="OrbitAreaDisksAndStorage" xml:space="preserve"><value>Disks and storage</value></data>
+  <data name="OrbitAreaHardwareAndDevices" xml:space="preserve"><value>Hardware and devices</value></data>
+  <data name="OrbitAreaSecurityAndSystem" xml:space="preserve"><value>Security and system</value></data>
   <data name="SubsystemHeading" xml:space="preserve"><value>Subsystems</value></data>
   <data name="SubsystemMap" xml:space="preserve"><value>Subsystem map</value></data>
   <data name="SubsystemList" xml:space="preserve"><value>Subsystem list</value></data>

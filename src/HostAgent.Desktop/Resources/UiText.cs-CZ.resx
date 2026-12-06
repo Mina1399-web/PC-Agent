@@ -1730,6 +1730,9 @@ Složka karantény: {1}</value></data>
   <data name="LastSystemLifecycleEventUnavailable" xml:space="preserve"><value>Poslední událost životního cyklu systému není dostupná. Důkaz systému: {0}.</value></data>
   <data name="ServiceChangeCoverage" xml:space="preserve"><value>Poslední změny stavů služeb ({0}): {1}</value></data>
   <data name="ServiceChangeLine" xml:space="preserve"><value>{0} · {1}: {2} -&gt; {3}</value></data>
+  <data name="OrbitAreaDisksAndStorage" xml:space="preserve"><value>Disky a úložiště</value></data>
+  <data name="OrbitAreaHardwareAndDevices" xml:space="preserve"><value>Hardware a zařízení</value></data>
+  <data name="OrbitAreaSecurityAndSystem" xml:space="preserve"><value>Bezpečnost a systém</value></data>
   <data name="SubsystemHeading" xml:space="preserve"><value>Subsystémy</value></data>
   <data name="SubsystemMap" xml:space="preserve"><value>Mapa subsystémů</value></data>
   <data name="SubsystemList" xml:space="preserve"><value>Seznam subsystémů</value></data>

@@ -37,32 +37,36 @@ public sealed class SituationSubsystemViewTests
                 window.Show();
                 window.Activate();
                 window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-                var map = Find<Panel>(view, "Map");
-                var list = Find<Panel>(view, "SubsystemList");
-                var selectedMap = Assert.IsType<RadioButton>(map.Children[0]);
-                var nextMap = Assert.IsType<RadioButton>(map.Children[1]);
-                var selectedList = Assert.IsType<RadioButton>(list.Children[0]);
-                var nextList = Assert.IsType<RadioButton>(list.Children[1]);
+                var map = Choices(view, "Map");
+                var list = Choices(view, "SubsystemList");
+                var selectedMap = map[0];
+                var nextMap = map[1];
+                var selectedList = list[0];
+                var nextList = list[1];
                 var card = Assert.IsType<SolidColorBrush>(window.FindResource("CardBrush")).Color;
 
                 Assert.True(selectedMap.Focus());
                 AssertChoice(selectedMap, true, true, card);
-                AssertChoice(selectedList, true, false, card);
+                Assert.False(selectedList.IsVisible);
                 RaisePreviewKey(selectedMap, Key.Right);
                 AssertChoice(selectedMap, true, false, card);
                 AssertChoice(nextMap, false, true, card);
-                AssertChoice(selectedList, true, false, card);
 
-                Assert.True(selectedList.Focus());
-                AssertChoice(selectedList, true, true, card);
-                AssertChoice(selectedMap, true, false, card);
-                Assert.True(nextList.Focus());
+                Find<ToggleButton>(view, "UseList").IsChecked = true;
+                window.UpdateLayout();
+                Assert.False(nextMap.IsVisible);
+                Assert.Same(nextList, Keyboard.FocusedElement);
                 AssertChoice(nextList, false, true, card);
                 AssertChoice(selectedList, true, false, card);
 
+                var title = Find<TextBlock>(view, "DetailTitle");
+                var broughtIntoView = false;
+                title.RequestBringIntoView += (_, _) => broughtIntoView = true;
                 RaisePreviewKey(nextList, Key.Enter);
-                AssertChoice(nextList, true, true, card);
-                AssertChoice(nextMap, true, false, card);
+                Assert.Same(title, Keyboard.FocusedElement);
+                Assert.True(broughtIntoView);
+                AssertChoice(nextList, true, false, card);
+                Assert.True(nextMap.IsChecked == true);
                 var detail = Find<Border>(view, "Detail");
                 window.UpdateLayout();
                 var close = Assert.Single(VisualDescendants(detail).OfType<Button>());
@@ -99,19 +103,24 @@ public sealed class SituationSubsystemViewTests
                 window.UpdateLayout();
                 var detail = Find<Border>(view, "Detail");
                 Assert.Equal(Visibility.Collapsed, detail.Visibility);
-                var map = Find<Panel>(view, "Map");
-                var list = Find<Panel>(view, "SubsystemList");
+                var map = Choices(view, "Map");
+                var list = Choices(view, "SubsystemList");
+                AssertEightIdentities(map, list);
+                string[] labels = ["CPU", "RAM", "GPU", loc.Text("OrbitAreaDisksAndStorage"), loc.Text("Network"),
+                    loc.Text("ProcessesAndServices"), loc.Text("OrbitAreaHardwareAndDevices"), loc.Text("OrbitAreaSecurityAndSystem")];
+                Assert.Equal(labels, map.Select(System.Windows.Automation.AutomationProperties.GetName));
+                Assert.Equal(labels, list.Select(System.Windows.Automation.AutomationProperties.GetName));
                 var peer = new WindowAutomationPeer(window);
                 Assert.Contains(Descendants(peer), item => item.GetAutomationControlType() == AutomationControlType.RadioButton &&
-                    item.GetAutomationId() == "MapMemory" && item.GetName() == loc.Text("RAM"));
+                    item.GetAutomationId() == "MapMemory" && item.GetName() == "RAM");
 
-                var memoryMap = Assert.IsType<RadioButton>(map.Children[1]);
-                var memoryList = Assert.IsType<RadioButton>(list.Children[1]);
-                var cpuList = Assert.IsType<RadioButton>(list.Children[0]);
+                var memoryMap = map[1];
+                var memoryList = list[1];
+                var cpuList = list[0];
                 var memoryPeer = new RadioButtonAutomationPeer(memoryMap);
                 Assert.IsAssignableFrom<ISelectionItemProvider>(memoryPeer.GetPattern(PatternInterface.SelectionItem)).Select();
                 Assert.True(memoryList.IsChecked == true);
-                Assert.Equal(loc.Text("RAM"), Text(view, "DetailTitle"));
+                Assert.Equal("RAM", Text(view, "DetailTitle"));
                 Assert.Contains("0 %", Text(view, "DetailValue"));
                 Assert.Equal(1, Grid.GetColumn(detail));
 
@@ -120,20 +129,23 @@ public sealed class SituationSubsystemViewTests
                 Assert.Same(detail, Find<Border>(view, "Detail"));
                 Assert.Equal(0, Grid.GetColumn(detail));
                 Assert.Equal(1, Grid.GetRow(detail));
+                Assert.Equal(2, Find<UniformGrid>(view, "SubsystemList").Columns);
+                Assert.All(map, choice => Assert.False(choice.IsVisible));
+                Assert.All(list, choice => Assert.True(choice.IsVisible));
                 view.Render(null, loc, Now);
                 Assert.True(memoryMap.IsChecked == true && memoryList.IsChecked == true);
                 Assert.Equal(loc.Text("DataTrustUnknown"), Text(view, "DetailStatus"));
                 Assert.Equal(loc.Text("SubsystemNoCurrentValue"), Text(view, "DetailValue"));
                 view.Render(Snapshot(), loc, Now);
                 cpuList.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                Assert.True(Assert.IsType<RadioButton>(map.Children[0]).IsChecked == true);
-                Assert.Equal(loc.Text("Processor"), Text(view, "DetailTitle"));
+                Assert.True(map[0].IsChecked == true);
+                Assert.Equal("CPU", Text(view, "DetailTitle"));
                 var toggle = Find<ToggleButton>(view, "ShowDetail");
                 toggle.IsChecked = false;
                 Assert.Equal(Visibility.Collapsed, detail.Visibility);
                 toggle.IsChecked = true;
                 Assert.Equal(Visibility.Visible, detail.Visibility);
-                Assert.Equal(loc.Text("Processor"), Text(view, "DetailTitle"));
+                Assert.Equal("CPU", Text(view, "DetailTitle"));
             }
             finally { window.Close(); }
         });
@@ -170,8 +182,8 @@ public sealed class SituationSubsystemViewTests
         Assert.Contains(loc.Text("DataTrustUnknown"), Text(view, statusName));
         Assert.Equal(missing, Text(view, valueName));
 
-        var list = Find<Panel>(view, "SubsystemList");
-        ((RadioButton)list.Children[2]).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        var list = Choices(view, "SubsystemList");
+        list[3].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         view.Render(snapshot, loc, Now);
         Assert.Equal(loc.Text("DataTrustEmpty"), Text(view, valueName));
         var partial = Available with { Status = "partial", Reason = "incomplete_sample" };
@@ -183,11 +195,119 @@ public sealed class SituationSubsystemViewTests
         Assert.Contains("C:", Text(view, valueName));
         Assert.Contains("0 B", Text(view, valueName));
         Assert.Contains("1 KiB", Text(view, valueName));
-        ((RadioButton)list.Children[3]).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        list[4].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Assert.Equal(loc.Text("NetworkActiveAdaptersThisDoesNotVerifyInternetAccess", 0), Text(view, valueName));
-        ((RadioButton)list.Children[4]).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-        Assert.Equal(loc.Text("DataTrustEmpty"), Text(view, valueName));
+        list[5].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Assert.Contains(loc.Text("DataTrustEmpty"), Text(view, valueName));
+        Assert.Contains(loc.Text("WinInventoryProcesses"), Text(view, statusName));
+        Assert.Contains(loc.Text("WinToolServices"), Text(view, statusName));
+        view.Render(snapshot with { DataState = data with { Processes = denied } }, loc, Now);
+        Assert.Contains(loc.Text("DataTrustAccessDenied"), Text(view, statusName));
+        Assert.Contains(loc.Text("SubsystemNoCurrentValue"), Text(view, valueName));
     });
+
+    [Fact]
+    public Task Short_viewport_uses_all_eight_list_choices_and_preserves_the_open_detail() => StaTest.RunAsync(() =>
+    {
+        var loc = TestLocalization.CzechStandard();
+        var view = new SituationSubsystemView();
+        var viewport = new ScrollViewer { Content = view, Height = 565 };
+        var window = new Window { Content = viewport, Width = 900, Height = 650, ShowInTaskbar = false };
+        loc.Apply(window);
+        OrbitTheme.SetPalette(window, false);
+        try
+        {
+            view.Render(Snapshot(), loc, Now);
+            window.Show();
+            window.Activate();
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            var map = Choices(view, "Map");
+            var list = Choices(view, "SubsystemList");
+            var detail = Find<Border>(view, "Detail");
+            AssertEightIdentities(map, list);
+            Assert.All(map, choice => Assert.True(choice.IsVisible));
+            Assert.True(map[7].Focus());
+            RaisePreviewKey(map[7], Key.Space);
+            var title = Find<TextBlock>(view, "DetailTitle");
+            Assert.Same(title, Keyboard.FocusedElement);
+            Assert.Equal(1, Grid.GetColumn(detail));
+
+            viewport.Height = 300;
+            window.UpdateLayout();
+            Assert.All(map, choice => Assert.False(choice.IsVisible));
+            Assert.All(list, choice => Assert.True(choice.IsVisible));
+            Assert.Same(detail, Find<Border>(view, "Detail"));
+            Assert.Equal(Visibility.Visible, detail.Visibility);
+            Assert.Equal(0, Grid.GetColumn(detail));
+            Assert.Equal(1, Grid.GetRow(detail));
+            Assert.True(list[7].IsChecked == true);
+            Assert.Equal(loc.Text("OrbitAreaSecurityAndSystem"), Text(view, "DetailTitle"));
+            Assert.Same(title, Keyboard.FocusedElement);
+            view.Render(Snapshot(), loc, Now);
+            Assert.Same(title, Keyboard.FocusedElement);
+
+            RaisePreviewKey(title, Key.Escape);
+            Assert.Equal(Visibility.Collapsed, detail.Visibility);
+            Assert.Same(list[7], Keyboard.FocusedElement);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public Task Unsupported_areas_and_stale_summary_remain_explicitly_unknown() => StaTest.RunAsync(() =>
+    {
+        var loc = TestLocalization.CzechStandard();
+        var view = new SituationSubsystemView();
+        var snapshot = Snapshot();
+        view.Render(snapshot, loc, Now);
+        Assert.Contains(loc.Text("DataTrustUnknown"), Text(view, "CenterAgent"));
+        Assert.Contains(loc.Text("DataTrustPartial"), Text(view, "CenterCollection"));
+        Assert.DoesNotContain("0", Text(view, "CenterCollection"));
+
+        var list = Choices(view, "SubsystemList");
+        foreach (var index in new[] { 2, 6, 7 })
+        {
+            list[index].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Assert.Equal(loc.Text("DataTrustUnknown"), Text(view, "DetailStatus"));
+            Assert.Equal(loc.Text("SubsystemNoCurrentValue"), Text(view, "DetailValue"));
+        }
+
+        view.Render(snapshot with { GeneratedAtUtc = Now.AddMinutes(-4) }, loc, Now);
+        Assert.Contains(loc.Text("DataTrustUnknown"), Text(view, "CenterCollection"));
+    });
+
+    [Fact]
+    public Task Collection_summary_requires_a_usable_value_with_matching_provenance() => StaTest.RunAsync(() =>
+    {
+        var loc = TestLocalization.CzechStandard();
+        var view = new SituationSubsystemView();
+        var unknown = new ViewDataState("collector", null, "unknown", "missing_sample");
+        var snapshot = Snapshot() with
+        {
+            DataState = new(Available, unknown, unknown, unknown, unknown, unknown, unknown)
+        };
+        var cpu = Choices(view, "SubsystemList")[0];
+
+        view.Render(snapshot with { Cpu = new(Now, 101) }, loc, Now);
+        Assert.Contains(loc.Text("DataTrustUnknown"), Text(view, "CenterCollection"));
+        Assert.Equal(loc.Text("DataTrustUnavailable"), cpu.Tag);
+        view.Render(snapshot with { Cpu = new(Now.AddSeconds(-1), 0) }, loc, Now);
+        Assert.Contains(loc.Text("DataTrustUnknown"), Text(view, "CenterCollection"));
+        Assert.Equal(loc.Text("DataTrustUnavailable"), cpu.Tag);
+        view.Render(snapshot, loc, Now);
+        Assert.Contains(loc.Text("DataTrustPartial"), Text(view, "CenterCollection"));
+        Assert.Equal(loc.Text("DataTrustAvailable"), cpu.Tag);
+    });
+
+    private static RadioButton[] Choices(SituationSubsystemView view, string panel) =>
+        Find<Panel>(view, panel).Children.OfType<RadioButton>().ToArray();
+
+    private static void AssertEightIdentities(RadioButton[] map, RadioButton[] list)
+    {
+        string[] ids = ["Cpu", "Memory", "Gpu", "Disks", "Network", "Processes", "Hardware", "Security"];
+        Assert.Equal(ids.Select(id => "Map" + id), map.Select(System.Windows.Automation.AutomationProperties.GetAutomationId));
+        Assert.Equal(ids.Select(id => "SubsystemList" + id), list.Select(System.Windows.Automation.AutomationProperties.GetAutomationId));
+    }
 
     private static DashboardSnapshot Snapshot() => new(Now, "Shadow", true, false,
         new(Now, 0), new(Now, 0), null, [], [], [], 0, [], [], [], [])
