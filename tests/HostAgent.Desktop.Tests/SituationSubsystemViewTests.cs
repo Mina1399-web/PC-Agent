@@ -673,7 +673,7 @@ public sealed class SituationSubsystemViewTests
         Assert.Contains("0 B", Text(view, valueName));
         Assert.Contains("1 KiB", Text(view, valueName));
         list[4].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-        Assert.Equal(loc.Text("NetworkActiveAdaptersThisDoesNotVerifyInternetAccess", 0), Text(view, valueName));
+        Assert.Equal(loc.Text("NetworkActiveAdaptersThisDoesNotVerifyInternetAccess", 0), Text(view, "NetworkCurrentText"));
         list[5].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Assert.Contains(loc.Text("DataTrustEmpty"), Text(view, valueName));
         Assert.Contains(loc.Text("WinInventoryProcesses"), Text(view, statusName));
