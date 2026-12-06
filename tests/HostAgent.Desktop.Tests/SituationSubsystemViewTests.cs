@@ -33,6 +33,8 @@ public sealed class SituationSubsystemViewTests
                 window.Show();
                 view.Render(Snapshot() with { PhysicalMemory = new(1_073_741_824, 1_073_741_824, Now) }, loc, Now);
                 Choices(view, "SubsystemList")[1].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                window.UpdateLayout();
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
                 Assert.Contains(loc.Text("RamCurrentPercent", "0"), Text(view, "RamCapacityText"));
                 Assert.Contains(ByteSizeConverter.Format(1_073_741_824, loc.Culture), Text(view, "RamCapacityText"));
                 Assert.Contains(ByteSizeConverter.Format(0, loc.Culture), Text(view, "RamCapacityText"));
@@ -52,11 +54,17 @@ public sealed class SituationSubsystemViewTests
                     PhysicalMemory = new(1_073_741_824, 0, staleAt)
                 }, loc, Now);
                 Assert.Contains(loc.Text("DataTrustStale"), Text(view, "RamCapacityText"));
+                var chart = Find<Canvas>(view, "RamHistoryChart");
+                Assert.True(chart.IsVisible);
+                Assert.True(chart.ActualWidth > 1 && chart.ActualHeight > 1,
+                    $"Expected laid out visible RAM chart, width={chart.ActualWidth}, height={chart.ActualHeight}.");
                 view.SetRamHistory([
                     new(Now.AddHours(-2), 25), new(Now.AddMinutes(-105), 30), new(Now.AddMinutes(-90), 35),
                     new(Now.AddMinutes(-75), 40), new(Now.AddMinutes(-10), 45), new(Now.AddMinutes(-5), 48), new(Now, 50)
                 ], loaded: true);
-                Assert.Equal(2, Find<Canvas>(view, "RamHistoryChart").Children.OfType<Polyline>().Count());
+                window.UpdateLayout();
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                Assert.Equal(2, chart.Children.OfType<Polyline>().Count());
                 Assert.Equal(1, SituationSubsystemView.CountHistoryGaps([
                     new(Now.AddHours(-2), 25), new(Now.AddHours(-1), 30), new(Now.AddMinutes(-40), 40),
                     new(Now.AddMinutes(-20), 45), new(Now, 50)]));
@@ -112,7 +120,7 @@ public sealed class SituationSubsystemViewTests
 
                 view.LoadRamProcessLoadAsync = _ => Task.FromResult<ViewProcessLoad?>(new([],
                     [new(101, "Future", null, 1024)], 1, 0, 1, Available,
-                    new("processes", Now.AddTicks(1), "available", null)));
+                    new("processes", Now.AddSeconds(1).AddTicks(1), "available", null)));
                 view.Render(snapshot with { GeneratedAtUtc = Now.AddSeconds(1) }, loc, Now.AddSeconds(1));
                 Assert.Contains(loc.Text("RamCurrentPercent", "68"), Text(view, "RamCapacityText"));
                 Assert.DoesNotContain("Future", Text(view, "RamTopProcessesText"));
@@ -234,7 +242,9 @@ public sealed class SituationSubsystemViewTests
                 Assert.True(nextMap.IsChecked == true);
                 var detail = Find<Border>(view, "Detail");
                 window.UpdateLayout();
-                var close = Assert.Single(VisualDescendants(detail).OfType<Button>());
+                var closeLabel = loc.Text("SubsystemCloseDetail");
+                var close = Assert.Single(VisualDescendants(detail).OfType<Button>(),
+                    button => Equals(button.Content, closeLabel));
                 Assert.True(close.Focus());
                 AssertChoice(nextList, true, false, card);
                 RaisePreviewKey(close, Key.Escape);
