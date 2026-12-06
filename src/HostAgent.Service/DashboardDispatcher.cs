@@ -93,6 +93,7 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                             KillSwitch=configuration.KillSwitch,
                             SupportsIncidentHistory=true,
                             DataState=new(cpuPoint.State,memoryPoint.State,uptimePoint.State,diskState,processState,serviceState,networkState),
+                            PhysicalMemory=ProjectPhysicalMemory(cpuSource, memoryPoint),
                             DiskHealth=ProjectDiskHealth(disk.Value?.Health),
                             DiskHealthState=diskHealthState,
                             DiskIoDiagnostics=disk.Value is not null && disk.Raw is {} raw
@@ -622,7 +623,24 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
     {
         var bytes=AdminProtocol.TryReply(true,"overview",snapshot);
         if(bytes is not null)return bytes;
-        return AdminProtocol.Reply(true,"overview",snapshot with {DiskHealth=null,DiskHealthState=null});
+        // The optional extension must never make an otherwise valid legacy-sized
+        // overview exceed the existing 16 KiB helper frame.
+        bytes=AdminProtocol.TryReply(true,"overview",snapshot with { PhysicalMemory=null });
+        if(bytes is not null)return bytes;
+        return AdminProtocol.Reply(true,"overview",snapshot with { PhysicalMemory=null,DiskHealth=null,DiskHealthState=null});
+    }
+
+    private static ViewPhysicalMemory? ProjectPhysicalMemory(SourceSample<CpuMemoryTelemetry> source,
+        (ViewMetric? Point,ViewDataState State) memory)
+    {
+        var value=source.Value;
+        var total=value?.TotalPhysicalMemoryBytes;
+        var available=value?.AvailablePhysicalMemoryBytes;
+        var at=source.At;
+        if(value is null || total is not > 0 || available is not >= 0 || available.Value>total.Value
+            || at is not { } observedAt || memory.Point?.AtUtc!=observedAt || memory.State.AtUtc!=observedAt
+            || memory.State.Status is not ("available" or "partial")) return null;
+        return new(total.Value,available.Value,observedAt);
     }
 
     private static T? ReadPayload<T>(TelemetrySnapshot snapshot) where T:class

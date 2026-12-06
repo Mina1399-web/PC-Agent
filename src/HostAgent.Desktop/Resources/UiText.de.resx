@@ -1895,4 +1895,26 @@ Quarantäneordner: {1}</value></data>
   <data name="HardwareInventoryField" xml:space="preserve"><value>{0}: {1}</value></data>
   <data name="HardwareInventoryGiB" xml:space="preserve"><value>{0:0.##} GiB</value></data>
   <data name="HardwareInventoryMHz" xml:space="preserve"><value>{0:N0} MHz</value></data>
+  <data name="RamCurrentPercent" xml:space="preserve"><value>Aktuelle Speichernutzung: {0} %</value></data>
+  <data name="RamCapacityLine" xml:space="preserve"><value>Kapazität: {0} · verfügbar: {1} · belegt: {2}</value></data>
+  <data name="RamCapacityUnavailable" xml:space="preserve"><value>Die Kapazität ist für diese Messung nicht belegt. Der Nutzungsprozentsatz kann weiterhin verfügbar sein.</value></data>
+  <data name="RamHistoryHeading" xml:space="preserve"><value>Nutzung der letzten 24 Stunden</value></data>
+  <data name="RamHistoryUnavailable" xml:space="preserve"><value>Der Verlauf konnte nicht geladen werden.</value></data>
+  <data name="RamHistoryEmpty" xml:space="preserve"><value>Für diesen Zeitraum sind keine Messungen gespeichert.</value></data>
+  <data name="RamHistoryStale" xml:space="preserve"><value>Der neueste Punkt von {0} ist veraltet.</value></data>
+  <data name="RamHistoryCoverage" xml:space="preserve"><value>{0} Punkte; letzte Messung {1}. Lücken im Diagramm stehen für fehlende Daten.</value></data>
+  <data name="RamHistoryGaps" xml:space="preserve"><value>{0} Punkte und {1} Lücken; letzte Messung {2}. Fehlende Werte werden nicht ergänzt.</value></data>
+  <data name="RamHistoryState" xml:space="preserve"><value>Status des Verlaufs: {0}</value></data>
+  <data name="RamTopRamHeading" xml:space="preserve"><value>Prozesse mit dem höchsten gemessenen Speicherverbrauch</value></data>
+  <data name="RamTopNotCause" xml:space="preserve"><value>Die Rangliste zeigt den Verbrauch im gemessenen Sample und bestimmt keine Problemursache.</value></data>
+  <data name="RamTopUnavailable" xml:space="preserve"><value>Die Prozessrangliste ist nicht verfügbar. Die Gesamtmessung des Speichers bleibt davon getrennt.</value></data>
+  <data name="RamTopEmpty" xml:space="preserve"><value>In dieser Messung wurde kein Prozess mit Speicherverbrauch erfasst.</value></data>
+  <data name="RamIncidentsHeading" xml:space="preserve"><value>Zugehörige Vorfälle aus den letzten 20 geladenen Einträgen (24 Std.)</value></data>
+  <data name="RamNoIncidents" xml:space="preserve"><value>Im geladenen Bereich gibt es keinen zugehörigen Vorfall.</value></data>
+  <data name="RamIncidentCount" xml:space="preserve"><value>Passende Vorfälle aus höchstens 20 Einträgen geladen: {0}</value></data>
+  <data name="RamOpenIncidentEvidence" xml:space="preserve"><value>Nachweis öffnen · {0} · {1}</value></data>
+  <data name="RamRecommendationHeading" xml:space="preserve"><value>Empfohlener Schritt</value></data>
+  <data name="RamNoCurrentRecommendation" xml:space="preserve"><value>Die aktuelle Messung stützt diese Empfehlung nicht.</value></data>
+  <data name="RamNoSafeAction" xml:space="preserve"><value>Für diese Situation ist keine sichere automatische Aktion verfügbar.</value></data>
+  <data name="RamOpenApps" xml:space="preserve"><value>App-Nutzung prüfen</value></data>
 </root>

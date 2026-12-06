@@ -19,6 +19,171 @@ public sealed class SituationSubsystemViewTests
     private static readonly DateTimeOffset Now = new(2026, 11, 21, 12, 0, 0, TimeSpan.Zero);
     private static readonly ViewDataState Available = new("collector", Now, "available", null);
 
+    [Fact]
+    public Task Ram_detail_keeps_zero_capacity_valid_and_marks_legacy_or_mismatched_capacity_unknown() =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = TestLocalization.CzechStandard();
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                window.Show();
+                view.Render(Snapshot() with { PhysicalMemory = new(1_073_741_824, 1_073_741_824, Now) }, loc, Now);
+                Choices(view, "SubsystemList")[1].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Contains(loc.Text("RamCurrentPercent", "0"), Text(view, "RamCapacityText"));
+                Assert.Contains(ByteSizeConverter.Format(1_073_741_824, loc.Culture), Text(view, "RamCapacityText"));
+                Assert.Contains(ByteSizeConverter.Format(0, loc.Culture), Text(view, "RamCapacityText"));
+
+                view.Render(Snapshot(), loc, Now);
+                Assert.Contains(loc.Text("RamCapacityUnavailable"), Text(view, "RamCapacityText"));
+                Assert.Contains(loc.Text("DataTrustUnknown"), Text(view, "RamCapacityText"));
+
+                view.Render(Snapshot() with { PhysicalMemory = new(1_073_741_824, 0, Now.AddTicks(1)) }, loc, Now);
+                Assert.Contains(loc.Text("DataTrustUnavailable"), Text(view, "RamCapacityText"));
+                var staleAt = Now.AddMinutes(-4);
+                var stale = Available with { AtUtc = staleAt };
+                view.Render(Snapshot() with
+                {
+                    Memory = new(staleAt, 95),
+                    DataState = new(Available, stale, Available, Available, Available, Available, Available),
+                    PhysicalMemory = new(1_073_741_824, 0, staleAt)
+                }, loc, Now);
+                Assert.Contains(loc.Text("DataTrustStale"), Text(view, "RamCapacityText"));
+                view.SetRamHistory([
+                    new(Now.AddHours(-2), 25), new(Now.AddMinutes(-105), 30), new(Now.AddMinutes(-90), 35),
+                    new(Now.AddMinutes(-75), 40), new(Now.AddMinutes(-10), 45), new(Now.AddMinutes(-5), 48), new(Now, 50)
+                ], loaded: true);
+                Assert.Equal(2, Find<Canvas>(view, "RamHistoryChart").Children.OfType<Polyline>().Count());
+                Assert.Equal(1, SituationSubsystemView.CountHistoryGaps([
+                    new(Now.AddHours(-2), 25), new(Now.AddHours(-1), 30), new(Now.AddMinutes(-40), 40),
+                    new(Now.AddMinutes(-20), 45), new(Now, 50)]));
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
+    public Task Ram_incidents_use_exact_memory_code_and_preserve_the_existing_evidence_route() =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = TestLocalization.CzechStandard();
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                string? selected = null;
+                var matching = new ViewIncident("0123456789abcdef0123456789abcdef", "Active", "memory_pressure", 75, "High", Now, 1);
+                var unrelated = matching with { Id = "1123456789abcdef0123456789abcdef", Code = "disk_capacity" };
+                view.IncidentEvidenceRequested = id => selected = id;
+                window.Show();
+                view.Render(Snapshot() with { Incidents = [matching, unrelated] }, loc, Now);
+                Choices(view, "SubsystemList")[1].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                var link = Assert.Single(Find<StackPanel>(view, "RamIncidentLinks").Children.OfType<Button>());
+                link.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Equal(matching.Id, selected);
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
+    public Task Ram_process_failure_keeps_the_current_memory_reading_and_rejects_future_process_data() =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = TestLocalization.CzechStandard();
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                window.Show();
+                var snapshot = Snapshot() with { Memory = new(Now, 68) };
+                view.LoadRamProcessLoadAsync = _ => Task.FromResult<ViewProcessLoad?>(new([], [], 0, 0, 0,
+                    Available, new("processes", Now, "unavailable", "access_denied")));
+                view.Render(snapshot, loc, Now);
+                Choices(view, "SubsystemList")[1].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Contains(loc.Text("RamCurrentPercent", "68"), Text(view, "RamCapacityText"));
+                Assert.Contains(loc.Text("DataTrustAccessDenied"), Text(view, "RamTopStateText"));
+                Assert.Contains(loc.Text("RamTopUnavailable"), Text(view, "RamTopProcessesText"));
+
+                view.LoadRamProcessLoadAsync = _ => Task.FromResult<ViewProcessLoad?>(new([],
+                    [new(101, "Future", null, 1024)], 1, 0, 1, Available,
+                    new("processes", Now.AddTicks(1), "available", null)));
+                view.Render(snapshot with { GeneratedAtUtc = Now.AddSeconds(1) }, loc, Now.AddSeconds(1));
+                Assert.Contains(loc.Text("RamCurrentPercent", "68"), Text(view, "RamCapacityText"));
+                Assert.DoesNotContain("Future", Text(view, "RamTopProcessesText"));
+                Assert.Contains(loc.Text("DataTrustUnknown"), Text(view, "RamTopStateText"));
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
+    public Task Delayed_process_ranking_cannot_replace_a_newer_or_other_area_detail() =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = TestLocalization.CzechStandard();
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            var first = new TaskCompletionSource<ViewProcessLoad?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var second = new TaskCompletionSource<ViewProcessLoad?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var calls = 0;
+            view.LoadRamProcessLoadAsync = _ => ++calls == 1 ? first.Task : second.Task;
+            try
+            {
+                window.Show();
+                view.Render(Snapshot(), loc, Now);
+                var list = Choices(view, "SubsystemList");
+                list[1].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                list[4].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                view.Render(Snapshot() with { GeneratedAtUtc = Now.AddSeconds(1) }, loc, Now.AddSeconds(1));
+                first.SetResult(Load("Old process"));
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                Assert.Equal(loc.Text("Network"), Text(view, "DetailTitle"));
+                Assert.DoesNotContain("Old process", Text(view, "RamTopProcessesText"));
+
+                list[1].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                second.SetResult(Load("Current process"));
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                Assert.Contains("Current process", Text(view, "RamTopProcessesText"));
+            }
+            finally { window.Close(); }
+
+            ViewProcessLoad Load(string name) => new([], [new(101, name, null, 1024)], 1, 0, 1,
+                Available, Available);
+        });
+
+    [Fact]
+    public Task Sustained_memory_recommendation_opens_the_existing_read_only_apps_route() =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = TestLocalization.CzechStandard();
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                var recent = Enumerable.Range(0, 5).Select(index => new ViewMetric(Now.AddMinutes(-4 + index), 95)).ToArray();
+                GuidedAction? requested = null;
+                view.GuidedActionRequested = action => requested = action;
+                window.Show();
+                view.Render(Snapshot() with { Memory = new(Now, 95), RecentMemory = recent }, loc, Now);
+                Choices(view, "SubsystemList")[1].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Contains(loc.Text("InvestigateMemoryPressure"), Text(view, "RamRecommendationText"));
+                var action = Find<Button>(view, "RamRecommendationAction");
+                Assert.Equal(Visibility.Visible, action.Visibility);
+                action.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Equal(GuidedAction.Apps, requested);
+            }
+            finally { window.Close(); }
+        });
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -53,6 +53,8 @@ public sealed class DashboardViewTests
         Assert.Equal("available", cpuState.GetProperty("Status").GetString());
         Assert.True(cpuState.GetProperty("Reason").ValueKind is JsonValueKind.Null);
         Assert.False(cpuState.TryGetProperty("Provenance", out _));
+        Assert.False(data.TryGetProperty("PhysicalMemory", out _));
+        Assert.Null(data.Deserialize<DashboardSnapshot>()!.PhysicalMemory);
     }
 
     [Theory]
@@ -423,6 +425,72 @@ public sealed class DashboardViewTests
         Assert.DoesNotContain("192.0.2",Encoding.UTF8.GetString(bytes));
         Assert.True(bytes.Length<=16_384);
         Assert.Equal(0,f.Helper.Calls);
+    }
+
+    [Fact]
+    public async Task Overview_exposes_physical_memory_only_from_the_matching_valid_cpu_memory_sample()
+    {
+        await using var f=await OperatingModeTests.Fixture.Create();
+        var at=DateTimeOffset.UtcNow;
+        await f.Store.SaveMetricSampleAsync(new(Guid.NewGuid(),"memory.used.percent","host",at,0),default);
+        await Seed(f.Store,"cpu-memory",new CpuMemoryTelemetry(null,16_384,16_384,null,null,[],[]),at);
+        var dispatcher=new DashboardDispatcher(f.Store,new(),new(),new DiskHistoryClock(at));
+        using(var matching=JsonDocument.Parse(await dispatcher.DispatchAsync(ViewProtocol.Request("overview",new{}),default)))
+        {
+            var data=matching.RootElement.GetProperty("data");
+            var capacity=data.GetProperty("PhysicalMemory");
+            Assert.Equal(16_384,capacity.GetProperty("TotalBytes").GetInt64());
+            Assert.Equal(16_384,capacity.GetProperty("AvailableBytes").GetInt64());
+            Assert.Equal(at,capacity.GetProperty("AtUtc").GetDateTimeOffset());
+        }
+
+        await using var staleFixture=await OperatingModeTests.Fixture.Create();
+        await staleFixture.Store.SaveMetricSampleAsync(new(Guid.NewGuid(),"memory.used.percent","host",at,0),default);
+        await Seed(staleFixture.Store,"cpu-memory",new CpuMemoryTelemetry(null,16_384,0,null,null,[],[]),at.AddMinutes(-4));
+        var staleDispatcher=new DashboardDispatcher(staleFixture.Store,new(),new(),new DiskHistoryClock(at));
+        using(var stale=JsonDocument.Parse(await staleDispatcher.DispatchAsync(ViewProtocol.Request("overview",new{}),default)))
+            Assert.False(stale.RootElement.GetProperty("data").TryGetProperty("PhysicalMemory",out _));
+
+        await using var invalidFixture=await OperatingModeTests.Fixture.Create();
+        await invalidFixture.Store.SaveMetricSampleAsync(new(Guid.NewGuid(),"memory.used.percent","host",at,0),default);
+        await Seed(invalidFixture.Store,"cpu-memory",new CpuMemoryTelemetry(null,16_384,16_385,null,null,[],[]),at);
+        var invalidDispatcher=new DashboardDispatcher(invalidFixture.Store,new(),new(),new DiskHistoryClock(at));
+        using var invalid=JsonDocument.Parse(await invalidDispatcher.DispatchAsync(ViewProtocol.Request("overview",new{}),default));
+        Assert.False(invalid.RootElement.GetProperty("data").TryGetProperty("PhysicalMemory",out _));
+    }
+
+    [Fact]
+    public void Overview_frame_fallback_drops_only_the_new_optional_memory_extension_first()
+    {
+        var now=DateTimeOffset.UtcNow;
+        var state=new ViewDataState("cpu-memory",now,"available",null);
+        DashboardSnapshot Make(int reasonLength, bool includePhysical) => new(now,"Shadow",true,false,
+            new(now,0),new(now,100),null,[],[],[],null,[],
+            Enumerable.Range(0,16).Select(_=>new ViewHealth("synthetic","x",false,[new string('r',reasonLength)])).ToArray(),[],[])
+        {
+            DataState=new ViewOverviewData(state,state,state,state,state,state,state),
+            PhysicalMemory=includePhysical?new(1_048_576,0,now):null,
+            DiskHealth=[new("device","healthy",null)],
+            DiskHealthState=state
+        };
+
+        var candidates=Enumerable.Range(700,600).Select(length=>new
+        {
+            Snapshot=Make(length,true),
+            LegacyBytes=AdminProtocol.TryReply(true,"overview",Make(length,false)),
+            ExtendedLength=JsonSerializer.SerializeToUtf8Bytes(new{version=1,ok=true,code="overview",data=Make(length,true)}).Length
+        }).First(candidate=>candidate.LegacyBytes is { Length: <= 16_384 }
+            && candidate.ExtendedLength > 16_384);
+        Assert.True(candidates.LegacyBytes!.Length<=16_384);
+        Assert.True(candidates.ExtendedLength>16_384);
+        Assert.Null(AdminProtocol.TryReply(true,"overview",candidates.Snapshot));
+        var method=typeof(DashboardDispatcher).GetMethod("ReplyOverview",BindingFlags.NonPublic|BindingFlags.Static)!;
+        var bytes=Assert.IsType<byte[]>(method.Invoke(null,[candidates.Snapshot]));
+        Assert.InRange(bytes.Length,1,16_384);
+        using var reply=JsonDocument.Parse(bytes);
+        var data=reply.RootElement.GetProperty("data");
+        Assert.False(data.TryGetProperty("PhysicalMemory",out _));
+        Assert.True(data.TryGetProperty("DiskHealth",out _));
     }
 
     [Fact]

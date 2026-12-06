@@ -147,6 +147,13 @@ public partial class MainWindow
 
     private void SelectIncidentFromTriage(string? id) => SelectIncidentForEvidence(id);
 
+    private void OpenRamIncidentEvidence(string? id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return;
+        NavigateTo(DesktopRoute.Events);
+        SelectIncidentForEvidence(id);
+    }
+
     private void SelectIncidentForEvidence(string? id)
     {
         var listed = IncidentsGrid.Items.OfType<ViewIncident>().FirstOrDefault(row => row.Id == id);
