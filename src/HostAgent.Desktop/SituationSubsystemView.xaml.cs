@@ -288,9 +288,9 @@ public partial class SituationSubsystemView : UserControl
         DetailValue.Visibility = _selected == Subsystem.Memory ? Visibility.Collapsed : Visibility.Visible;
         if (_selected == Subsystem.Memory)
         {
-            var reading = ReadArea(Subsystem.Memory, loc);
-            DetailStatus.Text = DataTrustDisplay.Describe(loc, reading.State);
-            DetailValue.Text = reading.Value ?? loc.Text("SubsystemNoCurrentValue");
+            var ramReading = ReadArea(Subsystem.Memory, loc);
+            DetailStatus.Text = DataTrustDisplay.Describe(loc, ramReading.State);
+            DetailValue.Text = ramReading.Value ?? loc.Text("SubsystemNoCurrentValue");
             RenderRamDetails();
             return;
         }
