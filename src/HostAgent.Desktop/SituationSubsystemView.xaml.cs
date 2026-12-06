@@ -36,15 +36,20 @@ public partial class SituationSubsystemView : UserControl
     private ViewNetworkDiagnostics? _networkDiagnostics;
     private bool _networkDiagnosticsRequested, _networkDiagnosticsLoading;
     private long _networkDiagnosticsRequestVersion;
+    private ViewDiskHistory? _orbitDiskHistory;
+    private bool _orbitDiskHistoryRequested, _orbitDiskHistoryLoading;
+    private long _orbitDiskHistoryRequestVersion;
     private bool _canOpenNetworkTools;
     private Window? _layoutWindow;
     private ScrollViewer? _viewport;
 
     internal Func<DashboardSnapshot, Task<ViewProcessLoad?>>? LoadRamProcessLoadAsync { get; set; }
     internal Func<DashboardSnapshot, Task<ViewNetworkDiagnostics?>>? LoadNetworkDiagnosticsAsync { get; set; }
+    internal Func<Task<ViewDiskHistory?>>? LoadDiskHistoryAsync { get; set; }
     internal Action<string?>? IncidentEvidenceRequested { get; set; }
     internal Action<GuidedAction>? GuidedActionRequested { get; set; }
     internal Action? NetworkToolsRequested { get; set; }
+    internal Action? DiskMaintenanceRequested { get; set; }
 
     internal bool CanOpenNetworkTools
     {
@@ -151,6 +156,12 @@ public partial class SituationSubsystemView : UserControl
     {
         if (_selected != id) _ramProcessRequestVersion++;
         if (_selected != id) _networkDiagnosticsRequestVersion++;
+        if (_selected != id && _selected == Subsystem.Disks)
+        {
+            _orbitDiskHistoryRequestVersion++;
+            _orbitDiskHistory = null;
+            _orbitDiskHistoryRequested = _orbitDiskHistoryLoading = false;
+        }
         _selected = id;
         _opener = opener;
         SyncChoices();
@@ -160,6 +171,7 @@ public partial class SituationSubsystemView : UserControl
         ArrangeLayout();
         if (id == Subsystem.Memory) RequestRamProcessLoad();
         if (id == Subsystem.Network) RequestNetworkDiagnostics();
+        if (id == Subsystem.Disks) RequestOrbitDiskHistory();
         if (focusDetail)
         {
             Detail.UpdateLayout();
@@ -188,6 +200,12 @@ public partial class SituationSubsystemView : UserControl
     {
         var restoreFocus = restoreFromComponent || Detail.IsKeyboardFocusWithin;
         _networkDiagnosticsRequestVersion++;
+        if (_selected == Subsystem.Disks)
+        {
+            _orbitDiskHistoryRequestVersion++;
+            _orbitDiskHistory = null;
+            _orbitDiskHistoryRequested = _orbitDiskHistoryLoading = false;
+        }
         SetDetailToggle(false);
         var visibleChoices = Map.Visibility == Visibility.Visible ? _mapButtons : _listButtons;
         if (restoreFocus && !(_opener is { IsVisible: true, IsEnabled: true } && _opener.Focus())
@@ -317,7 +335,8 @@ public partial class SituationSubsystemView : UserControl
         DetailTitle.Text = Label(_selected, loc);
         RamContent.Visibility = _selected == Subsystem.Memory ? Visibility.Visible : Visibility.Collapsed;
         NetworkContent.Visibility = _selected == Subsystem.Network ? Visibility.Visible : Visibility.Collapsed;
-        DetailValue.Visibility = _selected is Subsystem.Memory or Subsystem.Network ? Visibility.Collapsed : Visibility.Visible;
+        DiskContent.Visibility = _selected == Subsystem.Disks ? Visibility.Visible : Visibility.Collapsed;
+        DetailValue.Visibility = _selected is Subsystem.Memory or Subsystem.Network or Subsystem.Disks ? Visibility.Collapsed : Visibility.Visible;
         if (_selected == Subsystem.Memory)
         {
             var ramReading = ReadArea(Subsystem.Memory, loc);
@@ -342,6 +361,14 @@ public partial class SituationSubsystemView : UserControl
             DetailStatus.Text = DataTrustDisplay.Describe(loc, networkReading.State);
             NetworkCurrentText.Text = networkReading.Value ?? loc.Text("SubsystemNoCurrentValue");
             RenderNetworkDetails();
+            return;
+        }
+        if (_selected == Subsystem.Disks)
+        {
+            var disks = ReadArea(Subsystem.Disks, loc);
+            DetailStatus.Text = DataTrustDisplay.Describe(loc, disks.State);
+            DetailValue.Text = disks.Value ?? loc.Text("SubsystemNoCurrentValue");
+            RenderOrbitDiskDetails();
             return;
         }
 
@@ -504,6 +531,255 @@ public partial class SituationSubsystemView : UserControl
     }
 
     private void OpenNetworkTools(object sender, RoutedEventArgs e) => NetworkToolsRequested?.Invoke();
+
+    private void RequestOrbitDiskHistory()
+    {
+        if (_selected != Subsystem.Disks || _orbitDiskHistoryRequested) return;
+        var load = LoadDiskHistoryAsync;
+        var version = ++_orbitDiskHistoryRequestVersion;
+        _orbitDiskHistoryRequested = true;
+        _orbitDiskHistoryLoading = load is not null;
+        _orbitDiskHistory = null;
+        RenderOrbitDiskHistory();
+        if (load is not null) _ = LoadOrbitDiskHistoryCore(load, version);
+    }
+
+    private async Task LoadOrbitDiskHistoryCore(Func<Task<ViewDiskHistory?>> load, long version)
+    {
+        ViewDiskHistory? value;
+        try { value = await load(); }
+        catch { value = null; }
+        if (version != _orbitDiskHistoryRequestVersion || _selected != Subsystem.Disks) return;
+        _orbitDiskHistory = ValidOrbitDiskHistory(value, DateTimeOffset.UtcNow) ? value : null;
+        _orbitDiskHistoryLoading = false;
+        RenderOrbitDiskHistory();
+    }
+
+    private static bool ValidOrbitDiskHistory(ViewDiskHistory? history, DateTimeOffset receivedAtUtc) =>
+        history is { BucketMinutes: 15, Series.Count: 2 } && history.ThroughUtc - history.FromUtc == TimeSpan.FromHours(24)
+        && history.ThroughUtc <= receivedAtUtc
+        && history.Series.Select(row => row.Metric).SequenceEqual(new[] { "read", "write" })
+        && history.Series.All(row => row.Unit == "B/s" && row.Values.Count == 96 && row.CurrentState is not null
+            && row.Values.All(value => value is null || value is >= 0 and < double.PositiveInfinity));
+
+    private void RenderOrbitDiskDetails()
+    {
+        if (_localization is not { } loc || _selected != Subsystem.Disks) return;
+        RenderOrbitDiskCapacity(loc, _now);
+        RenderOrbitDiskHistory();
+        RenderOrbitDiskHealth(loc, _now);
+        RenderOrbitDiskIncidents(loc, _now);
+        RenderOrbitDiskRecommendations(loc, _now);
+    }
+
+    private void RenderOrbitDiskCapacity(DesktopLocalization loc, DateTimeOffset now)
+    {
+        var state = CurrentState(_snapshot?.DataState?.Disks, now);
+        IReadOnlyList<ViewDisk> source = _snapshot?.Disks ?? Array.Empty<ViewDisk>();
+        var valid = source.Where(disk => disk is not null && !string.IsNullOrWhiteSpace(disk.Drive)
+                && disk.CapacityBytes > 0 && disk.FreeBytes is >= 0 && disk.FreeBytes <= disk.CapacityBytes
+                && state?.AtUtc is { } at && disk.AtUtc == at)
+            .OrderBy(disk => disk.Drive, StringComparer.OrdinalIgnoreCase).ToArray();
+        var invalidRows = source.Any(disk => disk is null || string.IsNullOrWhiteSpace(disk.Drive)
+            || disk.CapacityBytes <= 0 || disk.FreeBytes < 0 || disk.FreeBytes > disk.CapacityBytes
+            || state?.AtUtc is not { } at || disk.AtUtc != at);
+        if (state?.Status == "available" && invalidRows)
+            state = state with { Status = "unavailable", Reason = "invalid_sample" };
+
+        var lines = new List<string> { DataTrustDisplay.Describe(loc, state) };
+        if (state?.HasCurrentData(now) != true)
+        {
+            lines.Add(loc.Text("OrbitDiskCapacityUnavailable"));
+        }
+        else if (valid.Length == 0)
+        {
+            lines.Add(loc.Text(state.Status == "available" ? "DataTrustEmpty" : "OrbitDiskCapacityPartialEmpty"));
+        }
+        else
+        {
+            foreach (var disk in valid)
+            {
+                var freePercent = 100d * disk.FreeBytes / disk.CapacityBytes;
+                lines.Add(loc.Text("OrbitDiskCapacityVolume", disk.Drive,
+                    ByteSizeConverter.Format(disk.FreeBytes, loc.Culture),
+                    ByteSizeConverter.Format(disk.CapacityBytes, loc.Culture),
+                    freePercent.ToString("0.#", loc.Culture)));
+            }
+        }
+        DiskCapacityText.Text = string.Join("\n", lines);
+    }
+
+    private void RenderOrbitDiskHistory()
+    {
+        if (_localization is not { } loc || _selected != Subsystem.Disks) return;
+        OrbitDiskHistoryChart.Children.Clear();
+        var history = _orbitDiskHistory;
+        if (history is null)
+        {
+            OrbitDiskHistoryText.Text = loc.Text(_orbitDiskHistoryLoading ? "DiskHistoryLoading"
+                : _orbitDiskHistoryRequested ? "OrbitDiskHistoryUnavailable" : "DataTrustWaiting");
+            return;
+        }
+
+        var width = Math.Max(1, OrbitDiskHistoryChart.ActualWidth - 8);
+        var height = Math.Max(1, OrbitDiskHistoryChart.ActualHeight - 8);
+        var maximum = history.Series.SelectMany(row => row.Values).Where(IsOrbitDiskValue)
+            .Select(value => value.GetValueOrDefault()).DefaultIfEmpty(0).Max();
+        foreach (var fraction in new[] { 0d, .5, 1d })
+        {
+            var y = 4 + height * fraction;
+            OrbitDiskHistoryChart.Children.Add(new Line { X1 = 4, X2 = width + 4, Y1 = y, Y2 = y,
+                Stroke = (Brush)FindResource("LineBrush"), StrokeDashArray = new DoubleCollection { 4, 4 } });
+        }
+
+        var descriptions = new List<string>(history.Series.Count);
+        for (var seriesIndex = 0; seriesIndex < history.Series.Count; seriesIndex++)
+        {
+            var row = history.Series[seriesIndex];
+            var color = (Brush)FindResource(seriesIndex == 1 ? "RamBrush" : "AccentBrush");
+            Polyline? line = null;
+            for (var index = 0; index < row.Values.Count; index++)
+            {
+                var value = row.Values[index];
+                if (!IsOrbitDiskValue(value)) { line = null; continue; }
+                var fraction = maximum > 0 ? value!.Value / maximum : 0d;
+                var point = new Point(4 + width * (index + .5) / row.Values.Count, 4 + height * (1 - fraction));
+                if (line is null)
+                {
+                    line = new Polyline { Stroke = color, StrokeThickness = 2 };
+                    if (row.Metric == "write") line.StrokeDashArray = new DoubleCollection { 3, 2 };
+                    OrbitDiskHistoryChart.Children.Add(line);
+                }
+                line.Points.Add(point);
+                var dot = new Ellipse { Width = 4, Height = 4, Fill = color };
+                Canvas.SetLeft(dot, point.X - 2);
+                Canvas.SetTop(dot, point.Y - 2);
+                OrbitDiskHistoryChart.Children.Add(dot);
+            }
+            var coverage = row.CoverageReason == "history_capacity" ? loc.Text("DiskHistoryCapacity")
+                : DataTrustDisplay.Describe(loc, new ViewDataState(row.Source, null, row.Coverage, row.CoverageReason));
+            var latest = row.LatestValidSampleAtUtc is { } at && at >= history.FromUtc && at <= history.ThroughUtc
+                ? at.ToLocalTime().ToString("G", loc.Culture) : loc.Text("DataTrustUnknown");
+            var currentState = CurrentState(row.CurrentState, _now);
+            var currentStateText = DataTrustDisplay.Describe(loc, currentState);
+            var current = currentState?.HasCurrentData(_now) == true && row.Current is { } currentPoint
+                && currentPoint.AtUtc == currentState.AtUtc && IsOrbitDiskValue(currentPoint.Value)
+                ? loc.Text("OrbitDiskHistoryRate", FormatOrbitDiskRate(currentPoint.Value, loc.Culture)) + " · " + currentStateText
+                : currentStateText + " · " + loc.Text("OrbitDiskHistoryCurrentUnavailable");
+            descriptions.Add(loc.Text("OrbitDiskHistorySeries", loc.Text(row.Metric == "read" ? "DiskHistoryRead" : "DiskHistoryWrite"),
+                row.Values.Count(IsOrbitDiskValue), row.Values.Count, coverage.Replace("\n", " · "), current,
+                loc.Text("DiskHistoryLastSample", latest)));
+        }
+        var hasValues = history.Series.Any(row => row.Values.Any(IsOrbitDiskValue));
+        var windowText = hasValues
+            ? loc.Text("DiskHistoryWindow", history.FromUtc.ToLocalTime(), history.ThroughUtc.ToLocalTime(),
+                maximum, history.Series[0].Unit)
+            : loc.Text("DiskHistoryWindowEmpty", history.FromUtc.ToLocalTime(), history.ThroughUtc.ToLocalTime());
+        OrbitDiskHistoryText.Text = windowText
+            + "\n" + string.Join("\n", descriptions);
+        AutomationProperties.SetName(OrbitDiskHistoryChart, loc.Text("OrbitDiskHistoryHeading") + ". " + OrbitDiskHistoryText.Text);
+    }
+
+    private static bool IsOrbitDiskValue(double? value) => value is >= 0 and < double.PositiveInfinity;
+
+    private static string FormatOrbitDiskRate(double value, System.Globalization.CultureInfo culture) =>
+        ByteSizeConverter.Format(value >= long.MaxValue ? long.MaxValue : (long)value, culture) + "/s";
+
+    private void RenderOrbitDiskHealth(DesktopLocalization loc, DateTimeOffset now)
+    {
+        var state = CurrentState(_snapshot?.DiskHealthState, now);
+        var rows = _snapshot?.DiskHealth;
+        var lines = new List<string> { DataTrustDisplay.Describe(loc, state) };
+        if (state?.HasCurrentData(now) != true || rows is null)
+        {
+            lines.Add(loc.Text("OrbitDiskHealthUnavailable"));
+        }
+        else if (rows.Count == 0)
+        {
+            lines.Add(loc.Text("OrbitDiskHealthNoKnownPredictions"));
+        }
+        else
+        {
+            var predicted = rows.Count(row => row.Status == "FailurePredicted");
+            var noPrediction = rows.Count(row => row.Status == "NoFailurePredicted");
+            var unknown = rows.Count(row => row.Status is not ("FailurePredicted" or "NoFailurePredicted"));
+            lines.Add(loc.Text("OrbitDiskHealthCounts", predicted, noPrediction, unknown));
+            lines.Add(loc.Text("OrbitDiskHealthNotPerVolume"));
+        }
+        OrbitDiskHealthText.Text = string.Join("\n", lines);
+    }
+
+    private void RenderOrbitDiskIncidents(DesktopLocalization loc, DateTimeOffset now)
+    {
+        OrbitDiskIncidentLinks.Children.Clear();
+        var incidents = _snapshot?.Incidents.Where(item => item.AtUtc <= now
+                && item.Code.StartsWith("disk_capacity:", StringComparison.Ordinal))
+            .OrderByDescending(item => item.AtUtc).ToArray() ?? [];
+        var currentDrives = new HashSet<string>(_snapshot?.Disks.Select(disk => NormalizeDiskRoot(disk.Drive))
+            .OfType<string>() ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+        incidents = incidents.Where(item => currentDrives.Contains(item.Code["disk_capacity:".Length..])).ToArray();
+        OrbitDiskIncidentsText.Text = _snapshot is null ? loc.Text("OrbitDiskIncidentsUnavailable")
+            : loc.Text(incidents.Length == 0 ? "OrbitDiskIncidentsEmpty" : "OrbitDiskIncidentsCount", incidents.Length);
+        foreach (var incident in incidents)
+        {
+            var button = new Button { Content = loc.Text("OrbitDiskOpenIncidentEvidence",
+                    incident.AtUtc.ToLocalTime().ToString("G", loc.Culture), TechnicalText.Format(incident.Severity, loc.Culture)),
+                Tag = incident.Id, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
+            button.Click += (_, _) => IncidentEvidenceRequested?.Invoke(button.Tag as string);
+            OrbitDiskIncidentLinks.Children.Add(button);
+        }
+    }
+
+    private void RenderOrbitDiskRecommendations(DesktopLocalization loc, DateTimeOffset now)
+    {
+        OrbitDiskRecommendationLinks.Children.Clear();
+        var snapshot = _snapshot;
+        var recommendations = snapshot is null ? Array.Empty<Recommendation>() : new RecommendationEngine().Evaluate(snapshot, now)
+            .Where(card => card.Code.StartsWith("disk_space:", StringComparison.Ordinal))
+            .ToArray();
+        OrbitDiskRecommendationsText.Text = snapshot is null ? loc.Text("OrbitDiskRecommendationsUnavailable")
+            : loc.Text(recommendations.Length == 0 ? "OrbitDiskRecommendationsEmpty" : "OrbitDiskRecommendationsCount", recommendations.Length);
+        if (snapshot is null) return;
+        foreach (var recommendation in recommendations)
+        {
+            var drive = recommendation.Code["disk_space:".Length..];
+            if (NormalizeDiskRoot(drive) is not { } normalized) continue;
+            var disk = snapshot.Disks.FirstOrDefault(item => string.Equals(NormalizeDiskRoot(item.Drive), normalized,
+                StringComparison.OrdinalIgnoreCase));
+            if (disk is null) continue;
+            var localized = RecommendationText.Localize(recommendation, snapshot, loc);
+            var panel = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
+            panel.Children.Add(new TextBlock { Text = localized.Title + "\n" + localized.Evidence + "\n"
+                + localized.Benefit + "\n" + localized.Impact + "\n" + localized.Rollback, TextWrapping = TextWrapping.Wrap });
+            if (recommendation.Action == GuidedAction.Storage)
+            {
+                var button = new Button { Content = loc.Text("OrbitDiskOpenStorageTools"), Tag = recommendation.Action,
+                    HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
+                button.Click += (_, _) =>
+                {
+                    if (button.Tag is GuidedAction action) GuidedActionRequested?.Invoke(action);
+                };
+                panel.Children.Add(button);
+            }
+            OrbitDiskRecommendationLinks.Children.Add(panel);
+        }
+    }
+
+    private static string? NormalizeDiskRoot(string drive)
+    {
+        if (string.IsNullOrWhiteSpace(drive)) return null;
+        var normalized = drive.Trim().Replace('/', '\\').TrimEnd('\\').ToUpperInvariant();
+        return normalized.Length == 2 && normalized[1] == ':' ? normalized : null;
+    }
+
+    private void OpenDiskMaintenance(object sender, RoutedEventArgs e) => DiskMaintenanceRequested?.Invoke();
+
+    private void OrbitDiskHistoryChartSizeChanged(object sender, SizeChangedEventArgs e) => RenderOrbitDiskHistoryChart();
+
+    private void RenderOrbitDiskHistoryChart()
+    {
+        if (_selected == Subsystem.Disks) RenderOrbitDiskHistory();
+    }
 
     private void RequestRamProcessLoad()
     {

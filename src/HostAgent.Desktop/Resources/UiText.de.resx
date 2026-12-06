@@ -1934,4 +1934,33 @@ Quarantäneordner: {1}</value></data>
   <data name="OrbitNetworkLatestProbeSampleOnly" xml:space="preserve"><value>Diese Ansicht liest nur die zuletzt gespeicherte Sondenmessung; sie lädt keinen Sondenverlauf.</value></data>
   <data name="OrbitNetworkOpenTools" xml:space="preserve"><value>Windows-Tools für optionale Sonden öffnen</value></data>
   <data name="NetDetailIcmpAverageRtt" xml:space="preserve"><value>Durchschnittliche Antwortzeit erfolgreicher ICMP-Antworten: {0:0.##} ms</value></data>
+  <data name="OrbitDiskHistoryRate" xml:space="preserve"><value>Letzte aufgezeichnete Rate: {0}</value></data>
+  <data name="OrbitDiskIncidentsHeading" xml:space="preserve"><value>Gespeicherte Kapazitätsvorfälle</value></data>
+  <data name="OrbitDiskCapacityHeading" xml:space="preserve"><value>Volume und freier Speicherplatz</value></data>
+  <data name="OrbitDiskMaintenanceHeading" xml:space="preserve"><value>Temporäre Dateien</value></data>
+  <data name="OrbitDiskHealthHeading" xml:space="preserve"><value>Ausfallvorhersage (getrennt von Kapazität)</value></data>
+  <data name="OrbitDiskHealthNoKnownPredictions" xml:space="preserve"><value>Diese aktuelle Messung enthält keine Gerätevorhersage.</value></data>
+  <data name="OrbitDiskRecommendationsHeading" xml:space="preserve"><value>Empfohlene nächste Schritte</value></data>
+  <data name="OrbitDiskHistoryUnavailable" xml:space="preserve"><value>Der gespeicherte Datenträgerverlauf ist nicht verfügbar oder ungültig.</value></data>
+  <data name="OrbitDiskHistoryCurrentUnavailable" xml:space="preserve"><value>Die letzte Rate ist veraltet oder nicht verfügbar.</value></data>
+  <data name="OrbitDiskCapacityVolume" xml:space="preserve"><value>{0} · {1} frei von {2} ({3} % frei)</value></data>
+  <data name="OrbitDiskCapacityUnavailable" xml:space="preserve"><value>Aktuelle Volume-Kapazität ist nicht verfügbar. Ältere Werte werden nicht als aktuell angezeigt.</value></data>
+  <data name="OrbitDiskIncidentsUnavailable" xml:space="preserve"><value>Ohne Übersicht sind gespeicherte Vorfälle nicht verfügbar.</value></data>
+  <data name="OrbitDiskHealthCounts" xml:space="preserve"><value>Ausfall vorhergesagt: {0}; kein Ausfall vorhergesagt: {1}; unbekannt: {2}.</value></data>
+  <data name="OrbitDiskMaintenanceHint" xml:space="preserve"><value>Öffnet das Wartungsfenster. Die Vorschau dort starten; diese Ansicht startet sie nicht.</value></data>
+  <data name="OrbitDiskHistoryHostScope" xml:space="preserve"><value>Lese- und Schreibraten fassen den gesamten Computer zusammen. Sie sind dem ausgewählten Volume nicht zugeordnet. Lücken bedeuten fehlende Messwerte, keine Nullaktivität.</value></data>
+  <data name="OrbitDiskRecommendationsUnavailable" xml:space="preserve"><value>Ohne aktuelle Messungen sind Empfehlungen nicht verfügbar.</value></data>
+  <data name="OrbitDiskHealthUnavailable" xml:space="preserve"><value>Keine aktuelle Datenträgerzustandsvorhersage verfügbar. Dies bestätigt keinen guten Zustand.</value></data>
+  <data name="OrbitDiskCapacityPartialEmpty" xml:space="preserve"><value>Die unvollständige Messung enthält keine gültige Volume-Kapazität.</value></data>
+  <data name="OrbitDiskOpenStorageTools" xml:space="preserve"><value>Speicherwerkzeuge öffnen</value></data>
+  <data name="OrbitDiskHealthNotPerVolume" xml:space="preserve"><value>Dieses Signal ist einzelnen Volumes nicht zugeordnet und garantiert keinen Zustand.</value></data>
+  <data name="OrbitDiskOpenIncidentEvidence" xml:space="preserve"><value>Nachweis öffnen · {0} · {1}</value></data>
+  <data name="OrbitDiskHistorySeries" xml:space="preserve"><value>{0}: {1} von {2} Intervallen · {3} · {4} · {5}</value></data>
+  <data name="OrbitDiskMaintenanceAction" xml:space="preserve"><value>Wartung temporärer Dateien öffnen</value></data>
+  <data name="OrbitDiskHistoryWindow" xml:space="preserve"><value>{0:g} bis {1:g}</value></data>
+  <data name="OrbitDiskRecommendationsEmpty" xml:space="preserve"><value>Die aktuellen Messungen stützen keine Empfehlung zum Speicherplatz.</value></data>
+  <data name="OrbitDiskIncidentsEmpty" xml:space="preserve"><value>In der geladenen Übersicht ist kein passender Kapazitätsvorfall vorhanden.</value></data>
+  <data name="OrbitDiskIncidentsCount" xml:space="preserve"><value>{0} passende Kapazitätsvorfälle in der geladenen Übersicht.</value></data>
+  <data name="OrbitDiskRecommendationsCount" xml:space="preserve"><value>{0} Empfehlungen zum Speicherplatz basierend auf aktuellen Messungen.</value></data>
+  <data name="OrbitDiskHistoryHeading" xml:space="preserve"><value>Datenträgeraktivität · letzte 24 Stunden</value></data>
 </root>

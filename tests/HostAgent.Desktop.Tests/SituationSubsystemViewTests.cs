@@ -8,6 +8,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using System.Threading.Tasks;
 using HostAgent.Core.Dashboard;
 using HostAgent.Desktop;
 using Xunit;
@@ -681,6 +682,218 @@ public sealed class SituationSubsystemViewTests
         view.Render(snapshot with { DataState = data with { Processes = denied } }, loc, Now);
         Assert.Contains(loc.Text("DataTrustAccessDenied"), Text(view, statusName));
         Assert.Contains(loc.Text("SubsystemNoCurrentValue"), Text(view, valueName));
+    });
+
+    [Theory]
+    [InlineData(900d, "cs-CZ")]
+    [InlineData(420d, "en")]
+    [InlineData(420d, "de")]
+    public Task Disk_detail_reuses_capacity_history_health_incidents_recommendations_and_safe_routes(double width, string language) =>
+        StaTest.RunAsync(() =>
+        {
+            using var preferences = new DesktopLocalizationTests.PreferencesFixture();
+            var loc = new DesktopLocalization(preferences.Preferences, CultureInfo.GetCultureInfo(language));
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = width, Height = 820, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                window.Show();
+                var from = Now.AddHours(-24);
+                var readValues = Enumerable.Repeat<double?>(1_048_576, 96).ToArray();
+                readValues[20] = readValues[21] = null;
+                var writeValues = Enumerable.Repeat<double?>(524_288, 96).ToArray();
+                var readState = new ViewDataState("disk_history", Now.AddMinutes(-1), "partial", "incomplete_sample");
+                var writeState = new ViewDataState("disk_history", Now.AddMinutes(-1), "available", null);
+                var history = new ViewDiskHistory(from, Now, 15,
+                [
+                    new("read", "B/s", "disk_history", "partial", "incomplete_sample", readValues,
+                        new(Now.AddMinutes(-1), 1_048_576), readState) { LatestValidSampleAtUtc = Now.AddMinutes(-15) },
+                    new("write", "B/s", "disk_history", "available", null, writeValues,
+                        new(Now.AddMinutes(-1), 524_288), writeState) { LatestValidSampleAtUtc = Now.AddMinutes(-15) }
+                ]);
+                view.LoadDiskHistoryAsync = () => Task.FromResult<ViewDiskHistory?>(history);
+                var evidenceId = "disk-capacity-c";
+                string? openedIncident = null;
+                var openedStorage = false;
+                var openedMaintenance = false;
+                view.IncidentEvidenceRequested = id => openedIncident = id;
+                view.GuidedActionRequested = action => openedStorage = action == GuidedAction.Storage;
+                view.DiskMaintenanceRequested = () => openedMaintenance = true;
+                var snapshot = Snapshot() with
+                {
+                    Disks =
+                    [
+                        new("C:\\", 50L * 1024 * 1024 * 1024, 100L * 1024 * 1024 * 1024, Now) { IsLowSpace = true },
+                        new("D:\\", 80L * 1024 * 1024 * 1024, 100L * 1024 * 1024 * 1024, Now)
+                    ],
+                    DiskHealth = [new("PhysicalDrive0", "FailurePredicted", null), new("PhysicalDrive1", "NoFailurePredicted", null)],
+                    DiskHealthState = new("smart", Now, "partial", "incomplete_sample"),
+                    Incidents =
+                    [
+                        new(evidenceId, "Active", "disk_capacity:C:", 90, "High", Now, 1),
+                        new("wrong-volume", "Active", "disk_capacity:E:", 90, "High", Now, 1)
+                    ],
+                    DataState = Snapshot().DataState! with { Disks = new("filesystem", Now, "available", null) }
+                };
+                view.Render(snapshot, loc, Now);
+                window.UpdateLayout();
+                Choices(view, "SubsystemList")[3].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                window.UpdateLayout();
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+
+                Assert.Equal(Visibility.Visible, Find<StackPanel>(view, "DiskContent").Visibility);
+                Assert.Contains(loc.Text("OrbitDiskCapacityVolume", "C:\\", ByteSizeConverter.Format(50L * 1024 * 1024 * 1024, loc.Culture),
+                    ByteSizeConverter.Format(100L * 1024 * 1024 * 1024, loc.Culture), "50"), Text(view, "DiskCapacityText"));
+                Assert.Contains(loc.Text("DataTrustMeta", "filesystem", Now.ToLocalTime().ToString("G", loc.Culture)),
+                    Text(view, "DiskCapacityText"));
+                Assert.Equal(loc.Text("OrbitDiskHistoryHostScope"), Text(view, "OrbitDiskHistoryScopeText"));
+                Assert.Contains(loc.Text("DiskHistoryRead"), Text(view, "OrbitDiskHistoryText"));
+                Assert.Contains(loc.Text("DiskHistoryWrite"), Text(view, "OrbitDiskHistoryText"));
+                Assert.DoesNotContain("C:\\", Text(view, "OrbitDiskHistoryText"));
+                Assert.Equal(3, Find<Canvas>(view, "OrbitDiskHistoryChart").Children.OfType<Polyline>().Count());
+                Assert.Contains(loc.Text("OrbitDiskHealthCounts", 1, 1, 0), Text(view, "OrbitDiskHealthText"));
+                Assert.Contains(loc.Text("OrbitDiskHealthNotPerVolume"), Text(view, "OrbitDiskHealthText"));
+                Assert.DoesNotContain("PhysicalDrive0", Text(view, "OrbitDiskHealthText"));
+                var incidentLinks = Find<StackPanel>(view, "OrbitDiskIncidentLinks").Children.OfType<Button>().ToArray();
+                Assert.Single(incidentLinks);
+                incidentLinks[0].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Equal(evidenceId, openedIncident);
+                Assert.Equal(loc.Text("OrbitDiskRecommendationsCount", 1), Text(view, "OrbitDiskRecommendationsText"));
+                var recommendation = Find<StackPanel>(view, "OrbitDiskRecommendationLinks").Children.OfType<StackPanel>().Single();
+                var storageAction = recommendation.Children.OfType<Button>().Single();
+                storageAction.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.True(openedStorage);
+                var maintenance = Find<Button>(view, "OrbitDiskMaintenanceAction");
+                Assert.Equal(loc.Text("OrbitDiskMaintenanceHint"), Text(view, "OrbitDiskMaintenanceHint"));
+                maintenance.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.True(openedMaintenance);
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
+    public Task Disk_detail_keeps_partial_empty_stale_and_unavailable_capacity_distinct() => StaTest.RunAsync(() =>
+    {
+        var loc = TestLocalization.CzechStandard();
+        var view = new SituationSubsystemView();
+        var window = new Window { Content = view, Width = 500, Height = 820, ShowInTaskbar = false };
+        loc.Apply(window);
+        OrbitTheme.ApplyToDialog(window, null);
+        try
+        {
+            window.Show();
+            var available = new ViewDisk("C:\\", 5, 10, Now);
+            var partial = new ViewDataState("filesystem", Now, "partial", "incomplete_sample");
+            var state = Snapshot().DataState!;
+            view.Render(Snapshot() with { Disks = [available], DataState = state with { Disks = partial } }, loc, Now);
+            Choices(view, "SubsystemList")[3].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Assert.Contains(loc.Text("DataTrustPartial"), Text(view, "DiskCapacityText"));
+            Assert.Contains("C:\\", Text(view, "DiskCapacityText"));
+
+            var staleAt = Now.AddMinutes(-4);
+            view.Render(Snapshot() with { Disks = [available with { AtUtc = staleAt }],
+                DataState = state with { Disks = new("filesystem", staleAt, "available", null) } }, loc, Now);
+            Assert.Contains(loc.Text("DataTrustStale"), Text(view, "DiskCapacityText"));
+            Assert.DoesNotContain("C:\\", Text(view, "DiskCapacityText"));
+
+            view.Render(Snapshot() with { Disks = [available],
+                DataState = state with { Disks = new("filesystem", Now, "unavailable", "access_denied") } }, loc, Now);
+            Assert.Contains(loc.Text("DataTrustAccessDenied"), Text(view, "DiskCapacityText"));
+            Assert.DoesNotContain("C:\\", Text(view, "DiskCapacityText"));
+
+            view.Render(Snapshot() with { Disks = [available], DataState = null }, loc, Now);
+            Assert.Contains(loc.Text("DataTrustUnknown"), Text(view, "DiskCapacityText"));
+            Assert.DoesNotContain("C:\\", Text(view, "DiskCapacityText"));
+
+            view.Render(Snapshot() with { Disks = [], DataState = state with { Disks = new("filesystem", Now, "available", null) } }, loc, Now);
+            Assert.Contains(loc.Text("DataTrustEmpty"), Text(view, "DiskCapacityText"));
+            Assert.DoesNotContain("C:\\", Text(view, "DiskCapacityText"));
+
+            view.Render(Snapshot() with { Disks = [available with { AtUtc = Now.AddTicks(1) }],
+                DataState = state with { Disks = new("filesystem", Now, "available", null) } }, loc, Now);
+            Assert.Contains(loc.Text("DataTrustInvalid"), Text(view, "DiskCapacityText"));
+            Assert.DoesNotContain("C:\\", Text(view, "DiskCapacityText"));
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public Task Delayed_disk_history_does_not_replace_a_new_area_detail() => StaTest.RunAsync(() =>
+    {
+        var loc = TestLocalization.CzechStandard();
+        var view = new SituationSubsystemView();
+        var window = new Window { Content = view, Width = 900, Height = 820, ShowInTaskbar = false };
+        loc.Apply(window);
+        OrbitTheme.ApplyToDialog(window, null);
+        try
+        {
+            window.Show();
+            var pending = new TaskCompletionSource<ViewDiskHistory?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            view.LoadDiskHistoryAsync = () => pending.Task;
+            view.LoadNetworkDiagnosticsAsync = _ => Task.FromResult<ViewNetworkDiagnostics?>(null);
+            view.Render(Snapshot(), loc, Now);
+            Choices(view, "SubsystemList")[3].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Assert.Contains(loc.Text("DiskHistoryLoading"), Text(view, "OrbitDiskHistoryText"));
+            Choices(view, "SubsystemList")[4].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            pending.SetResult(null);
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Assert.Equal(Visibility.Visible, Find<StackPanel>(view, "NetworkContent").Visibility);
+            Assert.Equal(Visibility.Collapsed, Find<StackPanel>(view, "DiskContent").Visibility);
+            Assert.Equal(loc.Text("SubsystemNoCurrentValue"), Text(view, "NetworkCurrentText"));
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public Task Disk_history_validates_window_against_response_time_and_accepts_empty_legal_window() => StaTest.RunAsync(() =>
+    {
+        var loc = TestLocalization.CzechStandard();
+        var view = new SituationSubsystemView();
+        var window = new Window { Content = view, Width = 900, Height = 820, ShowInTaskbar = false };
+        loc.Apply(window);
+        OrbitTheme.ApplyToDialog(window, null);
+        try
+        {
+            window.Show();
+            var legalThrough = DateTimeOffset.UtcNow;
+            var staleOverviewTime = legalThrough.AddMinutes(-1);
+            var legalFrom = legalThrough.AddHours(-24);
+            view.LoadDiskHistoryAsync = () => Task.FromResult<ViewDiskHistory?>(new(
+                legalFrom, legalThrough, 15,
+                [
+                    new("read", "B/s", "disk_history", "available", null, Enumerable.Repeat<double?>(null, 96).ToArray(),
+                        null, new("disk_history", legalThrough, "available", null)),
+                    new("write", "B/s", "disk_history", "available", null, Enumerable.Repeat<double?>(null, 96).ToArray(),
+                        null, new("disk_history", legalThrough, "available", null))
+                ]));
+            view.Render(Snapshot(), loc, staleOverviewTime);
+            Choices(view, "SubsystemList")[3].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            window.UpdateLayout();
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Assert.Contains(loc.Text("DiskHistoryWindowEmpty", legalFrom.ToLocalTime(),
+                legalThrough.ToLocalTime()), Text(view, "OrbitDiskHistoryText"));
+            Assert.DoesNotContain(loc.Text("OrbitDiskHistoryUnavailable"), Text(view, "OrbitDiskHistoryText"));
+
+            var detail = Find<Border>(view, "Detail");
+            var close = Assert.Single(VisualDescendants(detail).OfType<Button>(),
+                button => Equals(button.Content, loc.Text("SubsystemCloseDetail")));
+            close.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            var futureThrough = DateTimeOffset.UtcNow.AddHours(1);
+            view.LoadDiskHistoryAsync = () => Task.FromResult<ViewDiskHistory?>(new(
+                futureThrough.AddHours(-24), futureThrough, 15,
+                [
+                    new("read", "B/s", "disk_history", "available", null, Enumerable.Repeat<double?>(null, 96).ToArray(),
+                        null, new("disk_history", futureThrough, "available", null)),
+                    new("write", "B/s", "disk_history", "available", null, Enumerable.Repeat<double?>(null, 96).ToArray(),
+                        null, new("disk_history", futureThrough, "available", null))
+                ]));
+            Choices(view, "SubsystemList")[3].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Assert.Contains(loc.Text("OrbitDiskHistoryUnavailable"), Text(view, "OrbitDiskHistoryText"));
+        }
+        finally { window.Close(); }
     });
 
     [Fact]

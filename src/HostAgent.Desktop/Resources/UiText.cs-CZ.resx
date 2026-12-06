@@ -1934,4 +1934,33 @@ Složka karantény: {1}</value></data>
   <data name="OrbitNetworkLatestProbeSampleOnly" xml:space="preserve"><value>Tento detail čte pouze poslední uložený vzorek sond; historii sond nenačítá.</value></data>
   <data name="OrbitNetworkOpenTools" xml:space="preserve"><value>Otevřít Nástroje pro volitelné sondy</value></data>
   <data name="NetDetailIcmpAverageRtt" xml:space="preserve"><value>Průměrná odezva úspěšných odpovědí ICMP: {0:0.##} ms</value></data>
+  <data name="OrbitDiskHistoryRate" xml:space="preserve"><value>Poslední zaznamenaná rychlost: {0}</value></data>
+  <data name="OrbitDiskIncidentsHeading" xml:space="preserve"><value>Uložené incidenty kapacity</value></data>
+  <data name="OrbitDiskCapacityHeading" xml:space="preserve"><value>Kapacita svazků a volné místo</value></data>
+  <data name="OrbitDiskMaintenanceHeading" xml:space="preserve"><value>Dočasné soubory</value></data>
+  <data name="OrbitDiskHealthHeading" xml:space="preserve"><value>Predikce selhání (oddělená od kapacity)</value></data>
+  <data name="OrbitDiskHealthNoKnownPredictions" xml:space="preserve"><value>V tomto aktuálním měření nebyla zahrnuta žádná predikce zařízení.</value></data>
+  <data name="OrbitDiskRecommendationsHeading" xml:space="preserve"><value>Doporučené další kroky</value></data>
+  <data name="OrbitDiskHistoryUnavailable" xml:space="preserve"><value>Uložená historie disků není dostupná nebo je neplatná.</value></data>
+  <data name="OrbitDiskHistoryCurrentUnavailable" xml:space="preserve"><value>Poslední rychlost je zastaralá nebo nedostupná.</value></data>
+  <data name="OrbitDiskCapacityVolume" xml:space="preserve"><value>{0} · volné {1} z {2} ({3} % volno)</value></data>
+  <data name="OrbitDiskCapacityUnavailable" xml:space="preserve"><value>Aktuální kapacita svazků není dostupná. Starší hodnoty se nezobrazují jako aktuální.</value></data>
+  <data name="OrbitDiskIncidentsUnavailable" xml:space="preserve"><value>Bez přehledu nejsou uložené incidenty dostupné.</value></data>
+  <data name="OrbitDiskHealthCounts" xml:space="preserve"><value>Predikováno selhání: {0}; bez predikovaného selhání: {1}; neznámé: {2}.</value></data>
+  <data name="OrbitDiskMaintenanceHint" xml:space="preserve"><value>Otevře okno údržby. Náhled spustíte až v něm; tato obrazovka ho nespouští.</value></data>
+  <data name="OrbitDiskHistoryHostScope" xml:space="preserve"><value>Rychlost čtení a zápisu je souhrn za celý počítač. Není přiřazena vybranému svazku. Mezery znamenají chybějící vzorky, ne nulovou aktivitu.</value></data>
+  <data name="OrbitDiskRecommendationsUnavailable" xml:space="preserve"><value>Bez aktuálních měření nejsou doporučení dostupná.</value></data>
+  <data name="OrbitDiskHealthUnavailable" xml:space="preserve"><value>Aktuální predikce stavu disku není dostupná. To nepotvrzuje zdraví disku.</value></data>
+  <data name="OrbitDiskCapacityPartialEmpty" xml:space="preserve"><value>Částečné měření neobsahuje žádnou platnou kapacitu svazku.</value></data>
+  <data name="OrbitDiskOpenStorageTools" xml:space="preserve"><value>Otevřít nástroje úložiště</value></data>
+  <data name="OrbitDiskHealthNotPerVolume" xml:space="preserve"><value>Tento signál není přiřazen jednotlivým svazkům a nezaručuje jejich zdraví.</value></data>
+  <data name="OrbitDiskOpenIncidentEvidence" xml:space="preserve"><value>Otevřít důkazy · {0} · {1}</value></data>
+  <data name="OrbitDiskHistorySeries" xml:space="preserve"><value>{0}: {1} z {2} intervalů · {3} · {4} · {5}</value></data>
+  <data name="OrbitDiskMaintenanceAction" xml:space="preserve"><value>Otevřít údržbu dočasných souborů</value></data>
+  <data name="OrbitDiskHistoryWindow" xml:space="preserve"><value>{0:g} až {1:g}</value></data>
+  <data name="OrbitDiskRecommendationsEmpty" xml:space="preserve"><value>Aktuální měření nepodporují doporučení pro místo na disku.</value></data>
+  <data name="OrbitDiskIncidentsEmpty" xml:space="preserve"><value>V načteném přehledu není odpovídající incident kapacity.</value></data>
+  <data name="OrbitDiskIncidentsCount" xml:space="preserve"><value>V načteném přehledu odpovídá {0} incidentů kapacity.</value></data>
+  <data name="OrbitDiskRecommendationsCount" xml:space="preserve"><value>Podle aktuálních měření je dostupných {0} doporučení pro místo na disku.</value></data>
+  <data name="OrbitDiskHistoryHeading" xml:space="preserve"><value>Disková aktivita · posledních 24 hodin</value></data>
 </root>
