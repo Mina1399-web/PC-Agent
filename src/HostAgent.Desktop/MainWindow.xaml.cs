@@ -78,9 +78,11 @@ public partial class MainWindow:Window
                 && load is { TopRam.Count: <= 10, RamState: not null } ? load : null;
         };
         SubsystemView.LoadNetworkDiagnosticsAsync = ReadNetworkDiagnosticsForSnapshot;
+        SubsystemView.LoadDiskHistoryAsync = ReadOrbitDiskHistory;
         SubsystemView.IncidentEvidenceRequested = OpenRamIncidentEvidence;
         SubsystemView.GuidedActionRequested = OpenManagementArea;
         SubsystemView.NetworkToolsRequested = () => OpenManagementArea(WindowsArea.Network);
+        SubsystemView.DiskMaintenanceRequested = OpenGeneralMaintenance;
         Localization.Apply(this);
         InitializeDesign();
         ApplyDesktopMode();
@@ -455,10 +457,14 @@ public partial class MainWindow:Window
     }
 
     private void MaintenanceClick(object sender,RoutedEventArgs e)
+        => OpenGeneralMaintenance();
+
+    private void OpenGeneralMaintenance()
     {
         _maintenanceWindowOpen=true;
         try
         {
+            // No target volume: the dialog opens without auto-starting its preview.
             var window=new MaintenanceWindow(_controller,null,Localization,developerMode:()=>DeveloperFeaturesEnabled){Owner=this};
             OrbitTheme.ApplyToDialog(window, this);
             window.ShowDialog();

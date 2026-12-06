@@ -47,6 +47,13 @@ public partial class MainWindow
         RenderDiskHistory();
     }
 
+    private async Task<ViewDiskHistory?> ReadOrbitDiskHistory()
+    {
+        if (_closing.IsCancellationRequested) return null;
+        var response = await _controller.ReadAsync<ViewDiskHistory>("disk-history", new { group = "throughput" }, _closing.Token);
+        return !_closing.IsCancellationRequested && ValidDiskHistory(response, "throughput") ? response : null;
+    }
+
     private static bool ValidDiskHistory(ViewDiskHistory? history, string group)
     {
         if (history is not { BucketMinutes: 15, Series: { } series } ||

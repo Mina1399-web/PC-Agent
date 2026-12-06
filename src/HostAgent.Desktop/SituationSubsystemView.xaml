@@ -121,6 +121,30 @@
                                     Content="{DynamicResource Loc.OrbitNetworkOpenTools}" HorizontalAlignment="Left" Margin="0,8,0,0"
                                     Click="OpenNetworkTools"/>
                         </StackPanel>
+                        <StackPanel x:Name="DiskContent" Visibility="Collapsed" Margin="0,8,0,0">
+                            <TextBlock Text="{DynamicResource Loc.OrbitDiskCapacityHeading}" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="DiskCapacityText" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            <TextBlock Text="{DynamicResource Loc.OrbitDiskHistoryHeading}" FontWeight="SemiBold" Margin="0,12,0,4"/>
+                            <TextBlock x:Name="OrbitDiskHistoryScopeText" Text="{DynamicResource Loc.OrbitDiskHistoryHostScope}" TextWrapping="Wrap"
+                                       Style="{DynamicResource Caption}"/>
+                            <Canvas x:Name="OrbitDiskHistoryChart" Height="80" ClipToBounds="True"
+                                    AutomationProperties.Name="{DynamicResource Loc.OrbitDiskHistoryHeading}"
+                                    SizeChanged="OrbitDiskHistoryChartSizeChanged"/>
+                            <TextBlock x:Name="OrbitDiskHistoryText" TextWrapping="Wrap" Style="{DynamicResource Caption}"/>
+                            <TextBlock Text="{DynamicResource Loc.OrbitDiskHealthHeading}" FontWeight="SemiBold" Margin="0,12,0,4"/>
+                            <TextBlock x:Name="OrbitDiskHealthText" TextWrapping="Wrap"/>
+                            <TextBlock Text="{DynamicResource Loc.OrbitDiskIncidentsHeading}" FontWeight="SemiBold" Margin="0,12,0,4"/>
+                            <TextBlock x:Name="OrbitDiskIncidentsText" TextWrapping="Wrap" Style="{DynamicResource Caption}"/>
+                            <StackPanel x:Name="OrbitDiskIncidentLinks"/>
+                            <TextBlock Text="{DynamicResource Loc.OrbitDiskRecommendationsHeading}" FontWeight="SemiBold" Margin="0,12,0,4"/>
+                            <TextBlock x:Name="OrbitDiskRecommendationsText" TextWrapping="Wrap" Style="{DynamicResource Caption}"/>
+                            <StackPanel x:Name="OrbitDiskRecommendationLinks"/>
+                            <TextBlock Text="{DynamicResource Loc.OrbitDiskMaintenanceHeading}" FontWeight="SemiBold" Margin="0,12,0,4"/>
+                            <TextBlock x:Name="OrbitDiskMaintenanceHint" Text="{DynamicResource Loc.OrbitDiskMaintenanceHint}" TextWrapping="Wrap"
+                                       Style="{DynamicResource Caption}"/>
+                            <Button x:Name="OrbitDiskMaintenanceAction" Content="{DynamicResource Loc.OrbitDiskMaintenanceAction}"
+                                    HorizontalAlignment="Left" Margin="0,8,0,0" Click="OpenDiskMaintenance"/>
+                        </StackPanel>
                         <Button Content="{DynamicResource Loc.SubsystemCloseDetail}" Click="CloseDetail"
                                 HorizontalAlignment="Left" Margin="0,12,0,0"/>
                     </StackPanel>
