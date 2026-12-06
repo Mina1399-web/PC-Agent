@@ -1917,4 +1917,21 @@ Složka karantény: {1}</value></data>
   <data name="RamNoCurrentRecommendation" xml:space="preserve"><value>Aktuální měření toto doporučení nepodporuje.</value></data>
   <data name="RamNoSafeAction" xml:space="preserve"><value>Pro tuto situaci není dostupná bezpečná automatická akce.</value></data>
   <data name="RamOpenApps" xml:space="preserve"><value>Zkontrolovat využití aplikací</value></data>
+  <data name="OrbitNetworkCurrentHeading" xml:space="preserve"><value>Aktuální stav sítě</value></data>
+  <data name="OrbitNetworkProbesEnabled" xml:space="preserve"><value>Volitelné sondy byly při měření v {0} povolené.</value></data>
+  <data name="OrbitNetworkProbesDisabled" xml:space="preserve"><value>Volitelné sondy byly při měření v {0} vypnuté.</value></data>
+  <data name="OrbitNetworkProbeSettingsStale" xml:space="preserve"><value>Stav nastavení sond je zastaralý; naposledy zaznamenán v {0}.</value></data>
+  <data name="OrbitNetworkProbeSettingsUnknown" xml:space="preserve"><value>Stav nastavení sond není znám.</value></data>
+  <data name="OrbitNetworkIncidentsHeading" xml:space="preserve"><value>Související incidenty</value></data>
+  <data name="OrbitNetworkStoredIncidentsCount" xml:space="preserve"><value>Uložené incidenty se současnými síťovými kódy v načtených záznamech: {0}</value></data>
+  <data name="OrbitNetworkNoStoredIncidents" xml:space="preserve"><value>V načtených záznamech není incident se současným síťovým kódem.</value></data>
+  <data name="OrbitNetworkLegacyIncidentRecordsCount" xml:space="preserve"><value>Uložené záznamy se staršími síťovými kódy v načteném rozsahu: {0}</value></data>
+  <data name="OrbitNetworkNoLegacyIncidentRecords" xml:space="preserve"><value>V načteném rozsahu není záznam se starším síťovým kódem.</value></data>
+  <data name="OrbitNetworkIncidentsUnavailable" xml:space="preserve"><value>Uložená data síťových incidentů nejsou dostupná.</value></data>
+  <data name="OrbitNetworkOpenIncidentEvidence" xml:space="preserve"><value>Otevřít důkazy uloženého incidentu · {0} · {1}</value></data>
+  <data name="OrbitNetworkLimitsHeading" xml:space="preserve"><value>Dostupná data a omezení</value></data>
+  <data name="OrbitNetworkNoThroughputHistory" xml:space="preserve"><value>Propustnost stahování/odesílání ani její historie nejsou dostupné z ověřeného zdroje.</value></data>
+  <data name="OrbitNetworkLatestProbeSampleOnly" xml:space="preserve"><value>Tento detail čte pouze poslední uložený vzorek sond; historii sond nenačítá.</value></data>
+  <data name="OrbitNetworkOpenTools" xml:space="preserve"><value>Otevřít Nástroje pro volitelné sondy</value></data>
+  <data name="NetDetailIcmpAverageRtt" xml:space="preserve"><value>Průměrná odezva úspěšných odpovědí ICMP: {0:0.##} ms</value></data>
 </root>

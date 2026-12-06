@@ -98,6 +98,29 @@
                                     Content="{DynamicResource Loc.RamOpenApps}" HorizontalAlignment="Left" Margin="0,8,0,0"
                                     Click="OpenRamRecommendation"/>
                         </StackPanel>
+                        <StackPanel x:Name="NetworkContent" Visibility="Collapsed" Margin="0,8,0,0">
+                            <TextBlock x:Name="NetworkCurrentHeading" Text="{DynamicResource Loc.OrbitNetworkCurrentHeading}" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="NetworkCurrentText" TextWrapping="Wrap" Style="{DynamicResource Caption}" Margin="0,4,0,0"/>
+                            <TextBlock x:Name="NetworkProbeSettingsText" TextWrapping="Wrap" Style="{DynamicResource Caption}" Margin="0,4,0,0"/>
+                            <TextBlock x:Name="NetworkDiagnosticStateText" TextWrapping="Wrap" Style="{DynamicResource Caption}" Margin="0,4,0,0"/>
+                            <TextBlock x:Name="NetworkAdaptersHeading" Text="{DynamicResource Loc.NetDetailPassive}" FontWeight="SemiBold" Margin="0,12,0,4"/>
+                            <TextBlock x:Name="NetworkAdaptersText" TextWrapping="Wrap"/>
+                            <TextBlock Text="{DynamicResource Loc.NetDetailProbes}" FontWeight="SemiBold" Margin="0,12,0,4"/>
+                            <TextBlock x:Name="NetworkProbeHistoryLimitText" Text="{DynamicResource Loc.OrbitNetworkLatestProbeSampleOnly}" TextWrapping="Wrap" Style="{DynamicResource Caption}"/>
+                            <TextBlock Text="{DynamicResource Loc.NetDetailGatewayScope}" TextWrapping="Wrap" Style="{DynamicResource Caption}"/>
+                            <TextBlock x:Name="NetworkIcmpText" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            <TextBlock x:Name="NetworkDnsText" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            <TextBlock x:Name="NetworkIncidentsHeading" Text="{DynamicResource Loc.OrbitNetworkIncidentsHeading}" FontWeight="SemiBold" Margin="0,12,0,4"/>
+                            <TextBlock x:Name="NetworkCurrentIncidentsText" TextWrapping="Wrap" Style="{DynamicResource Caption}"/>
+                            <StackPanel x:Name="NetworkCurrentIncidentLinks"/>
+                            <TextBlock x:Name="NetworkHistoricalIncidentsText" TextWrapping="Wrap" Style="{DynamicResource Caption}" Margin="0,4,0,0"/>
+                            <StackPanel x:Name="NetworkHistoricalIncidentLinks"/>
+                            <TextBlock x:Name="NetworkLimitsHeading" Text="{DynamicResource Loc.OrbitNetworkLimitsHeading}" FontWeight="SemiBold" Margin="0,12,0,4"/>
+                            <TextBlock x:Name="NetworkThroughputLimitText" Text="{DynamicResource Loc.OrbitNetworkNoThroughputHistory}" TextWrapping="Wrap" Style="{DynamicResource Caption}"/>
+                            <Button x:Name="NetworkToolsAction" Visibility="Collapsed"
+                                    Content="{DynamicResource Loc.OrbitNetworkOpenTools}" HorizontalAlignment="Left" Margin="0,8,0,0"
+                                    Click="OpenNetworkTools"/>
+                        </StackPanel>
                         <Button Content="{DynamicResource Loc.SubsystemCloseDetail}" Click="CloseDetail"
                                 HorizontalAlignment="Left" Margin="0,12,0,0"/>
                     </StackPanel>

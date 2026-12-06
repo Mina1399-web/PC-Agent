@@ -33,12 +33,29 @@ public partial class SituationSubsystemView : UserControl
     private bool _ramHistoryLoaded;
     private ViewProcessLoad? _ramProcessLoad;
     private long _ramProcessRequestVersion;
+    private ViewNetworkDiagnostics? _networkDiagnostics;
+    private bool _networkDiagnosticsRequested, _networkDiagnosticsLoading;
+    private long _networkDiagnosticsRequestVersion;
+    private bool _canOpenNetworkTools;
     private Window? _layoutWindow;
     private ScrollViewer? _viewport;
 
     internal Func<DashboardSnapshot, Task<ViewProcessLoad?>>? LoadRamProcessLoadAsync { get; set; }
+    internal Func<DashboardSnapshot, Task<ViewNetworkDiagnostics?>>? LoadNetworkDiagnosticsAsync { get; set; }
     internal Action<string?>? IncidentEvidenceRequested { get; set; }
     internal Action<GuidedAction>? GuidedActionRequested { get; set; }
+    internal Action? NetworkToolsRequested { get; set; }
+
+    internal bool CanOpenNetworkTools
+    {
+        get => _canOpenNetworkTools;
+        set
+        {
+            _canOpenNetworkTools = value;
+            if (NetworkToolsAction is not null)
+                NetworkToolsAction.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
 
     public SituationSubsystemView()
     {
@@ -71,7 +88,17 @@ public partial class SituationSubsystemView : UserControl
     internal void Render(DashboardSnapshot? snapshot, DesktopLocalization localization, DateTimeOffset now)
     {
         var snapshotChanged = !ReferenceEquals(_snapshot, snapshot);
-        if (snapshotChanged) _ramProcessLoad = null;
+        if (snapshotChanged)
+        {
+            _ramProcessLoad = null;
+            if (_selected == Subsystem.Network)
+            {
+                _networkDiagnosticsRequestVersion++;
+                _networkDiagnostics = null;
+                _networkDiagnosticsRequested = false;
+                _networkDiagnosticsLoading = false;
+            }
+        }
         _snapshot = snapshot;
         _localization = localization;
         _now = now;
@@ -90,6 +117,7 @@ public partial class SituationSubsystemView : UserControl
         RenderCenter(localization);
         RenderSelection();
         if (snapshotChanged && _selected == Subsystem.Memory) RequestRamProcessLoad();
+        if (snapshotChanged && _selected == Subsystem.Network) RequestNetworkDiagnostics();
     }
 
     internal void SetRamHistory(ViewMetric[] points, bool loaded)
@@ -122,6 +150,7 @@ public partial class SituationSubsystemView : UserControl
     private void Open(Subsystem id, FrameworkElement opener, bool focusDetail = false)
     {
         if (_selected != id) _ramProcessRequestVersion++;
+        if (_selected != id) _networkDiagnosticsRequestVersion++;
         _selected = id;
         _opener = opener;
         SyncChoices();
@@ -130,6 +159,7 @@ public partial class SituationSubsystemView : UserControl
         Detail.Visibility = Visibility.Visible;
         ArrangeLayout();
         if (id == Subsystem.Memory) RequestRamProcessLoad();
+        if (id == Subsystem.Network) RequestNetworkDiagnostics();
         if (focusDetail)
         {
             Detail.UpdateLayout();
@@ -157,6 +187,7 @@ public partial class SituationSubsystemView : UserControl
     private void CollapseDetail(bool restoreFromComponent = false)
     {
         var restoreFocus = restoreFromComponent || Detail.IsKeyboardFocusWithin;
+        _networkDiagnosticsRequestVersion++;
         SetDetailToggle(false);
         var visibleChoices = Map.Visibility == Visibility.Visible ? _mapButtons : _listButtons;
         if (restoreFocus && !(_opener is { IsVisible: true, IsEnabled: true } && _opener.Focus())
@@ -285,7 +316,8 @@ public partial class SituationSubsystemView : UserControl
         if (_localization is not { } loc) return;
         DetailTitle.Text = Label(_selected, loc);
         RamContent.Visibility = _selected == Subsystem.Memory ? Visibility.Visible : Visibility.Collapsed;
-        DetailValue.Visibility = _selected == Subsystem.Memory ? Visibility.Collapsed : Visibility.Visible;
+        NetworkContent.Visibility = _selected == Subsystem.Network ? Visibility.Visible : Visibility.Collapsed;
+        DetailValue.Visibility = _selected is Subsystem.Memory or Subsystem.Network ? Visibility.Collapsed : Visibility.Visible;
         if (_selected == Subsystem.Memory)
         {
             var ramReading = ReadArea(Subsystem.Memory, loc);
@@ -304,11 +336,174 @@ public partial class SituationSubsystemView : UserControl
                 + "\n" + loc.Text("WinToolServices") + " · " + (services.Value ?? loc.Text("SubsystemNoCurrentValue"));
             return;
         }
+        if (_selected == Subsystem.Network)
+        {
+            var networkReading = ReadArea(Subsystem.Network, loc);
+            DetailStatus.Text = DataTrustDisplay.Describe(loc, networkReading.State);
+            NetworkCurrentText.Text = networkReading.Value ?? loc.Text("SubsystemNoCurrentValue");
+            RenderNetworkDetails();
+            return;
+        }
 
         var reading = ReadArea(_selected, loc);
         DetailStatus.Text = DataTrustDisplay.Describe(loc, reading.State);
         DetailValue.Text = reading.Value ?? loc.Text("SubsystemNoCurrentValue");
     }
+
+    private void RequestNetworkDiagnostics()
+    {
+        var load = LoadNetworkDiagnosticsAsync;
+        var snapshot = _snapshot;
+        if (_selected != Subsystem.Network || snapshot is null || load is null)
+        {
+            if (_selected == Subsystem.Network)
+            {
+                _networkDiagnosticsRequested = true;
+                _networkDiagnosticsLoading = false;
+                _networkDiagnostics = null;
+                RenderNetworkDetails();
+            }
+            return;
+        }
+
+        var version = ++_networkDiagnosticsRequestVersion;
+        _networkDiagnosticsRequested = _networkDiagnosticsLoading = true;
+        _networkDiagnostics = null;
+        RenderNetworkDetails();
+        _ = LoadNetworkDiagnosticsCore(load, snapshot, version);
+    }
+
+    private async Task LoadNetworkDiagnosticsCore(Func<DashboardSnapshot, Task<ViewNetworkDiagnostics?>> load,
+        DashboardSnapshot snapshot, long version)
+    {
+        ViewNetworkDiagnostics? value;
+        try { value = await load(snapshot); }
+        catch { value = null; }
+        if (version != _networkDiagnosticsRequestVersion || _selected != Subsystem.Network
+            || !ReferenceEquals(snapshot, _snapshot)) return;
+        _networkDiagnostics = value;
+        _networkDiagnosticsLoading = false;
+        RenderNetworkDetails();
+    }
+
+    private void RenderNetworkDetails()
+    {
+        if (_localization is not { } loc || _selected != Subsystem.Network) return;
+        var now = _now;
+        var checks = _snapshot?.NetworkChecks;
+        var checksState = checks is null ? null : CurrentState(new ViewDataState("network", checks.AtUtc,
+            checks.Enabled ? "available" : "partial", checks.Enabled ? null : "probe_disabled"), now);
+        NetworkProbeSettingsText.Text = checksState?.Status switch
+        {
+            "available" => loc.Text("OrbitNetworkProbesEnabled", checks!.AtUtc.ToLocalTime().ToString("G", loc.Culture)),
+            "partial" => loc.Text("OrbitNetworkProbesDisabled", checks!.AtUtc.ToLocalTime().ToString("G", loc.Culture)),
+            "stale" => loc.Text("OrbitNetworkProbeSettingsStale", checks!.AtUtc.ToLocalTime().ToString("G", loc.Culture)),
+            "unavailable" => DataTrustDisplay.Describe(loc, checksState),
+            _ => loc.Text("OrbitNetworkProbeSettingsUnknown")
+        };
+        NetworkDiagnosticStateText.Text = !_networkDiagnosticsRequested
+            ? loc.Text("DataTrustWaiting")
+            : _networkDiagnosticsLoading
+                ? loc.Text("NetDetailLoading")
+                : _networkDiagnostics is null
+                    ? loc.Text("NetDetailUnavailable")
+                    : DataTrustDisplay.Describe(loc, CurrentState(_networkDiagnostics.Configuration, now));
+
+        var report = _networkDiagnostics;
+        var configuration = CurrentState(report?.Configuration, now);
+        if (report is null || configuration?.Status is not ("available" or "partial"))
+            NetworkAdaptersText.Text = loc.Text("SubsystemNoCurrentValue");
+        else if (report.Adapters.Count == 0 && configuration.Status == "available")
+            NetworkAdaptersText.Text = loc.Text("NetDetailEmpty");
+        else if (report.Adapters.Count == 0)
+            NetworkAdaptersText.Text = loc.Text("SubsystemNoCurrentValue");
+        else
+        {
+            var lines = new List<string>();
+            for (var index = 0; index < report.Adapters.Count; index++)
+            {
+                var adapter = report.Adapters[index];
+                var status = adapter.Status switch
+                {
+                    "Up" => "NetDetailUp", "Down" or "LowerLayerDown" => "NetDetailDown",
+                    "Dormant" => "NetDetailDormant", "Testing" => "NetDetailTesting",
+                    "NotPresent" => "NetDetailAbsent", _ => "DataTrustUnknown"
+                };
+                lines.Add(loc.Text("NetDetailAdapter", index + 1, loc.Text(status), Count(adapter.GatewayCount), Count(adapter.DnsCount)));
+                lines.Add(loc.Text("NetDetailAddressFamilies", Count(adapter.Ipv4GatewayCount), Count(adapter.Ipv6GatewayCount),
+                    Count(adapter.Ipv4DnsCount), Count(adapter.Ipv6DnsCount)));
+            }
+            if (report.AdapterLimitReached) lines.Add(loc.Text("NetDetailLimited"));
+            NetworkAdaptersText.Text = string.Join("\n", lines);
+        }
+
+        var gateway = report?.Probes.FirstOrDefault(probe => probe.Kind == "Gateway");
+        var internet = report?.Probes.FirstOrDefault(probe => probe.Kind == "InternetIp");
+        NetworkIcmpText.Text = FormatProbe(gateway, "NetDetailGateway", icmp: true) + "\n"
+            + FormatProbe(internet, "NetDetailInternet", icmp: true);
+        NetworkDnsText.Text = FormatProbe(report?.Probes.FirstOrDefault(probe => probe.Kind == "DnsResolution"),
+            "NetDetailDns", icmp: false);
+
+        var incidentSnapshot = _snapshot;
+        var incidents = incidentSnapshot?.Incidents.Where(item => item.AtUtc <= now).OrderByDescending(item => item.AtUtc).ToArray() ?? [];
+        var currentCodes = new HashSet<string>(StringComparer.Ordinal)
+            { "gateway_failure", "dns_failure", "internet_connectivity_failure" };
+        var historicalCodes = new HashSet<string>(StringComparer.Ordinal)
+            { "gateway_unreachable", "dns_resolution_failure", "internet_unreachable", "network_unavailable" };
+        var currentIncidents = incidents.Where(item => currentCodes.Contains(item.Code)).ToArray();
+        var historicalIncidents = incidents.Where(item => historicalCodes.Contains(item.Code)).ToArray();
+        NetworkCurrentIncidentsText.Text = incidentSnapshot is null ? loc.Text("OrbitNetworkIncidentsUnavailable")
+            : loc.Text(currentIncidents.Length == 0
+                ? "OrbitNetworkNoStoredIncidents" : "OrbitNetworkStoredIncidentsCount", currentIncidents.Length);
+        NetworkHistoricalIncidentsText.Text = incidentSnapshot is null ? loc.Text("OrbitNetworkIncidentsUnavailable")
+            : loc.Text(historicalIncidents.Length == 0
+                ? "OrbitNetworkNoLegacyIncidentRecords" : "OrbitNetworkLegacyIncidentRecordsCount", historicalIncidents.Length);
+        NetworkCurrentIncidentLinks.Children.Clear();
+        NetworkHistoricalIncidentLinks.Children.Clear();
+        foreach (var incident in currentIncidents)
+            AddIncidentLink(incident, NetworkCurrentIncidentLinks, "OrbitNetworkOpenIncidentEvidence");
+        foreach (var incident in historicalIncidents)
+            AddIncidentLink(incident, NetworkHistoricalIncidentLinks, "OrbitNetworkOpenIncidentEvidence");
+
+        void AddIncidentLink(ViewIncident incident, Panel parent, string label)
+        {
+            var button = new Button
+            {
+                Content = loc.Text(label, incident.AtUtc.ToLocalTime().ToString("G", loc.Culture),
+                    TechnicalText.Format(incident.Severity, loc.Culture)),
+                Tag = incident.Id,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(0, 4, 0, 0)
+            };
+            button.Click += (_, _) => IncidentEvidenceRequested?.Invoke(button.Tag as string);
+            parent.Children.Add(button);
+        }
+        NetworkToolsAction.Visibility = CanOpenNetworkTools ? Visibility.Visible : Visibility.Collapsed;
+
+        string Count(int? count) => count is >= 0 ? count.Value.ToString(loc.Culture) : loc.Text("DataTrustUnknown");
+
+        string FormatProbe(ViewNetworkDiagnosticProbe? probe, string label, bool icmp)
+        {
+            if (probe is null) return loc.Text(label) + "\n" + loc.Text("NetDetailUnavailable");
+            var state = CurrentState(probe.State, now);
+            var text = loc.Text(label) + "\n" + DataTrustDisplay.Describe(loc, state);
+            var reason = state?.Reason switch
+            {
+                "probe_disabled" => "NetDetailDisabled", "gateway_missing" => "NetDetailNoGateway",
+                "response_loss" => "NetDetailPartialResponse", "read_timeout" => "NetDetailTimeout", _ => null
+            };
+            if (reason is not null) text += "\n" + loc.Text(reason);
+            if (probe.Milliseconds is >= 0 and < double.PositiveInfinity
+                && state?.Status is ("available" or "partial"))
+                text += "\n" + loc.Text(icmp ? "NetDetailIcmpAverageRtt" : "NetDetailElapsed", probe.Milliseconds.Value);
+            if (icmp && probe.PacketLossPercent is >= 0 and <= 100
+                && state?.AtUtc is { } at && ViewFreshness.IsFresh(at, now))
+                text += "\n" + loc.Text("NetDetailLoss", probe.PacketLossPercent.Value);
+            return text;
+        }
+    }
+
+    private void OpenNetworkTools(object sender, RoutedEventArgs e) => NetworkToolsRequested?.Invoke();
 
     private void RequestRamProcessLoad()
     {
