@@ -841,7 +841,7 @@ public sealed class SituationSubsystemViewTests
             window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
             Assert.Equal(Visibility.Visible, Find<StackPanel>(view, "NetworkContent").Visibility);
             Assert.Equal(Visibility.Collapsed, Find<StackPanel>(view, "DiskContent").Visibility);
-            Assert.Equal(loc.Text("SubsystemNoCurrentValue"), Text(view, "NetworkCurrentText"));
+            Assert.Equal(loc.Text("NetworkActiveAdaptersThisDoesNotVerifyInternetAccess", 0), Text(view, "NetworkCurrentText"));
         }
         finally { window.Close(); }
     });
