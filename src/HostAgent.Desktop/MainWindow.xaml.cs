@@ -199,7 +199,7 @@ public partial class MainWindow:Window
         if(mode==DesktopMode.Standard)
         {
             WindowsDiagnosis.Text="";WindowsActionStatus.Text="";
-            DashboardTabs.Focus();
+            RouteTitleText.Focus();
         }
         ApplyDesktopMode();
         RenderTriage(_renderedView);
@@ -824,7 +824,8 @@ public partial class MainWindow:Window
         NavigateTo(DesktopRoute.WindowsTools,focus:false);
         WindowsInventoryArea.SelectedItem=WindowsInventoryArea.Items.OfType<ComboBoxItem>()
             .FirstOrDefault(item=>string.Equals(item.Tag as string,area.ToString(),StringComparison.Ordinal));
-        WindowsAdministrationTab.Focus();
+        Dispatcher.BeginInvoke(new Action(() => WindowsInventoryArea.Focus()),
+            System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     private void StorageClick(object sender,RoutedEventArgs e)=>OpenManagementArea(WindowsArea.Disks);
