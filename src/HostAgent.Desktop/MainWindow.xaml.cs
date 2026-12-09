@@ -83,6 +83,10 @@ public partial class MainWindow:Window
         SubsystemView.GuidedActionRequested = OpenManagementArea;
         SubsystemView.NetworkToolsRequested = () => OpenManagementArea(WindowsArea.Network);
         SubsystemView.DiskMaintenanceRequested = OpenGeneralMaintenance;
+        SubsystemView.OrbitCenterRequested = route => NavigateTo(route);
+        SubsystemView.WindowsAreaRequested = OpenManagementArea;
+        SubsystemView.HardwareManagementRequested = OpenHardwareDetails;
+        SubsystemView.SecurityDetailsRequested = OpenSecurityDetails;
         Localization.Apply(this);
         InitializeDesign();
         ApplyDesktopMode();
@@ -125,6 +129,7 @@ public partial class MainWindow:Window
     private void LanguageChanged(object? sender, EventArgs e)
     {
         Localization.Apply(this);
+        UpdateShellNavigation();
         UpdateDesktopModeControls();
         UpdateThemeLabel();
         LanguageChoice.SelectedValue=Localization.LanguageCode;
@@ -837,6 +842,7 @@ public partial class MainWindow:Window
         {
             if(DashboardTabs.SelectedItem is not TabItem selectedTab)return;
             var selected=selectedTab.Tag as DesktopRoute?;
+            UpdateShellNavigation(selected);
             if(!DesktopModePolicy.CanNavigateTo(selected,_desktopMode))
             {NavigateTo(_lastStandardTab,focus:false);return;}
             if(selected is {} named && !DesktopModePolicy.IsDeveloperTab(named))_lastStandardTab=named;

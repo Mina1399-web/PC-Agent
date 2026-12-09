@@ -1963,4 +1963,15 @@ Složka karantény: {1}</value></data>
   <data name="OrbitDiskIncidentsCount" xml:space="preserve"><value>V načteném přehledu odpovídá {0} incidentů kapacity.</value></data>
   <data name="OrbitDiskRecommendationsCount" xml:space="preserve"><value>Podle aktuálních měření je dostupných {0} doporučení pro místo na disku.</value></data>
   <data name="OrbitDiskHistoryHeading" xml:space="preserve"><value>Disková aktivita · posledních 24 hodin</value></data>
+  <data name="OrbitCenterTitle" xml:space="preserve"><value>Centrum událostí a doporučení</value></data>
+  <data name="OrbitCenterIncidents" xml:space="preserve"><value>Události a důkazy</value></data>
+  <data name="OrbitCenterRecommendations" xml:space="preserve"><value>Doporučení</value></data>
+  <data name="OrbitOpenProcessesManagement" xml:space="preserve"><value>Otevřít přehled procesů</value></data>
+  <data name="OrbitOpenHardwareManagement" xml:space="preserve"><value>Otevřít inventář hardwaru</value></data>
+  <data name="OrbitOpenApplications" xml:space="preserve"><value>Otevřít aplikace a nainstalovaný software</value></data>
+  <data name="OrbitOpenStartup" xml:space="preserve"><value>Otevřít položky po spuštění</value></data>
+  <data name="OrbitOpenSecurityDetails" xml:space="preserve"><value>Otevřít stav zabezpečení</value></data>
+  <data name="OrbitOpenServices" xml:space="preserve"><value>Otevřít služby</value></data>
+  <data name="OrbitOpenStorageInventory" xml:space="preserve"><value>Otevřít přehled disků</value></data>
+  <data name="OrbitOpenWindowsEvents" xml:space="preserve"><value>Otevřít protokol událostí Windows</value></data>
 </root>
