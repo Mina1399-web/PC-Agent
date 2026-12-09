@@ -60,7 +60,11 @@ public partial class MainWindow
         if (!DesktopModePolicy.CanNavigateTo(route, _desktopMode) || FindTab(route) is not {} tab) return;
         DashboardTabs.SelectedItem = tab;
         UpdateShellNavigation(route);
-        if (focus) tab.Focus();
+        if (focus)
+        {
+            Dispatcher.BeginInvoke(new Action(() => RouteTitleText.Focus()),
+                System.Windows.Threading.DispatcherPriority.Loaded);
+        }
     }
 
     private void UpdateShellNavigation(DesktopRoute? route = null)
