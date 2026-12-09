@@ -91,6 +91,7 @@
   </StackPanel>
     <TabControl x:Name="DashboardTabs" SelectionChanged="WindowsDashboardTabChanged" Grid.Row="1" Background="Transparent" BorderThickness="0" TabStripPlacement="Top">
    <TabControl.Template><ControlTemplate TargetType="TabControl"><Grid>
+       <TabPanel x:Name="HeaderPanel" IsItemsHost="True" Height="0" Opacity="0" IsHitTestVisible="False" Panel.ZIndex="-1"/>
       <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" Margin="24,4,24,20"/>
     </Grid></ControlTemplate></TabControl.Template>
     <TabItem AutomationProperties.Name="{DynamicResource Loc.DesignNavSituation}" Tag="{x:Static local:DesktopRoute.Situation}">
