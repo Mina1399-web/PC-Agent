@@ -1966,4 +1966,15 @@ Quarantine folder: {1}</value></data>
   <data name="OrbitDiskIncidentsCount" xml:space="preserve"><value>{0} matching capacity incident(s) in the loaded overview.</value></data>
   <data name="OrbitDiskRecommendationsCount" xml:space="preserve"><value>{0} disk-space recommendation(s) based on current measurements.</value></data>
   <data name="OrbitDiskHistoryHeading" xml:space="preserve"><value>Disk activity · last 24 hours</value></data>
+  <data name="OrbitCenterTitle" xml:space="preserve"><value>Orbit center</value></data>
+  <data name="OrbitCenterIncidents" xml:space="preserve"><value>Incidents and evidence</value></data>
+  <data name="OrbitCenterRecommendations" xml:space="preserve"><value>Recommendations</value></data>
+  <data name="OrbitOpenProcessesManagement" xml:space="preserve"><value>Open process list</value></data>
+  <data name="OrbitOpenHardwareManagement" xml:space="preserve"><value>Open hardware inventory</value></data>
+  <data name="OrbitOpenApplications" xml:space="preserve"><value>Open applications and installed software</value></data>
+  <data name="OrbitOpenStartup" xml:space="preserve"><value>Open startup items</value></data>
+  <data name="OrbitOpenSecurityDetails" xml:space="preserve"><value>Open security status</value></data>
+  <data name="OrbitOpenServices" xml:space="preserve"><value>Open services</value></data>
+  <data name="OrbitOpenStorageInventory" xml:space="preserve"><value>Open disk inventory</value></data>
+  <data name="OrbitOpenWindowsEvents" xml:space="preserve"><value>Open Windows event log</value></data>
 </root>

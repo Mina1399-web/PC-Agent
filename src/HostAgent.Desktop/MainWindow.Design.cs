@@ -12,26 +12,14 @@ public partial class MainWindow
 {
     private bool _darkTheme;
     private string? _triageIncidentId;
-    private static readonly DesktopRoute[] ShortcutRoutes =
-    [DesktopRoute.Situation, DesktopRoute.Events, DesktopRoute.Recommendations, DesktopRoute.System, DesktopRoute.Maintenance, DesktopRoute.WindowsTools];
 
     private void InitializeDesign()
     {
         PreviewKeyDown += DesignKeyDown;
-        SizeChanged += (_, _) => UpdateDesignLayout();
-        Loaded += (_, _) => UpdateDesignLayout();
         OperationChoice.SelectionChanged += (_, _) => UpdateProcessFields();
         UpdateProcessFields();
         UpdateThemeLabel();
         SubsystemView.Render(null, Localization, DateTimeOffset.UtcNow);
-    }
-
-    private void UpdateDesignLayout()
-    {
-        // Keep all six named destinations visible on short desktop displays. The
-        // same approval explanation remains in the status banner and at every action.
-        if (DashboardTabs.Template.FindName("NavigationFooter", DashboardTabs) is Border footer)
-            footer.Visibility = ActualHeight < 700 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void DesignKeyDown(object sender, KeyEventArgs e)
@@ -41,9 +29,14 @@ public partial class MainWindow
             RefreshClick(sender, e);
             e.Handled = true;
         }
-        else if (RouteForShortcut(e.Key, Keyboard.Modifiers) is {} route)
+        else if (IsLegacyTabShortcut(e.Key, Keyboard.Modifiers))
         {
-            NavigateTo(route);
+            e.Handled = true;
+        }
+        else if (OrbitAreaForShortcut(e.Key, Keyboard.Modifiers) is {} area)
+        {
+            NavigateTo(DesktopRoute.Situation, focus: false);
+            SubsystemView.SelectOrbitArea(area);
             e.Handled = true;
         }
     }
@@ -51,9 +44,13 @@ public partial class MainWindow
     internal static bool IsRefreshShortcut(Key key, ModifierKeys modifiers) =>
         key == Key.F5 && modifiers == ModifierKeys.None;
 
-    internal static DesktopRoute? RouteForShortcut(Key key, ModifierKeys modifiers) =>
-        modifiers == ModifierKeys.Control && key >= Key.D1 && key <= Key.D6
-            ? ShortcutRoutes[(int)key - (int)Key.D1] : null;
+    internal static bool IsLegacyTabShortcut(Key key, ModifierKeys modifiers) =>
+        key == Key.Tab &&
+        (modifiers == ModifierKeys.Control || modifiers == (ModifierKeys.Control | ModifierKeys.Shift));
+
+    internal static int? OrbitAreaForShortcut(Key key, ModifierKeys modifiers) =>
+        modifiers == ModifierKeys.Control && key >= Key.D1 && key <= Key.D8
+            ? (int)key - (int)Key.D1 : null;
 
     private TabItem? FindTab(DesktopRoute route) =>
         DashboardTabs.Items.OfType<TabItem>().FirstOrDefault(tab => Equals(tab.Tag, route));
@@ -62,7 +59,48 @@ public partial class MainWindow
     {
         if (!DesktopModePolicy.CanNavigateTo(route, _desktopMode) || FindTab(route) is not {} tab) return;
         DashboardTabs.SelectedItem = tab;
-        if (focus) tab.Focus();
+        UpdateShellNavigation(route);
+        if (focus && route != DesktopRoute.Situation)
+        {
+            Dispatcher.BeginInvoke(new Action(() => RouteTitleText.Focus()),
+                System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+    }
+
+    private void UpdateShellNavigation(DesktopRoute? route = null)
+    {
+        route ??= (DashboardTabs.SelectedItem as TabItem)?.Tag as DesktopRoute?;
+        if (route is null) return;
+        OrbitHomeButton.Visibility = route == DesktopRoute.Situation ? Visibility.Collapsed : Visibility.Visible;
+        RouteTitleText.Text = T(route.Value switch
+        {
+            DesktopRoute.Situation => "DesignNavSituation",
+            DesktopRoute.Events or DesktopRoute.Recommendations => "OrbitCenterTitle",
+            DesktopRoute.System => "OrbitAreaSecurityAndSystem",
+            DesktopRoute.Maintenance => "DesignNavMaintenance",
+            DesktopRoute.WindowsTools => "WinAdminTitle",
+            _ => "DesignNavSituation"
+        });
+    }
+
+    private void OrbitHomeClick(object sender, RoutedEventArgs e)
+    {
+        NavigateTo(DesktopRoute.Situation);
+        SubsystemView.FocusSelectedArea();
+    }
+
+    private void OpenHardwareDetails() => NavigateToSystemAndFocus(HardwareInventoryRead);
+
+    private void OpenSecurityDetails() => NavigateToSystemAndFocus(DefenderStatusText);
+
+    private void NavigateToSystemAndFocus(FrameworkElement target)
+    {
+        NavigateTo(DesktopRoute.System, focus: false);
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            target.BringIntoView();
+            target.Focus();
+        }), System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     private void TriageActionClick(object sender, RoutedEventArgs e)

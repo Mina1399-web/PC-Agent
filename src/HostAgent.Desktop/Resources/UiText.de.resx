@@ -1963,4 +1963,15 @@ Quarantäneordner: {1}</value></data>
   <data name="OrbitDiskIncidentsCount" xml:space="preserve"><value>{0} passende Kapazitätsvorfälle in der geladenen Übersicht.</value></data>
   <data name="OrbitDiskRecommendationsCount" xml:space="preserve"><value>{0} Empfehlungen zum Speicherplatz basierend auf aktuellen Messungen.</value></data>
   <data name="OrbitDiskHistoryHeading" xml:space="preserve"><value>Datenträgeraktivität · letzte 24 Stunden</value></data>
+  <data name="OrbitCenterTitle" xml:space="preserve"><value>Orbit-Zentrale</value></data>
+  <data name="OrbitCenterIncidents" xml:space="preserve"><value>Vorfälle und Nachweise</value></data>
+  <data name="OrbitCenterRecommendations" xml:space="preserve"><value>Empfehlungen</value></data>
+  <data name="OrbitOpenProcessesManagement" xml:space="preserve"><value>Prozessliste öffnen</value></data>
+  <data name="OrbitOpenHardwareManagement" xml:space="preserve"><value>Hardwareinventar öffnen</value></data>
+  <data name="OrbitOpenApplications" xml:space="preserve"><value>Apps und installierte Software öffnen</value></data>
+  <data name="OrbitOpenStartup" xml:space="preserve"><value>Autostart-Einträge öffnen</value></data>
+  <data name="OrbitOpenSecurityDetails" xml:space="preserve"><value>Sicherheitsstatus öffnen</value></data>
+  <data name="OrbitOpenServices" xml:space="preserve"><value>Dienste öffnen</value></data>
+  <data name="OrbitOpenStorageInventory" xml:space="preserve"><value>Laufwerksübersicht öffnen</value></data>
+  <data name="OrbitOpenWindowsEvents" xml:space="preserve"><value>Windows-Ereignisprotokoll öffnen</value></data>
 </root>

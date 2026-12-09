@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
@@ -19,6 +20,61 @@ public sealed class SituationSubsystemViewTests
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 21, 12, 0, 0, TimeSpan.Zero);
     private static readonly ViewDataState Available = new("collector", Now, "available", null);
+
+    [Fact]
+    public Task Orbit_center_and_topic_actions_route_only_to_their_existing_destinations() =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = TestLocalization.CzechStandard();
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                window.Show();
+                view.Render(Snapshot(), loc, Now);
+                window.UpdateLayout();
+                var centerRoutes = new List<DesktopRoute>();
+                var windowsAreas = new List<WindowsArea>();
+                var hardwareRequested = false;
+                var securityRequested = false;
+                var maintenanceRequested = false;
+                view.OrbitCenterRequested = centerRoutes.Add;
+                view.WindowsAreaRequested = windowsAreas.Add;
+                view.HardwareManagementRequested = () => hardwareRequested = true;
+                view.SecurityDetailsRequested = () => securityRequested = true;
+                view.DiskMaintenanceRequested = () => maintenanceRequested = true;
+
+                Find<Button>(view, "OrbitCenterIncidentsAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Find<Button>(view, "OrbitCenterRecommendationsAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Equal(new[] { DesktopRoute.Events, DesktopRoute.Recommendations }, centerRoutes);
+
+                Choices(view, "SubsystemList")[5].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Equal(Visibility.Visible, Find<Button>(view, "ProcessesManagementAction").Visibility);
+                Find<Button>(view, "ProcessesManagementAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Find<Button>(view, "ServicesManagementAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Find<Button>(view, "ApplicationsManagementAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Find<Button>(view, "StartupManagementAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Equal(new[] { WindowsArea.Processes, WindowsArea.Services, WindowsArea.Applications, WindowsArea.Startup }, windowsAreas);
+
+                Choices(view, "SubsystemList")[3].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Find<Button>(view, "OrbitStorageInventoryAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Find<Button>(view, "OrbitDiskMaintenanceAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Equal(WindowsArea.Disks, windowsAreas[^1]);
+                Assert.True(maintenanceRequested);
+
+                Choices(view, "SubsystemList")[2].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Find<Button>(view, "HardwareManagementAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Choices(view, "SubsystemList")[7].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Find<Button>(view, "SecurityManagementAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Find<Button>(view, "WindowsEventsManagementAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Equal(WindowsArea.Events, windowsAreas[^1]);
+                Assert.True(hardwareRequested);
+                Assert.True(securityRequested);
+            }
+            finally { window.Close(); }
+        });
 
     [Theory]
     [InlineData(900)]

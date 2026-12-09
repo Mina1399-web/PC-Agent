@@ -50,6 +50,10 @@ public partial class SituationSubsystemView : UserControl
     internal Action<GuidedAction>? GuidedActionRequested { get; set; }
     internal Action? NetworkToolsRequested { get; set; }
     internal Action? DiskMaintenanceRequested { get; set; }
+    internal Action<DesktopRoute>? OrbitCenterRequested { get; set; }
+    internal Action<WindowsArea>? WindowsAreaRequested { get; set; }
+    internal Action? HardwareManagementRequested { get; set; }
+    internal Action? SecurityDetailsRequested { get; set; }
 
     internal bool CanOpenNetworkTools
     {
@@ -70,6 +74,32 @@ public partial class SituationSubsystemView : UserControl
         _listButtons = CreateChoices(SubsystemList, map: false);
         SyncChoices();
     }
+
+    internal void SelectOrbitArea(int index)
+    {
+        if (index < 0 || index >= _mapButtons.Length) return;
+        var choices = Map.Visibility == Visibility.Visible ? _mapButtons : _listButtons;
+        Open((Subsystem)index, choices[index], focusDetail: true);
+    }
+
+    internal void FocusSelectedArea()
+    {
+        var choices = Map.Visibility == Visibility.Visible ? _mapButtons : _listButtons;
+        if (choices.Length > (int)_selected) choices[(int)_selected].Focus();
+    }
+
+    private void OpenOrbitCenterIncidents(object sender, RoutedEventArgs e) =>
+        OrbitCenterRequested?.Invoke(DesktopRoute.Events);
+
+    private void OpenOrbitCenterRecommendations(object sender, RoutedEventArgs e) =>
+        OrbitCenterRequested?.Invoke(DesktopRoute.Recommendations);
+
+    private void OpenProcessesManagement(object sender, RoutedEventArgs e) => WindowsAreaRequested?.Invoke(WindowsArea.Processes);
+    private void OpenServicesManagement(object sender, RoutedEventArgs e) => WindowsAreaRequested?.Invoke(WindowsArea.Services);
+    private void OpenApplicationsManagement(object sender, RoutedEventArgs e) => WindowsAreaRequested?.Invoke(WindowsArea.Applications);
+    private void OpenStartupManagement(object sender, RoutedEventArgs e) => WindowsAreaRequested?.Invoke(WindowsArea.Startup);
+    private void OpenHardwareManagement(object sender, RoutedEventArgs e) => HardwareManagementRequested?.Invoke();
+    private void OpenSecurityDetails(object sender, RoutedEventArgs e) => SecurityDetailsRequested?.Invoke();
 
     private RadioButton[] CreateChoices(Panel panel, bool map) =>
         Enum.GetValues<Subsystem>().Select(id =>
@@ -333,6 +363,11 @@ public partial class SituationSubsystemView : UserControl
     {
         if (_localization is not { } loc) return;
         DetailTitle.Text = Label(_selected, loc);
+        ProcessesManagementAction.Visibility = _selected == Subsystem.Processes ? Visibility.Visible : Visibility.Collapsed;
+        ServicesManagementAction.Visibility = ApplicationsManagementAction.Visibility = StartupManagementAction.Visibility = ProcessesManagementAction.Visibility;
+        HardwareManagementAction.Visibility = _selected is Subsystem.Gpu or Subsystem.Hardware ? Visibility.Visible : Visibility.Collapsed;
+        SecurityManagementAction.Visibility = _selected == Subsystem.Security ? Visibility.Visible : Visibility.Collapsed;
+        WindowsEventsManagementAction.Visibility = _selected == Subsystem.Security ? Visibility.Visible : Visibility.Collapsed;
         RamContent.Visibility = _selected == Subsystem.Memory ? Visibility.Visible : Visibility.Collapsed;
         NetworkContent.Visibility = _selected == Subsystem.Network ? Visibility.Visible : Visibility.Collapsed;
         DiskContent.Visibility = _selected == Subsystem.Disks ? Visibility.Visible : Visibility.Collapsed;
@@ -773,6 +808,8 @@ public partial class SituationSubsystemView : UserControl
     }
 
     private void OpenDiskMaintenance(object sender, RoutedEventArgs e) => DiskMaintenanceRequested?.Invoke();
+    private void OpenStorageInventory(object sender, RoutedEventArgs e) => WindowsAreaRequested?.Invoke(WindowsArea.Disks);
+    private void OpenWindowsEvents(object sender, RoutedEventArgs e) => WindowsAreaRequested?.Invoke(WindowsArea.Events);
 
     private void OrbitDiskHistoryChartSizeChanged(object sender, SizeChangedEventArgs e) => RenderOrbitDiskHistoryChart();
 

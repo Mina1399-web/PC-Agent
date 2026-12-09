@@ -7,16 +7,18 @@ namespace HostAgent.Desktop.Tests;
 public sealed class DesktopModePolicyTests
 {
     [Theory]
-    [InlineData(Key.D1, DesktopRoute.Situation)]
-    [InlineData(Key.D2, DesktopRoute.Events)]
-    [InlineData(Key.D3, DesktopRoute.Recommendations)]
-    [InlineData(Key.D4, DesktopRoute.System)]
-    [InlineData(Key.D5, DesktopRoute.Maintenance)]
-    [InlineData(Key.D6, DesktopRoute.WindowsTools)]
-    public void Control_digit_routes_are_independent_of_tab_order(Key key, DesktopRoute route)
+    [InlineData(Key.D1, 0)]
+    [InlineData(Key.D2, 1)]
+    [InlineData(Key.D3, 2)]
+    [InlineData(Key.D4, 3)]
+    [InlineData(Key.D5, 4)]
+    [InlineData(Key.D6, 5)]
+    [InlineData(Key.D7, 6)]
+    [InlineData(Key.D8, 7)]
+    public void Control_digit_selects_orbit_areas_in_map_order(Key key, int areaIndex)
     {
-        Assert.Equal<DesktopRoute?>(route, MainWindow.RouteForShortcut(key, ModifierKeys.Control));
-        Assert.Null(MainWindow.RouteForShortcut(key, ModifierKeys.None));
+        Assert.Equal<int?>(areaIndex, MainWindow.OrbitAreaForShortcut(key, ModifierKeys.Control));
+        Assert.Null(MainWindow.OrbitAreaForShortcut(key, ModifierKeys.None));
     }
 
     [Theory]
@@ -26,8 +28,11 @@ public sealed class DesktopModePolicyTests
     {
         Assert.False(DesktopModePolicy.CanNavigateTo(null, mode));
         Assert.False(DesktopModePolicy.CanNavigateTo((DesktopRoute)999, mode));
-        Assert.Null(MainWindow.RouteForShortcut(Key.Tab, ModifierKeys.None));
-        Assert.Null(MainWindow.RouteForShortcut(Key.Tab, ModifierKeys.Shift));
+        Assert.Null(MainWindow.OrbitAreaForShortcut(Key.Tab, ModifierKeys.None));
+        Assert.Null(MainWindow.OrbitAreaForShortcut(Key.Tab, ModifierKeys.Shift));
+        Assert.True(MainWindow.IsLegacyTabShortcut(Key.Tab, ModifierKeys.Control));
+        Assert.True(MainWindow.IsLegacyTabShortcut(Key.Tab, ModifierKeys.Control | ModifierKeys.Shift));
+        Assert.False(MainWindow.IsLegacyTabShortcut(Key.Tab, ModifierKeys.None));
         Assert.True(MainWindow.IsRefreshShortcut(Key.F5, ModifierKeys.None));
         Assert.False(MainWindow.IsRefreshShortcut(Key.F5, ModifierKeys.Control));
     }
