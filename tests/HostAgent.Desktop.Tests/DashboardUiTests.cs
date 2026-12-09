@@ -144,9 +144,11 @@ public sealed class DashboardUiTests
                 Assert.Equal("42",((TextBox)window.FindName("PidInput")).Text);
                 Assert.Equal("100",((TextBox)window.FindName("TicksInput")).Text);
                 var tabs=(TabControl)window.FindName("DashboardTabs");
-                Assert.True(((TabItem)tabs.Items[1]).Focus());
+                Assert.False(((TabItem)tabs.Items[1]).Focusable);
+                Assert.False(((TabItem)tabs.Items[1]).IsTabStop);
+                tabs.SelectedIndex=1;
                 Assert.Equal(1,tabs.SelectedIndex);
-                ((TabItem)tabs.Items[0]).Focus();
+                tabs.SelectedIndex=0;
                 Assert.Equal(0,tabs.SelectedIndex);
                 Assert.True(window.RequestDesktopMode(DesktopMode.Standard));
                 foreach(var language in new[]{"cs-CZ","en","de"})
