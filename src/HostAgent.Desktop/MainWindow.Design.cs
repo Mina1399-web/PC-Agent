@@ -29,6 +29,10 @@ public partial class MainWindow
             RefreshClick(sender, e);
             e.Handled = true;
         }
+        else if (IsLegacyTabShortcut(e.Key, Keyboard.Modifiers))
+        {
+            e.Handled = true;
+        }
         else if (OrbitAreaForShortcut(e.Key, Keyboard.Modifiers) is {} area)
         {
             NavigateTo(DesktopRoute.Situation, focus: false);
@@ -39,6 +43,10 @@ public partial class MainWindow
 
     internal static bool IsRefreshShortcut(Key key, ModifierKeys modifiers) =>
         key == Key.F5 && modifiers == ModifierKeys.None;
+
+    internal static bool IsLegacyTabShortcut(Key key, ModifierKeys modifiers) =>
+        key == Key.Tab &&
+        (modifiers == ModifierKeys.Control || modifiers == (ModifierKeys.Control | ModifierKeys.Shift));
 
     internal static int? OrbitAreaForShortcut(Key key, ModifierKeys modifiers) =>
         modifiers == ModifierKeys.Control && key >= Key.D1 && key <= Key.D8

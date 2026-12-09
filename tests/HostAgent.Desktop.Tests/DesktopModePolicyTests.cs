@@ -30,6 +30,9 @@ public sealed class DesktopModePolicyTests
         Assert.False(DesktopModePolicy.CanNavigateTo((DesktopRoute)999, mode));
         Assert.Null(MainWindow.OrbitAreaForShortcut(Key.Tab, ModifierKeys.None));
         Assert.Null(MainWindow.OrbitAreaForShortcut(Key.Tab, ModifierKeys.Shift));
+        Assert.True(MainWindow.IsLegacyTabShortcut(Key.Tab, ModifierKeys.Control));
+        Assert.True(MainWindow.IsLegacyTabShortcut(Key.Tab, ModifierKeys.Control | ModifierKeys.Shift));
+        Assert.False(MainWindow.IsLegacyTabShortcut(Key.Tab, ModifierKeys.None));
         Assert.True(MainWindow.IsRefreshShortcut(Key.F5, ModifierKeys.None));
         Assert.False(MainWindow.IsRefreshShortcut(Key.F5, ModifierKeys.Control));
     }
