@@ -109,6 +109,13 @@
                             <TextBlock x:Name="NetworkDiagnosticStateText" TextWrapping="Wrap" Style="{DynamicResource Caption}" Margin="0,4,0,0"/>
                             <TextBlock x:Name="NetworkAdaptersHeading" Text="{DynamicResource Loc.NetDetailPassive}" FontWeight="SemiBold" Margin="0,12,0,4"/>
                             <TextBlock x:Name="NetworkAdaptersText" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="NetworkRateHeading" Text="{DynamicResource Loc.OrbitNetworkRateHeading}" FontWeight="SemiBold" Margin="0,12,0,4"/>
+                            <TextBlock x:Name="NetworkRateScopeText" Text="{DynamicResource Loc.OrbitNetworkRateScope}" TextWrapping="Wrap" Style="{DynamicResource Caption}"/>
+                            <TextBlock x:Name="NetworkRateStateText" TextWrapping="Wrap" Style="{DynamicResource Caption}" Margin="0,4,0,0"/>
+                            <TextBlock x:Name="NetworkRatesText" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            <Expander x:Name="NetworkRateDetailsExpander" Header="{DynamicResource Loc.OrbitNetworkRateDetailsHeading}" IsExpanded="False" Margin="0,4,0,0">
+                                <TextBlock x:Name="NetworkRateDetailsText" TextWrapping="Wrap" Style="{DynamicResource Caption}"/>
+                            </Expander>
                             <TextBlock Text="{DynamicResource Loc.NetDetailProbes}" FontWeight="SemiBold" Margin="0,12,0,4"/>
                             <TextBlock x:Name="NetworkProbeHistoryLimitText" Text="{DynamicResource Loc.OrbitNetworkLatestProbeSampleOnly}" TextWrapping="Wrap" Style="{DynamicResource Caption}"/>
                             <TextBlock Text="{DynamicResource Loc.NetDetailGatewayScope}" TextWrapping="Wrap" Style="{DynamicResource Caption}"/>

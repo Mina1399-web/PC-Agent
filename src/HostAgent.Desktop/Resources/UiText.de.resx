@@ -1930,7 +1930,34 @@ Quarantäneordner: {1}</value></data>
   <data name="OrbitNetworkIncidentsUnavailable" xml:space="preserve"><value>Gespeicherte Netzwerkvorfallsdaten sind nicht verfügbar.</value></data>
   <data name="OrbitNetworkOpenIncidentEvidence" xml:space="preserve"><value>Nachweis zum gespeicherten Vorfall öffnen · {0} · {1}</value></data>
   <data name="OrbitNetworkLimitsHeading" xml:space="preserve"><value>Verfügbare Daten und Grenzen</value></data>
-  <data name="OrbitNetworkNoThroughputHistory" xml:space="preserve"><value>Download-/Upload-Durchsatz und dessen Verlauf sind aus keiner verifizierten Quelle verfügbar.</value></data>
+  <data name="OrbitNetworkNoThroughputHistory" xml:space="preserve"><value>Die Messwerte oben zeigen nur den lokalen Datenverkehr pro Adapter; dieser Überblick zeigt weder dessen Verlauf noch die maximale Geschwindigkeit der Internetverbindung.</value></data>
+  <data name="OrbitNetworkRateHeading" xml:space="preserve"><value>Lokaler Adapterdatenverkehr</value></data>
+  <data name="OrbitNetworkRateScope" xml:space="preserve"><value>Zeigt Daten, die über jeden Adapter übertragen werden. Die maximale Geschwindigkeit der Internetverbindung wird nicht gemessen.</value></data>
+  <data name="OrbitNetworkRateAvailable" xml:space="preserve"><value>Der Datenverkehr wird für jeden Adapter getrennt angezeigt.</value></data>
+  <data name="OrbitNetworkRateWaiting" xml:space="preserve"><value>Warten auf eine zweite Messung.</value></data>
+  <data name="OrbitNetworkRateStale" xml:space="preserve"><value>Letzte Messung ist veraltet · {0}</value></data>
+  <data name="OrbitNetworkRateBaselineExpired" xml:space="preserve"><value>Der vorherige Messwert war zu alt; es wird auf eine neue Messung gewartet.</value></data>
+  <data name="OrbitNetworkRateDenied" xml:space="preserve"><value>Der Zugriff auf die Adapterzähler wurde verweigert.</value></data>
+  <data name="OrbitNetworkRateUnavailable" xml:space="preserve"><value>Die Geschwindigkeitsmessung ist nicht verfügbar.</value></data>
+  <data name="OrbitNetworkRateEmpty" xml:space="preserve"><value>Es wurden keine zu messenden Adapter gefunden.</value></data>
+  <data name="OrbitNetworkRatePartial" xml:space="preserve"><value>Für einige Adapter gibt es keine gültige Messung. Der Grund wird jeweils angezeigt.</value></data>
+  <data name="OrbitNetworkRateUnknown" xml:space="preserve"><value>Der Messstatus ist noch nicht bekannt.</value></data>
+  <data name="OrbitNetworkRateNotConnected" xml:space="preserve"><value>Der Adapter ist nicht verbunden.</value></data>
+  <data name="OrbitNetworkRateReset" xml:space="preserve"><value>Der Zähler wurde zurückgesetzt; es wird auf eine neue Messung gewartet.</value></data>
+  <data name="OrbitNetworkRateCurrent" xml:space="preserve"><value>Aktuell · vor {0} gemessen</value></data>
+  <data name="OrbitNetworkRateAdapter" xml:space="preserve"><value>{0}: Empfang {1} · Gesendet {2} · {3}</value></data>
+  <data name="OrbitNetworkRateAdapterState" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="OrbitNetworkRateAdapterFallback" xml:space="preserve"><value>Netzwerkadapter {0}</value></data>
+  <data name="OrbitNetworkRateDetailsHeading" xml:space="preserve"><value>Messdetails</value></data>
+  <data name="OrbitNetworkRateDetailSource" xml:space="preserve"><value>Quelle: {0}</value></data>
+  <data name="OrbitNetworkRateDetailCounter" xml:space="preserve"><value>Die Zähler enthalten die von diesem Adapter empfangenen und gesendeten Bytes.</value></data>
+  <data name="OrbitNetworkRateDetailScope" xml:space="preserve"><value>Identitätsbereich: {0}</value></data>
+  <data name="OrbitNetworkRateDetailIdentity" xml:space="preserve"><value>Schnittstellen-ID {0} · Index {1} · Status {2}</value></data>
+  <data name="OrbitNetworkRateDetailSample" xml:space="preserve"><value>Messwert {0} · Intervall {1}</value></data>
+  <data name="OrbitNetworkRateDetailValues" xml:space="preserve"><value>Zähler: Empfang {0} B/s · gesendet {1} B/s</value></data>
+  <data name="OrbitNetworkRateDetailReason" xml:space="preserve"><value>Grund/Diagnosecode: {0}</value></data>
+  <data name="OrbitNetworkRateAgeSeconds" xml:space="preserve"><value>{0} Sek.</value></data>
+  <data name="OrbitNetworkRateAgeMinutes" xml:space="preserve"><value>{0} Min.</value></data>
   <data name="OrbitNetworkLatestProbeSampleOnly" xml:space="preserve"><value>Diese Ansicht liest nur die zuletzt gespeicherte Sondenmessung; sie lädt keinen Sondenverlauf.</value></data>
   <data name="OrbitNetworkOpenTools" xml:space="preserve"><value>Windows-Tools für optionale Sonden öffnen</value></data>
   <data name="NetDetailIcmpAverageRtt" xml:space="preserve"><value>Durchschnittliche Antwortzeit erfolgreicher ICMP-Antworten: {0:0.##} ms</value></data>

@@ -1933,7 +1933,34 @@ Quarantine folder: {1}</value></data>
   <data name="OrbitNetworkIncidentsUnavailable" xml:space="preserve"><value>Saved network incident data is unavailable.</value></data>
   <data name="OrbitNetworkOpenIncidentEvidence" xml:space="preserve"><value>Open saved incident evidence · {0} · {1}</value></data>
   <data name="OrbitNetworkLimitsHeading" xml:space="preserve"><value>Available data and limits</value></data>
-  <data name="OrbitNetworkNoThroughputHistory" xml:space="preserve"><value>Download/upload throughput and its history are not available from a verified source.</value></data>
+  <data name="OrbitNetworkNoThroughputHistory" xml:space="preserve"><value>The readings above show only local traffic per adapter; this view does not show its history or the maximum speed of the Internet connection.</value></data>
+  <data name="OrbitNetworkRateHeading" xml:space="preserve"><value>Local adapter traffic</value></data>
+  <data name="OrbitNetworkRateScope" xml:space="preserve"><value>Shows data transferred through each adapter. It does not show the maximum speed of the Internet connection.</value></data>
+  <data name="OrbitNetworkRateAvailable" xml:space="preserve"><value>Traffic is shown separately for each adapter.</value></data>
+  <data name="OrbitNetworkRateWaiting" xml:space="preserve"><value>Waiting for a second measurement.</value></data>
+  <data name="OrbitNetworkRateStale" xml:space="preserve"><value>Last measurement is outdated · {0}</value></data>
+  <data name="OrbitNetworkRateBaselineExpired" xml:space="preserve"><value>The previous sample was too old; waiting for a new measurement.</value></data>
+  <data name="OrbitNetworkRateDenied" xml:space="preserve"><value>Access to adapter counters was denied.</value></data>
+  <data name="OrbitNetworkRateUnavailable" xml:space="preserve"><value>Rate measurement is unavailable.</value></data>
+  <data name="OrbitNetworkRateEmpty" xml:space="preserve"><value>No adapters were found to measure.</value></data>
+  <data name="OrbitNetworkRatePartial" xml:space="preserve"><value>Some adapters have no valid measurement. The reason is shown for each one.</value></data>
+  <data name="OrbitNetworkRateUnknown" xml:space="preserve"><value>The measurement state is not known yet.</value></data>
+  <data name="OrbitNetworkRateNotConnected" xml:space="preserve"><value>The adapter is not connected.</value></data>
+  <data name="OrbitNetworkRateReset" xml:space="preserve"><value>The counter was reset; waiting for a new measurement.</value></data>
+  <data name="OrbitNetworkRateCurrent" xml:space="preserve"><value>Current · measured {0} ago</value></data>
+  <data name="OrbitNetworkRateAdapter" xml:space="preserve"><value>{0}: Received {1} · Sent {2} · {3}</value></data>
+  <data name="OrbitNetworkRateAdapterState" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="OrbitNetworkRateAdapterFallback" xml:space="preserve"><value>Network adapter {0}</value></data>
+  <data name="OrbitNetworkRateDetailsHeading" xml:space="preserve"><value>Measurement details</value></data>
+  <data name="OrbitNetworkRateDetailSource" xml:space="preserve"><value>Source: {0}</value></data>
+  <data name="OrbitNetworkRateDetailCounter" xml:space="preserve"><value>Counters contain bytes received and sent by this adapter.</value></data>
+  <data name="OrbitNetworkRateDetailScope" xml:space="preserve"><value>Identity scope: {0}</value></data>
+  <data name="OrbitNetworkRateDetailIdentity" xml:space="preserve"><value>Interface ID {0} · index {1} · state {2}</value></data>
+  <data name="OrbitNetworkRateDetailSample" xml:space="preserve"><value>Sample {0} · interval {1}</value></data>
+  <data name="OrbitNetworkRateDetailValues" xml:space="preserve"><value>Counters: received {0} B/s · sent {1} B/s</value></data>
+  <data name="OrbitNetworkRateDetailReason" xml:space="preserve"><value>Reason/diagnostic code: {0}</value></data>
+  <data name="OrbitNetworkRateAgeSeconds" xml:space="preserve"><value>{0} sec</value></data>
+  <data name="OrbitNetworkRateAgeMinutes" xml:space="preserve"><value>{0} min</value></data>
   <data name="OrbitNetworkLatestProbeSampleOnly" xml:space="preserve"><value>This detail reads only the latest saved probe sample; it does not load probe history.</value></data>
   <data name="OrbitNetworkOpenTools" xml:space="preserve"><value>Open Windows tools for optional probes</value></data>
   <data name="NetDetailIcmpAverageRtt" xml:space="preserve"><value>Average round-trip time for successful ICMP replies: {0:0.##} ms</value></data>

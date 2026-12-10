@@ -100,7 +100,26 @@ public sealed record ViewNetworkProbe(string Kind, string Status);
 public sealed record ViewNetworkChecks(DateTimeOffset AtUtc, bool Enabled, IReadOnlyList<ViewNetworkProbe> Probes);
 
 public sealed record ViewNetworkDiagnostics(ViewDataState Configuration, IReadOnlyList<ViewNetworkAdapter> Adapters,
-    bool AdapterLimitReached, IReadOnlyList<ViewNetworkDiagnosticProbe> Probes);
+    bool AdapterLimitReached, IReadOnlyList<ViewNetworkDiagnosticProbe> Probes)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ViewDataState? RateState { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ViewNetworkInterfaceRate>? Rates { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RateIdentityScope { get; init; }
+}
+public sealed record ViewNetworkInterfaceRate(string? Name, string Status, DateTimeOffset AtUtc,
+    TimeSpan? Interval, double? ReceivedBytesPerSecond, double? SentBytesPerSecond, string? Reason)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AdapterId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? InterfaceIndex { get; init; }
+}
 public sealed record ViewNetworkAdapter(string Status, int? GatewayCount, int? DnsCount)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
