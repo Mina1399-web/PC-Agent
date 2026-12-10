@@ -1051,12 +1051,13 @@ public partial class MainWindow:Window
     private async Task OpenDiskCleanup(string drive)
     {
         if(!RequireDeveloperMode())return;
-        if(!MaintenanceWindow.MatchesDefaultVolume(drive) || _controller.Snapshot is not {} view ||
+        var targetDrive=MaintenanceWindow.NormalizeDriveTarget(drive);
+        if(!MaintenanceWindow.MatchesDefaultVolume(targetDrive) || _controller.Snapshot is not {} view ||
             !new RecommendationEngine().Evaluate(view,DateTimeOffset.UtcNow).Any(card=>card.Code=="disk_space:"+drive))return;
         try
         {
             _maintenanceWindowOpen=true;
-            var window=new MaintenanceWindow(_controller,null,Localization,drive,()=>DeveloperFeaturesEnabled){Owner=this};
+            var window=new MaintenanceWindow(_controller,null,Localization,targetDrive,()=>DeveloperFeaturesEnabled){Owner=this};
             OrbitTheme.ApplyToDialog(window, this);
             window.ShowDialog();
             _maintenanceWindowOpen=false;

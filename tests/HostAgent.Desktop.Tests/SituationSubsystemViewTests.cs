@@ -923,6 +923,14 @@ public sealed class SituationSubsystemViewTests
         finally { window.Close(); }
     });
 
+    [Theory]
+    [InlineData("C:", "C:")]
+    [InlineData("C:\\", "C:")]
+    public void Cleanup_volume_target_normalizes_root_separator_without_changing_volume(string reported, string expected)
+    {
+        Assert.Equal(expected, MaintenanceWindow.NormalizeDriveTarget(reported));
+    }
+
     [Fact]
     public Task Delayed_disk_history_does_not_replace_a_new_area_detail() => StaTest.RunAsync(() =>
     {
