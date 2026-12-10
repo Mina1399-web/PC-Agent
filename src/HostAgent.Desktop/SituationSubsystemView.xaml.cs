@@ -18,6 +18,7 @@ public partial class SituationSubsystemView : UserControl
 
     private const double WideWidth = 760;
     private const double WideHeight = 450;
+    private static readonly TimeSpan NetworkRateFreshness = TimeSpan.FromSeconds(15);
     private static readonly (int Row, int Column)[] MapPositions =
         [(0, 1), (0, 2), (1, 2), (2, 2), (2, 1), (2, 0), (1, 0), (0, 0)];
     private readonly RadioButton[] _mapButtons;
@@ -486,6 +487,7 @@ public partial class SituationSubsystemView : UserControl
                     : DataTrustDisplay.Describe(loc, CurrentState(_networkDiagnostics.Configuration, now));
 
         var report = _networkDiagnostics;
+        RenderNetworkRates(report, loc, now);
         var configuration = CurrentState(report?.Configuration, now);
         if (report is null || configuration?.Status is not ("available" or "partial"))
             NetworkAdaptersText.Text = loc.Text("SubsystemNoCurrentValue");
@@ -577,6 +579,144 @@ public partial class SituationSubsystemView : UserControl
                 text += "\n" + loc.Text("NetDetailLoss", probe.PacketLossPercent.Value);
             return text;
         }
+    }
+
+    private void RenderNetworkRates(ViewNetworkDiagnostics? report, DesktopLocalization loc, DateTimeOffset now)
+    {
+        var state = report?.RateState;
+        var rates = report?.Rates;
+        var rows = new List<string>();
+        var details = new List<string>();
+
+        if (state is null || rates is null)
+        {
+            NetworkRateStateText.Text = loc.Text("OrbitNetworkRateUnavailable");
+            NetworkRatesText.Text = loc.Text("SubsystemNoCurrentValue");
+            NetworkRateDetailsText.Text = string.Empty;
+            NetworkRateDetailsExpander.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        NetworkRateDetailsExpander.Visibility = Visibility.Visible;
+        details.Add(loc.Text("OrbitNetworkRateDetailSource", state.Source));
+        details.Add(loc.Text("OrbitNetworkRateDetailCounter"));
+        details.Add(loc.Text("OrbitNetworkRateDetailScope", report?.RateIdentityScope ?? loc.Text("DataTrustUnknown")));
+
+        if (rates.Count == 0)
+        {
+            NetworkRateStateText.Text = RateReportState(state);
+            NetworkRatesText.Text = string.Empty;
+        }
+        else
+        {
+            for (var index = 0; index < rates.Count; index++)
+            {
+                var rate = rates[index];
+                var name = string.IsNullOrWhiteSpace(rate.Name)
+                    ? loc.Text("OrbitNetworkRateAdapterFallback", index + 1)
+                    : rate.Name;
+                var age = now - rate.AtUtc;
+                var fresh = age >= TimeSpan.Zero && age <= NetworkRateFreshness;
+                var validRates = rate.Reason is null && fresh
+                    && rate.ReceivedBytesPerSecond is >= 0 and < double.PositiveInfinity
+                    && rate.SentBytesPerSecond is >= 0 and < double.PositiveInfinity;
+                if (validRates)
+                {
+                    var observed = loc.Text("OrbitNetworkRateCurrent", FormatRateAge(age, loc));
+                    rows.Add(loc.Text("OrbitNetworkRateAdapter", name,
+                        FormatNetworkRate(rate.ReceivedBytesPerSecond!.Value, loc),
+                        FormatNetworkRate(rate.SentBytesPerSecond!.Value, loc), observed));
+                }
+                else
+                {
+                    var reason = !fresh && age > NetworkRateFreshness ? "stale"
+                        : age < TimeSpan.Zero ? "unknown" : rate.Reason;
+                    var stateText = reason == "stale"
+                        ? loc.Text("OrbitNetworkRateStale", FormatRateAge(age, loc))
+                        : RateReason(reason, loc);
+                    rows.Add(loc.Text("OrbitNetworkRateAdapterState", name, stateText));
+                }
+
+                details.Add(loc.Text("OrbitNetworkRateDetailIdentity", rate.AdapterId ?? loc.Text("DataTrustUnknown"),
+                    rate.InterfaceIndex?.ToString(loc.Culture) ?? loc.Text("DataTrustUnknown"), rate.Status));
+                details.Add(loc.Text("OrbitNetworkRateDetailSample", rate.AtUtc.ToLocalTime().ToString("G", loc.Culture),
+                    rate.Interval is { } interval ? FormatRateAge(interval, loc) : loc.Text("DataTrustUnknown")));
+                details.Add(loc.Text("OrbitNetworkRateDetailValues",
+                    FormatRawRate(rate.ReceivedBytesPerSecond, loc), FormatRawRate(rate.SentBytesPerSecond, loc)));
+                if (rate.Reason is not null)
+                    details.Add(loc.Text("OrbitNetworkRateDetailReason", rate.Reason));
+            }
+
+            NetworkRateStateText.Text = RateSummary(state, rates, loc, now);
+            NetworkRatesText.Text = string.Join("\n", rows);
+        }
+
+        NetworkRateDetailsText.Text = string.Join("\n", details);
+
+        string RateReportState(ViewDataState value)
+        {
+            if (value.Reason == "no_interfaces") return loc.Text("OrbitNetworkRateEmpty");
+            if (value.Reason == "access_denied") return loc.Text("OrbitNetworkRateDenied");
+            return value.Status switch
+            {
+                "unavailable" => loc.Text("OrbitNetworkRateUnavailable"),
+                "partial" => loc.Text("OrbitNetworkRatePartial"),
+                _ => loc.Text("OrbitNetworkRateUnknown")
+            };
+        }
+
+        string RateSummary(ViewDataState value, IReadOnlyList<ViewNetworkInterfaceRate> items,
+            DesktopLocalization localization, DateTimeOffset currentTime)
+        {
+            var staleAge = items.Select(item => currentTime - item.AtUtc)
+                .Where(age => age > NetworkRateFreshness).DefaultIfEmpty(TimeSpan.Zero).Max();
+            if (staleAge > NetworkRateFreshness)
+                return localization.Text("OrbitNetworkRateStale", FormatRateAge(staleAge, localization));
+            if (items.Any(item => currentTime < item.AtUtc))
+                return localization.Text("OrbitNetworkRateUnknown");
+            if (items.All(item => item.Reason is "waiting_for_second_sample" or "invalid_interval"))
+                return localization.Text("OrbitNetworkRateWaiting");
+            if (items.Any(item => item.Reason == "access_denied"))
+                return localization.Text("OrbitNetworkRateDenied");
+            if (items.Any(item => item.Reason == "sample_expired"))
+                return localization.Text("OrbitNetworkRateBaselineExpired");
+            if (items.Any(item => item.Reason == "counter_decreased"))
+                return localization.Text("OrbitNetworkRateReset");
+            if (items.Any(item => item.Reason is not null) || value.Status == "partial")
+                return localization.Text("OrbitNetworkRatePartial");
+            if (value.Status != "available")
+                return localization.Text("OrbitNetworkRateUnknown");
+            return localization.Text("OrbitNetworkRateAvailable");
+        }
+
+        string RateReason(string? reason, DesktopLocalization localization) => reason switch
+        {
+            "waiting_for_second_sample" or "invalid_interval" or "interface_identity_changed" or "interface_state_changed"
+                => localization.Text("OrbitNetworkRateWaiting"),
+            "sample_expired" => localization.Text("OrbitNetworkRateBaselineExpired"),
+            "access_denied" => localization.Text("OrbitNetworkRateDenied"),
+            "interface_not_up" => localization.Text("OrbitNetworkRateNotConnected"),
+            "counter_decreased" => localization.Text("OrbitNetworkRateReset"),
+            "interface_identity_unavailable" or "interface_identity_ambiguous" or "unknown"
+                => localization.Text("OrbitNetworkRateUnknown"),
+            _ => localization.Text("OrbitNetworkRateUnavailable")
+        };
+    }
+
+    private static string FormatNetworkRate(double bytesPerSecond, DesktopLocalization loc) =>
+        ByteSizeConverter.Format(bytesPerSecond >= long.MaxValue ? long.MaxValue : (long)Math.Round(bytesPerSecond,
+            MidpointRounding.AwayFromZero), loc.Culture) + "/s";
+
+    private static string FormatRawRate(double? bytesPerSecond, DesktopLocalization loc) =>
+        bytesPerSecond is >= 0 and < double.PositiveInfinity
+            ? bytesPerSecond.Value.ToString("0.##", loc.Culture) : "—";
+
+    private static string FormatRateAge(TimeSpan age, DesktopLocalization loc)
+    {
+        var value = Math.Max(0, (int)Math.Floor(age.TotalSeconds));
+        return value < 60
+            ? loc.Text("OrbitNetworkRateAgeSeconds", value)
+            : loc.Text("OrbitNetworkRateAgeMinutes", Math.Max(1, value / 60));
     }
 
     private void OpenNetworkTools(object sender, RoutedEventArgs e) => NetworkToolsRequested?.Invoke();

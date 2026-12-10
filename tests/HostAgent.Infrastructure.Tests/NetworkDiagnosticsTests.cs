@@ -1,7 +1,9 @@
 using System.Text.Json;
+using System.Net.NetworkInformation;
 using HostAgent.Core.Dashboard;
 using HostAgent.Core.Models.Telemetry;
 using HostAgent.Infrastructure.Dashboard;
+using HostAgent.Infrastructure.Collectors;
 using HostAgent.Infrastructure.Pipes;
 using HostAgent.Service;
 using Xunit;
@@ -10,6 +12,8 @@ namespace HostAgent.Infrastructure.Tests;
 
 public sealed class NetworkDiagnosticsTests
 {
+    private static readonly Guid FirstRateAdapter = new(101, 0, 0, new byte[8]);
+    private static readonly Guid SecondRateAdapter = new(102, 0, 0, new byte[8]);
     private const string PrivateValue = "fixture-private-192.0.2.1";
     private const string AdapterIdValue = "adapter-id-001";
     private const string PrivateName = "fixture-private-adapter-name";
@@ -20,6 +24,56 @@ public sealed class NetworkDiagnosticsTests
     private static readonly NetworkAdapterTelemetry Adapter =
         new(AdapterIdValue, PrivateName, PrivateDescription, "Up", [PrivateValue],
             [PrivateIpv4, PrivateIpv6], [PrivateIpv6, PrivateIpv4]);
+
+    [Fact]
+    public async Task Network_diagnostics_exposes_passive_interface_rate_report()
+    {
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        var clock = new TestClock();
+        long firstReceived = 100, firstSent = 50, secondReceived = 500, secondSent = 300;
+        var reader = new WindowsNetworkInterfaceRateReader(clock, () =>
+        [
+            new(FirstRateAdapter.ToString("D"), 7, OperationalStatus.Up,
+                () => new(firstReceived, firstSent)) { Name = "Wi-Fi" },
+            new(SecondRateAdapter.ToString("D"), 8, OperationalStatus.Up,
+                () => new(secondReceived, secondSent)) { Name = "VPN" }
+        ]);
+        var dispatcher = new DashboardDispatcher(fixture.Store, new(), new(), clock, reader);
+
+        var waiting = await Read(fixture, dispatcher);
+        Assert.Equal(NetworkInterfaceRateReport.Source, waiting.RateState?.Source);
+        Assert.Equal("partial", waiting.RateState?.Status);
+        Assert.Equal(2, waiting.Rates?.Count);
+        Assert.All(waiting.Rates!, row =>
+        {
+            Assert.Equal("waiting_for_second_sample", row.Reason);
+            Assert.Null(row.ReceivedBytesPerSecond);
+            Assert.Null(row.SentBytesPerSecond);
+        });
+
+        clock.Advance(TimeSpan.FromSeconds(2));
+        firstReceived = 124; firstSent = 66; secondReceived = 700; secondSent = 400;
+        var measured = await Read(fixture, dispatcher);
+
+        Assert.Equal("available", measured.RateState?.Status);
+        Assert.Collection(measured.Rates!,
+            first =>
+            {
+                Assert.Equal("Wi-Fi", first.Name);
+                Assert.Equal(12d, first.ReceivedBytesPerSecond);
+                Assert.Equal(8d, first.SentBytesPerSecond);
+                Assert.Equal(TimeSpan.FromSeconds(2), first.Interval);
+                Assert.Equal(FirstRateAdapter.ToString("D"), first.AdapterId);
+            },
+            second =>
+            {
+                Assert.Equal("VPN", second.Name);
+                Assert.Equal(100d, second.ReceivedBytesPerSecond);
+                Assert.Equal(50d, second.SentBytesPerSecond);
+                Assert.Equal(TimeSpan.FromSeconds(2), second.Interval);
+                Assert.Equal(SecondRateAdapter.ToString("D"), second.AdapterId);
+            });
+    }
 
     [Fact]
     public async Task Bounded_projection_uses_existing_samples_without_private_values_or_helper_calls()
@@ -181,9 +235,11 @@ public sealed class NetworkDiagnosticsTests
                 Warnings = warnings
             })), default);
 
-    private static async Task<ViewNetworkDiagnostics> Read(OperatingModeTests.Fixture fixture)
+    private static Task<ViewNetworkDiagnostics> Read(OperatingModeTests.Fixture fixture) =>
+        Read(fixture, new DashboardDispatcher(fixture.Store, new(), new(), new FixedClock()));
+
+    private static async Task<ViewNetworkDiagnostics> Read(OperatingModeTests.Fixture fixture, DashboardDispatcher dispatcher)
     {
-        var dispatcher = new DashboardDispatcher(fixture.Store, new(), new(), new FixedClock());
         var controller = new DashboardController(async (request, token) =>
         {
             var bytes = await dispatcher.DispatchAsync(request, token);
@@ -208,5 +264,18 @@ public sealed class NetworkDiagnosticsTests
     private sealed class FixedClock : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    private sealed class TestClock : TimeProvider
+    {
+        private long _timestamp;
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UtcNow;
+        public override long GetTimestamp() => _timestamp;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public void Advance(TimeSpan by)
+        {
+            _timestamp += by.Ticks;
+        }
     }
 }

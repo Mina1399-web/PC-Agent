@@ -4,7 +4,10 @@ namespace HostAgent.Infrastructure.Collectors;
 
 internal sealed record NetworkInterfaceRate(
     Guid? AdapterId, int? InterfaceIndex, OperationalStatus Status, DateTimeOffset ObservedAtUtc,
-    TimeSpan? Interval, double? ReceivedBytesPerSecond, double? SentBytesPerSecond, string? Reason);
+    TimeSpan? Interval, double? ReceivedBytesPerSecond, double? SentBytesPerSecond, string? Reason)
+{
+    public string? Name { get; init; }
+}
 
 internal sealed record NetworkInterfaceRateReport(
     string Status, string? Reason, DateTimeOffset ObservedAtUtc, IReadOnlyList<NetworkInterfaceRate> Interfaces)
@@ -26,10 +29,14 @@ internal sealed class WindowsNetworkInterfaceRateReader
     private readonly Func<IReadOnlyList<Adapter>> _enumerate;
     private Dictionary<Guid, Previous> _previous = [];
 
-    internal sealed record Adapter(string Id, int? Index, OperationalStatus Status, Func<Counters> ReadCounters);
+    internal sealed record Adapter(string Id, int? Index, OperationalStatus Status, Func<Counters> ReadCounters)
+    {
+        public string? Name { get; init; }
+    }
     internal sealed record Counters(long Received, long Sent);
     private sealed record CounterSample(Counters Values, long Timestamp);
-    private sealed record Previous(int? Index, OperationalStatus Status, CounterSample? Sample, CounterSample? LastSample);
+    private sealed record Previous(int? Index, OperationalStatus Status, CounterSample? Sample,
+        CounterSample? LastSample, string? Name);
 
     public WindowsNetworkInterfaceRateReader(TimeProvider? clock = null)
         : this(clock ?? TimeProvider.System, EnumerateAdapters)
@@ -94,7 +101,8 @@ internal sealed class WindowsNetworkInterfaceRateReader
                     limited = true;
                     break;
                 }
-                rates.Add(new(id, prior.Index, OperationalStatus.Unknown, now, null, null, null, "interface_missing"));
+                rates.Add(new NetworkInterfaceRate(id, prior.Index, OperationalStatus.Unknown, now,
+                    null, null, null, "interface_missing") { Name = prior.Name });
             }
             _previous = current;
             var status = rates.Count == 0 ? "unknown"
@@ -110,7 +118,7 @@ internal sealed class WindowsNetworkInterfaceRateReader
         var identityChanged = prior is not null ? prior.Index != adapter.Index
             : _previous.Any(row => row.Key != id && row.Value.Index == adapter.Index);
         var stateChanged = prior is not null && prior.Status != adapter.Status;
-        current[id] = new(adapter.Index, adapter.Status, null, null);
+        current[id] = new(adapter.Index, adapter.Status, null, null, adapter.Name);
         if (adapter.Status != OperationalStatus.Up)
             return WithoutRate(id, adapter, stateChanged ? "interface_state_changed" : "interface_not_up");
 
@@ -128,7 +136,7 @@ internal sealed class WindowsNetworkInterfaceRateReader
         if (counters.Received < 0 || counters.Sent < 0)
             return WithoutRate(id, adapter, "invalid_counter");
         var sample = new CounterSample(counters, timestamp);
-        current[id] = new(adapter.Index, adapter.Status, sample, sample);
+        current[id] = new(adapter.Index, adapter.Status, sample, sample, adapter.Name);
 
         if (identityChanged) return WithoutRate(id, adapter, "interface_identity_changed");
         if (stateChanged) return WithoutRate(id, adapter, "interface_state_changed");
@@ -145,13 +153,14 @@ internal sealed class WindowsNetworkInterfaceRateReader
             return WithoutRate(id, adapter, "invalid_interval", interval);
         }
 
-        return new(id, adapter.Index, adapter.Status, now, interval,
+        return new NetworkInterfaceRate(id, adapter.Index, adapter.Status, now, interval,
             (counters.Received - previous.Values.Received) / interval.TotalSeconds,
-            (counters.Sent - previous.Values.Sent) / interval.TotalSeconds, null);
+            (counters.Sent - previous.Values.Sent) / interval.TotalSeconds, null) { Name = adapter.Name };
     }
 
     private NetworkInterfaceRate WithoutRate(Guid? id, Adapter adapter, string reason, TimeSpan? interval = null) =>
-        new(id, adapter.Index, adapter.Status, _clock.GetUtcNow(), interval, null, null, reason);
+        new NetworkInterfaceRate(id, adapter.Index, adapter.Status, _clock.GetUtcNow(), interval,
+            null, null, reason) { Name = adapter.Name };
 
     private static IReadOnlyList<Adapter> EnumerateAdapters()
     {
@@ -167,11 +176,11 @@ internal sealed class WindowsNetworkInterfaceRateReader
         // does not expose the GUID/LUID from the queried native row.
         int? index = adapter.Supports(NetworkInterfaceComponent.IPv4)
             ? adapter.GetIPProperties().GetIPv4Properties()?.Index : null;
-        return new(adapter.Id, index, adapter.OperationalStatus, () =>
+        return new Adapter(adapter.Id, index, adapter.OperationalStatus, () =>
         {
             var statistics = adapter.GetIPStatistics();
             return new(statistics.BytesReceived, statistics.BytesSent);
-        });
+        }) { Name = adapter.Name };
     }
 
     private static bool IsReadFailure(Exception error) =>

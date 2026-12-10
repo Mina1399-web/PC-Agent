@@ -1,5 +1,9 @@
+using HostAgent.Core.Contracts;
 using HostAgent.Core.Dashboard;
 using HostAgent.Core.Models.Telemetry;
+using HostAgent.Infrastructure.Administration;
+using HostAgent.Infrastructure.Collectors;
+using HostAgent.Infrastructure.Security;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
@@ -9,6 +13,14 @@ namespace HostAgent.Service;
 public sealed partial class DashboardDispatcher
 {
     private const int NetworkAdapterLimit = 16;
+    private WindowsNetworkInterfaceRateReader _networkInterfaceRateReader = new();
+
+    internal DashboardDispatcher(IHostAgentStore store, ServiceConfiguration configuration,
+        AgentRuntimeHealth health, TimeProvider clock, WindowsNetworkInterfaceRateReader networkInterfaceRateReader)
+        : this(store, configuration, health, clock)
+    {
+        _networkInterfaceRateReader = networkInterfaceRateReader;
+    }
 
     private async ValueTask<ViewNetworkDiagnostics> ReadNetworkDiagnostics(DateTimeOffset now, CancellationToken token)
     {
@@ -54,8 +66,24 @@ public sealed partial class DashboardDispatcher
             configuration = configuration with { Status = "unknown", Reason = "missing_sample" };
         }
 
-        return new(configuration, rows, adapters?.Count > NetworkAdapterLimit,
-            Enum.GetValues<NetworkProbeKind>().Select(kind => NetworkProbe(sample, kind)).ToArray());
+        var rateReport = _networkInterfaceRateReader.Read();
+        var rates = rateReport.Interfaces.Select(rate => new ViewNetworkInterfaceRate(
+            string.IsNullOrWhiteSpace(rate.Name) ? null : rate.Name,
+            rate.Status.ToString(), rate.ObservedAtUtc, rate.Interval,
+            rate.ReceivedBytesPerSecond, rate.SentBytesPerSecond, rate.Reason)
+        {
+            AdapterId = rate.AdapterId?.ToString("D"),
+            InterfaceIndex = rate.InterfaceIndex
+        }).ToArray();
+
+        return new ViewNetworkDiagnostics(configuration, rows, adapters?.Count > NetworkAdapterLimit,
+            Enum.GetValues<NetworkProbeKind>().Select(kind => NetworkProbe(sample, kind)).ToArray())
+        {
+            RateState = new(NetworkInterfaceRateReport.Source, rateReport.ObservedAtUtc,
+                rateReport.Status, rateReport.Reason),
+            Rates = rates,
+            RateIdentityScope = NetworkInterfaceRateReport.IdentityScope
+        };
     }
 
     private static (int? Ipv4, int? Ipv6) CountAddressFamilies(IReadOnlyList<string>? addresses)

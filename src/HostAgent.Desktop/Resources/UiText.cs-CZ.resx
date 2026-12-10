@@ -1930,7 +1930,34 @@ Složka karantény: {1}</value></data>
   <data name="OrbitNetworkIncidentsUnavailable" xml:space="preserve"><value>Uložená data síťových incidentů nejsou dostupná.</value></data>
   <data name="OrbitNetworkOpenIncidentEvidence" xml:space="preserve"><value>Otevřít důkazy uloženého incidentu · {0} · {1}</value></data>
   <data name="OrbitNetworkLimitsHeading" xml:space="preserve"><value>Dostupná data a omezení</value></data>
-  <data name="OrbitNetworkNoThroughputHistory" xml:space="preserve"><value>Propustnost stahování/odesílání ani její historie nejsou dostupné z ověřeného zdroje.</value></data>
+  <data name="OrbitNetworkNoThroughputHistory" xml:space="preserve"><value>Výše uvedené měří jen místní provoz po adaptéru; historii ani maximální rychlost internetového připojení tento přehled neuvádí.</value></data>
+  <data name="OrbitNetworkRateHeading" xml:space="preserve"><value>Místní provoz adaptéru</value></data>
+  <data name="OrbitNetworkRateScope" xml:space="preserve"><value>Ukazuje data přenesená přes každý adaptér. Neříká maximální rychlost internetového připojení.</value></data>
+  <data name="OrbitNetworkRateAvailable" xml:space="preserve"><value>Provoz se zobrazuje zvlášť pro každý adaptér.</value></data>
+  <data name="OrbitNetworkRateWaiting" xml:space="preserve"><value>Čeká se na druhé měření.</value></data>
+  <data name="OrbitNetworkRateStale" xml:space="preserve"><value>Poslední měření je zastaralé · {0}</value></data>
+  <data name="OrbitNetworkRateBaselineExpired" xml:space="preserve"><value>Předchozí vzorek už byl příliš starý; čeká se na nové měření.</value></data>
+  <data name="OrbitNetworkRateDenied" xml:space="preserve"><value>Přístup k čítačům adaptéru byl odepřen.</value></data>
+  <data name="OrbitNetworkRateUnavailable" xml:space="preserve"><value>Měření rychlosti není dostupné.</value></data>
+  <data name="OrbitNetworkRateEmpty" xml:space="preserve"><value>Nebyly nalezeny žádné adaptéry k měření.</value></data>
+  <data name="OrbitNetworkRatePartial" xml:space="preserve"><value>Některé adaptéry nemají platné měření. Důvod je uveden u každého.</value></data>
+  <data name="OrbitNetworkRateUnknown" xml:space="preserve"><value>Stav měření zatím není znám.</value></data>
+  <data name="OrbitNetworkRateNotConnected" xml:space="preserve"><value>Adaptér není připojen.</value></data>
+  <data name="OrbitNetworkRateReset" xml:space="preserve"><value>Čítač se resetoval; čeká se na nové měření.</value></data>
+  <data name="OrbitNetworkRateCurrent" xml:space="preserve"><value>Aktuální · měřeno před {0}</value></data>
+  <data name="OrbitNetworkRateAdapter" xml:space="preserve"><value>{0}: Příjem {1} · Odesílání {2} · {3}</value></data>
+  <data name="OrbitNetworkRateAdapterState" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="OrbitNetworkRateAdapterFallback" xml:space="preserve"><value>Síťový adaptér {0}</value></data>
+  <data name="OrbitNetworkRateDetailsHeading" xml:space="preserve"><value>Podrobnosti měření</value></data>
+  <data name="OrbitNetworkRateDetailSource" xml:space="preserve"><value>Zdroj: {0}</value></data>
+  <data name="OrbitNetworkRateDetailCounter" xml:space="preserve"><value>Čítače obsahují přijaté a odeslané bajty tohoto adaptéru.</value></data>
+  <data name="OrbitNetworkRateDetailScope" xml:space="preserve"><value>Rozsah identity: {0}</value></data>
+  <data name="OrbitNetworkRateDetailIdentity" xml:space="preserve"><value>Rozhraní ID {0} · index {1} · stav {2}</value></data>
+  <data name="OrbitNetworkRateDetailSample" xml:space="preserve"><value>Vzorek {0} · interval {1}</value></data>
+  <data name="OrbitNetworkRateDetailValues" xml:space="preserve"><value>Čítače: příjem {0} B/s · odesílání {1} B/s</value></data>
+  <data name="OrbitNetworkRateDetailReason" xml:space="preserve"><value>Důvod/diagnostický kód: {0}</value></data>
+  <data name="OrbitNetworkRateAgeSeconds" xml:space="preserve"><value>{0} s</value></data>
+  <data name="OrbitNetworkRateAgeMinutes" xml:space="preserve"><value>{0} min</value></data>
   <data name="OrbitNetworkLatestProbeSampleOnly" xml:space="preserve"><value>Tento detail čte pouze poslední uložený vzorek sond; historii sond nenačítá.</value></data>
   <data name="OrbitNetworkOpenTools" xml:space="preserve"><value>Otevřít Nástroje pro volitelné sondy</value></data>
   <data name="NetDetailIcmpAverageRtt" xml:space="preserve"><value>Průměrná odezva úspěšných odpovědí ICMP: {0:0.##} ms</value></data>

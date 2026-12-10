@@ -134,6 +134,129 @@ public sealed class SituationSubsystemViewTests
         });
 
     [Fact]
+    public Task Network_rates_are_per_adapter_local_receive_and_send_with_collapsed_provenance() =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = TestLocalization.CzechStandard();
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                view.LoadNetworkDiagnosticsAsync = _ => Task.FromResult<ViewNetworkDiagnostics?>(new(
+                    Available with { Source = "network" }, [], false, [])
+                {
+                    RateState = new("NetworkInterface.GetIPStatistics", Now, "available", null),
+                    RateIdentityScope = "managed_windows_adapter_guid_and_ipv4_index",
+                    Rates =
+                    [
+                        new("Wi-Fi", "Up", Now, TimeSpan.FromSeconds(2), 0, 0, null)
+                        { AdapterId = "private-guid-wifi", InterfaceIndex = 7 },
+                        new("VPN", "Up", Now, TimeSpan.FromSeconds(2), 1024, 512, null)
+                        { AdapterId = "private-guid-vpn", InterfaceIndex = 8 }
+                    ]
+                });
+                view.Render(Snapshot(), loc, Now);
+                window.Show();
+                Choices(view, "SubsystemList")[4].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+
+                var summary = Text(view, "NetworkRatesText");
+                Assert.Contains("Wi-Fi", summary);
+                Assert.Contains("VPN", summary);
+                Assert.Contains("Příjem", summary);
+                Assert.Contains("Odesílání", summary);
+                Assert.Contains("0 B/s", summary);
+                Assert.Contains(loc.Text("OrbitNetworkRateCurrent", "0 s"), summary);
+                Assert.DoesNotContain("private-guid", summary);
+                Assert.DoesNotContain("Internet", summary);
+                Assert.Contains("maximální rychlost internetového připojení", Text(view, "NetworkRateScopeText"));
+                Assert.False(Find<Expander>(view, "NetworkRateDetailsExpander").IsExpanded);
+                Assert.Contains("private-guid-wifi", Text(view, "NetworkRateDetailsText"));
+                Assert.Contains("NetworkInterface.GetIPStatistics", Text(view, "NetworkRateDetailsText"));
+            }
+            finally { window.Close(); }
+        });
+
+    [Theory]
+    [InlineData("waiting", "partial", "waiting_for_second_sample", 0)]
+    [InlineData("denied", "partial", "access_denied", 0)]
+    [InlineData("stale", "available", null, -20)]
+    [InlineData("unknown", "partial", "interface_identity_ambiguous", 0)]
+    public Task Network_rates_never_present_invalid_or_stale_values_as_current(
+        string _, string reportStatus, string? reason, int ageSeconds) =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = TestLocalization.CzechStandard();
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                var at = Now.AddSeconds(ageSeconds);
+                view.LoadNetworkDiagnosticsAsync = _ => Task.FromResult<ViewNetworkDiagnostics?>(new(
+                    Available with { Source = "network" }, [], false, [])
+                {
+                    RateState = new("NetworkInterface.GetIPStatistics", Now, reportStatus, null),
+                    RateIdentityScope = "managed_windows_adapter_guid_and_ipv4_index",
+                    Rates = [new("Wi-Fi", "Up", at, TimeSpan.FromSeconds(2),
+                        reason is null ? 1024 : null, reason is null ? 512 : null, reason)
+                    { AdapterId = "private-guid", InterfaceIndex = 7 }]
+                });
+                view.Render(Snapshot(), loc, Now);
+                window.Show();
+                Choices(view, "SubsystemList")[4].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+
+                var summary = Text(view, "NetworkRatesText");
+                Assert.Contains("Wi-Fi", summary);
+                Assert.DoesNotContain("1024", summary);
+                Assert.DoesNotContain("512", summary);
+                Assert.DoesNotContain("private-guid", summary);
+                Assert.DoesNotContain("KiB/s", summary);
+                var state = Text(view, "NetworkRateStateText");
+                Assert.DoesNotContain(loc.Text("OrbitNetworkRateCurrent", "0 s"), state);
+                if (reason == "waiting_for_second_sample") Assert.Contains(loc.Text("OrbitNetworkRateWaiting"), state);
+                if (reason == "access_denied") Assert.Contains(loc.Text("OrbitNetworkRateDenied"), state);
+                if (ageSeconds < 0) Assert.Contains(loc.Text("OrbitNetworkRateStale", "20 s"), state);
+                if (reason == "interface_identity_ambiguous") Assert.Contains(loc.Text("OrbitNetworkRateUnknown"), summary);
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
+    public Task Network_rates_distinguish_known_empty_from_unavailable() =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = TestLocalization.CzechStandard();
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                view.LoadNetworkDiagnosticsAsync = _ => Task.FromResult<ViewNetworkDiagnostics?>(new(
+                    Available with { Source = "network" }, [], false, [])
+                { RateState = new("NetworkInterface.GetIPStatistics", Now, "unknown", "no_interfaces"), Rates = [] });
+                view.Render(Snapshot(), loc, Now);
+                window.Show();
+                Choices(view, "SubsystemList")[4].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                Assert.Contains(loc.Text("OrbitNetworkRateEmpty"), Text(view, "NetworkRateStateText"));
+
+                view.LoadNetworkDiagnosticsAsync = _ => Task.FromResult<ViewNetworkDiagnostics?>(new(
+                    Available with { Source = "network" }, [], false, [])
+                { RateState = new("NetworkInterface.GetIPStatistics", Now, "unavailable", "access_denied"), Rates = [] });
+                view.Render(Snapshot(), loc, Now);
+                Assert.Contains(loc.Text("OrbitNetworkRateDenied"), Text(view, "NetworkRateStateText"));
+                Assert.DoesNotContain(loc.Text("OrbitNetworkRateEmpty"), Text(view, "NetworkRateStateText"));
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
     public Task Network_detail_distinguishes_disabled_stale_denied_and_unknown_probe_data() =>
         StaTest.RunAsync(() =>
         {
@@ -257,6 +380,8 @@ public sealed class SituationSubsystemViewTests
                 Choices(view, "SubsystemList")[4].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 
                 Assert.Equal(loc.Text("OrbitNetworkCurrentHeading"), Text(view, "NetworkCurrentHeading"));
+                Assert.Equal(loc.Text("OrbitNetworkRateHeading"), Text(view, "NetworkRateHeading"));
+                Assert.Equal(loc.Text("OrbitNetworkRateScope"), Text(view, "NetworkRateScopeText"));
                 Assert.Equal(loc.Text("NetDetailPassive"), Text(view, "NetworkAdaptersHeading"));
                 Assert.Equal(loc.Text("OrbitNetworkIncidentsHeading"), Text(view, "NetworkIncidentsHeading"));
                 Assert.Contains(loc.Text("OrbitNetworkProbesDisabled", Now.ToLocalTime().ToString("G", loc.Culture)),
