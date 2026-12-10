@@ -1957,6 +1957,9 @@ Quarantäneordner: {1}</value></data>
   <data name="OrbitDiskOpenIncidentEvidence" xml:space="preserve"><value>Nachweis öffnen · {0} · {1}</value></data>
   <data name="OrbitDiskHistorySeries" xml:space="preserve"><value>{0}: {1} von {2} Intervallen · {3} · {4} · {5}</value></data>
   <data name="OrbitDiskMaintenanceAction" xml:space="preserve"><value>Wartung temporärer Dateien öffnen</value></data>
+  <data name="OrbitDiskMaintenancePreviewForVolume" xml:space="preserve"><value>Bereinigungsvorschau für {0} öffnen</value></data>
+  <data name="OrbitDiskCleanupDeveloperRequired" xml:space="preserve"><value>Die Bereinigungsvorschau für dieses unterstützte Systemlaufwerk ist im Entwicklermodus verfügbar. Beim Öffnen der Vorschau werden keine Dateien verschoben.</value></data>
+  <data name="OrbitDiskCleanupUnsupportedVolume" xml:space="preserve"><value>Die Bereinigungsvorschau ist nur für das unterstützte Systemlaufwerk ({0}) verfügbar.</value></data>
   <data name="OrbitDiskHistoryWindow" xml:space="preserve"><value>{0:g} bis {1:g}</value></data>
   <data name="OrbitDiskRecommendationsEmpty" xml:space="preserve"><value>Die aktuellen Messungen stützen keine Empfehlung zum Speicherplatz.</value></data>
   <data name="OrbitDiskIncidentsEmpty" xml:space="preserve"><value>In der geladenen Übersicht ist kein passender Kapazitätsvorfall vorhanden.</value></data>

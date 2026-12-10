@@ -1960,6 +1960,9 @@ Quarantine folder: {1}</value></data>
   <data name="OrbitDiskOpenIncidentEvidence" xml:space="preserve"><value>Open evidence · {0} · {1}</value></data>
   <data name="OrbitDiskHistorySeries" xml:space="preserve"><value>{0}: {1} of {2} intervals · {3} · {4} · {5}</value></data>
   <data name="OrbitDiskMaintenanceAction" xml:space="preserve"><value>Open temporary-file maintenance</value></data>
+  <data name="OrbitDiskMaintenancePreviewForVolume" xml:space="preserve"><value>Open cleanup preview for {0}</value></data>
+  <data name="OrbitDiskCleanupDeveloperRequired" xml:space="preserve"><value>To preview cleanup for this supported system drive, switch to Developer mode. Opening the preview will not move any files.</value></data>
+  <data name="OrbitDiskCleanupUnsupportedVolume" xml:space="preserve"><value>Cleanup preview is available only for the supported system drive ({0}).</value></data>
   <data name="OrbitDiskHistoryWindow" xml:space="preserve"><value>{0:g} to {1:g}</value></data>
   <data name="OrbitDiskRecommendationsEmpty" xml:space="preserve"><value>No disk-space recommendation is supported by the current measurements.</value></data>
   <data name="OrbitDiskIncidentsEmpty" xml:space="preserve"><value>No matching capacity incident is present in the loaded overview.</value></data>

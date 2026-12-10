@@ -83,6 +83,7 @@ public partial class MainWindow:Window
         SubsystemView.GuidedActionRequested = OpenManagementArea;
         SubsystemView.NetworkToolsRequested = () => OpenManagementArea(WindowsArea.Network);
         SubsystemView.DiskMaintenanceRequested = OpenGeneralMaintenance;
+        SubsystemView.DiskCleanupRequested = OpenDiskCleanup;
         SubsystemView.OrbitCenterRequested = route => NavigateTo(route);
         SubsystemView.WindowsAreaRequested = OpenManagementArea;
         SubsystemView.HardwareManagementRequested = OpenHardwareDetails;
@@ -154,6 +155,7 @@ public partial class MainWindow:Window
     {
         var developer=DeveloperFeaturesEnabled;
         SubsystemView.CanOpenNetworkTools=developer;
+        SubsystemView.CanOpenDiskCleanup=developer;
         if(DashboardTabs.SelectedItem is TabItem active &&
             !DesktopModePolicy.CanNavigateTo(active.Tag as DesktopRoute?, _desktopMode))
             NavigateTo(_lastStandardTab,focus:false);
