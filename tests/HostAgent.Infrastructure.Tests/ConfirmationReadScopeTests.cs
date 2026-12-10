@@ -109,7 +109,7 @@ public sealed class ConfirmationReadScopeTests
         await using var state = database.CreateCommand();
         state.CommandText = "SELECT state FROM incidents WHERE incident_id=$id;";
         state.Parameters.AddWithValue("$id", request.IncidentId);
-        Assert.Equal("Resolved", await state.ExecuteScalarAsync());
+        Assert.Equal("Escalated", await state.ExecuteScalarAsync());
         state.Parameters["$id"].Value = unrelatedId;
         Assert.Equal("Detected", await state.ExecuteScalarAsync());
         await using var snapshots = database.CreateCommand();
@@ -118,7 +118,7 @@ public sealed class ConfirmationReadScopeTests
         await using var rows = await snapshots.ExecuteReaderAsync();
         var selectedSnapshots = new List<IncidentSnapshot>();
         while (await rows.ReadAsync()) selectedSnapshots.Add(JsonSerializer.Deserialize<IncidentSnapshot>(rows.GetString(0))!);
-        Assert.True(selectedSnapshots.Count >= 2);
+        Assert.Single(selectedSnapshots);
         Assert.All(selectedSnapshots, snapshot =>
         {
             Assert.Equal(request.IncidentId, snapshot.IncidentId);

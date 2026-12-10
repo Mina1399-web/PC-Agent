@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -268,6 +269,65 @@ public sealed class IncidentHistoryUiTests
             pending.SetResult(Detail(listed, "late-evidence"));
             Drain();
             Assert.Equal(latestText, detail.Text);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public Task Service_recovery_readback_is_incident_bound_and_expires_in_plain_language() => StaTest.RunAsync(() =>
+    {
+        var now = DateTimeOffset.UtcNow;
+        var incident = new ViewIncident(Guid.NewGuid().ToString("N"), "Escalated", "service_crash", 85, "High", now, 1)
+            { CreatedAtUtc = now, UpdatedAtUtc = now, AffectedService = "HostAgent" };
+        var view = new DashboardSnapshot(now, "Shadow", true, false, null, null, null, [], [], [], null,
+            [incident], [], [], []) { SupportsIncidentHistory = true };
+        var loc = TestLocalization.CzechStandard();
+        var controller = new DashboardController((payload, _) =>
+        {
+            var request = ViewProtocol.Parse(payload);
+            return ValueTask.FromResult(request.Command switch
+            {
+                "overview" => AdminProtocol.Reply(true, "overview", view),
+                "history" => AdminProtocol.Reply(true, "history", Array.Empty<ViewMetric>()),
+                "incident-page" => AdminProtocol.Reply(true, "incident-page", new ViewIncidentPage([incident], null)),
+                "incident" => AdminProtocol.Reply(true, "incident", new ViewIncidentDetail(incident,
+                    "probable_cause_estimate", [new ViewEvidence("eventlog.service-crash", 1, now)], false)),
+                _ => AdminProtocol.Reply(false, "view_request_rejected", null)
+            });
+        });
+        var window = new MainWindow(controller, loc);
+        try
+        {
+            window.Show();
+            Drain();
+            var tabs = Assert.IsAssignableFrom<TabControl>(window.FindName("DashboardTabs"));
+            tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(tab => Equals(tab.Tag, DesktopRoute.Events));
+            Drain();
+            var grid = Assert.IsAssignableFrom<DataGrid>(window.FindName("IncidentsGrid"));
+            grid.SelectedIndex = 0;
+            Drain();
+            var detailText = Assert.IsAssignableFrom<TextBox>(window.FindName("DetailText"));
+            var readbackField = typeof(MainWindow).GetField("_serviceRecoveryReadback", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var render = typeof(MainWindow).GetMethod("RenderDetail", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var completed = now.AddSeconds(-20);
+            readbackField.SetValue(window, new ServiceRecoveryReadback(incident.Id, "HostAgent", completed,
+                completed.AddSeconds(1), true, true, ServiceRecoveryReadback.ServiceControllerSource));
+            render.Invoke(window, null);
+            Assert.Contains("Po požadavku na opravu", detailText.Text);
+            Assert.Contains("Incident zůstává otevřený", detailText.Text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(ServiceRecoveryReadback.ServiceControllerSource, detailText.Text);
+
+            readbackField.SetValue(window, new ServiceRecoveryReadback(incident.Id, "HostAgent", completed,
+                now.Subtract(ServiceRecoveryReadback.MaximumAge).AddTicks(-1), true, true,
+                ServiceRecoveryReadback.ServiceControllerSource));
+            render.Invoke(window, null);
+            Assert.Contains("už není aktuální", detailText.Text);
+            Assert.Contains("incident zůstává otevřený", detailText.Text, StringComparison.OrdinalIgnoreCase);
+
+            readbackField.SetValue(window, new ServiceRecoveryReadback(incident.Id, "AnotherService", completed,
+                now.AddSeconds(-1), true, true, ServiceRecoveryReadback.ServiceControllerSource));
+            render.Invoke(window, null);
+            Assert.DoesNotContain("Po požadavku na opravu", detailText.Text);
         }
         finally { window.Close(); }
     });

@@ -2,6 +2,7 @@ using HostAgent.Core.Diagnostics;
 using HostAgent.Core.Models.Diagnosis;
 using HostAgent.Core.Models.Incidents;
 using HostAgent.Core.Models.Remediation;
+using HostAgent.Core.Orchestration;
 using HostAgent.Infrastructure.Pipes;
 using HostAgent.Infrastructure.Security;
 using HostAgent.Service;
@@ -37,8 +38,35 @@ public sealed class ConfirmationFreshnessTests
         Assert.Equal(allowed ? "succeeded" : "incident_evidence_stale", result.Code);
         Assert.Equal(allowed ? 1 : 0, fixture.Helper.Calls);
         var saved = Assert.IsType<Incident>(await fixture.Store.ReadIncidentAsync(request.IncidentId, default));
-        Assert.Equal(allowed ? IncidentLifecycleState.Resolved : IncidentLifecycleState.Active, saved.State);
+        Assert.Equal(allowed ? IncidentLifecycleState.Escalated : IncidentLifecycleState.Active, saved.State);
+        Assert.Null(saved.ResolvedAtUtc);
+        Assert.Single(saved.Snapshots);
+        Assert.Equal(saved.Snapshots[0].CapturedAtUtc, saved.LatestDiagnosis.ObservedAtUtc);
+        Assert.Equal(saved.State, saved.LatestDiagnosis.IncidentState);
         if (allowed) AssertExactRequest(request, fixture.Helper.Last!);
+    }
+
+    [Fact]
+    public async Task Lifecycle_only_transition_preserves_telemetry_and_cannot_resolve()
+    {
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        var request = await AddIncident(fixture, Now);
+        var original = Assert.IsType<Incident>(await fixture.Store.ReadIncidentAsync(request.IncidentId, default));
+        using var processor = new DiagnosticCycleProcessor(fixture.Store);
+
+        var updated = await processor.TransitionLifecycleAsync(request.IncidentId, IncidentLifecycleState.Escalated,
+            Now.AddMinutes(1), default);
+
+        Assert.Equal(IncidentLifecycleState.Escalated, updated.State);
+        Assert.Equal(IncidentLifecycleState.Escalated, updated.LatestDiagnosis.IncidentState);
+        Assert.Null(updated.ResolvedAtUtc);
+        Assert.Equal(original.Snapshots.Select(snapshot => snapshot.SnapshotId),
+            updated.Snapshots.Select(snapshot => snapshot.SnapshotId));
+        Assert.Equal(original.Snapshots.Select(snapshot => snapshot.CapturedAtUtc),
+            updated.Snapshots.Select(snapshot => snapshot.CapturedAtUtc));
+        Assert.Equal(original.LatestDiagnosis.ObservedAtUtc, updated.LatestDiagnosis.ObservedAtUtc);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => processor.TransitionLifecycleAsync(
+            request.IncidentId, IncidentLifecycleState.Resolved, Now.AddMinutes(2), default).AsTask());
     }
 
     // A later lifecycle/snapshot timestamp cannot refresh the underlying old

@@ -1449,10 +1449,13 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="ServiceCrashFinding" xml:space="preserve"><value>Windows hat einen unerwarteten Abbruch des Dienstes {0} erfasst. Prüfen Sie aktuelle Belege und den Dienststatus.</value></data>
   <data name="ServiceStopFinding" xml:space="preserve"><value>Der Dienst {0} wurde beendet. Diese Beobachtung allein belegt keinen Absturz.</value></data>
   <data name="ServiceRecoveryReview" xml:space="preserve"><value>Start von {0} prüfen</value></data>
-  <data name="ServiceRecoveryRunning" xml:space="preserve"><value>Dienst {0} lief bei allen Prüfungen über 10 Sekunden.</value></data>
+  <data name="ServiceRecoveryRunning" xml:space="preserve"><value>Dienst {0} lief während der zehnsekündigen Prüfung. Das bestätigt nicht, dass das ursprüngliche Problem behoben ist; der Vorfall bleibt offen.</value></data>
   <data name="ServiceRecoveryCancelled" xml:space="preserve"><value>Die Prüfung wurde abgebrochen, bevor eine Startanfrage gesendet wurde.</value></data>
   <data name="ServiceRecoveryRejected" xml:space="preserve"><value>Der Helper oder eine Vorbedingung hat die Anfrage abgelehnt; der Start wurde nicht genehmigt.</value></data>
   <data name="ServiceRecoveryUnverified" xml:space="preserve"><value>Der Dienststart wurde nicht bestätigt. Prüfen Sie Status und Genehmigungsergebnis.</value></data>
+  <data name="ServiceRecoveryObserved" xml:space="preserve"><value>Nach der Wiederherstellungsanfrage lief Dienst {0} bei jeder Prüfung 10 Sekunden lang. Das bestätigt nicht, dass das ursprüngliche Problem behoben ist; der Vorfall bleibt offen.</value></data>
+  <data name="ServiceRecoveryObservedStale" xml:space="preserve"><value>Die letzte Prüfung von Dienst {0} ist nicht mehr aktuell. Der Vorfall bleibt offen.</value></data>
+  <data name="ServiceRecoveryTechnical" xml:space="preserve"><value>Schreibgeschützte Dienstprüfung: Vorfall {0}; Dienst {1}; Quelle {2}; Aktion abgeschlossen {3}; letzte Messung {4}.</value></data>
   <data name="NetworkEnableChecks" xml:space="preserve"><value>Netzwerkprüfungen aktivieren</value></data>
   <data name="NetworkDisableChecks" xml:space="preserve"><value>Netzwerkprüfungen deaktivieren</value></data>
   <data name="NetworkChecksDisabled" xml:space="preserve"><value>Aktive Netzwerkprüfungen sind deaktiviert. Die Adapterliste zeigt den lokalen Zustand.</value></data>

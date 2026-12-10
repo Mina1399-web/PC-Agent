@@ -12,6 +12,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using HostAgent.Core.Dashboard;
+using HostAgent.Core.Models.Incidents;
 using HostAgent.Core.Models.Remediation;
 using HostAgent.Infrastructure.Dashboard;
 using HostAgent.Infrastructure.Collectors;
@@ -28,6 +29,7 @@ public partial class MainWindow:Window
     private WindowsInventory? _windowsInventory;
     private string? _cleanupDrive;
     private ViewIncident? _recoveryIncident;
+    private ServiceRecoveryReadback? _serviceRecoveryReadback;
     private bool _guidedActionRunning;
     private Func<string>? _windowsActionText;
     private Func<string>? _smartText;
@@ -606,8 +608,24 @@ public partial class MainWindow:Window
                 (detail.Truncated?T("AdditionalEvidenceWasOmittedToLimitTheScope"):"")+
                 (detail.Incident.State == "Resolved" ? "\n" + T("IncidentHistoryRecoveryUnverified") : "")+
                 T("ViewingThisInformationDoesNotApproveAnAutomaticRepair");
+            var recovery = _serviceRecoveryReadback;
+            var recoveryMatchesIncident = recovery is not null && recovery.IncidentId == detail.Incident.Id
+                && detail.Incident.AffectedService is { } affectedService
+                && string.Equals(recovery.ServiceName, affectedService, StringComparison.OrdinalIgnoreCase);
+            if (recoveryMatchesIncident)
+            {
+                var current = recovery!.IsValidFor(detail.Incident.Id, detail.Incident.AffectedService!, DateTimeOffset.UtcNow);
+                DetailText.Text += "\n" + T(current ? "ServiceRecoveryObserved" : "ServiceRecoveryObservedStale", recovery.ServiceName);
+            }
             TechnicalDetailsExpander.Visibility=DeveloperFeaturesEnabled?Visibility.Visible:Visibility.Collapsed;
             TechnicalIncidentCodeText.Text=T("TechnicalIncidentIdentifiers",detail.Incident.Id,detail.Incident.Code);
+            if (recoveryMatchesIncident)
+            {
+                var value = recovery!;
+                TechnicalIncidentCodeText.Text += "\n" + T("ServiceRecoveryTechnical", value.IncidentId, value.ServiceName, value.Source,
+                    value.ActionCompletedAtUtc.ToLocalTime().ToString("g", Localization.Culture),
+                    value.SampledAtUtc.ToLocalTime().ToString("g", Localization.Culture));
+            }
     }
 
     private void RenderSelectedIncidentSummary()
@@ -1074,21 +1092,39 @@ public partial class MainWindow:Window
         if(_guidedActionRunning||_controller.Snapshot is not {} view||_recoveryIncident is not {} incident)return;
         await RunGuidedAction(async ()=>
         {
+            _serviceRecoveryReadback=null;
+            RenderDetail();
             using var child=DashboardCommands.ReviewServiceRecovery(view,incident)??throw new InvalidOperationException();
             await child.WaitForExitAsync(_closing.Token);
             if(child.ExitCode!=0){SetWindowsActionStatus("ServiceRecoveryUnverified");return;}
+            var actionCompletedAtUtc=DateTimeOffset.UtcNow;
             using var service=new System.ServiceProcess.ServiceController(incident.AffectedService!);
             for(var second=0;second<=10;second++)
             {
                 service.Refresh();
-                if(service.Status!=System.ServiceProcess.ServiceControllerStatus.Running)
+                var status=service.Status;
+                var sampledAtUtc=DateTimeOffset.UtcNow;
+                if(status!=System.ServiceProcess.ServiceControllerStatus.Running)
                 {
                     SetWindowsActionStatus("ServiceRecoveryUnverified");
                     return;
                 }
-                if(second<10)await Task.Delay(TimeSpan.FromSeconds(1),_closing.Token);
+                if(second==10)
+                {
+                    var readback=new ServiceRecoveryReadback(incident.Id,service.ServiceName,actionCompletedAtUtc,sampledAtUtc,
+                        IsRunning:true,IsComplete:true,ServiceRecoveryReadback.ServiceControllerSource);
+                    if(!readback.IsValidFor(incident.Id,incident.AffectedService!,DateTimeOffset.UtcNow))
+                    {
+                        SetWindowsActionStatus("ServiceRecoveryUnverified");
+                        return;
+                    }
+                    _serviceRecoveryReadback=readback;
+                }
+                else await Task.Delay(TimeSpan.FromSeconds(1),_closing.Token);
             }
             SetWindowsActionStatus("ServiceRecoveryRunning",incident.AffectedService);
+            await Refresh();
+            await LoadSelectedIncidentAsync();
         });
     }
 

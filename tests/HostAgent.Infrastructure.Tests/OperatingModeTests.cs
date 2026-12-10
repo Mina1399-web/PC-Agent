@@ -111,7 +111,9 @@ public sealed class OperatingModeTests
         Assert.Equal("target_rate_limit",(await coordinator.ProposeAsync(request,approval,default)).Code);
         var incident = Assert.Single(await fixture.Store.ReadIncidentHeadsAsync(default));
         Assert.Equal(IncidentLifecycleState.Escalated,incident.State);
-        Assert.True(incident.Snapshots.Count >= 2);
+        Assert.Single(incident.Snapshots);
+        Assert.Equal(incident.Snapshots[0].CapturedAtUtc, incident.LatestDiagnosis.ObservedAtUtc);
+        Assert.Null(incident.ResolvedAtUtc);
         Assert.Equal(1,fixture.Helper.Calls);
         Assert.Equal(HelperResult.Denied,(await coordinator.ProposeAsync(request,approval,default)).Result);
         Assert.Equal(1,fixture.Helper.Calls);
