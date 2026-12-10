@@ -174,5 +174,33 @@ public sealed class DiagnosticCycleProcessor(IHostAgentStore store) : IDisposabl
         finally { _gate.Release(); }
     }
 
+    public async ValueTask<Incident> TransitionLifecycleAsync(string incidentId, IncidentLifecycleState state,
+        DateTimeOffset transitionedAtUtc, CancellationToken cancellationToken)
+    {
+        if (state == IncidentLifecycleState.Resolved)
+            throw new InvalidOperationException("Resolution requires a fresh diagnostic observation.");
+
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            var incident = await store.ReadIncidentAsync(incidentId, cancellationToken)
+                ?? throw new KeyNotFoundException("Unknown incident.");
+            if (state == incident.State) return incident;
+            if (transitionedAtUtc < incident.UpdatedAtUtc
+                || !IncidentEngine.CanTransition(incident.State, state))
+                throw new InvalidOperationException("The incident lifecycle transition is invalid or predates current state.");
+
+            var updated = incident with
+            {
+                State = state,
+                UpdatedAtUtc = transitionedAtUtc,
+                LatestDiagnosis = incident.LatestDiagnosis with { IncidentState = state }
+            };
+            await store.SaveIncidentBundleAsync(updated, cancellationToken);
+            return updated;
+        }
+        finally { _gate.Release(); }
+    }
+
     public void Dispose() => _gate.Dispose();
 }

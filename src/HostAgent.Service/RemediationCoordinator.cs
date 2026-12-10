@@ -71,8 +71,7 @@ public sealed class RemediationCoordinator(IHostAgentStore store, IHelperClient 
             if (decision!=PolicyDecision.AUTO_ALLOWED) return Response(HelperResult.Denied,code);
             async ValueTask Transition(IncidentLifecycleState state)
             {
-                var snapshot=incident.Snapshots[^1] with {SnapshotId=Guid.NewGuid().ToString("N"),CapturedAtUtc=clock.GetUtcNow()};
-                incident=await _diagnostics.TransitionAsync(incident.IncidentId,state,snapshot,auditToken);
+                incident=await _diagnostics.TransitionLifecycleAsync(incident.IncidentId,state,clock.GetUtcNow(),auditToken);
             }
             if (incident.State==IncidentLifecycleState.Detected) await Transition(IncidentLifecycleState.Active);
             if (incident.State is IncidentLifecycleState.Active or IncidentLifecycleState.Acknowledged or IncidentLifecycleState.Failed)
@@ -95,8 +94,9 @@ public sealed class RemediationCoordinator(IHostAgentStore store, IHelperClient 
             using var completion=new CancellationTokenSource(TimeSpan.FromSeconds(5));
             auditToken=completion.Token;
             await Audit(response.Code,started,clock.GetUtcNow());
-            // Every failed/uncertain attempt requires human review. No service-side mutation retry.
-            await Transition(response.Result==HelperResult.Succeeded?IncidentLifecycleState.Resolved:IncidentLifecycleState.Escalated);
+            // Helper success confirms the typed action result, not that its original diagnosis disappeared.
+            // Keep the incident open for an independent, fresh diagnosis observation; never synthesize telemetry.
+            await Transition(IncidentLifecycleState.Escalated);
             return response;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested && !invoked) { throw; }

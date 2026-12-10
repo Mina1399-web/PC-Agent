@@ -1452,10 +1452,13 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="ServiceCrashFinding" xml:space="preserve"><value>Windows recorded an unexpected termination of service {0}. Review recent evidence and the service’s current state.</value></data>
   <data name="ServiceStopFinding" xml:space="preserve"><value>Service {0} stopped. This observation alone does not establish a crash.</value></data>
   <data name="ServiceRecoveryReview" xml:space="preserve"><value>Review starting {0}</value></data>
-  <data name="ServiceRecoveryRunning" xml:space="preserve"><value>Service {0} was running at every check during 10 seconds.</value></data>
+  <data name="ServiceRecoveryRunning" xml:space="preserve"><value>Service {0} was running during the 10-second check. This does not confirm that the original problem is fixed; the incident remains open.</value></data>
   <data name="ServiceRecoveryCancelled" xml:space="preserve"><value>The review was cancelled before a start request was sent.</value></data>
   <data name="ServiceRecoveryRejected" xml:space="preserve"><value>The Helper or a precondition rejected the request; no start was authorized.</value></data>
   <data name="ServiceRecoveryUnverified" xml:space="preserve"><value>Starting the service was not verified. Review its status and the approval result.</value></data>
+  <data name="ServiceRecoveryObserved" xml:space="preserve"><value>After the recovery request, service {0} was running at every check for 10 seconds. This does not confirm that the original problem is fixed; the incident remains open.</value></data>
+  <data name="ServiceRecoveryObservedStale" xml:space="preserve"><value>The last check for service {0} is no longer current. The incident remains open.</value></data>
+  <data name="ServiceRecoveryTechnical" xml:space="preserve"><value>Read-only service check: incident {0}; service {1}; source {2}; action completed {3}; last sample {4}.</value></data>
   <data name="NetworkEnableChecks" xml:space="preserve"><value>Enable network checks</value></data>
   <data name="NetworkDisableChecks" xml:space="preserve"><value>Disable network checks</value></data>
   <data name="NetworkChecksDisabled" xml:space="preserve"><value>Active network checks are disabled. The adapter list shows local state.</value></data>

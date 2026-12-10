@@ -1449,10 +1449,13 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="ServiceCrashFinding" xml:space="preserve"><value>Windows zaznamenal neočekávané ukončení služby {0}. Prověřte čerstvé důkazy a aktuální stav služby.</value></data>
   <data name="ServiceStopFinding" xml:space="preserve"><value>Služba {0} se zastavila. Samotné zastavení neprokazuje pád.</value></data>
   <data name="ServiceRecoveryReview" xml:space="preserve"><value>Prověřit spuštění služby {0}</value></data>
-  <data name="ServiceRecoveryRunning" xml:space="preserve"><value>Služba {0} běžela při všech kontrolách během 10 sekund.</value></data>
+  <data name="ServiceRecoveryRunning" xml:space="preserve"><value>Služba {0} běžela během desetisekundové kontroly. Tím není potvrzeno, že původní problém zmizel; incident zůstává otevřený.</value></data>
   <data name="ServiceRecoveryCancelled" xml:space="preserve"><value>Kontrola byla zrušena před odesláním požadavku na spuštění.</value></data>
   <data name="ServiceRecoveryRejected" xml:space="preserve"><value>Helper nebo některá podmínka žádost odmítla; spuštění nebylo schváleno.</value></data>
   <data name="ServiceRecoveryUnverified" xml:space="preserve"><value>Spuštění služby se nepodařilo ověřit. Zkontrolujte její stav a výsledek schválení.</value></data>
+  <data name="ServiceRecoveryObserved" xml:space="preserve"><value>Po požadavku na opravu byla služba {0} při všech kontrolách po dobu 10 sekund spuštěná. Tím není potvrzeno, že původní problém zmizel; incident zůstává otevřený.</value></data>
+  <data name="ServiceRecoveryObservedStale" xml:space="preserve"><value>Poslední kontrola služby {0} už není aktuální. Incident zůstává otevřený.</value></data>
+  <data name="ServiceRecoveryTechnical" xml:space="preserve"><value>Čtecí kontrola služby: incident {0}; služba {1}; zdroj {2}; dokončení akce {3}; poslední měření {4}.</value></data>
   <data name="NetworkEnableChecks" xml:space="preserve"><value>Zapnout kontroly sítě</value></data>
   <data name="NetworkDisableChecks" xml:space="preserve"><value>Vypnout kontroly sítě</value></data>
   <data name="NetworkChecksDisabled" xml:space="preserve"><value>Aktivní kontroly sítě jsou vypnuté. Seznam adaptérů ukazuje jejich místní stav.</value></data>
