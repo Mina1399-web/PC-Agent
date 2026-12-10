@@ -907,7 +907,7 @@ public sealed class SituationSubsystemViewTests
             var targetButton = recommendation.Children.OfType<Button>().Single(button =>
                 Equals(button.Content, loc.Text("OrbitDiskMaintenancePreviewForVolume", "C:")));
             targetButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            Assert.Equal("C:", cleanupTarget);
+            Assert.Equal("C:\\", cleanupTarget);
             Assert.False(genericMaintenanceOpened);
 
             Find<Button>(view, "OrbitDiskMaintenanceAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));

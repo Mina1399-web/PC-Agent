@@ -1957,9 +1957,9 @@ Složka karantény: {1}</value></data>
   <data name="OrbitDiskOpenIncidentEvidence" xml:space="preserve"><value>Otevřít důkazy · {0} · {1}</value></data>
   <data name="OrbitDiskHistorySeries" xml:space="preserve"><value>{0}: {1} z {2} intervalů · {3} · {4} · {5}</value></data>
   <data name="OrbitDiskMaintenanceAction" xml:space="preserve"><value>Otevřít údržbu dočasných souborů</value></data>
-  <data name="OrbitDiskMaintenancePreviewForVolume" xml:space="preserve"><value>Otevřít náhled úklidu pro {0}</value></data>
-  <data name="OrbitDiskCleanupDeveloperRequired" xml:space="preserve"><value>Náhled úklidu tohoto podporovaného systémového disku je dostupný ve Vývojářském režimu. Otevření náhledu žádné soubory nepřesune.</value></data>
-  <data name="OrbitDiskCleanupUnsupportedVolume" xml:space="preserve"><value>Náhled úklidu je dostupný pouze pro podporovaný systémový disk ({0}).</value></data>
+  <data name="OrbitDiskMaintenancePreviewForVolume" xml:space="preserve"><value>Spustit bezpečný náhled úklidu pro {0}</value></data>
+  <data name="OrbitDiskCleanupDeveloperRequired" xml:space="preserve"><value>Náhled úklidu tohoto výchozího podporovaného svazku je dostupný ve Vývojářském režimu. Náhled pouze čte a žádné soubory nepřesune.</value></data>
+  <data name="OrbitDiskCleanupUnsupportedVolume" xml:space="preserve"><value>Náhled úklidu je dostupný pouze pro výchozí podporovaný svazek ({0}).</value></data>
   <data name="OrbitDiskHistoryWindow" xml:space="preserve"><value>{0:g} až {1:g}</value></data>
   <data name="OrbitDiskRecommendationsEmpty" xml:space="preserve"><value>Aktuální měření nepodporují doporučení pro místo na disku.</value></data>
   <data name="OrbitDiskIncidentsEmpty" xml:space="preserve"><value>V načteném přehledu není odpovídající incident kapacity.</value></data>

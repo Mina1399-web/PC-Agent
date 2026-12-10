@@ -826,7 +826,7 @@ public partial class SituationSubsystemView : UserControl
                     var cleanupButton = new Button
                     {
                         Content = loc.Text("OrbitDiskMaintenancePreviewForVolume", normalized),
-                        Tag = normalized,
+                        Tag = drive,
                         HorizontalAlignment = HorizontalAlignment.Left,
                         Margin = new Thickness(0, 4, 0, 0)
                     };
