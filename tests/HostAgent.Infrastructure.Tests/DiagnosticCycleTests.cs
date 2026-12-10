@@ -1,7 +1,9 @@
 using System.Reflection;
+using System.Text.Json;
 using HostAgent.Core.Contracts;
 using HostAgent.Core.Metrics;
 using HostAgent.Core.Models.Incidents;
+using HostAgent.Core.Models.Storage;
 using HostAgent.Core.Models.Telemetry;
 using HostAgent.Core.Orchestration;
 using HostAgent.Infrastructure.Storage;
@@ -32,6 +34,76 @@ public sealed class DiagnosticCycleTests
 
         using var staleProcessor = new DiagnosticCycleProcessor(staleStore);
         Assert.Empty(await staleProcessor.ProcessAsync(Now, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Partial_wer_event_round_trips_into_incident_evidence_with_source_and_warning()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "HostAgentTests", Guid.NewGuid().ToString("N"), "wer-roundtrip.db");
+        var sampledAt = DateTimeOffset.Parse("2026-10-11T12:00:00Z");
+        var occurredAt = sampledAt.AddMinutes(-11);
+        const string warningCode = "eventlog_query_truncated";
+        const long recordId = 15000;
+        var wer = new EventLogEntryMetadata("System", "Microsoft-Windows-WER-SystemErrorReporting", recordId, 1001,
+            "Error", occurredAt, "synthetic-host")
+        {
+            EventFingerprint = "wer-record-15000",
+            BugCheckCode = 0x1A,
+            BugCheckParameters = [0x1234, 0x5678, 0x9abc, 0xdef0],
+            CrashDumpFileName = "101126-1200-01.dmp"
+        };
+        var result = CollectorResult<EventLogTelemetry>.Partial("event-log", sampledAt,
+            new EventLogTelemetry(sampledAt, [wer], []), [warningCode]);
+
+        string incidentId;
+        await using (var store = new SqliteHostAgentStore(path))
+        {
+            var job = new TelemetryCollectionJob<EventLogTelemetry>(new EventLogCollector(result), store,
+                new EventLogMetricProjector());
+            Assert.Equal(CollectorStatus.Partial, await job.CollectAndPersistAsync(CancellationToken.None));
+
+            using var processor = new DiagnosticCycleProcessor(store);
+            var incident = Assert.Single(await processor.ProcessAsync(sampledAt, CancellationToken.None));
+            incidentId = incident.IncidentId;
+            Assert.Equal("bugcheck:0x1A", incident.CorrelationKey);
+        }
+
+        await using var reopened = new SqliteHostAgentStore(path);
+        var persisted = Assert.IsType<Incident>(await reopened.ReadIncidentAsync(incidentId, CancellationToken.None));
+        var snapshot = Assert.Single(persisted.Snapshots);
+        Assert.Equal(incidentId, snapshot.IncidentId);
+        Assert.Equal(sampledAt, snapshot.CapturedAtUtc);
+
+        var persistedEvent = Assert.Single(Assert.IsType<EventLogTelemetry>(snapshot.EventLog).Events);
+        Assert.Equal("System", persistedEvent.LogName);
+        Assert.Equal("Microsoft-Windows-WER-SystemErrorReporting", persistedEvent.Provider);
+        Assert.Equal(recordId, persistedEvent.RecordId);
+        Assert.Equal(1001, persistedEvent.EventId);
+        Assert.Equal(occurredAt, persistedEvent.OccurredAtUtc);
+        Assert.Equal("synthetic-host", persistedEvent.MachineName);
+        Assert.Equal("wer-record-15000", persistedEvent.EventFingerprint);
+        Assert.Equal((uint)0x1A, persistedEvent.BugCheckCode);
+        Assert.Equal(new ulong[] { 0x1234, 0x5678, 0x9abc, 0xdef0 }, persistedEvent.BugCheckParameters);
+        Assert.Equal("101126-1200-01.dmp", persistedEvent.CrashDumpFileName);
+
+        Assert.Equal("windows_bugcheck", persisted.LatestDiagnosis.ProbableRootCause.Code);
+        Assert.Null(persisted.LatestDiagnosis.ProbableRootCause.Subject);
+        Assert.Equal("analyze_crash_dump", persisted.LatestDiagnosis.RecommendedRemediation.RecommendationCode);
+        Assert.Contains(persisted.LatestDiagnosis.Evidence, evidence =>
+            evidence.Source == "eventlog.bugcheck" && evidence.ObservedAtUtc == occurredAt);
+
+        var health = Assert.IsType<ServiceHealthSnapshot>(
+            await reopened.ReadLatestServiceHealthAsync("event-log", sampledAt, CancellationToken.None));
+        Assert.Equal("Partial", health.Status);
+        using var healthPayload = JsonDocument.Parse(health.PayloadJson);
+        Assert.Equal(warningCode, healthPayload.RootElement.GetProperty("Warnings")[0].GetString());
+
+        var telemetry = Assert.Single(await reopened.ReadTelemetrySnapshotsAsync("event-log", sampledAt.AddSeconds(-1),
+            sampledAt.AddSeconds(1), 5, CancellationToken.None));
+        using var telemetryPayload = JsonDocument.Parse(telemetry.PayloadJson);
+        Assert.Equal("event-log", telemetryPayload.RootElement.GetProperty("CollectorId").GetString());
+        Assert.Equal((int)CollectorStatus.Partial, telemetryPayload.RootElement.GetProperty("Status").GetInt32());
+        Assert.Equal(warningCode, telemetryPayload.RootElement.GetProperty("Warnings")[0].GetString());
     }
 
     private static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-10-11T12:00:00Z");
@@ -127,5 +199,12 @@ public sealed class DiagnosticCycleTests
         public ValueTask<CollectorResult<CpuMemoryTelemetry>> CollectAsync(CancellationToken cancellationToken) =>
             ValueTask.FromResult(CollectorResult<CpuMemoryTelemetry>.Success(CollectorId, at,
                 new(97, 1000, available, null, null, [new(17, "Indexer", 83, 500, null)], [])));
+    }
+
+    private sealed class EventLogCollector(CollectorResult<EventLogTelemetry> result) : ITelemetryCollector<EventLogTelemetry>
+    {
+        public string CollectorId => "event-log";
+        public ValueTask<CollectorResult<EventLogTelemetry>> CollectAsync(CancellationToken cancellationToken) =>
+            ValueTask.FromResult(result);
     }
 }
