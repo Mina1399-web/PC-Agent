@@ -256,6 +256,43 @@ public sealed class SituationSubsystemViewTests
             finally { window.Close(); }
         });
 
+    [Theory]
+    [InlineData(-20, "stale")]
+    [InlineData(20, "future")]
+    [InlineData(null, "missing")]
+    public Task Network_empty_report_requires_a_current_report_timestamp(int? ageSeconds, string expectedState) =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = TestLocalization.CzechStandard();
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                view.LoadNetworkDiagnosticsAsync = _ => Task.FromResult<ViewNetworkDiagnostics?>(new(
+                    Available with { Source = "network" }, [], false, [])
+                {
+                    RateState = new("NetworkInterface.GetIPStatistics",
+                        ageSeconds is { } age ? Now.AddSeconds(age) : null, "unknown", "no_interfaces"),
+                    Rates = [],
+                    RateIdentityScope = "managed_windows_adapter_guid_and_ipv4_index"
+                });
+                view.Render(Snapshot(), loc, Now);
+                window.Show();
+                Choices(view, "SubsystemList")[4].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+
+                var state = Text(view, "NetworkRateStateText");
+                Assert.DoesNotContain(loc.Text("OrbitNetworkRateEmpty"), state);
+                Assert.Contains(expectedState == "stale"
+                    ? loc.Text("OrbitNetworkRateStale", "20 s")
+                    : loc.Text("OrbitNetworkRateUnknown"), state);
+                Assert.Empty(Text(view, "NetworkRatesText"));
+            }
+            finally { window.Close(); }
+        });
+
     [Fact]
     public Task Network_detail_distinguishes_disabled_stale_denied_and_unknown_probe_data() =>
         StaTest.RunAsync(() =>

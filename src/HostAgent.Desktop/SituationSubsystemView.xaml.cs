@@ -604,11 +604,14 @@ public partial class SituationSubsystemView : UserControl
 
         if (rates.Count == 0)
         {
-            NetworkRateStateText.Text = RateReportState(state);
+            NetworkRateStateText.Text = RateReportState(state, now);
             NetworkRatesText.Text = string.Empty;
         }
         else
         {
+            var reportAge = state.AtUtc is { } reportAt ? now - reportAt : (TimeSpan?)null;
+            var reportFresh = reportAge is { } reportAgeValue
+                && reportAgeValue >= TimeSpan.Zero && reportAgeValue <= NetworkRateFreshness;
             for (var index = 0; index < rates.Count; index++)
             {
                 var rate = rates[index];
@@ -616,7 +619,7 @@ public partial class SituationSubsystemView : UserControl
                     ? loc.Text("OrbitNetworkRateAdapterFallback", index + 1)
                     : rate.Name;
                 var age = now - rate.AtUtc;
-                var fresh = age >= TimeSpan.Zero && age <= NetworkRateFreshness;
+                var fresh = reportFresh && age >= TimeSpan.Zero && age <= NetworkRateFreshness;
                 var validRates = rate.Reason is null && fresh
                     && rate.ReceivedBytesPerSecond is >= 0 and < double.PositiveInfinity
                     && rate.SentBytesPerSecond is >= 0 and < double.PositiveInfinity;
@@ -629,10 +632,12 @@ public partial class SituationSubsystemView : UserControl
                 }
                 else
                 {
-                    var reason = !fresh && age > NetworkRateFreshness ? "stale"
-                        : age < TimeSpan.Zero ? "unknown" : rate.Reason;
+                    var reportIsFuture = reportAge is { } futureAge && futureAge < TimeSpan.Zero;
+                    var reportIsStale = reportAge is { } staleAge && staleAge > NetworkRateFreshness;
+                    var reason = reportAge is null || reportIsFuture || age < TimeSpan.Zero ? "unknown"
+                        : reportIsStale || age > NetworkRateFreshness ? "stale" : rate.Reason;
                     var stateText = reason == "stale"
-                        ? loc.Text("OrbitNetworkRateStale", FormatRateAge(age, loc))
+                        ? loc.Text("OrbitNetworkRateStale", FormatRateAge(reportIsStale ? reportAge!.Value : age, loc))
                         : RateReason(reason, loc);
                     rows.Add(loc.Text("OrbitNetworkRateAdapterState", name, stateText));
                 }
@@ -653,8 +658,14 @@ public partial class SituationSubsystemView : UserControl
 
         NetworkRateDetailsText.Text = string.Join("\n", details);
 
-        string RateReportState(ViewDataState value)
+        string RateReportState(ViewDataState value, DateTimeOffset currentTime)
         {
+            if (value.AtUtc is not { } observedAt)
+                return loc.Text("OrbitNetworkRateUnknown");
+            var age = currentTime - observedAt;
+            if (age < TimeSpan.Zero) return loc.Text("OrbitNetworkRateUnknown");
+            if (age > NetworkRateFreshness)
+                return loc.Text("OrbitNetworkRateStale", FormatRateAge(age, loc));
             if (value.Reason == "no_interfaces") return loc.Text("OrbitNetworkRateEmpty");
             if (value.Reason == "access_denied") return loc.Text("OrbitNetworkRateDenied");
             return value.Status switch
@@ -668,6 +679,13 @@ public partial class SituationSubsystemView : UserControl
         string RateSummary(ViewDataState value, IReadOnlyList<ViewNetworkInterfaceRate> items,
             DesktopLocalization localization, DateTimeOffset currentTime)
         {
+            if (value.AtUtc is not { } observedAt)
+                return localization.Text("OrbitNetworkRateUnknown");
+            var reportAge = currentTime - observedAt;
+            if (reportAge < TimeSpan.Zero)
+                return localization.Text("OrbitNetworkRateUnknown");
+            if (reportAge > NetworkRateFreshness)
+                return localization.Text("OrbitNetworkRateStale", FormatRateAge(reportAge, localization));
             var staleAge = items.Select(item => currentTime - item.AtUtc)
                 .Where(age => age > NetworkRateFreshness).DefaultIfEmpty(TimeSpan.Zero).Max();
             if (staleAge > NetworkRateFreshness)
