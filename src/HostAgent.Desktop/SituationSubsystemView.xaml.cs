@@ -40,6 +40,7 @@ public partial class SituationSubsystemView : UserControl
     private bool _orbitDiskHistoryRequested, _orbitDiskHistoryLoading;
     private long _orbitDiskHistoryRequestVersion;
     private bool _canOpenNetworkTools;
+    private bool _canOpenDiskCleanup;
     private Window? _layoutWindow;
     private ScrollViewer? _viewport;
 
@@ -50,6 +51,7 @@ public partial class SituationSubsystemView : UserControl
     internal Action<GuidedAction>? GuidedActionRequested { get; set; }
     internal Action? NetworkToolsRequested { get; set; }
     internal Action? DiskMaintenanceRequested { get; set; }
+    internal Func<string, Task>? DiskCleanupRequested { get; set; }
     internal Action<DesktopRoute>? OrbitCenterRequested { get; set; }
     internal Action<WindowsArea>? WindowsAreaRequested { get; set; }
     internal Action? HardwareManagementRequested { get; set; }
@@ -63,6 +65,18 @@ public partial class SituationSubsystemView : UserControl
             _canOpenNetworkTools = value;
             if (NetworkToolsAction is not null)
                 NetworkToolsAction.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
+    internal bool CanOpenDiskCleanup
+    {
+        get => _canOpenDiskCleanup;
+        set
+        {
+            if (_canOpenDiskCleanup == value) return;
+            _canOpenDiskCleanup = value;
+            if (_localization is not null)
+                RenderOrbitDiskRecommendations(_localization, _now);
         }
     }
 
@@ -795,6 +809,44 @@ public partial class SituationSubsystemView : UserControl
                     if (button.Tag is GuidedAction action) GuidedActionRequested?.Invoke(action);
                 };
                 panel.Children.Add(button);
+
+                var canTargetCleanup = MaintenanceWindow.MatchesDefaultVolume(normalized);
+                if (!canTargetCleanup)
+                {
+                    panel.Children.Add(new TextBlock
+                    {
+                        Text = loc.Text("OrbitDiskCleanupUnsupportedVolume", normalized),
+                        Style = TryFindResource("Caption") as Style,
+                        TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(0, 4, 0, 0)
+                    });
+                }
+                else if (_canOpenDiskCleanup)
+                {
+                    var cleanupButton = new Button
+                    {
+                        Content = loc.Text("OrbitDiskMaintenancePreviewForVolume", normalized),
+                        Tag = drive,
+                        HorizontalAlignment = HorizontalAlignment.Left,
+                        Margin = new Thickness(0, 4, 0, 0)
+                    };
+                    cleanupButton.Click += async (_, _) =>
+                    {
+                        if (cleanupButton.Tag is string target && DiskCleanupRequested is { } request)
+                            await request(target);
+                    };
+                    panel.Children.Add(cleanupButton);
+                }
+                else
+                {
+                    panel.Children.Add(new TextBlock
+                    {
+                        Text = loc.Text("OrbitDiskCleanupDeveloperRequired"),
+                        Style = TryFindResource("Caption") as Style,
+                        TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(0, 4, 0, 0)
+                    });
+                }
             }
             OrbitDiskRecommendationLinks.Children.Add(panel);
         }

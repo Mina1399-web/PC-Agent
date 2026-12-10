@@ -876,6 +876,62 @@ public sealed class SituationSubsystemViewTests
     });
 
     [Fact]
+    public Task Disk_space_recommendation_opens_a_targeted_preview_only_in_developer_mode() => StaTest.RunAsync(() =>
+    {
+        var loc = TestLocalization.CzechStandard();
+        var view = new SituationSubsystemView { CanOpenDiskCleanup = true };
+        string? cleanupTarget = null;
+        var genericMaintenanceOpened = false;
+        view.DiskCleanupRequested = drive =>
+        {
+            cleanupTarget = drive;
+            return Task.CompletedTask;
+        };
+        view.DiskMaintenanceRequested = () => genericMaintenanceOpened = true;
+        var disk = new ViewDisk("C:\\", 5L * 1024 * 1024 * 1024, 100L * 1024 * 1024 * 1024, Now) { IsLowSpace = true };
+        var snapshot = Snapshot() with
+        {
+            Disks = [disk],
+            DataState = Snapshot().DataState! with { Disks = new("filesystem", Now, "available", null) }
+        };
+        var window = new Window { Content = view, Width = 900, Height = 820, ShowInTaskbar = false };
+        loc.Apply(window);
+        OrbitTheme.ApplyToDialog(window, null);
+        try
+        {
+            window.Show();
+            view.Render(snapshot, loc, Now);
+            Choices(view, "SubsystemList")[3].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+            var recommendation = Find<StackPanel>(view, "OrbitDiskRecommendationLinks").Children.OfType<StackPanel>().Single();
+            var targetButton = recommendation.Children.OfType<Button>().Single(button =>
+                Equals(button.Content, loc.Text("OrbitDiskMaintenancePreviewForVolume", "C:")));
+            targetButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Assert.Equal("C:\\", cleanupTarget);
+            Assert.False(genericMaintenanceOpened);
+
+            Find<Button>(view, "OrbitDiskMaintenanceAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Assert.True(genericMaintenanceOpened);
+
+            view.CanOpenDiskCleanup = false;
+            recommendation = Find<StackPanel>(view, "OrbitDiskRecommendationLinks").Children.OfType<StackPanel>().Single();
+            Assert.DoesNotContain(recommendation.Children.OfType<Button>(), button =>
+                Equals(button.Content, loc.Text("OrbitDiskMaintenancePreviewForVolume", "C:")));
+            Assert.Contains(recommendation.Children.OfType<TextBlock>(), text =>
+                text.Text == loc.Text("OrbitDiskCleanupDeveloperRequired"));
+        }
+        finally { window.Close(); }
+    });
+
+    [Theory]
+    [InlineData("C:", "C:")]
+    [InlineData("C:\\", "C:")]
+    public void Cleanup_volume_target_normalizes_root_separator_without_changing_volume(string reported, string expected)
+    {
+        Assert.Equal(expected, MaintenanceWindow.NormalizeDriveTarget(reported));
+    }
+
+    [Fact]
     public Task Delayed_disk_history_does_not_replace_a_new_area_detail() => StaTest.RunAsync(() =>
     {
         var loc = TestLocalization.CzechStandard();

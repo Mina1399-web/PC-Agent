@@ -516,6 +516,8 @@ internal sealed class MaintenanceWindow : Window
         return string.Equals(root?.TrimEnd('\\'), drive, StringComparison.OrdinalIgnoreCase);
     }
 
+    internal static string NormalizeDriveTarget(string drive) => drive.TrimEnd('\\');
+
     private void RegisterName(string name, FrameworkElement element) => RegisterName(name, (object)element);
 
     private sealed class MaintenanceReasonConverter(Func<string, string> format) : IValueConverter
