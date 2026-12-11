@@ -627,6 +627,18 @@ public sealed class IncidentHistoryUiTests
                 now.AddSeconds(-1), true, true, ServiceRecoveryReadback.ServiceControllerSource));
             render.Invoke(window, null);
             Assert.DoesNotContain("Po požadavku na opravu", detailText.Text);
+
+            var detailField = typeof(MainWindow).GetField("_selectedDetail", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var selectedDetail = Assert.IsType<ViewIncidentDetail>(detailField.GetValue(window));
+            detailField.SetValue(window, selectedDetail with
+            {
+                ServiceConditionVerification = new ServiceConditionVerification(incident.Id, "HostAgent",
+                    completed, now, ServiceConditionVerification.NotObserved, "condition_not_observed",
+                    now.AddSeconds(-2), now.AddSeconds(-1), now.AddSeconds(-30), now.AddHours(-24), now.AddSeconds(-1))
+            });
+            render.Invoke(window, null);
+            Assert.Contains(loc.Text("ServiceConditionNotObserved"), detailText.Text);
+            Assert.Contains("incident zůstává otevřený", detailText.Text, StringComparison.OrdinalIgnoreCase);
         }
         finally { window.Close(); }
     });

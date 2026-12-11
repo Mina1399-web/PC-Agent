@@ -3,7 +3,26 @@ namespace HostAgent.Core.Models.Telemetry;
 public sealed record ProcessServiceTelemetry(
     IReadOnlyList<ProcessTelemetry> Processes,
     IReadOnlyList<ServiceTelemetry> Services,
-    IReadOnlyList<ServiceStateChange> ServiceChanges);
+    IReadOnlyList<ServiceStateChange> ServiceChanges)
+{
+    // This metadata is deliberately separate from process-list health: process paths may be
+    // denied while the service catalog itself was still read completely.
+    public ServiceStateCoverage? ServiceCoverage { get; init; }
+}
+
+public sealed record ServiceStateCoverage(
+    string Source,
+    DateTimeOffset SampledAtUtc,
+    bool CatalogComplete,
+    bool ChangeWindowContinuous,
+    DateTimeOffset? ChangeWindowFromUtc,
+    DateTimeOffset? ChangeWindowThroughUtc,
+    int ServicesEnumerated,
+    string? Reason)
+{
+    public const string ServiceControllerSource = "System.ServiceProcess.ServiceController";
+    public static readonly TimeSpan MaximumSampleGap = TimeSpan.FromMinutes(2);
+}
 
 public sealed record ProcessTelemetry(
     int ProcessId,

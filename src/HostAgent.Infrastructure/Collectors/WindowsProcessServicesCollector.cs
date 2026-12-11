@@ -13,6 +13,7 @@ public sealed class WindowsProcessServicesCollector : ITelemetryCollector<Proces
     private readonly object _sync = new();
     private readonly ProcessCpuTracker _processCpu = new();
     private readonly Dictionary<string, HostServiceStatus> _previousServices = new(StringComparer.OrdinalIgnoreCase);
+    private DateTimeOffset? _previousServiceSampleAtUtc;
 
     public string CollectorId => "process-services";
 
@@ -22,8 +23,13 @@ public sealed class WindowsProcessServicesCollector : ITelemetryCollector<Proces
         var now = DateTimeOffset.UtcNow;
         var warnings = new List<string>();
         var processes = ReadProcesses(warnings, cancellationToken);
-        var services = ReadServices(now, warnings, cancellationToken, out var changes);
-        var telemetry = new ProcessServiceTelemetry(processes, services, changes);
+        var serviceWarnings = new List<string>();
+        var services = ReadServices(now, serviceWarnings, cancellationToken, out var changes, out var serviceCoverage);
+        warnings.AddRange(serviceWarnings);
+        var telemetry = new ProcessServiceTelemetry(processes, services, changes)
+        {
+            ServiceCoverage = serviceCoverage
+        };
 
         return ValueTask.FromResult(warnings.Count == 0
             ? CollectorResult<ProcessServiceTelemetry>.Success(CollectorId, now, telemetry)
@@ -107,7 +113,8 @@ public sealed class WindowsProcessServicesCollector : ITelemetryCollector<Proces
         DateTimeOffset now,
         ICollection<string> warnings,
         CancellationToken cancellationToken,
-        out IReadOnlyList<ServiceStateChange> changes)
+        out IReadOnlyList<ServiceStateChange> changes,
+        out ServiceStateCoverage coverage)
     {
         ServiceController[] controllers;
         try
@@ -120,6 +127,9 @@ public sealed class WindowsProcessServicesCollector : ITelemetryCollector<Proces
             warnings.Add(exception is UnauthorizedAccessException or Win32Exception { NativeErrorCode: 5 }
                 ? "service_catalog_access_denied" : "service_catalog_unavailable");
             changes = Array.Empty<ServiceStateChange>();
+            ResetServiceBaseline();
+            coverage = new(ServiceStateCoverage.ServiceControllerSource, now, false, false, null, null, 0,
+                warnings.LastOrDefault());
             return Array.Empty<ServiceTelemetry>();
         }
 
@@ -141,6 +151,8 @@ public sealed class WindowsProcessServicesCollector : ITelemetryCollector<Proces
                 try
                 {
                     var status = MapStatus(controller.Status);
+                    if (status == HostServiceStatus.Unknown)
+                        warnings.Add("some_service_states_unavailable");
                     var startMode = HostServiceStartMode.Unknown;
                     try
                     {
@@ -169,30 +181,62 @@ public sealed class WindowsProcessServicesCollector : ITelemetryCollector<Proces
             }
         }
 
+        var catalogComplete = controllers.Length <= MaximumServices
+            && !warnings.Any(code => code is "service_catalog_access_denied" or "service_catalog_unavailable"
+                or "service_list_truncated" or "some_service_states_unavailable")
+            && services.Count == controllers.Length;
+        var continuous = false;
+        DateTimeOffset? windowFrom = null;
         lock (_sync)
         {
-            foreach (var (serviceName, currentStatus) in currentStates)
+            if (catalogComplete && _previousServiceSampleAtUtc is { } previousAt
+                && now > previousAt && now - previousAt <= ServiceStateCoverage.MaximumSampleGap)
             {
-                if (_previousServices.TryGetValue(serviceName, out var previousStatus)
-                    && previousStatus != currentStatus)
+                continuous = true;
+                windowFrom = previousAt;
+                foreach (var (serviceName, currentStatus) in currentStates)
                 {
-                    stateChanges.Add(new ServiceStateChange(
-                        serviceName,
-                        previousStatus,
-                        currentStatus,
-                        now));
+                    if (_previousServices.TryGetValue(serviceName, out var previousStatus)
+                        && previousStatus != currentStatus)
+                    {
+                        stateChanges.Add(new ServiceStateChange(
+                            serviceName,
+                            previousStatus,
+                            currentStatus,
+                            now));
+                    }
                 }
             }
 
             _previousServices.Clear();
-            foreach (var (serviceName, status) in currentStates)
+            if (catalogComplete)
             {
-                _previousServices.Add(serviceName, status);
+                foreach (var (serviceName, status) in currentStates)
+                    _previousServices.Add(serviceName, status);
+                _previousServiceSampleAtUtc = now;
+            }
+            else
+            {
+                _previousServiceSampleAtUtc = null;
             }
         }
 
         changes = stateChanges.AsReadOnly();
+        var reason = catalogComplete ? null : warnings.FirstOrDefault(code => code is "service_list_truncated"
+            or "some_service_states_unavailable" or "service_catalog_access_denied" or "service_catalog_unavailable")
+            ?? "service_catalog_incomplete";
+        coverage = new(ServiceStateCoverage.ServiceControllerSource, now, catalogComplete, continuous,
+            windowFrom, continuous ? now : null, services.Count, reason);
         return services.AsReadOnly();
+    }
+
+    private void ResetServiceBaseline()
+    {
+        lock (_sync)
+        {
+            _previousServices.Clear();
+            _previousServiceSampleAtUtc = null;
+        }
     }
 
     internal static bool IsServiceCatalogTruncated(int serviceCount) => serviceCount > MaximumServices;

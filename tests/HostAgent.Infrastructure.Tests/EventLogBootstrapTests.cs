@@ -98,10 +98,17 @@ public sealed class EventLogBootstrapTests
         var first = await new WindowsEventLogCollector(checkpoints, factory).CollectAsync(default);
         Assert.Equal(100, first.Value!.Events.Count);
         checkpoints.Save(first.Value);
+        var firstCoverage = Assert.IsType<SystemServiceEventCoverage>(first.Value.SystemServiceCoverage);
+        Assert.Equal(SystemServiceEventCoverage.Incomplete, firstCoverage.State);
+        Assert.Equal("event_log_system_truncated", firstCoverage.Reason);
 
         var second = await new WindowsEventLogCollector(checkpoints, factory).CollectAsync(default);
         Assert.Equal(201, Assert.Single(second.Value!.Events).RecordId);
         Assert.All(first.Value.Events.Concat(second.Value.Events), item => Assert.Equal(1001, item.EventId));
+        var resumedCoverage = Assert.IsType<SystemServiceEventCoverage>(second.Value.SystemServiceCoverage);
+        Assert.Equal(SystemServiceEventCoverage.Complete, resumedCoverage.State);
+        Assert.Equal(firstCoverage.CoveredFromUtc, resumedCoverage.CoveredFromUtc);
+        Assert.Equal(second.SampledAtUtc, resumedCoverage.CoveredThroughUtc);
         checkpoints.Save(second.Value);
         Assert.Empty((await new WindowsEventLogCollector(checkpoints, factory).CollectAsync(default)).Value!.Events);
     }
@@ -116,6 +123,7 @@ public sealed class EventLogBootstrapTests
         var first = await new WindowsEventLogCollector(checkpoints, factory).CollectAsync(default);
         Assert.Equal(100, first.Value!.Events.Count);
         Assert.Contains("event_log_system_truncated", first.Warnings);
+        var originalCoverageStart = Assert.IsType<SystemServiceEventCoverage>(first.Value.SystemServiceCoverage).CoveredFromUtc;
         // Model a 30-hour pause with a durable unfinished bootstrap. Retaining its
         // old anchor after reset would wrongly include the unrelated hour-old record.
         var pending = JsonNode.Parse(Assert.Single(first.Value.Checkpoints, c => c.Key == "System").Value)!;
@@ -130,6 +138,11 @@ public sealed class EventLogBootstrapTests
         factory.Records.Add(Wer(3, DateTimeOffset.UtcNow.AddHours(-25)));
         var reset = await new WindowsEventLogCollector(checkpoints, factory).CollectAsync(default);
         Assert.Equal(1, Assert.Single(reset.Value!.Events).RecordId);
+        var resetCoverageStart = Assert.IsType<SystemServiceEventCoverage>(reset.Value.SystemServiceCoverage).CoveredFromUtc;
+        Assert.NotNull(originalCoverageStart);
+        Assert.NotNull(resetCoverageStart);
+        Assert.True(resetCoverageStart > originalCoverageStart);
+        Assert.Equal(SystemServiceEventCoverage.Incomplete, reset.Value.SystemServiceCoverage!.State);
         checkpoints.Save(reset.Value);
         Assert.Empty((await new WindowsEventLogCollector(checkpoints, factory).CollectAsync(default)).Value!.Events);
         factory.Records.Add(Wer(4, DateTimeOffset.UtcNow));

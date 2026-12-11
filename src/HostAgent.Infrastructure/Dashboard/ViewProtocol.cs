@@ -34,7 +34,24 @@ public static class ViewProtocol
                     HelperProtocol.Exact(body,"metric");
                     if(body.GetProperty("metric").GetString() is not ("cpu" or "memory"))throw new InvalidDataException();break;
                 case "incident":
-                    HelperProtocol.Exact(body,"incidentId");
+                    if (body.TryGetProperty("serviceRecoveryReadback", out var serviceRecoveryReadback))
+                    {
+                        HelperProtocol.Exact(body, "incidentId", "serviceRecoveryReadback");
+                        if (serviceRecoveryReadback.ValueKind != JsonValueKind.Object)
+                            throw new InvalidDataException();
+                        HelperProtocol.Exact(serviceRecoveryReadback,
+                            "IncidentId", "ServiceName", "ActionCompletedAtUtc", "SampledAtUtc",
+                            "IsRunning", "IsComplete", "Source");
+                        var readback = serviceRecoveryReadback.Deserialize<ServiceRecoveryReadback>();
+                        if (readback is null || string.IsNullOrWhiteSpace(readback.IncidentId)
+                            || string.IsNullOrWhiteSpace(readback.ServiceName)
+                            || string.IsNullOrWhiteSpace(readback.Source))
+                            throw new InvalidDataException();
+                    }
+                    else
+                    {
+                        HelperProtocol.Exact(body,"incidentId");
+                    }
                     if(!Guid.TryParseExact(body.GetProperty("incidentId").GetString(),"N",out var id)||id==Guid.Empty)throw new InvalidDataException();break;
                 case "incident-page":
                     if (bytes.Length > MaximumIncidentPageBytes) throw new InvalidDataException();

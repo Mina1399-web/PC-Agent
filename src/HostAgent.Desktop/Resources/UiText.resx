@@ -1486,6 +1486,10 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="ServiceRecoveryObserved" xml:space="preserve"><value>After the recovery request, service {0} was running at every check for 10 seconds. This does not confirm that the original problem is fixed; the incident remains open.</value></data>
   <data name="ServiceRecoveryObservedStale" xml:space="preserve"><value>The last check for service {0} is no longer current. The incident remains open.</value></data>
   <data name="ServiceRecoveryTechnical" xml:space="preserve"><value>Read-only service check: incident {0}; service {1}; source {2}; action completed {3}; last sample {4}.</value></data>
+  <data name="ServiceConditionStillObserved" xml:space="preserve"><value>The service is still stopped or stopped again after the recovery check. The incident remains open.</value></data>
+  <data name="ServiceConditionNotObserved" xml:space="preserve"><value>The service stayed running in every complete check after the request, and the complete System log for the last 24 hours contains no matching service-crash event. This does not guarantee a fix; the incident remains open.</value></data>
+  <data name="ServiceConditionUnverified" xml:space="preserve"><value>There is not enough complete, current information to verify whether the original service problem appeared again. The incident remains open.</value></data>
+  <data name="ServiceConditionVerificationTechnical" xml:space="preserve"><value>Condition check: state {0}; reason {1}; service sample {2}; System log sample {3}; service coverage from {4}; System log coverage from {5} through {6}.</value></data>
   <data name="NetworkEnableChecks" xml:space="preserve"><value>Enable network checks</value></data>
   <data name="NetworkDisableChecks" xml:space="preserve"><value>Disable network checks</value></data>
   <data name="NetworkChecksDisabled" xml:space="preserve"><value>Active network checks are disabled. The adapter list shows local state.</value></data>

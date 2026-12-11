@@ -1483,6 +1483,10 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="ServiceRecoveryObserved" xml:space="preserve"><value>Po požadavku na opravu byla služba {0} při všech kontrolách po dobu 10 sekund spuštěná. Tím není potvrzeno, že původní problém zmizel; incident zůstává otevřený.</value></data>
   <data name="ServiceRecoveryObservedStale" xml:space="preserve"><value>Poslední kontrola služby {0} už není aktuální. Incident zůstává otevřený.</value></data>
   <data name="ServiceRecoveryTechnical" xml:space="preserve"><value>Čtecí kontrola služby: incident {0}; služba {1}; zdroj {2}; dokončení akce {3}; poslední měření {4}.</value></data>
+  <data name="ServiceConditionStillObserved" xml:space="preserve"><value>Služba je stále zastavená nebo se po kontrole znovu zastavila. Incident zůstává otevřený.</value></data>
+  <data name="ServiceConditionNotObserved" xml:space="preserve"><value>Služba byla při všech úplných kontrolách po požadavku spuštěná a v úplném systémovém protokolu za posledních 24 hodin nebyl nalezen její odpovídající pád. Tím není zaručena oprava; incident zůstává otevřený.</value></data>
+  <data name="ServiceConditionUnverified" xml:space="preserve"><value>Nemáme dost úplných a aktuálních údajů k ověření, zda se původní problém služby objevil znovu. Incident zůstává otevřený.</value></data>
+  <data name="ServiceConditionVerificationTechnical" xml:space="preserve"><value>Kontrola původního stavu: stav {0}; důvod {1}; měření služby {2}; měření systémového protokolu {3}; pokrytí služby od {4}; pokrytí systémového protokolu od {5} do {6}.</value></data>
   <data name="NetworkEnableChecks" xml:space="preserve"><value>Zapnout kontroly sítě</value></data>
   <data name="NetworkDisableChecks" xml:space="preserve"><value>Vypnout kontroly sítě</value></data>
   <data name="NetworkChecksDisabled" xml:space="preserve"><value>Aktivní kontroly sítě jsou vypnuté. Seznam adaptérů ukazuje jejich místní stav.</value></data>
