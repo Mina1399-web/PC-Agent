@@ -553,7 +553,7 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
                 details.Add("Windows problem code is unavailable.");
             if (finding.DeviceClass is { } deviceClass)
                 details.Add($"Device class {deviceClass:D}.");
-            if (IsReportLocalReference(finding.DeviceReference))
+            if (IsPseudonymousDeviceReference(finding.DeviceReference))
                 details.Add($"Pseudonymous device reference (stable during this service run; rotates after service restart): {finding.DeviceReference}.");
             else
                 details.Add("Device reference is unavailable.");
@@ -565,7 +565,7 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
                     DeviceName = SafeDeviceName(finding.DeviceName),
                     DeviceClass = finding.DeviceClass,
                     ProblemCode = finding.ProblemCode,
-                    DeviceReference = IsReportLocalReference(finding.DeviceReference) ? finding.DeviceReference : null,
+                    DeviceReference = IsPseudonymousDeviceReference(finding.DeviceReference) ? finding.DeviceReference : null,
                     FindingState = finding.State == "unhealthy" ? finding.State : "unknown",
                     IdentityStatus = finding.IdentityStatus is "identified" or "unknown" ? finding.IdentityStatus : "unknown"
                 }
@@ -588,7 +588,7 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
     private static bool IsBoundedCode(string? value) => value is { Length: > 0 and <= 64 }
         && value.All(static character => char.IsAsciiLetterOrDigit(character) || character is '_' or '-');
 
-    private static bool IsReportLocalReference(string? value) => value is { Length: 36 }
+    private static bool IsPseudonymousDeviceReference(string? value) => value is { Length: 36 }
         && value.StartsWith("pnp-", StringComparison.Ordinal)
         && value.AsSpan(4).ToString().All(Uri.IsHexDigit);
 
