@@ -91,6 +91,7 @@ builder.Services.AddSingleton<VolumeDiskTopologyCache>();
 builder.Services.AddHostedService<VolumeDiskTopologyWorker>();
 builder.Services.AddSingleton<WindowsDeviceHealthReader>();
 builder.Services.AddSingleton<DeviceHealthCache>();
+builder.Services.AddSingleton<IDeviceHealthEvidenceSource>(services => services.GetRequiredService<DeviceHealthCache>());
 builder.Services.AddHostedService<DeviceHealthWorker>();
 builder.Services.AddSingleton<WindowsDefenderStatusReader>();
 builder.Services.AddSingleton<DefenderStatusCache>();

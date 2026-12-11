@@ -796,6 +796,35 @@ public sealed class DashboardViewTests
     }
 
     [Fact]
+    public async Task Incident_detail_projects_bounded_device_health_evidence_without_raw_instance_id()
+    {
+        await using var fixture=await OperatingModeTests.Fixture.Create();
+        var saved=Assert.Single(await fixture.Store.ReadIncidentHeadsAsync(default));
+        var structured=new DeviceHealthEvidenceDetail("partial","enumeration_limit",8,10,
+            "Wi-Fi adapter\nPrimary",Guid.Parse("4d36e96f-e325-11ce-bfc1-08002be10318"),10,
+            "pnp-0123456789abcdef0123456789abcdef","unhealthy","identified");
+        var deviceIncident=saved with{LatestDiagnosis=saved.LatestDiagnosis with{
+            ProbableRootCause=new("device_health_problem","Windows reports a device problem",null),
+            Evidence=[new("device-evidence","device_health.pnp.finding","RAW-INSTANCE-SENTINEL",10,DateTimeOffset.UtcNow)
+                { DeviceHealth=structured }]
+        }};
+        await fixture.Store.SaveIncidentBundleAsync(deviceIncident,default);
+
+        using var reply=JsonDocument.Parse(await new DashboardDispatcher(fixture.Store,new(),new(),TimeProvider.System)
+            .DispatchAsync(ViewProtocol.Request("incident",new{incidentId=saved.IncidentId}),default));
+        Assert.True(reply.RootElement.GetProperty("ok").GetBoolean());
+        var root=reply.RootElement.GetProperty("data");
+        var evidence=Assert.Single(root.GetProperty("Evidence").EnumerateArray());
+        Assert.Equal("device_health_finding",evidence.GetProperty("Source").GetString());
+        var device=evidence.GetProperty("DeviceHealth");
+        Assert.Equal("Wi-Fi adapter Primary",device.GetProperty("DeviceName").GetString());
+        Assert.Equal("partial",device.GetProperty("CoverageStatus").GetString());
+        Assert.Equal("pnp-0123456789abcdef0123456789abcdef",device.GetProperty("DeviceReference").GetString());
+        Assert.DoesNotContain("RAW-INSTANCE-SENTINEL",reply.RootElement.GetRawText(),StringComparison.Ordinal);
+        Assert.DoesNotContain("InstanceId",reply.RootElement.GetRawText(),StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Service_incident_exposes_only_a_validated_affected_service_identifier()
     {
         await using var f=await OperatingModeTests.Fixture.Create();

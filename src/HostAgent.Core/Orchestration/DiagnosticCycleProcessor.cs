@@ -4,12 +4,15 @@ using HostAgent.Core.Diagnostics;
 using HostAgent.Core.Models.Baseline;
 using HostAgent.Core.Models.Diagnosis;
 using HostAgent.Core.Models.Incidents;
+using HostAgent.Core.Models.Inventory;
 using HostAgent.Core.Models.Telemetry;
 
 namespace HostAgent.Core.Orchestration;
 
-public sealed class DiagnosticCycleProcessor(IHostAgentStore store) : IDisposable
+public sealed class DiagnosticCycleProcessor(IHostAgentStore store, IDeviceHealthEvidenceSource? deviceHealthSource) : IDisposable
 {
+    public DiagnosticCycleProcessor(IHostAgentStore store) : this(store, null) { }
+
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly BaselineEngine _baseline = new();
     private readonly Dictionary<(string Metric, string Scope), (DateTimeOffset At, Guid Id)> _lastSamples = [];
@@ -113,6 +116,9 @@ public sealed class DiagnosticCycleProcessor(IHostAgentStore store) : IDisposabl
             var services = await Latest<ProcessServiceTelemetry>("process-services");
             var network = await Latest<NetworkTelemetry>("network");
             var events = await Latest<EventLogTelemetry>("event-log");
+            var deviceHealth = deviceHealthSource?.Read(nowUtc);
+            if (IsCurrentDeviceHealthReport(deviceHealth, nowUtc, out var deviceHealthAt))
+                timestamps.Add(deviceHealthAt);
             if (timestamps.Count == 0) return [];
             var observedAt = timestamps.Max();
             // Current and adaptive conclusions must stop when a newer read failed.
@@ -125,7 +131,7 @@ public sealed class DiagnosticCycleProcessor(IHostAgentStore store) : IDisposabl
             }).ToArray();
             var evidence = new HostEvidence(observedAt, system, cpu, disk, services, network, events, currentAssessments,
                 cpu?.CpuUsagePercent is >= 0 and <= 100 && samples.LastOrDefault()?.SampledAtUtc == cpuAt
-                    ? samples.Where(sample => sample.SampledAtUtc >= observedAt.AddMinutes(-5)).ToArray() : []);
+                    ? samples.Where(sample => sample.SampledAtUtc >= observedAt.AddMinutes(-5)).ToArray() : [], deviceHealth);
             var diagnoses = await new DiagnosticEngine().EvaluateAsync(evidence, cancellationToken);
             var incidents = new IncidentEngine();
             incidents.Restore(await store.ReadIncidentHeadsAsync(cancellationToken));
@@ -153,6 +159,20 @@ public sealed class DiagnosticCycleProcessor(IHostAgentStore store) : IDisposabl
         EventLogTelemetry eventLog => HasRequiredItems(eventLog.Events) && HasRequiredItems(eventLog.Checkpoints),
         _ => true
     };
+
+    private static bool IsCurrentDeviceHealthReport(DeviceHealthReport? report, DateTimeOffset nowUtc,
+        out DateTimeOffset sampledAtUtc)
+    {
+        sampledAtUtc = default;
+        if (report?.Coverage.AtUtc is not { } atUtc
+            || atUtc > nowUtc
+            || nowUtc - atUtc > DeviceHealthReport.MaximumAge
+            || report.Coverage.Status is not ("available" or "partial"))
+            return false;
+
+        sampledAtUtc = atUtc;
+        return true;
+    }
 
     private static bool HasRequiredItems<T>(IReadOnlyList<T>? values) where T : class
         => values is not null && values.All(static value => value is not null);

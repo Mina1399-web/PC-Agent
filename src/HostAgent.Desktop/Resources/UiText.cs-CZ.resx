@@ -192,6 +192,17 @@ Omezené důkazy (zdroj / hodnota / UTC):
     <value>{0} / {1} / {2:g}</value>
     <comment>Source (cs-CZ): {0} / {1} / {2:g}</comment>
   </data>
+  <data name="DeviceHealthEvidenceSummaryHeader" xml:space="preserve"><value>Co zjistil systém Windows</value></data>
+  <data name="DeviceHealthEvidenceCount" xml:space="preserve"><value>Při této kontrole Windows zaznamenal problém u {0} zařízení. Ověřeno: {1}.</value></data>
+  <data name="DeviceHealthEvidenceFinding" xml:space="preserve"><value>Při této kontrole Windows zaznamenal problém u zařízení {0} (čas {1}).</value></data>
+  <data name="DeviceHealthEvidenceNameUnavailable" xml:space="preserve"><value>Název zařízení není dostupný</value></data>
+  <data name="DeviceHealthEvidencePartial" xml:space="preserve"><value>Kontrola není úplná: prověřeno {0} z {1} nalezených položek.</value></data>
+  <data name="DeviceHealthEvidenceCauseImpactUnconfirmed" xml:space="preserve"><value>Příčina ani dopad zatím nebyly potvrzeny.</value></data>
+  <data name="DeviceHealthEvidenceDetails" xml:space="preserve"><value>Podrobnosti kontroly zařízení</value></data>
+  <data name="DeviceHealthCoverageAvailable" xml:space="preserve"><value>dostupná</value></data>
+  <data name="DeviceHealthCoveragePartial" xml:space="preserve"><value>částečná</value></data>
+  <data name="DeviceHealthEvidenceTechnicalCoverage" xml:space="preserve"><value>Pokrytí: {0}; prověřeno: {1}/{2}; důvod: {3}; čas: {4:g}</value></data>
+  <data name="DeviceHealthEvidenceTechnicalFinding" xml:space="preserve"><value>Zařízení: {0}; kód problému Windows: {1}; třída zařízení: {2}; stav nálezu: {3}; identita: {4}; reference platná jen pro toto měření: {5}</value></data>
   <data xml:space="preserve" name="AdditionalEvidenceWasOmittedToLimitTheScope">
     <value>
 Další důkazy byly kvůli omezení rozsahu vynechány.</value>
@@ -1548,6 +1559,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="ModePreferenceSaveFailed" xml:space="preserve"><value>Režim rozhraní se nepodařilo uložit. Dosavadní režim zůstává aktivní.</value></data>
   <data name="DeveloperModeActiveCloseToReturn" xml:space="preserve"><value>Vývojářský režim je aktivní. Zavřete toto okno údržby a tlačítkem v záhlaví se vraťte ke standardnímu režimu.</value></data>
   <data name="DesignOtherDiagnosis" xml:space="preserve"><value>Jiný zaznamenaný stav</value></data>
+  <data name="DesignDeviceHealthProblem" xml:space="preserve"><value>Windows hlásí problém zařízení</value></data>
   <data name="UnclassifiedDiagnostic" xml:space="preserve"><value>Nezařazený diagnostický stav</value></data>
   <data name="UnclassifiedCollectionLimitation" xml:space="preserve"><value>Bylo hlášeno další omezení sběru dat.</value></data>
   <data name="SomeCollectionDataIsUnavailable" xml:space="preserve"><value>Některá měření nejsou dostupná.</value></data>
@@ -1991,6 +2003,12 @@ Složka karantény: {1}</value></data>
   <data name="NetDetailIcmpAverageRtt" xml:space="preserve"><value>Průměrná odezva úspěšných odpovědí ICMP: {0:0.##} ms</value></data>
   <data name="OrbitDiskHistoryRate" xml:space="preserve"><value>Poslední zaznamenaná rychlost: {0}</value></data>
   <data name="OrbitDiskIncidentsHeading" xml:space="preserve"><value>Uložené incidenty kapacity</value></data>
+  <data name="OrbitHardwareIncidentsHeading" xml:space="preserve"><value>Uložené incidenty zařízení</value></data>
+  <data name="OrbitHardwareIncidentsUnavailable" xml:space="preserve"><value>Uložené incidenty zařízení nejsou dostupné.</value></data>
+  <data name="OrbitHardwareIncidentsStale" xml:space="preserve"><value>Tento přehled je zastaralý. Před použitím seznamu incidentů jej obnovte.</value></data>
+  <data name="OrbitHardwareIncidentsEmpty" xml:space="preserve"><value>V tomto přehledu nejsou uložené incidenty zařízení. Neznamená to potvrzení, že jsou všechna zařízení v pořádku.</value></data>
+  <data name="OrbitHardwareIncidentsCount" xml:space="preserve"><value>Uložené incidenty zařízení: {0}</value></data>
+  <data name="OrbitHardwareOpenIncidentEvidence" xml:space="preserve"><value>Otevřít důkazy zařízení · {0} · {1}</value></data>
   <data name="OrbitDiskCapacityHeading" xml:space="preserve"><value>Kapacita svazků a volné místo</value></data>
   <data name="OrbitDiskMaintenanceHeading" xml:space="preserve"><value>Dočasné soubory</value></data>
   <data name="OrbitDiskHealthHeading" xml:space="preserve"><value>Predikce selhání (oddělená od kapacity)</value></data>

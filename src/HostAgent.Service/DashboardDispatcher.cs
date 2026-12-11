@@ -4,10 +4,12 @@ using HostAgent.Infrastructure.Collectors;
 using HostAgent.Infrastructure.Security;
 using HostAgent.Infrastructure.Dashboard;
 using HostAgent.Core.Dashboard;
+using HostAgent.Core.Models.Diagnosis;
 using HostAgent.Core.Models.Telemetry;
 using HostAgent.Core.Models.Incidents;
 using HostAgent.Core.Models.Inventory;
 using System.Text.Json;
+using System.Text;
 using System.Diagnostics;
 namespace HostAgent.Service;
 
@@ -145,7 +147,8 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                     return Reply("serialize_incident",true,"incident",new ViewIncidentDetail(Project(incident),
                         IsCrash(incident.LatestDiagnosis.ProbableRootCause.Code)?"stop_code_classification_only":"probable_cause_estimate",
                         incident.LatestDiagnosis.Evidence.Take(16).Select(x=>new ViewEvidence(SafeSource(x.Source),
-                            x.NumericValue is {} v && double.IsFinite(v)?v:null,x.ObservedAtUtc)).ToArray(),incident.LatestDiagnosis.Evidence.Count>16));
+                            x.NumericValue is {} v && double.IsFinite(v)?v:null,x.ObservedAtUtc)
+                        { DeviceHealth = SafeDeviceHealthEvidence(x.DeviceHealth) }).ToArray(),incident.LatestDiagnosis.Evidence.Count>16));
                 case "investigate":
                     // Read stored evidence only: no checkpoint changes, probes, process launches or dump uploads.
                     var logs=await Timed("telemetry_event_log",()=>store.ReadTelemetrySnapshotsAsync("event-log",now.AddHours(-24),now,256,token));
@@ -677,11 +680,59 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                 ?subject:null;
     private static string SafeCause(string value)=>value is "cpu_host_saturation" or "cpu_process_saturation" or "memory_pressure" or "disk_capacity"
         or "service_stopped" or "service_crash" or "windows_bugcheck" or "bugcheck_irql_not_less_or_equal"
+        or "device_health_problem"
         or "gateway_failure" or "dns_failure" or "internet_connectivity_failure"
         or "gateway_unreachable" or "dns_resolution_failure" or "internet_unreachable" or "network_unavailable"?value:"other_diagnosis";
-    private static string SafeSource(string value)=>value.StartsWith("eventlog",StringComparison.Ordinal)?"eventlog":
+    private static string SafeSource(string value)=>value=="device_health.pnp"?"device_health_summary":
+        value=="device_health.pnp.finding"?"device_health_finding":
+        value.StartsWith("eventlog",StringComparison.Ordinal)?"eventlog":
         value.StartsWith("cpu",StringComparison.Ordinal)?"cpu":value.StartsWith("memory",StringComparison.Ordinal)?"memory":
         value.StartsWith("disk",StringComparison.Ordinal)?"disk":value.StartsWith("service",StringComparison.Ordinal)?"service":"diagnostic";
+    private static DeviceHealthEvidenceDetail? SafeDeviceHealthEvidence(DeviceHealthEvidenceDetail? value)
+    {
+        if (value is null) return null;
+        var coverage = value.CoverageStatus is "available" or "partial" ? value.CoverageStatus : "unknown";
+        var reason = value.CoverageReason is { Length: > 0 and <= 64 } code
+            && code.All(character => char.IsAsciiLetterOrDigit(character) || character is '_' or '-') ? code : null;
+        var enumerated = Math.Clamp(value.Enumerated, 0, 1024);
+        var checkedCount = Math.Clamp(value.Checked, 0, enumerated);
+        return new DeviceHealthEvidenceDetail(coverage, reason, checkedCount, enumerated,
+            SafeDeviceHealthName(value.DeviceName), value.DeviceClass, value.ProblemCode,
+            IsSafeDeviceReference(value.DeviceReference) ? value.DeviceReference : null,
+            value.FindingState == "unhealthy" ? value.FindingState : null,
+            value.IdentityStatus is "identified" or "unknown" ? value.IdentityStatus : "unknown");
+    }
+    private static string? SafeDeviceHealthName(string? value)
+    {
+        if (value is not { Length: > 0 and <= 512 }) return null;
+        var result = new System.Text.StringBuilder(Math.Min(value.Length, 128));
+        var runes = 0;
+        var space = false;
+        foreach (var rune in value.EnumerateRunes())
+        {
+            var category = System.Text.Rune.GetUnicodeCategory(rune);
+            if (System.Text.Rune.IsWhiteSpace(rune) || category is System.Globalization.UnicodeCategory.Control
+                or System.Globalization.UnicodeCategory.Format or System.Globalization.UnicodeCategory.LineSeparator
+                or System.Globalization.UnicodeCategory.ParagraphSeparator)
+            {
+                if (result.Length > 0) space = true;
+                continue;
+            }
+            if (runes >= 128) break;
+            if (space)
+            {
+                result.Append(' ');
+                runes++;
+                space = false;
+                if (runes >= 128) break;
+            }
+            result.Append(rune.ToString());
+            runes++;
+        }
+        return result.Length == 0 ? null : result.ToString();
+    }
+    private static bool IsSafeDeviceReference(string? value)=>value is { Length:36 }
+        && value.StartsWith("pnp-",StringComparison.Ordinal) && value.AsSpan(4).ToString().All(Uri.IsHexDigit);
     private static string? SafeDump(string? value)=>value is not null && value.Length<=64 && value.EndsWith(".dmp",StringComparison.OrdinalIgnoreCase)
         && value.All(c=>char.IsAsciiLetterOrDigit(c)||c is '.' or '-' or '_')?value:null;
 }

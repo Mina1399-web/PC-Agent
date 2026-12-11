@@ -1,10 +1,11 @@
+using HostAgent.Core.Contracts;
 using HostAgent.Core.Models.Inventory;
 using HostAgent.Infrastructure.Collectors;
 using Microsoft.Extensions.Hosting;
 
 namespace HostAgent.Service;
 
-public sealed class DeviceHealthCache
+public sealed class DeviceHealthCache : IDeviceHealthEvidenceSource
 {
     private DeviceHealthReport? latest;
 

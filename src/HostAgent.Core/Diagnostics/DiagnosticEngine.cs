@@ -6,6 +6,7 @@ using HostAgent.Core.Contracts;
 using HostAgent.Core.Dashboard;
 using HostAgent.Core.Models.Baseline;
 using HostAgent.Core.Models.Diagnosis;
+using HostAgent.Core.Models.Inventory;
 using HostAgent.Core.Models.Incidents;
 using HostAgent.Core.Models.Telemetry;
 
@@ -35,6 +36,7 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
         AddNetworkDiagnoses(evidence, diagnoses);
         AddBugCheckDiagnoses(evidence, diagnoses);
         AddServiceDiagnoses(evidence, diagnoses);
+        AddDeviceHealthDiagnoses(evidence, diagnoses);
         AddAdaptiveDiagnoses(evidence, diagnoses);
         return ValueTask.FromResult<IReadOnlyList<Diagnosis>>(diagnoses.AsReadOnly());
     }
@@ -509,6 +511,114 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
                 [],
                 new RemediationRecommendation("review_metric_trend", "Review the metric trend and related host telemetry.")));
         }
+    }
+
+    private static void AddDeviceHealthDiagnoses(HostEvidence evidence, ICollection<Diagnosis> diagnoses)
+    {
+        var report = evidence.DeviceHealth;
+        if (report is null
+            || report.Outcome != "unhealthy"
+            || report.Coverage.Status is not ("available" or "partial")
+            || report.Coverage.AtUtc is not { } observedAt
+            || observedAt > evidence.SampledAtUtc
+            || evidence.SampledAtUtc - observedAt > DeviceHealthReport.MaximumAge
+            || report.Findings is null)
+            return;
+
+        var findings = report.Findings
+            .Where(static finding => finding is not null && finding.State == "unhealthy")
+            .Take(32)
+            .ToArray();
+        if (findings.Length == 0) return;
+
+        var reason = IsBoundedCode(report.Coverage.Reason) ? report.Coverage.Reason! : "unspecified";
+        var enumeratedCount = Math.Clamp(report.Enumerated, 0, 1024);
+        var checkedCount = Math.Clamp(report.Checked, 0, enumeratedCount);
+        var reportDetail = new DeviceHealthEvidenceDetail(report.Coverage.Status, reason, checkedCount,
+            enumeratedCount, null, null, null, null);
+        var items = new List<DiagnosticEvidence>
+        {
+            Evidence("device_health.pnp",
+                $"Windows PnP reported {findings.Length} device problem(s); coverage {report.Coverage.Status}; " +
+                $"checked {checkedCount} of {enumeratedCount} entries; reason {reason}.",
+                findings.Length, observedAt) with { DeviceHealth = reportDetail }
+        };
+
+        foreach (var finding in findings)
+        {
+            var details = new List<string> { "Windows PnP reports an unhealthy device." };
+            if (finding.ProblemCode is { } problemCode)
+                details.Add($"Windows problem code {problemCode.ToString(CultureInfo.InvariantCulture)}.");
+            else
+                details.Add("Windows problem code is unavailable.");
+            if (finding.DeviceClass is { } deviceClass)
+                details.Add($"Device class {deviceClass:D}.");
+            if (IsReportLocalReference(finding.DeviceReference))
+                details.Add($"Report-local device reference {finding.DeviceReference}.");
+            else
+                details.Add("Device reference is unavailable.");
+            items.Add(Evidence("device_health.pnp.finding", string.Join(" ", details),
+                finding.ProblemCode is { } code ? code : null, observedAt) with
+            {
+                DeviceHealth = reportDetail with
+                {
+                    DeviceName = SafeDeviceName(finding.DeviceName),
+                    DeviceClass = finding.DeviceClass,
+                    ProblemCode = finding.ProblemCode,
+                    DeviceReference = IsReportLocalReference(finding.DeviceReference) ? finding.DeviceReference : null,
+                    FindingState = finding.State == "unhealthy" ? finding.State : "unknown",
+                    IdentityStatus = finding.IdentityStatus is "identified" or "unknown" ? finding.IdentityStatus : "unknown"
+                }
+            });
+        }
+
+        diagnoses.Add(CreateDiagnosis(
+            "device_health_problem:host",
+            observedAt,
+            DiagnosisSeverity.Warning,
+            70,
+            items.AsReadOnly(),
+            new ProbableRootCause("device_health_problem",
+                "Windows reports one or more devices with a problem; this check does not establish the cause or its effect.", null),
+            [],
+            new RemediationRecommendation("review_device_health",
+                "Review the related device details in Hardware & Devices. This check does not identify a safe repair.")));
+    }
+
+    private static bool IsBoundedCode(string? value) => value is { Length: > 0 and <= 64 }
+        && value.All(static character => char.IsAsciiLetterOrDigit(character) || character is '_' or '-');
+
+    private static bool IsReportLocalReference(string? value) => value is { Length: 36 }
+        && value.StartsWith("pnp-", StringComparison.Ordinal)
+        && value.AsSpan(4).ToString().All(Uri.IsHexDigit);
+
+    private static string? SafeDeviceName(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var result = new StringBuilder(Math.Min(value.Length, 128));
+        var runeCount = 0;
+        var pendingSpace = false;
+        foreach (var rune in value.EnumerateRunes())
+        {
+            var category = Rune.GetUnicodeCategory(rune);
+            if (Rune.IsWhiteSpace(rune) || category is UnicodeCategory.Control or UnicodeCategory.Format
+                or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator)
+            {
+                if (result.Length > 0) pendingSpace = true;
+                continue;
+            }
+            if (runeCount >= 128) break;
+            if (pendingSpace)
+            {
+                result.Append(' ');
+                runeCount++;
+                pendingSpace = false;
+                if (runeCount >= 128) break;
+            }
+            result.Append(rune.ToString());
+            runeCount++;
+        }
+        return result.Length == 0 ? null : result.ToString();
     }
 
     private static Diagnosis CreateDiagnosis(

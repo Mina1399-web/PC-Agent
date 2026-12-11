@@ -598,16 +598,19 @@ public partial class MainWindow:Window
     }
     private void RenderDetail()
     {
-            if(_hasRefreshed&&_renderedView is null){TechnicalDetailsExpander.Visibility=Visibility.Collapsed;DetailText.Text=T("DetailsAreUnavailableAPreviousStatusIsNotCurrentEvidence");return;}
-            if(_detailLoading){TechnicalDetailsExpander.Visibility=Visibility.Collapsed;DetailText.Text=T("LoadingLimitedEvidence");return;}
-            if(SelectedEventIncident is null){TechnicalDetailsExpander.Visibility=Visibility.Collapsed;DetailText.Text=T("SelectAnIncidentToViewTheAvailableCodesTimesAndNumericEvidence");return;}
+            if(_hasRefreshed&&_renderedView is null){HideDeviceHealthDetails();TechnicalDetailsExpander.Visibility=Visibility.Collapsed;DetailText.Text=T("DetailsAreUnavailableAPreviousStatusIsNotCurrentEvidence");return;}
+            if(_detailLoading){HideDeviceHealthDetails();TechnicalDetailsExpander.Visibility=Visibility.Collapsed;DetailText.Text=T("LoadingLimitedEvidence");return;}
+            if(SelectedEventIncident is null){HideDeviceHealthDetails();TechnicalDetailsExpander.Visibility=Visibility.Collapsed;DetailText.Text=T("SelectAnIncidentToViewTheAvailableCodesTimesAndNumericEvidence");return;}
             var detail=_selectedDetail;
-            if(detail is null){TechnicalDetailsExpander.Visibility=Visibility.Collapsed;DetailText.Text=T("DetailsAreUnavailable");return;}
+            if(detail is null){HideDeviceHealthDetails();TechnicalDetailsExpander.Visibility=Visibility.Collapsed;DetailText.Text=T("DetailsAreUnavailable");return;}
             var scope=detail.ConfidenceScope=="stop_code_classification_only"?T("ConfidenceRefersToTheStopCodeClassificationItDoesNotIdentifyAFaultyD"):T("ConfidenceIsAnEstimateOfTheLikelyCauseNotAGuaranteeOfTheCorrectRepai");
+            var deviceEvidence=detail.Evidence.Where(x=>x.DeviceHealth is not null).ToArray();
+            var regularEvidence=detail.Evidence.Where(x=>x.DeviceHealth is null).ToArray();
             DetailText.Text=T("IncidentCodeStatusConfidence",T("IncidentSummary",TechnicalText.Format(detail.Incident.Code,Localization.Culture),detail.Incident.AtUtc.ToLocalTime().ToString("g",Localization.Culture)),TechnicalText.Format(detail.Incident.Code,Localization.Culture),TechnicalText.Format(detail.Incident.State,Localization.Culture),detail.Incident.Confidence)+
                 (detail.Incident.AffectedService is{} service?T("AffectedService",service):string.Empty)+
                 T("LimitedEvidenceSourceValueUTC",scope)+
-                string.Join("\n",detail.Evidence.Select(x=>T("EvidenceValues",x.Source,x.Value?.ToString(Localization.Culture)??"—",x.AtUtc)))+
+                string.Join("\n",regularEvidence.Select(x=>T("EvidenceValues",x.Source,x.Value?.ToString(Localization.Culture)??"—",x.AtUtc)))+
+                FormatDeviceHealthEvidence(deviceEvidence)+
                 (detail.Truncated?T("AdditionalEvidenceWasOmittedToLimitTheScope"):"")+
                 (detail.Incident.State == "Resolved" ? "\n" + T("IncidentHistoryRecoveryUnverified") : "")+
                 T("ViewingThisInformationDoesNotApproveAnAutomaticRepair");
@@ -620,6 +623,8 @@ public partial class MainWindow:Window
                 var current = recovery!.IsValidFor(detail.Incident.Id, detail.Incident.AffectedService!, DateTimeOffset.UtcNow);
                 DetailText.Text += "\n" + T(current ? "ServiceRecoveryObserved" : "ServiceRecoveryObservedStale", recovery.ServiceName);
             }
+            DeviceHealthDetailsExpander.Visibility=deviceEvidence.Length>0?Visibility.Visible:Visibility.Collapsed;
+            DeviceHealthDetailsText.Text=FormatDeviceHealthTechnicalDetails(deviceEvidence);
             TechnicalDetailsExpander.Visibility=DeveloperFeaturesEnabled?Visibility.Visible:Visibility.Collapsed;
             TechnicalIncidentCodeText.Text=T("TechnicalIncidentIdentifiers",detail.Incident.Id,detail.Incident.Code);
             if (recoveryMatchesIncident)
@@ -629,6 +634,60 @@ public partial class MainWindow:Window
                     value.ActionCompletedAtUtc.ToLocalTime().ToString("g", Localization.Culture),
                     value.SampledAtUtc.ToLocalTime().ToString("g", Localization.Culture));
             }
+    }
+
+    private void HideDeviceHealthDetails()
+    {
+        DeviceHealthDetailsExpander.Visibility=Visibility.Collapsed;
+        DeviceHealthDetailsText.Text=string.Empty;
+    }
+
+    private string FormatDeviceHealthEvidence(IReadOnlyList<ViewEvidence> evidence)
+    {
+        if(evidence.Count==0)return string.Empty;
+        var lines=new List<string>{"\n\n"+T("DeviceHealthEvidenceSummaryHeader")};
+        var report=evidence.FirstOrDefault(item=>item.Source=="device_health_summary");
+        if(report?.DeviceHealth is{} coverage)
+        {
+            var count=report.Value is{} value && double.IsFinite(value) && value>=0
+                ?(int)Math.Clamp(Math.Round(value),0,32):0;
+            lines.Add(T("DeviceHealthEvidenceCount",count,report.AtUtc.ToLocalTime().ToString("g",Localization.Culture)));
+            if(coverage.CoverageStatus=="partial" || coverage.Checked<coverage.Enumerated)
+                lines.Add(T("DeviceHealthEvidencePartial",coverage.Checked,coverage.Enumerated));
+        }
+        foreach(var item in evidence.Where(item=>item.Source=="device_health_finding" && item.DeviceHealth is not null))
+        {
+            var name=item.DeviceHealth!.DeviceName ?? T("DeviceHealthEvidenceNameUnavailable");
+            lines.Add(T("DeviceHealthEvidenceFinding",name,item.AtUtc.ToLocalTime().ToString("g",Localization.Culture)));
+        }
+        lines.Add(T("DeviceHealthEvidenceCauseImpactUnconfirmed"));
+        return "\n"+string.Join("\n",lines);
+    }
+
+    private string FormatDeviceHealthTechnicalDetails(IReadOnlyList<ViewEvidence> evidence)
+    {
+        var lines=new List<string>();
+        foreach(var item in evidence)
+        {
+            if(item.DeviceHealth is not{} detail)continue;
+            var name=detail.DeviceName ?? T("DeviceHealthEvidenceNameUnavailable");
+            var reason=detail.CoverageReason is{} code?TechnicalText.Format(code,Localization.Culture,true):"—";
+            var coverage=detail.CoverageStatus switch
+            {
+                "available"=>T("DeviceHealthCoverageAvailable"),
+                "partial"=>T("DeviceHealthCoveragePartial"),
+                _=>T("UnknownStatus")
+            };
+            if(item.Source=="device_health_summary")
+                lines.Add(T("DeviceHealthEvidenceTechnicalCoverage",coverage,detail.Checked,detail.Enumerated,reason,
+                    item.AtUtc.ToLocalTime().ToString("g",Localization.Culture)));
+            else if(item.Source=="device_health_finding")
+                lines.Add(T("DeviceHealthEvidenceTechnicalFinding",name,
+                    detail.ProblemCode?.ToString(CultureInfo.InvariantCulture)??"—",
+                    detail.DeviceClass?.ToString("D")??"—",detail.FindingState??"—",
+                    detail.IdentityStatus??"unknown",detail.DeviceReference??"—"));
+        }
+        return string.Join("\n",lines);
     }
 
     private void RenderSelectedIncidentSummary()

@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using HostAgent.Core.Dashboard;
+using HostAgent.Core.Models.Diagnosis;
 using HostAgent.Core.Models.Incidents;
 using HostAgent.Desktop;
 using HostAgent.Infrastructure.Administration;
@@ -13,6 +14,64 @@ namespace HostAgent.Desktop.Tests;
 
 public sealed class IncidentHistoryUiTests
 {
+    [Fact]
+    public Task Device_health_incident_shows_plain_summary_and_keeps_codes_collapsed() => StaTest.RunAsync(() =>
+    {
+        var now=DateTimeOffset.UtcNow.AddMinutes(-1);
+        var loc=TestLocalization.CzechStandard();
+        var row=new ViewIncident(Guid.NewGuid().ToString("N"),"Detected","device_health_problem",70,"Warning",now,1)
+            {CreatedAtUtc=now,UpdatedAtUtc=now};
+        var report=new ViewEvidence("device_health_summary",2,now)
+            {DeviceHealth=new("partial","enumeration_limit",8,10,null,null,null,null)};
+        var finding=new ViewEvidence("device_health_finding",10,now)
+            {DeviceHealth=new("partial","enumeration_limit",8,10,"Síťový adaptér",Guid.Parse("4d36e96f-e325-11ce-bfc1-08002be10318"),10,
+                "pnp-0123456789abcdef0123456789abcdef")};
+        var detail=new ViewIncidentDetail(row,"probable_cause_estimate",[report,finding],false);
+        var view=new DashboardSnapshot(now,"Shadow",true,false,null,null,null,[],[],[],null,[row],[],[],[])
+            {SupportsIncidentHistory=true};
+        var controller=new DashboardController((payload,_)=>
+        {
+            var command=ViewProtocol.Parse(payload).Command;
+            return ValueTask.FromResult(command switch
+            {
+                "overview"=>AdminProtocol.Reply(true,"overview",view),
+                "history"=>AdminProtocol.Reply(true,"history",Array.Empty<ViewMetric>()),
+                "incident-page"=>AdminProtocol.Reply(true,"incident-page",new ViewIncidentPage([row],null)),
+                "incident"=>AdminProtocol.Reply(true,"incident",detail),
+                _=>throw new InvalidOperationException(command)
+            });
+        });
+        var window=new MainWindow(controller,loc);
+        try
+        {
+            window.Show();
+            Drain();
+            var tabs=Assert.IsAssignableFrom<TabControl>(window.FindName("DashboardTabs"));
+            tabs.SelectedItem=tabs.Items.OfType<TabItem>().Single(tab=>Equals(tab.Tag,DesktopRoute.Events));
+            Drain();
+            Assert.IsAssignableFrom<DataGrid>(window.FindName("IncidentsGrid")).SelectedIndex=0;
+            Drain();
+
+            var summary=Assert.IsAssignableFrom<TextBox>(window.FindName("DetailText")).Text;
+            Assert.Contains("Windows zaznamenal problém u 2 zařízení",summary);
+            Assert.Contains("8 z 10",summary);
+            Assert.Contains("Síťový adaptér",summary);
+            Assert.Contains("Příčina ani dopad zatím nebyly potvrzeny",summary);
+            Assert.DoesNotContain("pnp-0123456789abcdef",summary,StringComparison.Ordinal);
+
+            var details=Assert.IsAssignableFrom<Expander>(window.FindName("DeviceHealthDetailsExpander"));
+            Assert.Equal(Visibility.Visible,details.Visibility);
+            Assert.False(details.IsExpanded);
+            details.IsExpanded=true;
+            Drain();
+            var technical=Assert.IsAssignableFrom<TextBlock>(window.FindName("DeviceHealthDetailsText")).Text;
+            Assert.Contains("kód problému Windows: 10",technical);
+            Assert.Contains("pnp-0123456789abcdef0123456789abcdef",technical);
+            Assert.DoesNotContain("RAW-INSTANCE-SENTINEL",technical,StringComparison.Ordinal);
+        }
+        finally{window.Close();}
+    });
+
     [Fact]
     public Task More_pages_keep_selection_on_failure_and_late_replies_cannot_overwrite_refresh() => StaTest.RunAsync(() =>
     {

@@ -476,7 +476,8 @@ public sealed class DiagnosticEngineTests
             network,
             eventLog,
             baselineList,
-            recentMetrics ?? Array.Empty<MetricSample>()
+            recentMetrics ?? Array.Empty<MetricSample>(),
+            null
         ]);
         return evidence;
     }
