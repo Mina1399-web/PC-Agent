@@ -138,21 +138,28 @@ public sealed class DashboardDataTrustworthinessTests
     }
 
     [Fact]
-    public async Task Unavailable_disk_health_collection_is_not_reported_as_available()
+    public async Task Device_unavailable_health_row_is_preserved_under_complete_coverage()
     {
         await using var fixture = await OperatingModeTests.Fixture.Create();
         await Save(fixture, "disk", Now, 0, new
         {
             Volumes = new[] { new { RootPath = "C:\\", VolumeLabel = "System", FileSystem = "NTFS",
                 CapacityBytes = 100L, UsedBytes = 40L, FreeBytes = 60L, UsedPercent = 40d } },
-            Health = Array.Empty<object>(),
-            HealthCoverage = UnavailableDiskHealthCoverage()
+            Health = new[]
+            {
+                new { DeviceId = "PhysicalDrive0", Status = "DeviceUnavailable", FailureCode = (string?)null,
+                    ObservedAtUtc = Now.AddMilliseconds(-500) }
+            },
+            HealthCoverage = CompleteDiskHealthCoverage(1)
         });
 
         var view = await Read<DashboardSnapshot>(fixture, "overview", new { });
 
-        Assert.Equal("unavailable", view.DiskHealthState?.Status);
-        Assert.Equal(DiskHealthCoverage.NoSupportedResponses, view.DiskHealthState?.Reason);
+        // This status describes a complete current read; the row still explicitly says its device was unavailable.
+        Assert.Equal("available", view.DiskHealthState?.Status);
+        var row = Assert.Single(view.DiskHealth??[]);
+        Assert.Equal("DeviceUnavailable", row.Status);
+        Assert.Null(row.FailureCode);
     }
 
     [Fact]
