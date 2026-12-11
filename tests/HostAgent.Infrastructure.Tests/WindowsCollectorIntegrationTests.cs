@@ -97,7 +97,8 @@ public sealed class WindowsCollectorIntegrationTests
     public async Task Process_service_collector_includes_the_calling_process_and_stable_service_states()
     {
         using var current = System.Diagnostics.Process.GetCurrentProcess();
-        var result = await new WindowsProcessServicesCollector().CollectAsync(CancellationToken.None);
+        var collector = new WindowsProcessServicesCollector();
+        var result = await collector.CollectAsync(CancellationToken.None);
 
         Assert.Equal("process-services", result.CollectorId);
         Assert.NotEqual(CollectorStatus.Failed, result.Status);
@@ -116,6 +117,24 @@ public sealed class WindowsCollectorIntegrationTests
             });
         Assert.All(result.Value.Services, service => Assert.False(string.IsNullOrWhiteSpace(service.ServiceName)));
         Assert.All(result.Value.ServiceChanges, change => Assert.Equal(TimeSpan.Zero, change.ObservedAtUtc.Offset));
+        var firstCoverage = Assert.IsType<ServiceStateCoverage>(result.Value.ServiceCoverage);
+        Assert.Equal(ServiceStateCoverage.ServiceControllerSource, firstCoverage.Source);
+        Assert.Equal(result.SampledAtUtc, firstCoverage.SampledAtUtc);
+        Assert.Equal(result.Value.Services.Count, firstCoverage.ServicesEnumerated);
+        Assert.False(firstCoverage.ChangeWindowContinuous, "The first collector sample has no prior state baseline.");
+        Assert.Null(firstCoverage.ChangeWindowFromUtc);
+
+        var next = await collector.CollectAsync(CancellationToken.None);
+        Assert.NotNull(next.Value);
+        var nextCoverage = Assert.IsType<ServiceStateCoverage>(next.Value.ServiceCoverage);
+        Assert.Equal(next.SampledAtUtc, nextCoverage.SampledAtUtc);
+        if (firstCoverage.CatalogComplete && nextCoverage.CatalogComplete
+            && next.SampledAtUtc - firstCoverage.SampledAtUtc <= ServiceStateCoverage.MaximumSampleGap)
+        {
+            Assert.True(nextCoverage.ChangeWindowContinuous);
+            Assert.Equal(firstCoverage.SampledAtUtc, nextCoverage.ChangeWindowFromUtc);
+            Assert.Equal(next.SampledAtUtc, nextCoverage.ChangeWindowThroughUtc);
+        }
 
         var manualService = Assert.Single(result.Value.Services, service => service.ServiceName == "FrameServer");
         var startModeProperty = typeof(ServiceTelemetry).GetProperty("StartMode");

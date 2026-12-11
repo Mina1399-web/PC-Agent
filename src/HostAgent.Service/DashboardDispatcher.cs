@@ -9,6 +9,7 @@ using HostAgent.Core.Models.Telemetry;
 using HostAgent.Core.Models.Incidents;
 using HostAgent.Core.Models.Security;
 using HostAgent.Core.Models.Inventory;
+using HostAgent.Core.Orchestration;
 using System.Text.Json;
 using System.Text;
 using System.Diagnostics;
@@ -19,6 +20,16 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
     DefenderStatusCache? defenderStatus=null, FirewallPostureCache? firewallPosture=null,
     SecureBootStatusCache? secureBootStatus=null)
 {
+    // CollectionIntervalSeconds is configurable down to 5s. A 24-hour event window
+    // therefore needs at most 17,281 snapshots; leave bounded headroom so a full
+    // supported window is not mistaken for truncation.
+    private const int ServiceConditionEventHistoryLimit = 20_000;
+    // The accepted readback is at most 3 minutes old and service continuity starts
+    // 2 minutes before completion, so this comfortably exceeds the 5-minute bound
+    // even at the minimum 5-second collection interval.
+    private const int ServiceConditionServiceHistoryLimit = 128;
+    private static readonly JsonSerializerOptions ServiceReadbackJsonOptions = new(JsonSerializerDefaults.Web);
+
     public async ValueTask<byte[]> DispatchAsync(byte[] payload,CancellationToken token)
     {
         try
@@ -145,7 +156,8 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                     var id=request.Body.GetProperty("incidentId").GetString();
                     var incident=await Timed("incident_summary",()=>store.ReadIncidentSummaryAsync(id!,token));
                     if(incident is null)return Reply("serialize_incident",false,"view_incident_not_found",null);
-                    return Reply("serialize_incident",true,"incident",new ViewIncidentDetail(Project(incident),
+                    var serviceCondition = await ReadServiceConditionVerification(request.Body, incident, now, token);
+                    var incidentDetail = new ViewIncidentDetail(Project(incident),
                         incident.LatestDiagnosis.ProbableRootCause.Code switch
                         {
                             var code when IsCrash(code) => "stop_code_classification_only",
@@ -161,7 +173,11 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                             DefenderStatus = SafeDefenderStatusEvidence(x.DefenderStatus),
                             SecureBootStatus = SafeSecureBootStatusEvidence(x.SecureBootStatus),
                             DiskHealth = SafeDiskHealthEvidence(x.DiskHealth,now)
-                        }).ToArray(),incident.LatestDiagnosis.Evidence.Count>16));
+                        }).ToArray(),incident.LatestDiagnosis.Evidence.Count>16)
+                    {
+                        ServiceConditionVerification = serviceCondition
+                    };
+                    return Reply("serialize_incident",true,"incident",incidentDetail);
                 case "investigate":
                     // Read stored evidence only: no checkpoint changes, probes, process launches or dump uploads.
                     var logs=await Timed("telemetry_event_log",()=>store.ReadTelemetrySnapshotsAsync("event-log",now.AddHours(-24),now,256,token));
@@ -366,6 +382,203 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
         var partial=root.GetProperty("Status").GetInt32()==(int)CollectorStatus.Partial
             || (attempt is {Status:"Partial"} && attempt.ObservedAtUtc==raw.SampledAtUtc);
         return new(value,raw,raw.SampledAtUtc,partial?"partial":"available",partial?"incomplete_sample":null,warnings);
+    }
+
+    private async ValueTask<ServiceConditionVerification?> ReadServiceConditionVerification(
+        JsonElement body,
+        Incident incident,
+        DateTimeOffset now,
+        CancellationToken token)
+    {
+        if (!body.TryGetProperty("serviceRecoveryReadback", out var readbackNode)) return null;
+        ServiceRecoveryReadback? readback;
+        try
+        {
+            readback = readbackNode.Deserialize<ServiceRecoveryReadback>(ServiceReadbackJsonOptions);
+        }
+        catch (JsonException)
+        {
+            return InvalidServiceCondition(incident, now, "action_readback_invalid");
+        }
+        if (readback is null)
+            return InvalidServiceCondition(incident, now, "action_readback_invalid");
+
+        var target = incident.LatestDiagnosis.ProbableRootCause.Subject;
+        if (incident.State == IncidentLifecycleState.Resolved
+            || incident.LatestDiagnosis.ProbableRootCause.Code != "service_stopped"
+            || target is not { Length: > 0 and <= 128 }
+            || !readback.IsValidFor(incident.IncidentId, target, now))
+        {
+            return ServiceConditionReevaluation.Evaluate(new ServiceConditionReevaluationInput(
+                incident, readback, now, [], false, [], false));
+        }
+
+        var serviceHistoryFloor = now - ServiceConditionVerification.EventWindow;
+        var serviceFrom = readback.ActionCompletedAtUtc > serviceHistoryFloor.Add(ServiceStateCoverage.MaximumSampleGap)
+            ? readback.ActionCompletedAtUtc - ServiceStateCoverage.MaximumSampleGap
+            : serviceHistoryFloor;
+        var serviceRows = await Timed("service_condition_service_history", () => store.ReadTelemetrySnapshotsAsync(
+            "process-services", serviceFrom, now, ServiceConditionServiceHistoryLimit, token));
+        var serviceSamples = new List<TelemetrySourceSample<ProcessServiceTelemetry>>(serviceRows.Count + 1);
+        var serviceRowsValid = true;
+        foreach (var row in serviceRows)
+        {
+            if (TryReadTelemetrySourceSample(row, "process-services", out TelemetrySourceSample<ProcessServiceTelemetry>? sample))
+                serviceSamples.Add(sample!);
+            else
+                serviceRowsValid = false;
+        }
+
+        var latestServices = await Timed("service_condition_service_latest", () => Latest<ProcessServiceTelemetry>(
+            "process-services", now, token));
+        var serviceHistoryComplete = serviceRowsValid && serviceRows.Count < ServiceConditionServiceHistoryLimit;
+        MergeLatestSourceSample(serviceSamples, latestServices, now, ref serviceHistoryComplete);
+
+        var eventFrom = now - ServiceConditionVerification.EventWindow;
+        var eventRows = await Timed("service_condition_event_history", () => store.ReadTelemetrySnapshotsAsync(
+            "event-log", eventFrom, now, ServiceConditionEventHistoryLimit, token));
+        var eventSamples = new List<TelemetrySourceSample<EventLogTelemetry>>(eventRows.Count + 1);
+        var eventRowsValid = true;
+        foreach (var row in eventRows)
+        {
+            if (TryReadTelemetrySourceSample(row, "event-log", out TelemetrySourceSample<EventLogTelemetry>? sample))
+                eventSamples.Add(sample!);
+            else
+                eventRowsValid = false;
+        }
+
+        var latestEvents = await Timed("service_condition_event_latest", () => Latest<EventLogTelemetry>(
+            "event-log", now, token));
+        var eventHistoryComplete = eventRowsValid && eventRows.Count < ServiceConditionEventHistoryLimit;
+        MergeLatestSourceSample(eventSamples, latestEvents, now, ref eventHistoryComplete);
+
+        return ServiceConditionReevaluation.Evaluate(new ServiceConditionReevaluationInput(
+            incident,
+            readback,
+            now,
+            serviceSamples.OrderBy(sample => sample.SampledAtUtc).ToArray(),
+            serviceHistoryComplete,
+            eventSamples.OrderBy(sample => sample.SampledAtUtc).ToArray(),
+            eventHistoryComplete));
+    }
+
+    private static ServiceConditionVerification InvalidServiceCondition(Incident incident, DateTimeOffset now, string reason) =>
+        new(incident.IncidentId,
+            incident.LatestDiagnosis.ProbableRootCause.Subject ?? string.Empty,
+            now,
+            now,
+            ServiceConditionVerification.Unverified,
+            reason,
+            null,
+            null,
+            null,
+            null,
+            null);
+
+    private static void MergeLatestSourceSample<T>(
+        ICollection<TelemetrySourceSample<T>> samples,
+        SourceSample<T> latest,
+        DateTimeOffset now,
+        ref bool historyComplete) where T : class
+    {
+        var at = latest.At ?? now;
+        if (latest.Value is null)
+        {
+            samples.Add(new TelemetrySourceSample<T>(at, CollectorStatus.Unavailable, null)
+            {
+                Warnings = latest.Warnings
+            });
+            return;
+        }
+
+        if (latest.Raw is null)
+        {
+            historyComplete = false;
+            return;
+        }
+
+        var index = -1;
+        var current = samples.ToArray();
+        for (var candidate = 0; candidate < current.Length; candidate++)
+        {
+            if (current[candidate].SampledAtUtc == latest.Raw.SampledAtUtc)
+                index = candidate;
+        }
+        if (index < 0)
+        {
+            historyComplete = false;
+            return;
+        }
+
+        var status = latest.Status == "partial" ? CollectorStatus.Partial : CollectorStatus.Success;
+        var replacement = current[index] with { Status = status, Warnings = latest.Warnings };
+        samples.Remove(current[index]);
+        samples.Add(replacement);
+    }
+
+    private static bool TryReadTelemetrySourceSample<T>(
+        TelemetrySnapshot snapshot,
+        string expectedCollector,
+        out TelemetrySourceSample<T>? sample) where T : class
+    {
+        sample = null;
+        if (snapshot.PayloadSchemaVersion != TelemetryCollectionJob<T>.PayloadSchemaVersion
+            || !string.Equals(snapshot.CollectorId, expectedCollector, StringComparison.Ordinal))
+            return false;
+        try
+        {
+            using var document = JsonDocument.Parse(snapshot.PayloadJson);
+            var root = document.RootElement;
+            if (!root.TryGetProperty("CollectorId", out var collector)
+                || collector.ValueKind != JsonValueKind.String
+                || !string.Equals(collector.GetString(), expectedCollector, StringComparison.Ordinal)
+                || !root.TryGetProperty("SampledAtUtc", out var sampledAtValue)
+                || !sampledAtValue.TryGetDateTimeOffset(out var sampledAt)
+                || sampledAt != snapshot.SampledAtUtc
+                || !root.TryGetProperty("Status", out var statusValue)
+                || !statusValue.TryGetInt32(out var statusNumber)
+                || !Enum.IsDefined(typeof(CollectorStatus), statusNumber)
+                || !root.TryGetProperty("Warnings", out var warningsValue)
+                || warningsValue.ValueKind != JsonValueKind.Array)
+                return false;
+
+            var warnings = new List<string>();
+            foreach (var warning in warningsValue.EnumerateArray())
+            {
+                if (warning.ValueKind != JsonValueKind.String || warning.GetString() is not { Length: > 0 } text)
+                    return false;
+                warnings.Add(text);
+            }
+
+            var status = (CollectorStatus)statusNumber;
+            T? value = null;
+            if (status is CollectorStatus.Success or CollectorStatus.Partial)
+            {
+                if (!root.TryGetProperty("Value", out var valueElement)
+                    || valueElement.ValueKind != JsonValueKind.Object)
+                    return false;
+                value = valueElement.Deserialize<T>();
+                if (value is null) return false;
+            }
+
+            sample = new TelemetrySourceSample<T>(sampledAt, status, value)
+            {
+                Warnings = warnings.AsReadOnly()
+            };
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
     }
 
     private static string ReadFailureReason(string json)

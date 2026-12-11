@@ -588,7 +588,15 @@ public partial class MainWindow:Window
         _detailLoading=true;RenderDetail();
         try
         {
-            var detail=await _controller.ReadAsync<ViewIncidentDetail>("incident",new{incidentId=incident.Id},_closing.Token);
+            var readback = _serviceRecoveryReadback is { } recovery
+                && recovery.IncidentId == incident.Id
+                && incident.AffectedService is { } affectedService
+                && recovery.IsValidFor(incident.Id, affectedService, DateTimeOffset.UtcNow)
+                    ? recovery : null;
+            object request = readback is null
+                ? new { incidentId = incident.Id }
+                : new { incidentId = incident.Id, serviceRecoveryReadback = readback };
+            var detail=await _controller.ReadAsync<ViewIncidentDetail>("incident",request,_closing.Token);
             if(_closing.IsCancellationRequested||requestVersion!=_detailRequestVersion
                 ||SelectedEventIncident?.Id!=incident.Id)return;
             _selectedDetail = detail?.Incident?.Id == incident.Id ? detail : null;
@@ -635,6 +643,20 @@ public partial class MainWindow:Window
                 var current = recovery!.IsValidFor(detail.Incident.Id, detail.Incident.AffectedService!, DateTimeOffset.UtcNow);
                 DetailText.Text += "\n" + T(current ? "ServiceRecoveryObserved" : "ServiceRecoveryObservedStale", recovery.ServiceName);
             }
+            var serviceCondition = detail.ServiceConditionVerification;
+            var serviceConditionMatchesIncident = serviceCondition is not null
+                && serviceCondition.IncidentId == detail.Incident.Id
+                && detail.Incident.AffectedService is { } conditionService
+                && string.Equals(serviceCondition.ServiceName, conditionService, StringComparison.OrdinalIgnoreCase);
+            if (serviceConditionMatchesIncident)
+            {
+                DetailText.Text += "\n" + T(serviceCondition!.State switch
+                {
+                    ServiceConditionVerification.StillObserved => "ServiceConditionStillObserved",
+                    ServiceConditionVerification.NotObserved => "ServiceConditionNotObserved",
+                    _ => "ServiceConditionUnverified"
+                });
+            }
             DeviceHealthDetailsExpander.Visibility=deviceEvidence.Length>0?Visibility.Visible:Visibility.Collapsed;
             DeviceHealthDetailsText.Text=FormatDeviceHealthTechnicalDetails(deviceEvidence);
             DiskHealthEvidenceDetailsExpander.Visibility=diskHealthEvidence.Length>0?Visibility.Visible:Visibility.Collapsed;
@@ -652,7 +674,21 @@ public partial class MainWindow:Window
                     value.ActionCompletedAtUtc.ToLocalTime().ToString("g", Localization.Culture),
                     value.SampledAtUtc.ToLocalTime().ToString("g", Localization.Culture));
             }
+            if (serviceConditionMatchesIncident)
+            {
+                var value = serviceCondition!;
+                TechnicalIncidentCodeText.Text += "\n" + T("ServiceConditionVerificationTechnical",
+                    value.State, value.Reason,
+                    FormatOptionalLocalTime(value.ServiceSampledAtUtc),
+                    FormatOptionalLocalTime(value.EventLogSampledAtUtc),
+                    FormatOptionalLocalTime(value.ServiceCoverageFromUtc),
+                    FormatOptionalLocalTime(value.EventLogCoverageFromUtc),
+                    FormatOptionalLocalTime(value.EventLogCoverageThroughUtc));
+            }
     }
+
+    private string FormatOptionalLocalTime(DateTimeOffset? value) =>
+        value?.ToLocalTime().ToString("g", Localization.Culture) ?? "—";
 
     private void HideDeviceHealthDetails()
     {

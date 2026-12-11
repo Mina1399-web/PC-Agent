@@ -1483,6 +1483,10 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="ServiceRecoveryObserved" xml:space="preserve"><value>Nach der Wiederherstellungsanfrage lief Dienst {0} bei jeder Prüfung 10 Sekunden lang. Das bestätigt nicht, dass das ursprüngliche Problem behoben ist; der Vorfall bleibt offen.</value></data>
   <data name="ServiceRecoveryObservedStale" xml:space="preserve"><value>Die letzte Prüfung von Dienst {0} ist nicht mehr aktuell. Der Vorfall bleibt offen.</value></data>
   <data name="ServiceRecoveryTechnical" xml:space="preserve"><value>Schreibgeschützte Dienstprüfung: Vorfall {0}; Dienst {1}; Quelle {2}; Aktion abgeschlossen {3}; letzte Messung {4}.</value></data>
+  <data name="ServiceConditionStillObserved" xml:space="preserve"><value>Der Dienst ist weiterhin gestoppt oder wurde nach der Wiederherstellungsprüfung erneut gestoppt. Der Vorfall bleibt offen.</value></data>
+  <data name="ServiceConditionNotObserved" xml:space="preserve"><value>Der Dienst lief bei jeder vollständigen Prüfung nach der Anfrage. Im vollständigen Systemprotokoll der letzten 24 Stunden wurde kein passender Dienstausfall gefunden. Das garantiert keine Behebung; der Vorfall bleibt offen.</value></data>
+  <data name="ServiceConditionUnverified" xml:space="preserve"><value>Es liegen nicht genügend vollständige und aktuelle Daten vor, um zu prüfen, ob das ursprüngliche Dienstproblem erneut aufgetreten ist. Der Vorfall bleibt offen.</value></data>
+  <data name="ServiceConditionVerificationTechnical" xml:space="preserve"><value>Prüfung des ursprünglichen Zustands: Status {0}; Grund {1}; Dienstmessung {2}; Systemprotokollmessung {3}; Dienstabdeckung ab {4}; Systemprotokollabdeckung ab {5} bis {6}.</value></data>
   <data name="NetworkEnableChecks" xml:space="preserve"><value>Netzwerkprüfungen aktivieren</value></data>
   <data name="NetworkDisableChecks" xml:space="preserve"><value>Netzwerkprüfungen deaktivieren</value></data>
   <data name="NetworkChecksDisabled" xml:space="preserve"><value>Aktive Netzwerkprüfungen sind deaktiviert. Die Adapterliste zeigt den lokalen Zustand.</value></data>

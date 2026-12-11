@@ -965,6 +965,87 @@ public sealed class DashboardViewTests
     }
 
     [Fact]
+    public async Task Incident_detail_reevaluates_the_exact_service_condition_from_bounded_stored_sources_only()
+    {
+        await using var f = await OperatingModeTests.Fixture.Create();
+        var saved = Assert.Single(await f.Store.ReadIncidentHeadsAsync(default));
+        var now = DateTimeOffset.UtcNow;
+        var incident = saved with
+        {
+            State = IncidentLifecycleState.Active,
+            LatestDiagnosis = saved.LatestDiagnosis with
+            {
+                ObservedAtUtc = now.AddMinutes(-2),
+                IncidentState = IncidentLifecycleState.Active,
+                ProbableRootCause = new("service_stopped", "A previously running service stopped unexpectedly", "Spooler")
+            }
+        };
+        await f.Store.SaveIncidentBundleAsync(incident, default);
+
+        var actionCompletedAt = now.AddSeconds(-50);
+        var readback = new ServiceRecoveryReadback(incident.IncidentId, "Spooler", actionCompletedAt,
+            now.AddSeconds(-45), true, true, ServiceRecoveryReadback.ServiceControllerSource);
+        var beforeAt = now.AddSeconds(-60);
+        var serviceAt = now.AddSeconds(-20);
+        await Seed(f.Store, "process-services", new ProcessServiceTelemetry([], [
+            new ServiceTelemetry("Spooler", "Print Spooler", HostServiceStatus.Running)
+        ], [])
+        {
+            ServiceCoverage = new ServiceStateCoverage(ServiceStateCoverage.ServiceControllerSource, beforeAt,
+                true, false, null, null, 1, null)
+        }, beforeAt);
+        await Seed(f.Store, "process-services", new ProcessServiceTelemetry([], [
+            new ServiceTelemetry("Spooler", "Print Spooler", HostServiceStatus.Running)
+        ], [])
+        {
+            ServiceCoverage = new ServiceStateCoverage(ServiceStateCoverage.ServiceControllerSource, serviceAt,
+                true, true, beforeAt, serviceAt, 1, null)
+        }, serviceAt);
+
+        var eventAt = now.AddSeconds(-10);
+        await Seed(f.Store, "event-log", new EventLogTelemetry(eventAt, [], [])
+        {
+            SystemServiceCoverage = new SystemServiceEventCoverage(SystemServiceEventCoverage.SystemSource,
+                SystemServiceEventCoverage.Complete, now.AddHours(-24).AddSeconds(-10), eventAt, null)
+        }, eventAt);
+
+        var store = DispatchProxy.Create<IHostAgentStore, ServiceConditionHistoryStoreProxy>();
+        var historyStore = (ServiceConditionHistoryStoreProxy)(object)store;
+        historyStore.Inner = f.Store;
+        var dispatcher = new DashboardDispatcher(store, new(), new(), TimeProvider.System);
+        using var reply = JsonDocument.Parse(await dispatcher.DispatchAsync(
+            ViewProtocol.Request("incident", new { incidentId = incident.IncidentId, serviceRecoveryReadback = readback }), default));
+
+        Assert.True(reply.RootElement.GetProperty("ok").GetBoolean());
+        var data = reply.RootElement.GetProperty("data");
+        var verification = data.GetProperty("ServiceConditionVerification");
+        Assert.Equal(ServiceConditionVerification.NotObserved, verification.GetProperty("State").GetString());
+        Assert.Equal("condition_not_observed", verification.GetProperty("Reason").GetString());
+        Assert.Equal("Spooler", verification.GetProperty("ServiceName").GetString());
+        Assert.Equal("Active", data.GetProperty("Incident").GetProperty("State").GetString());
+        Assert.Equal(20_000, historyStore.EventHistoryLimit);
+    }
+
+    public class ServiceConditionHistoryStoreProxy : DispatchProxy
+    {
+        public IHostAgentStore Inner { get; set; } = null!;
+        public int EventHistoryLimit { get; private set; }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod!.Name == nameof(IHostAgentStore.ReadTelemetrySnapshotsAsync)
+                && args is { Length: >= 4 }
+                && args[0] is string collectorId
+                && collectorId == "event-log"
+                && args[3] is int limit
+                && limit > 1)
+                EventHistoryLimit = limit;
+
+            return targetMethod.Invoke(Inner, args);
+        }
+    }
+
+    [Fact]
     public async Task Missing_or_old_metrics_are_not_returned_as_current_and_invalid_request_is_fixed()
     {
         await using var f=await OperatingModeTests.Fixture.Create();

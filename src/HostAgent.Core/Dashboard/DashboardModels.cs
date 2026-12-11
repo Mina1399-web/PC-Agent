@@ -82,7 +82,11 @@ public sealed record ViewEvidence(string Source, double? Value, DateTimeOffset A
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DiskHealthEvidenceDetail? DiskHealth { get; init; }
 }
-public sealed record ViewIncidentDetail(ViewIncident Incident, string ConfidenceScope, IReadOnlyList<ViewEvidence> Evidence, bool Truncated);
+public sealed record ViewIncidentDetail(ViewIncident Incident, string ConfidenceScope, IReadOnlyList<ViewEvidence> Evidence, bool Truncated)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ServiceConditionVerification? ServiceConditionVerification { get; init; }
+}
 public sealed record ViewEvent(int EventId, long? RecordId, DateTimeOffset AtUtc, uint? BugCheckCode, string? DumpFileName);
 public sealed record ViewInvestigation(DateTimeOffset AtUtc, IReadOnlyList<ViewEvent> Events, IReadOnlyList<ViewIncident> Incidents, string Limitation)
 {

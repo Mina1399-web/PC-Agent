@@ -43,6 +43,8 @@ public sealed class WindowsEventLogCollector : ITelemetryCollector<EventLogTelem
         var events = new List<EventLogEntryMetadata>(MaximumEvents);
         var checkpoints = new List<CollectorCheckpoint>(2);
         var warnings = new List<string>();
+        var systemWarnings = new List<string>();
+        EventLogCheckpoint? systemCheckpoint = null;
         var logsRead = 0;
 
         foreach (var logName in new[] { "System", "Application" })
@@ -59,7 +61,14 @@ public sealed class WindowsEventLogCollector : ITelemetryCollector<EventLogTelem
                     CollectorId,
                     logName,
                     cancellationToken);
-                var nextCheckpoint = ReadLog(logName, checkpoint, now, events, warnings, cancellationToken);
+                var logWarnings = new List<string>();
+                var nextCheckpoint = ReadLog(logName, checkpoint, now, events, logWarnings, cancellationToken);
+                warnings.AddRange(logWarnings);
+                if (logName == "System")
+                {
+                    systemWarnings.AddRange(logWarnings);
+                    systemCheckpoint = TryReadCheckpoint(nextCheckpoint);
+                }
                 if (nextCheckpoint is not null)
                 {
                     checkpoints.Add(new CollectorCheckpoint(logName, nextCheckpoint));
@@ -69,15 +78,21 @@ public sealed class WindowsEventLogCollector : ITelemetryCollector<EventLogTelem
             }
             catch (UnauthorizedAccessException)
             {
-                warnings.Add($"event_log_{logName.ToLowerInvariant()}_access_denied");
+                var warning = $"event_log_{logName.ToLowerInvariant()}_access_denied";
+                warnings.Add(warning);
+                if (logName == "System") systemWarnings.Add(warning);
             }
             catch (EventLogException)
             {
-                warnings.Add($"event_log_{logName.ToLowerInvariant()}_unavailable");
+                var warning = $"event_log_{logName.ToLowerInvariant()}_unavailable";
+                warnings.Add(warning);
+                if (logName == "System") systemWarnings.Add(warning);
             }
             catch (InvalidOperationException)
             {
-                warnings.Add($"event_log_{logName.ToLowerInvariant()}_unavailable");
+                var warning = $"event_log_{logName.ToLowerInvariant()}_unavailable";
+                warnings.Add(warning);
+                if (logName == "System") systemWarnings.Add(warning);
             }
         }
 
@@ -87,7 +102,10 @@ public sealed class WindowsEventLogCollector : ITelemetryCollector<EventLogTelem
                 ? "event_logs_access_denied" : "event_logs_unavailable", warnings);
         }
 
-        var telemetry = new EventLogTelemetry(now, events.AsReadOnly(), checkpoints.AsReadOnly());
+        var telemetry = new EventLogTelemetry(now, events.AsReadOnly(), checkpoints.AsReadOnly())
+        {
+            SystemServiceCoverage = CreateSystemCoverage(systemCheckpoint, systemWarnings, now)
+        };
         return warnings.Count == 0
             ? CollectorResult<EventLogTelemetry>.Success(CollectorId, now, telemetry)
             : CollectorResult<EventLogTelemetry>.Partial(CollectorId, now, telemetry, warnings);
@@ -107,7 +125,7 @@ public sealed class WindowsEventLogCollector : ITelemetryCollector<EventLogTelem
             try
             {
                 checkpoint = JsonSerializer.Deserialize<EventLogCheckpoint>(checkpointValue);
-                if (checkpoint is null || checkpoint.Version != EventLogCheckpoint.CurrentVersion
+                if (checkpoint is null || checkpoint.Version is not (1 or EventLogCheckpoint.CurrentVersion)
                     || (checkpoint.LastScannedAtUtc == default
                         && checkpoint.LastRecordId is null
                         && string.IsNullOrWhiteSpace(checkpoint.BookmarkXml))
@@ -115,6 +133,18 @@ public sealed class WindowsEventLogCollector : ITelemetryCollector<EventLogTelem
                 {
                     checkpoint = null;
                     warnings.Add($"event_log_{logName.ToLowerInvariant()}_checkpoint_invalid");
+                }
+                else if (checkpoint.Version != EventLogCheckpoint.CurrentVersion)
+                {
+                    checkpoint = checkpoint with
+                    {
+                        Version = EventLogCheckpoint.CurrentVersion,
+                        CoverageStartAtUtc = checkpoint.InitialScanAtUtc is { } initialAt
+                            ? initialAt - InitialScanWindow
+                            : checkpoint.LastScannedAtUtc == DateTimeOffset.MinValue
+                                ? scannedAtUtc
+                                : checkpoint.LastScannedAtUtc
+                    };
                 }
             }
             catch (JsonException)
@@ -124,7 +154,8 @@ public sealed class WindowsEventLogCollector : ITelemetryCollector<EventLogTelem
                     checkpoint = new EventLogCheckpoint(
                         EventLogCheckpoint.CurrentVersion,
                         checkpointValue,
-                        DateTimeOffset.MinValue);
+                        DateTimeOffset.MinValue,
+                        CoverageStartAtUtc: scannedAtUtc);
                 }
                 else
                 {
@@ -138,6 +169,8 @@ public sealed class WindowsEventLogCollector : ITelemetryCollector<EventLogTelem
             && WasLogCleared(logName, checkpoint, cancellationToken);
         if (checkpoint?.InitialScanAtUtc is { } initialScanAtUtc)
         {
+            if (logResetDetected)
+                warnings.Add($"event_log_{logName.ToLowerInvariant()}_reset_detected");
             return ReadInitialLog(logName, logResetDetected ? scannedAtUtc : initialScanAtUtc,
                 scannedAtUtc, logResetDetected ? null : checkpoint, events, warnings, cancellationToken);
         }
@@ -175,7 +208,8 @@ public sealed class WindowsEventLogCollector : ITelemetryCollector<EventLogTelem
                     read.BookmarkXml ?? bookmarkXml,
                     read.Truncated ? checkpoint.LastScannedAtUtc : scannedAtUtc,
                     read.LastRecordId ?? checkpoint.LastRecordId,
-                    read.LastRecordFingerprint ?? checkpoint.LastRecordFingerprint));
+                    read.LastRecordFingerprint ?? checkpoint.LastRecordFingerprint,
+                    CoverageStartAtUtc: checkpoint.CoverageStartAtUtc ?? checkpoint.LastScannedAtUtc));
             }
             catch (EventLogException)
             {
@@ -230,7 +264,8 @@ public sealed class WindowsEventLogCollector : ITelemetryCollector<EventLogTelem
         return SerializeCheckpoint(new EventLogCheckpoint(EventLogCheckpoint.CurrentVersion, null,
             read.Truncated ? initialScanAtUtc - (logName == "System" ? BugCheckScanWindow : InitialScanWindow) : scannedAtUtc,
             read.LastRecordId, read.LastRecordFingerprint,
-            read.Truncated ? initialScanAtUtc : null, ResumeFromTime: !read.Truncated));
+            read.Truncated ? initialScanAtUtc : null, ResumeFromTime: !read.Truncated,
+            CoverageStartAtUtc: checkpoint?.CoverageStartAtUtc ?? initialScanAtUtc - InitialScanWindow));
     }
 
     private static string FormatTimestamp(DateTimeOffset value) =>
@@ -249,9 +284,12 @@ public sealed class WindowsEventLogCollector : ITelemetryCollector<EventLogTelem
         var cursorRecordId = checkpoint.LastRecordFingerprint is { Length: > 0 }
             ? checkpoint.LastRecordId
             : null;
-        if (cursorRecordId is not null
-            && (logResetDetected || (!logStateChecked && WasLogCleared(logName, checkpoint, cancellationToken))))
+        var resetDetected = cursorRecordId is not null
+            && (logResetDetected || (!logStateChecked && WasLogCleared(logName, checkpoint, cancellationToken)));
+        if (resetDetected)
         {
+            if (!warnings.Contains($"event_log_{logName.ToLowerInvariant()}_reset_detected", StringComparer.Ordinal))
+                warnings.Add($"event_log_{logName.ToLowerInvariant()}_reset_detected");
             cursorRecordId = null;
         }
 
@@ -279,7 +317,8 @@ public sealed class WindowsEventLogCollector : ITelemetryCollector<EventLogTelem
             recoveryRead.Truncated ? checkpoint.LastScannedAtUtc : scannedAtUtc,
             recoveryRead.LastRecordId ?? cursorRecordId,
             recoveryRead.LastRecordFingerprint ?? (cursorRecordId is null ? null : checkpoint.LastRecordFingerprint),
-            ResumeFromTime: checkpoint.ResumeFromTime && recoveryRead.BookmarkXml is null));
+            ResumeFromTime: checkpoint.ResumeFromTime && recoveryRead.BookmarkXml is null,
+            CoverageStartAtUtc: resetDetected ? scannedAtUtc : checkpoint.CoverageStartAtUtc ?? checkpoint.LastScannedAtUtc));
     }
 
     private bool WasLogCleared(
@@ -493,7 +532,8 @@ public sealed class WindowsEventLogCollector : ITelemetryCollector<EventLogTelem
         long? LastRecordId = null,
         string? LastRecordFingerprint = null,
         DateTimeOffset? InitialScanAtUtc = null,
-        bool ResumeFromTime = false)
+        bool ResumeFromTime = false,
+        DateTimeOffset? CoverageStartAtUtc = null)
     {
         public const int CurrentVersion = 1;
     }
@@ -503,4 +543,37 @@ public sealed class WindowsEventLogCollector : ITelemetryCollector<EventLogTelem
         long? LastRecordId,
         string? LastRecordFingerprint,
         bool Truncated);
+
+    private static EventLogCheckpoint? TryReadCheckpoint(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        try
+        {
+            var checkpoint = JsonSerializer.Deserialize<EventLogCheckpoint>(value);
+            return checkpoint is { Version: EventLogCheckpoint.CurrentVersion } ? checkpoint : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static SystemServiceEventCoverage CreateSystemCoverage(
+        EventLogCheckpoint? checkpoint,
+        IReadOnlyList<string> warnings,
+        DateTimeOffset sampledAtUtc)
+    {
+        var reason = warnings.FirstOrDefault() ?? (checkpoint is null ? "system_checkpoint_unavailable" : null);
+        if (reason is null && (checkpoint!.InitialScanAtUtc is not null
+            || checkpoint.LastScannedAtUtc != sampledAtUtc
+            || checkpoint.CoverageStartAtUtc is null
+            || checkpoint.CoverageStartAtUtc > sampledAtUtc))
+            reason = "system_scan_incomplete";
+
+        return reason is null
+            ? new(SystemServiceEventCoverage.SystemSource, SystemServiceEventCoverage.Complete,
+                checkpoint!.CoverageStartAtUtc, sampledAtUtc, null)
+            : new(SystemServiceEventCoverage.SystemSource, SystemServiceEventCoverage.Incomplete,
+                checkpoint?.CoverageStartAtUtc, checkpoint?.LastScannedAtUtc, reason);
+    }
 }
