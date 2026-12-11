@@ -21,8 +21,8 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
     SecureBootStatusCache? secureBootStatus=null)
 {
     // CollectionIntervalSeconds is configurable down to 5s. A 24-hour event window
-    // therefore needs at most 17,281 snapshots; leave bounded headroom so a full
-    // supported window is not mistaken for truncation.
+    // plus the maximum 3-minute source age needs at most 17,317 snapshots; leave
+    // bounded headroom so a full supported window is not mistaken for truncation.
     private const int ServiceConditionEventHistoryLimit = 20_000;
     // The accepted readback is at most 3 minutes old and service continuity starts
     // 2 minutes before completion, so this comfortably exceeds the 5-minute bound
@@ -434,7 +434,11 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
         var serviceHistoryComplete = serviceRowsValid && serviceRows.Count < ServiceConditionServiceHistoryLimit;
         MergeLatestSourceSample(serviceSamples, latestServices, now, ref serviceHistoryComplete);
 
-        var eventFrom = now - ServiceConditionVerification.EventWindow;
+        // The latest eligible event sample may be up to MaximumSourceAge old. The
+        // evaluator measures its 24-hour window from that sample, so include this
+        // additional age in the bounded history query or an older crash can be missed.
+        var eventFrom = now - ServiceConditionVerification.EventWindow
+            - ServiceConditionVerification.MaximumSourceAge;
         var eventRows = await Timed("service_condition_event_history", () => store.ReadTelemetrySnapshotsAsync(
             "event-log", eventFrom, now, ServiceConditionEventHistoryLimit, token));
         var eventSamples = new List<TelemetrySourceSample<EventLogTelemetry>>(eventRows.Count + 1);

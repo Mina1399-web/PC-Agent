@@ -1026,10 +1026,79 @@ public sealed class DashboardViewTests
         Assert.Equal(20_000, historyStore.EventHistoryLimit);
     }
 
+    [Fact]
+    public async Task Incident_detail_includes_events_from_the_full_window_of_an_almost_stale_latest_sample()
+    {
+        await using var f = await OperatingModeTests.Fixture.Create();
+        var saved = Assert.Single(await f.Store.ReadIncidentHeadsAsync(default));
+        var now = DateTimeOffset.UtcNow;
+        var incident = saved with
+        {
+            State = IncidentLifecycleState.Active,
+            LatestDiagnosis = saved.LatestDiagnosis with
+            {
+                ObservedAtUtc = now.AddMinutes(-2),
+                IncidentState = IncidentLifecycleState.Active,
+                ProbableRootCause = new("service_stopped", "A previously running service stopped unexpectedly", "Spooler")
+            }
+        };
+        await f.Store.SaveIncidentBundleAsync(incident, default);
+
+        var actionCompletedAt = now.AddSeconds(-181);
+        var readback = new ServiceRecoveryReadback(incident.IncidentId, "Spooler", actionCompletedAt,
+            actionCompletedAt.AddSeconds(5), true, true, ServiceRecoveryReadback.ServiceControllerSource);
+        var beforeAt = actionCompletedAt.AddSeconds(-10);
+        await Seed(f.Store, "process-services", ServiceSnapshot(beforeAt, beforeAt, continuous: false), beforeAt);
+        var firstAfterActionAt = actionCompletedAt.AddSeconds(30);
+        await Seed(f.Store, "process-services", ServiceSnapshot(firstAfterActionAt, beforeAt, continuous: true), firstAfterActionAt);
+        var secondAfterActionAt = actionCompletedAt.AddSeconds(150);
+        await Seed(f.Store, "process-services", ServiceSnapshot(secondAfterActionAt, firstAfterActionAt, continuous: true), secondAfterActionAt);
+        var serviceAt = now.AddSeconds(-20);
+        await Seed(f.Store, "process-services", ServiceSnapshot(serviceAt, secondAfterActionAt, continuous: true), serviceAt);
+
+        var latestEventAt = now.AddSeconds(-179);
+        var olderEventSampleAt = now.AddHours(-24).AddSeconds(-30);
+        var olderCrash = new EventLogEntryMetadata("System", "Service Control Manager", 7034, 7034,
+            "Error", olderEventSampleAt, "synthetic-host") { AffectedServiceName = "Spooler" };
+        await Seed(f.Store, "event-log", new EventLogTelemetry(olderEventSampleAt, [olderCrash], [])
+        {
+            SystemServiceCoverage = new SystemServiceEventCoverage(SystemServiceEventCoverage.SystemSource,
+                SystemServiceEventCoverage.Complete, olderEventSampleAt.AddHours(-24), olderEventSampleAt, null)
+        }, olderEventSampleAt);
+        await Seed(f.Store, "event-log", new EventLogTelemetry(latestEventAt, [], [])
+        {
+            SystemServiceCoverage = new SystemServiceEventCoverage(SystemServiceEventCoverage.SystemSource,
+                SystemServiceEventCoverage.Complete, latestEventAt.AddHours(-24), latestEventAt, null)
+        }, latestEventAt);
+
+        var store = DispatchProxy.Create<IHostAgentStore, ServiceConditionHistoryStoreProxy>();
+        var historyStore = (ServiceConditionHistoryStoreProxy)(object)store;
+        historyStore.Inner = f.Store;
+        var dispatcher = new DashboardDispatcher(store, new(), new(), TimeProvider.System);
+        using var reply = JsonDocument.Parse(await dispatcher.DispatchAsync(
+            ViewProtocol.Request("incident", new { incidentId = incident.IncidentId, serviceRecoveryReadback = readback }), default));
+
+        Assert.True(reply.RootElement.GetProperty("ok").GetBoolean());
+        var verification = reply.RootElement.GetProperty("data").GetProperty("ServiceConditionVerification");
+        Assert.Equal(ServiceConditionVerification.Unverified, verification.GetProperty("State").GetString());
+        Assert.Equal("historical_crash_evidence_present",
+            verification.GetProperty("Reason").GetString());
+        Assert.NotNull(historyStore.EventHistoryFromUtc);
+        Assert.True(historyStore.EventHistoryFromUtc <= olderEventSampleAt);
+
+        static ProcessServiceTelemetry ServiceSnapshot(DateTimeOffset sampledAt, DateTimeOffset from, bool continuous) =>
+            new([], [new ServiceTelemetry("Spooler", "Print Spooler", HostServiceStatus.Running)], [])
+            {
+                ServiceCoverage = new ServiceStateCoverage(ServiceStateCoverage.ServiceControllerSource,
+                    sampledAt, true, continuous, continuous ? from : null, continuous ? sampledAt : null, 1, null)
+            };
+    }
+
     public class ServiceConditionHistoryStoreProxy : DispatchProxy
     {
         public IHostAgentStore Inner { get; set; } = null!;
         public int EventHistoryLimit { get; private set; }
+        public DateTimeOffset? EventHistoryFromUtc { get; private set; }
 
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
@@ -1039,7 +1108,10 @@ public sealed class DashboardViewTests
                 && collectorId == "event-log"
                 && args[3] is int limit
                 && limit > 1)
+            {
                 EventHistoryLimit = limit;
+                if (args[1] is DateTimeOffset fromUtc) EventHistoryFromUtc = fromUtc;
+            }
 
             return targetMethod.Invoke(Inner, args);
         }
