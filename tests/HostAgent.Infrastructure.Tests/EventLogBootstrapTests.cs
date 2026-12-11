@@ -73,7 +73,7 @@ public sealed class EventLogBootstrapTests
     }
 
     [Fact]
-    public async Task First_scan_backfills_only_the_two_exact_shutdown_provider_and_event_pairs()
+    public async Task First_scan_backfills_only_the_exact_WER_shutdown_and_WHEA_provider_event_pairs()
     {
         var factory = new QueryReaderFactory(now =>
         [
@@ -86,12 +86,18 @@ public sealed class EventLogBootstrapTests
             Shutdown(7, "Microsoft-Windows-Kernel-Power", 41, now.AddHours(-25)),
             Shutdown(8, "EventLog", 6008, now.AddHours(-25)),
             Shutdown(9, "Microsoft-Windows-Kernel-Power", 41, null),
-            Shutdown(10, "EventLog", 6008, now.AddMinutes(1))
+            Shutdown(10, "EventLog", 6008, now.AddMinutes(1)),
+            Shutdown(11, "Microsoft-Windows-WHEA-Logger", 18, now.AddHours(-23)),
+            Shutdown(12, "OtherProvider", 18, now.AddHours(-2)),
+            Shutdown(13, "Microsoft-Windows-WHEA-Logger", 41, now.AddHours(-2)),
+            Shutdown(14, "Microsoft-Windows-WHEA-Logger", 18, now.AddHours(-25)),
+            Shutdown(15, "Microsoft-Windows-WHEA-Logger", 18, null),
+            Shutdown(16, "Microsoft-Windows-WHEA-Logger", 18, now.AddMinutes(1))
         ]);
 
         var result = await new WindowsEventLogCollector(new Checkpoints(), factory).CollectAsync(default);
 
-        Assert.Equal(new long?[] { 1, 2 }, result.Value!.Events.Select(item => item.RecordId));
+        Assert.Equal(new long?[] { 1, 2, 11 }, result.Value!.Events.Select(item => item.RecordId));
     }
 
     [Theory]
@@ -110,6 +116,49 @@ public sealed class EventLogBootstrapTests
         var result = await new WindowsEventLogCollector(new Checkpoints(), factory).CollectAsync(default);
 
         Assert.Equal(expected ? 1 : 0, result.Value!.Events.Count);
+    }
+
+    [Theory]
+    [InlineData("Microsoft-Windows-WHEA-Logger", 18, 864000000000L, true)]
+    [InlineData("Microsoft-Windows-WHEA-Logger", 18, 864000000001L, false)]
+    [InlineData("Microsoft-Windows-WHEA-Logger", 18, -1L, false)]
+    [InlineData("Microsoft-Windows-WHEA-Logger", 17, 6600000000L, false)]
+    [InlineData("OtherProvider", 18, 6600000000L, false)]
+    public async Task WHEA_bootstrap_exception_requires_exact_pair_and_inclusive_24_hour_timestamp(
+        string provider, int eventId, long ageTicks, bool expected)
+    {
+        var factory = new QueryReaderFactory(now =>
+        [Shutdown(41, provider, eventId, now.AddTicks(-ageTicks))]);
+
+        var result = await new WindowsEventLogCollector(new Checkpoints(), factory).CollectAsync(default);
+
+        Assert.Equal(expected ? 1 : 0, result.Value!.Events.Count);
+    }
+
+    [Fact]
+    public async Task Truncated_initial_bootstrap_resumes_exact_WHEA_event_without_expanding_coverage_claim()
+    {
+        var checkpoints = new Checkpoints();
+        var factory = new QueryReaderFactory(now => Enumerable.Range(1, 101)
+            .Select(id => id <= 100
+                ? Wer(id, now.AddHours(-1))
+                : Shutdown(id, "Microsoft-Windows-WHEA-Logger", 18, now.AddHours(-23)))
+            .ToArray());
+
+        var first = await new WindowsEventLogCollector(checkpoints, factory).CollectAsync(default);
+        Assert.Equal(100, first.Value!.Events.Count);
+        Assert.Contains("event_log_system_truncated", first.Warnings);
+        Assert.Equal(SystemServiceEventCoverage.Incomplete,
+            Assert.IsType<SystemServiceEventCoverage>(first.Value.SystemServiceCoverage).State);
+        checkpoints.Save(first.Value);
+
+        var second = await new WindowsEventLogCollector(checkpoints, factory).CollectAsync(default);
+        var whea = Assert.Single(second.Value!.Events);
+        Assert.Equal(18, whea.EventId);
+        Assert.Equal("Microsoft-Windows-WHEA-Logger", whea.Provider);
+        Assert.Equal(101, whea.RecordId);
+        Assert.Equal(SystemServiceEventCoverage.Complete,
+            Assert.IsType<SystemServiceEventCoverage>(second.Value.SystemServiceCoverage).State);
     }
 
     [Fact]

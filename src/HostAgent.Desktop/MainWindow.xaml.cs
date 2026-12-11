@@ -748,14 +748,21 @@ public partial class MainWindow:Window
             && value.AtUtc<=diagnosisAtUtc && diagnosisAtUtc-value.AtUtc<=TimeSpan.FromHours(24)
             && string.Equals(value.LogName,"System",StringComparison.Ordinal)
             && (value.EventId==41 && string.Equals(value.Provider,"Microsoft-Windows-Kernel-Power",StringComparison.Ordinal)
-                || value.EventId==6008 && string.Equals(value.Provider,"EventLog",StringComparison.Ordinal));
+                || value.EventId==6008 && string.Equals(value.Provider,"EventLog",StringComparison.Ordinal)
+                || value.EventId==18 && string.Equals(value.Provider,"Microsoft-Windows-WHEA-Logger",StringComparison.Ordinal));
     }
 
     private string FormatSavedWindowsEventSummary(IReadOnlyList<ViewEvidence> evidence)
         =>evidence.Count==0?string.Empty:string.Join("\n",evidence.Select(item=>
-            T(item.SavedWindowsEvent!.EventId==41?"ShutdownEventKernelPowerObserved":"ShutdownEventLogObserved",
-                item.SavedWindowsEvent.AtUtc.ToLocalTime().ToString("g",Localization.Culture))
-            +" "+T("ShutdownEventEvidenceLimits")))+"\n"+T("ShutdownEventNextStep");
+        {
+            var value=item.SavedWindowsEvent!;
+            if(value.EventId==18)
+                return T("WheaEventObserved",value.AtUtc.ToLocalTime().ToString("g",Localization.Culture))
+                    +" "+T("WheaEventEvidenceLimits");
+            return T(value.EventId==41?"ShutdownEventKernelPowerObserved":"ShutdownEventLogObserved",
+                    value.AtUtc.ToLocalTime().ToString("g",Localization.Culture))
+                +" "+T("ShutdownEventEvidenceLimits");
+        }))+"\n"+T(evidence.Any(item=>item.SavedWindowsEvent!.EventId==18)?"WheaEventNextStep":"ShutdownEventNextStep");
 
     private void RenderSavedWindowsEventEvidence(IReadOnlyList<ViewEvidence> evidence)
     {

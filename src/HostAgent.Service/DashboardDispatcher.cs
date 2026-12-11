@@ -1065,7 +1065,8 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
     private static ViewSavedWindowsEvent? SafeSavedWindowsEventEvidence(DiagnosticEvidence evidence, Incident incident)
     {
         var reference = evidence.SavedWindowsEvent;
-        if (reference is null || evidence.Source != "eventlog.unexpected-shutdown" || !reference.IsValid()
+        if (reference is null || !reference.IsValid()
+            || evidence.Source != (reference.EventId == 18 ? "eventlog.whea" : "eventlog.unexpected-shutdown")
             || evidence.ObservedAtUtc.ToUniversalTime() != reference.OccurredAtUtc.ToUniversalTime())
             return null;
 
@@ -1090,6 +1091,7 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
         or "service_stopped" or "service_crash" or "windows_bugcheck" or "bugcheck_irql_not_less_or_equal"
         or "device_health_problem" or "defender_protection_limited" or "secure_boot_not_enabled" or "firewall_profile_disabled"
         or "unexpected_shutdown_event"
+        or "whea_event_recorded"
         or "gateway_failure" or "dns_failure" or "internet_connectivity_failure"
         or "gateway_unreachable" or "dns_resolution_failure" or "internet_unreachable" or "network_unavailable"?value:"other_diagnosis";
     private static string SafeSource(string value)=>value=="defender.protection"?"defender.protection":

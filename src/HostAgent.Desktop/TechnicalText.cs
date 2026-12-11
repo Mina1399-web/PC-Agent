@@ -12,6 +12,7 @@ internal static class TechnicalText
     {
         ["windows_bugcheck"]="DesignWindowsCrash",["bugcheck_irql_not_less_or_equal"]="DesignWindowsCrashIrql",
         ["unexpected_shutdown_event"]="DesignUnexpectedShutdownIndicator",
+        ["whea_event_recorded"]="DesignWheaEventRecorded",
         ["other_diagnosis"]="DesignOtherDiagnosis",
         ["device_health_problem"]="DesignDeviceHealthProblem",
         ["disk_failure_predicted"]="DesignDiskFailurePredicted",

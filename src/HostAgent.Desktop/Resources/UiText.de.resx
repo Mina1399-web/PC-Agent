@@ -2146,4 +2146,8 @@ Quarantäneordner: {1}</value></data>
   <data name="ShutdownEventNextStep" xml:space="preserve"><value>Nächster Schritt: Notieren Sie, ob es zu einer Unterbrechung kam. Wenn dies erneut auftritt, besprechen Sie diese gespeicherten Details mit dem Support.</value></data>
   <data name="ShutdownEventEvidenceDetails" xml:space="preserve"><value>Details zum gespeicherten Ereignis</value></data>
   <data name="ShutdownEventTechnicalValues" xml:space="preserve"><value>Ereignis-ID: {0}; Datensatz-ID: {1}; Anbieter: {2}; Protokoll: {3}; aufgezeichnet: {4}</value></data>
+  <data name="WheaEventObserved" xml:space="preserve"><value>Windows hat am {0} ein Systemereignis aufgezeichnet.</value></data>
+  <data name="WheaEventEvidenceLimits" xml:space="preserve"><value>Dieser Eintrag allein nennt weder den Grund noch ein betroffenes Computerteil.</value></data>
+  <data name="WheaEventNextStep" xml:space="preserve"><value>Nächster Schritt: Wenn um diese Zeit ein Problem auftrat, teilen Sie diesen gespeicherten Eintrag dem Support mit.</value></data>
+  <data name="DesignWheaEventRecorded" xml:space="preserve"><value>Gespeichertes Windows-Ereignis</value></data>
 </root>

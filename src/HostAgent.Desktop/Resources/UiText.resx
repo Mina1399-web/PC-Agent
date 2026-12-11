@@ -2149,4 +2149,8 @@ Quarantine folder: {1}</value></data>
   <data name="ShutdownEventNextStep" xml:space="preserve"><value>Next step: note whether you experienced an interruption. If this happens again, review these saved details with support.</value></data>
   <data name="ShutdownEventEvidenceDetails" xml:space="preserve"><value>Saved event details</value></data>
   <data name="ShutdownEventTechnicalValues" xml:space="preserve"><value>Event ID: {0}; record ID: {1}; provider: {2}; log: {3}; recorded: {4}</value></data>
+  <data name="WheaEventObserved" xml:space="preserve"><value>Windows recorded a system event at {0}.</value></data>
+  <data name="WheaEventEvidenceLimits" xml:space="preserve"><value>This record alone does not explain the reason or identify an affected computer part.</value></data>
+  <data name="WheaEventNextStep" xml:space="preserve"><value>Next step: if something went wrong around this time, share this saved detail with support.</value></data>
+  <data name="DesignWheaEventRecorded" xml:space="preserve"><value>Saved Windows event</value></data>
 </root>
