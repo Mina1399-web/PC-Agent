@@ -103,6 +103,87 @@ public sealed class IncidentHistoryUiTests
     });
 
     [Fact]
+    public Task Secure_Boot_incident_explains_the_observation_and_keeps_registry_details_collapsed() => StaTest.RunAsync(() =>
+    {
+        var now=DateTimeOffset.UtcNow.AddMinutes(-1);
+        var loc=TestLocalization.CzechStandard();
+        var row=new ViewIncident(Guid.NewGuid().ToString("N"),"Detected","secure_boot_not_enabled",100,"Warning",now,1)
+            {CreatedAtUtc=now,UpdatedAtUtc=now};
+        var evidence=new ViewEvidence("secure_boot_status",null,now)
+        {
+            SecureBootStatus=new(SecureBootStatusEvidence.RegistrySource,"available",now,null,false,true)
+        };
+        var detail=new ViewIncidentDetail(row,"direct_observation",[evidence],false);
+        var view=new DashboardSnapshot(now,"Shadow",true,false,null,null,null,[],[],[],null,[row],[],[],[])
+            {SupportsIncidentHistory=true};
+        var controller=new DashboardController((payload,_)=>
+        {
+            var command=ViewProtocol.Parse(payload).Command;
+            return ValueTask.FromResult(command switch
+            {
+                "overview"=>AdminProtocol.Reply(true,"overview",view),
+                "history"=>AdminProtocol.Reply(true,"history",Array.Empty<ViewMetric>()),
+                "incident-page"=>AdminProtocol.Reply(true,"incident-page",new ViewIncidentPage([row],null)),
+                "incident"=>AdminProtocol.Reply(true,"incident",detail),
+                _=>throw new InvalidOperationException(command)
+            });
+        });
+        var window=new MainWindow(controller,loc);
+        try
+        {
+            window.Show();
+            Drain();
+            var tabs=Assert.IsAssignableFrom<TabControl>(window.FindName("DashboardTabs"));
+            tabs.SelectedItem=tabs.Items.OfType<TabItem>().Single(tab=>Equals(tab.Tag,DesktopRoute.Events));
+            Drain();
+            Assert.IsAssignableFrom<DataGrid>(window.FindName("IncidentsGrid")).SelectedIndex=0;
+            Drain();
+
+            var summary=Assert.IsAssignableFrom<TextBox>(window.FindName("DetailText")).Text;
+            Assert.Contains("Zabezpečené spouštění je podporované, ale vypnuté",summary);
+            Assert.Contains("Windows hlásí, že je vypnuté",summary);
+            Assert.Contains("Může to snížit ochranu",summary);
+            Assert.Contains("firmwaru počítače",summary);
+            Assert.Contains("Host Agent firmware ani nastavení startu nikdy nemění",summary);
+            Assert.DoesNotContain(SecureBootStatusEvidence.RegistrySource,summary);
+
+            var details=Assert.IsAssignableFrom<Expander>(window.FindName("SecureBootEvidenceDetailsExpander"));
+            Assert.Equal(Visibility.Visible,details.Visibility);
+            Assert.False(details.IsExpanded);
+            details.IsExpanded=true;
+            Drain();
+            var technical=Assert.IsAssignableFrom<TextBlock>(window.FindName("SecureBootEvidenceDetailsText")).Text;
+            Assert.Contains(SecureBootStatusEvidence.RegistrySource,technical);
+            Assert.Contains("Dostupný",technical);
+            Assert.Contains("Další důvod nebyl uveden",technical);
+            Assert.Contains("povoleno: Ne",technical);
+            Assert.Contains("podporováno: Ano",technical);
+
+            foreach(var (language,summaryText,technicalStatus,reason,enabled,supported) in new[]
+            {
+                ("en","supports Secure Boot","Available","No additional reason reported","enabled: No","supported: Yes"),
+                ("de","unterstützt Secure Boot","Verfügbar","Kein zusätzlicher Grund gemeldet","aktiviert: Nein","unterstützt: Ja")
+            })
+            {
+                window.Localization.SelectLanguage(language);
+                Drain();
+                summary=Assert.IsAssignableFrom<TextBox>(window.FindName("DetailText")).Text;
+                Assert.Contains(summaryText,summary);
+                Assert.Contains("Host Agent",summary);
+                details=Assert.IsAssignableFrom<Expander>(window.FindName("SecureBootEvidenceDetailsExpander"));
+                details.IsExpanded=true;
+                Drain();
+                technical=Assert.IsAssignableFrom<TextBlock>(window.FindName("SecureBootEvidenceDetailsText")).Text;
+                Assert.Contains(technicalStatus,technical);
+                Assert.Contains(reason,technical);
+                Assert.Contains(enabled,technical);
+                Assert.Contains(supported,technical);
+            }
+        }
+        finally{window.Close();}
+    });
+
+    [Fact]
     public Task Device_health_incident_shows_plain_summary_and_keeps_codes_collapsed() => StaTest.RunAsync(() =>
     {
         var now=DateTimeOffset.UtcNow.AddMinutes(-1);

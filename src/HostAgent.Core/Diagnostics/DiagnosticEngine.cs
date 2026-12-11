@@ -39,6 +39,7 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
         AddServiceDiagnoses(evidence, diagnoses);
         AddDeviceHealthDiagnoses(evidence, diagnoses);
         AddDefenderDiagnoses(evidence, diagnoses);
+        AddSecureBootDiagnoses(evidence, diagnoses);
         AddAdaptiveDiagnoses(evidence, diagnoses);
         return ValueTask.FromResult<IReadOnlyList<Diagnosis>>(diagnoses.AsReadOnly());
     }
@@ -631,6 +632,42 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
             new RemediationRecommendation(
                 "review_windows_security",
                 "Review Virus & threat protection in Windows Security. Host Agent does not change security settings.")));
+    }
+
+    private static void AddSecureBootDiagnoses(HostEvidence evidence, ICollection<Diagnosis> diagnoses)
+    {
+        var status = evidence.SecureBootStatus;
+        if (status is null
+            || status.Source != SecureBootStatusEvidence.RegistrySource
+            || status.State != "available"
+            || status.Reason is not null
+            || status.Capable is not true
+            || status.Enabled is not false
+            || status.ObservedAtUtc is not { } observedAt
+            || observedAt > evidence.SampledAtUtc
+            || evidence.SampledAtUtc - observedAt > SecureBootStatusEvidence.MaximumAge)
+            return;
+
+        var detail = new SecureBootStatusEvidence(status.Source, status.State, observedAt,
+            status.Reason, status.Enabled, status.Capable);
+        diagnoses.Add(CreateDiagnosis(
+            "secure_boot_not_enabled:host",
+            observedAt,
+            DiagnosisSeverity.Warning,
+            100,
+            [Evidence(
+                "secure_boot.status",
+                "Windows reports that Secure Boot is supported on this computer but is currently disabled. This observation alone does not establish that the computer is unsafe.",
+                null,
+                observedAt) with { SecureBootStatus = detail }],
+            new ProbableRootCause(
+                "secure_boot_not_enabled",
+                "Windows reports that Secure Boot is supported but disabled; this does not establish the computer's overall security state.",
+                null),
+            [],
+            new RemediationRecommendation(
+                "review_secure_boot_settings",
+                "Manually review the Secure Boot setting in the computer's firmware settings. Host Agent does not change firmware or boot settings.")));
     }
 
     private static bool IsBoundedCode(string? value) => value is { Length: > 0 and <= 64 }

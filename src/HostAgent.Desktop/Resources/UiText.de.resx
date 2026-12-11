@@ -2066,4 +2066,22 @@ Quarantäneordner: {1}</value></data>
   <data name="DefenderEvidenceTechnicalValues" xml:space="preserve"><value>Quelle: {0}; Status: {1}; Grund: {2}; Modus: {3}; Dienst aktiviert: {4}; Echtzeitschutz aktiviert: {5}; Zugriffsschutz aktiviert: {6}; erfasst: {7}.</value></data>
   <data name="DefenderValueEnabled" xml:space="preserve"><value>Ja</value></data>
   <data name="DefenderValueDisabled" xml:space="preserve"><value>Nein</value></data>
+  <data name="DesignSecureBootNotEnabled" xml:space="preserve"><value>Secure Boot wird unterstützt, ist aber ausgeschaltet</value></data>
+  <data name="SecureBootEvidenceSummaryHeader" xml:space="preserve"><value>Was Windows zu Secure Boot meldet</value></data>
+  <data name="SecureBootEvidenceOff" xml:space="preserve"><value>Dieser Computer unterstützt Secure Boot, aber Windows meldet, dass es ausgeschaltet ist.</value></data>
+  <data name="SecureBootEvidenceCheckedAt" xml:space="preserve"><value>Windows hat diesen Status um {0} erfasst.</value></data>
+  <data name="SecureBootEvidenceImpact" xml:space="preserve"><value>Das kann den Schutz vor einigen Bedrohungen beim Start des Computers verringern. Dieser Befund allein bedeutet nicht, dass der Computer unsicher ist.</value></data>
+  <data name="SecureBootEvidenceNextStep" xml:space="preserve"><value>Wenn Sie den Status prüfen möchten, sehen Sie in den Firmware-Einstellungen des PCs nach Secure Boot oder fragen Sie die Geräteverwaltung. Host Agent ändert niemals Firmware- oder Starteinstellungen.</value></data>
+  <data name="SecureBootEvidenceDetails" xml:space="preserve"><value>Details zur Secure-Boot-Messung</value></data>
+  <data name="SecureBootEvidenceTechnicalValues" xml:space="preserve"><value>Quelle: {0}; Status: {1}; Grund: {2}; aktiviert: {3}; unterstützt: {4}; gemessen: {5}.</value></data>
+  <data name="SecureBootEvidenceStateAvailable" xml:space="preserve"><value>Verfügbar</value></data>
+  <data name="SecureBootEvidenceStateUnavailable" xml:space="preserve"><value>Nicht verfügbar</value></data>
+  <data name="SecureBootEvidenceStateStale" xml:space="preserve"><value>Veraltete Messung</value></data>
+  <data name="SecureBootEvidenceStateAccessDenied" xml:space="preserve"><value>Zugriff verweigert</value></data>
+  <data name="SecureBootEvidenceReasonNone" xml:space="preserve"><value>Kein zusätzlicher Grund gemeldet</value></data>
+  <data name="SecureBootEvidenceReasonWaiting" xml:space="preserve"><value>Warten auf die erste Messung</value></data>
+  <data name="SecureBootEvidenceReasonExpired" xml:space="preserve"><value>Die Messung ist abgelaufen</value></data>
+  <data name="SecureBootEvidenceReasonInvalid" xml:space="preserve"><value>Die Messung war ungültig</value></data>
+  <data name="SecureBootEvidenceReasonDenied" xml:space="preserve"><value>Windows hat den Zugriff auf die Messung verweigert</value></data>
+  <data name="SecureBootEvidenceReasonUnavailable" xml:space="preserve"><value>Der Secure-Boot-Status konnte nicht gelesen werden</value></data>
 </root>

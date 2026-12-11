@@ -16,6 +16,71 @@ namespace HostAgent.Infrastructure.Tests;
 public sealed class DiagnosticCycleTests
 {
     [Fact]
+    public async Task Current_supported_but_disabled_Secure_Boot_snapshot_round_trips_as_one_open_host_incident()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "HostAgentTests", Guid.NewGuid().ToString("N"), "secure-boot-roundtrip.db");
+        var source = new MutableSecureBootStatusEvidenceSource(new(
+            SecureBootStatusEvidence.RegistrySource, "available", Now, null, false, true));
+        string incidentId;
+
+        await using (var store = new SqliteHostAgentStore(path))
+        {
+            using var processor = new DiagnosticCycleProcessor(store, null, null, source);
+            var incident = Assert.Single(await processor.ProcessAsync(Now, CancellationToken.None));
+            incidentId = incident.IncidentId;
+            Assert.Equal("secure_boot_not_enabled:host", incident.CorrelationKey);
+            Assert.Equal(IncidentLifecycleState.Detected, incident.State);
+            Assert.Equal("review_secure_boot_settings", incident.LatestDiagnosis.RecommendedRemediation.RecommendationCode);
+            var evidence = Assert.Single(incident.LatestDiagnosis.Evidence, item => item.SecureBootStatus is not null);
+            Assert.Equal("secure_boot.status", evidence.Source);
+            Assert.Equal(SecureBootStatusEvidence.RegistrySource, evidence.SecureBootStatus!.Source);
+            Assert.Equal(Now, evidence.SecureBootStatus.ObservedAtUtc);
+            Assert.False(evidence.SecureBootStatus.Enabled);
+            Assert.True(evidence.SecureBootStatus.Capable);
+
+            var duplicate = Assert.Single(await processor.ProcessAsync(Now.AddSeconds(30), CancellationToken.None));
+            Assert.Equal(incidentId, duplicate.IncidentId);
+            Assert.Single(await store.ReadIncidentHeadsAsync(CancellationToken.None));
+
+            source.Status = source.Status with { ObservedAtUtc = Now.AddMinutes(1), Enabled = true };
+            Assert.Empty(await processor.ProcessAsync(Now.AddMinutes(1), CancellationToken.None));
+            var stillOpen = Assert.IsType<Incident>(await store.ReadIncidentAsync(incidentId, CancellationToken.None));
+            Assert.Equal(IncidentLifecycleState.Detected, stillOpen.State);
+        }
+
+        await using var reopened = new SqliteHostAgentStore(path);
+        var persisted = Assert.IsType<Incident>(await reopened.ReadIncidentAsync(incidentId, CancellationToken.None));
+        Assert.Equal("secure_boot_not_enabled", persisted.LatestDiagnosis.ProbableRootCause.Code);
+        var savedEvidence = Assert.Single(persisted.LatestDiagnosis.Evidence, item => item.SecureBootStatus is not null);
+        Assert.Equal(SecureBootStatusEvidence.RegistrySource, savedEvidence.SecureBootStatus!.Source);
+        Assert.Equal(Now, savedEvidence.SecureBootStatus.ObservedAtUtc);
+        Assert.False(savedEvidence.SecureBootStatus.Enabled);
+        Assert.True(savedEvidence.SecureBootStatus.Capable);
+    }
+
+    [Fact]
+    public async Task Stale_future_unavailable_and_incomplete_Secure_Boot_samples_do_not_start_a_diagnostic_cycle()
+    {
+        var invalid = new[]
+        {
+            new SecureBootStatusEvidence(SecureBootStatusEvidence.RegistrySource, "available", Now.AddMinutes(-16), null, false, true),
+            new SecureBootStatusEvidence(SecureBootStatusEvidence.RegistrySource, "available", Now.AddSeconds(1), null, false, true),
+            new SecureBootStatusEvidence(SecureBootStatusEvidence.RegistrySource, "unavailable", Now, "access_denied", null, null),
+            new SecureBootStatusEvidence(SecureBootStatusEvidence.RegistrySource, "available", Now, null, false, null)
+        };
+
+        foreach (var status in invalid)
+        {
+            var path = Path.Combine(Path.GetTempPath(), "HostAgentTests", Guid.NewGuid().ToString("N"), "secure-boot-invalid.db");
+            await using var store = new SqliteHostAgentStore(path);
+            var source = new MutableSecureBootStatusEvidenceSource(status);
+            using var processor = new DiagnosticCycleProcessor(store, null, null, source);
+            Assert.Empty(await processor.ProcessAsync(Now, CancellationToken.None));
+            Assert.Empty(await store.ReadIncidentHeadsAsync(CancellationToken.None));
+        }
+    }
+
+    [Fact]
     public async Task Current_Defender_partial_false_flag_round_trips_as_one_open_host_incident()
     {
         var path = Path.Combine(Path.GetTempPath(), "HostAgentTests", Guid.NewGuid().ToString("N"), "defender-roundtrip.db");
@@ -415,5 +480,11 @@ public sealed class DiagnosticCycleTests
     {
         public DefenderStatusEvidence Status { get; set; } = status;
         public DefenderStatusEvidence ReadDiagnosticStatus(DateTimeOffset nowUtc) => Status;
+    }
+
+    private sealed class MutableSecureBootStatusEvidenceSource(SecureBootStatusEvidence status) : ISecureBootStatusEvidenceSource
+    {
+        public SecureBootStatusEvidence Status { get; set; } = status;
+        public SecureBootStatusEvidence ReadDiagnosticStatus(DateTimeOffset nowUtc) => Status;
     }
 }

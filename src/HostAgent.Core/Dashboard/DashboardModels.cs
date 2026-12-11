@@ -71,6 +71,8 @@ public sealed record ViewEvidence(string Source, double? Value, DateTimeOffset A
     public DeviceHealthEvidenceDetail? DeviceHealth { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DefenderStatusEvidence? DefenderStatus { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SecureBootStatusEvidence? SecureBootStatus { get; init; }
 }
 public sealed record ViewIncidentDetail(ViewIncident Incident, string ConfidenceScope, IReadOnlyList<ViewEvidence> Evidence, bool Truncated);
 public sealed record ViewEvent(int EventId, long? RecordId, DateTimeOffset AtUtc, uint? BugCheckCode, string? DumpFileName);

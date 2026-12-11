@@ -33,6 +33,16 @@ public sealed class WindowsSecureBootStatusTests
     }
 
     [Fact]
+    public void Invalid_registry_value_stays_unknown_instead_of_becoming_false()
+    {
+        var report = WindowsSecureBootStatusReader.Project(2, 0, ObservedAt);
+
+        Assert.Equal("available", report.State);
+        Assert.Null(report.Enabled);
+        Assert.False(report.Capable);
+    }
+
+    [Fact]
     public void Secure_boot_view_request_requires_an_empty_body()
     {
         var request = ViewProtocol.Request("secure-boot-status", new { });
@@ -58,5 +68,27 @@ public sealed class WindowsSecureBootStatusTests
         cache.Publish(new(WindowsSecureBootStatusReader.Source, ObservedAt, "unavailable",
             "access_denied", null, null), CancellationToken.None);
         Assert.Equal("access_denied", cache.Read(ObservedAt.AddMinutes(1)).State);
+    }
+
+    [Fact]
+    public void Diagnostic_evidence_source_reads_the_existing_cache_without_another_collection()
+    {
+        var cache = new SecureBootStatusCache();
+        cache.Publish(new(WindowsSecureBootStatusReader.Source, ObservedAt, "available", null, false, true),
+            CancellationToken.None);
+
+        var evidence = cache.ReadDiagnosticStatus(ObservedAt.AddMinutes(1));
+
+        Assert.Equal(WindowsSecureBootStatusReader.Source, evidence.Source);
+        Assert.Equal("available", evidence.State);
+        Assert.Equal(ObservedAt, evidence.ObservedAtUtc);
+        Assert.Null(evidence.Reason);
+        Assert.False(evidence.Enabled);
+        Assert.True(evidence.Capable);
+
+        var staleEvidence = cache.ReadDiagnosticStatus(ObservedAt.AddMinutes(16));
+        Assert.Equal("stale", staleEvidence.State);
+        Assert.Null(staleEvidence.Enabled);
+        Assert.Null(staleEvidence.Capable);
     }
 }

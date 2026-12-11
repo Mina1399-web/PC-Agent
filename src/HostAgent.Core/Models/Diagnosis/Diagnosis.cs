@@ -26,6 +26,8 @@ public sealed record DiagnosticEvidence(
     public DeviceHealthEvidenceDetail? DeviceHealth { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DefenderStatusEvidence? DefenderStatus { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SecureBootStatusEvidence? SecureBootStatus { get; init; }
 }
 
 // Safe, structured PnP evidence for the incident view. The raw PnP instance ID
@@ -62,7 +64,8 @@ public sealed record HostEvidence(
     IReadOnlyList<BaselineAssessment> Baselines,
     IReadOnlyList<MetricSample> RecentMetrics,
     DeviceHealthReport? DeviceHealth = null,
-    DefenderStatusEvidence? DefenderStatus = null);
+    DefenderStatusEvidence? DefenderStatus = null,
+    SecureBootStatusEvidence? SecureBootStatus = null);
 
 public sealed record Diagnosis(
     string DiagnosisId,

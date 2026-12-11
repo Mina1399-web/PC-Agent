@@ -2066,4 +2066,22 @@ Složka karantény: {1}</value></data>
   <data name="DefenderEvidenceTechnicalValues" xml:space="preserve"><value>Zdroj: {0}; stav: {1}; důvod: {2}; režim: {3}; služba povolena: {4}; ochrana v reálném čase: {5}; ochrana při přístupu: {6}; zjištěno: {7}.</value></data>
   <data name="DefenderValueEnabled" xml:space="preserve"><value>Ano</value></data>
   <data name="DefenderValueDisabled" xml:space="preserve"><value>Ne</value></data>
+  <data name="DesignSecureBootNotEnabled" xml:space="preserve"><value>Zabezpečené spouštění je podporované, ale vypnuté</value></data>
+  <data name="SecureBootEvidenceSummaryHeader" xml:space="preserve"><value>Co Windows zjistil o zabezpečeném spouštění</value></data>
+  <data name="SecureBootEvidenceOff" xml:space="preserve"><value>Tento počítač zabezpečené spouštění podporuje, ale Windows hlásí, že je vypnuté.</value></data>
+  <data name="SecureBootEvidenceCheckedAt" xml:space="preserve"><value>Windows tento stav zaznamenal v {0}.</value></data>
+  <data name="SecureBootEvidenceImpact" xml:space="preserve"><value>Může to snížit ochranu před některými hrozbami při startu počítače. Samotné toto zjištění neznamená, že je počítač nebezpečný.</value></data>
+  <data name="SecureBootEvidenceNextStep" xml:space="preserve"><value>Pokud chcete stav ověřit, podívejte se na nastavení Zabezpečené spouštění ve firmwaru počítače nebo se obraťte na správce zařízení. Host Agent firmware ani nastavení startu nikdy nemění.</value></data>
+  <data name="SecureBootEvidenceDetails" xml:space="preserve"><value>Podrobnosti měření zabezpečeného spouštění</value></data>
+  <data name="SecureBootEvidenceTechnicalValues" xml:space="preserve"><value>Zdroj: {0}; stav: {1}; důvod: {2}; povoleno: {3}; podporováno: {4}; měřeno: {5}.</value></data>
+  <data name="SecureBootEvidenceStateAvailable" xml:space="preserve"><value>Dostupný</value></data>
+  <data name="SecureBootEvidenceStateUnavailable" xml:space="preserve"><value>Nedostupný</value></data>
+  <data name="SecureBootEvidenceStateStale" xml:space="preserve"><value>Zastaralé měření</value></data>
+  <data name="SecureBootEvidenceStateAccessDenied" xml:space="preserve"><value>Přístup odepřen</value></data>
+  <data name="SecureBootEvidenceReasonNone" xml:space="preserve"><value>Další důvod nebyl uveden</value></data>
+  <data name="SecureBootEvidenceReasonWaiting" xml:space="preserve"><value>Čeká se na první měření</value></data>
+  <data name="SecureBootEvidenceReasonExpired" xml:space="preserve"><value>Měření již není aktuální</value></data>
+  <data name="SecureBootEvidenceReasonInvalid" xml:space="preserve"><value>Měření nebylo platné</value></data>
+  <data name="SecureBootEvidenceReasonDenied" xml:space="preserve"><value>Windows odepřel přístup k měření</value></data>
+  <data name="SecureBootEvidenceReasonUnavailable" xml:space="preserve"><value>Stav zabezpečeného spouštění se nepodařilo načíst</value></data>
 </root>

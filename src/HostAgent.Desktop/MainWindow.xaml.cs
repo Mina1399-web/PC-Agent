@@ -611,13 +611,15 @@ public partial class MainWindow:Window
             };
             var deviceEvidence=detail.Evidence.Where(x=>x.DeviceHealth is not null).ToArray();
             var defenderEvidence=detail.Evidence.Where(x=>x.DefenderStatus is not null).ToArray();
-            var regularEvidence=detail.Evidence.Where(x=>x.DeviceHealth is null && x.DefenderStatus is null).ToArray();
+            var secureBootEvidence=detail.Evidence.Where(x=>x.SecureBootStatus is not null).ToArray();
+            var regularEvidence=detail.Evidence.Where(x=>x.DeviceHealth is null && x.DefenderStatus is null && x.SecureBootStatus is null).ToArray();
             DetailText.Text=T("IncidentCodeStatusConfidence",T("IncidentSummary",TechnicalText.Format(detail.Incident.Code,Localization.Culture),detail.Incident.AtUtc.ToLocalTime().ToString("g",Localization.Culture)),TechnicalText.Format(detail.Incident.Code,Localization.Culture),TechnicalText.Format(detail.Incident.State,Localization.Culture),detail.Incident.Confidence)+
                 (detail.Incident.AffectedService is{} service?T("AffectedService",service):string.Empty)+
                 T("LimitedEvidenceSourceValueUTC",scope)+
                 string.Join("\n",regularEvidence.Select(x=>T("EvidenceValues",x.Source,x.Value?.ToString(Localization.Culture)??"—",x.AtUtc)))+
                 FormatDeviceHealthEvidence(deviceEvidence)+
                 FormatDefenderEvidence(defenderEvidence)+
+                FormatSecureBootEvidence(secureBootEvidence)+
                 (detail.Truncated?T("AdditionalEvidenceWasOmittedToLimitTheScope"):"")+
                 (detail.Incident.State == "Resolved" ? "\n" + T("IncidentHistoryRecoveryUnverified") : "")+
                 T("ViewingThisInformationDoesNotApproveAnAutomaticRepair");
@@ -634,6 +636,8 @@ public partial class MainWindow:Window
             DeviceHealthDetailsText.Text=FormatDeviceHealthTechnicalDetails(deviceEvidence);
             DefenderEvidenceDetailsExpander.Visibility=defenderEvidence.Length>0?Visibility.Visible:Visibility.Collapsed;
             DefenderEvidenceDetailsText.Text=FormatDefenderTechnicalDetails(defenderEvidence);
+            SecureBootEvidenceDetailsExpander.Visibility=secureBootEvidence.Length>0?Visibility.Visible:Visibility.Collapsed;
+            SecureBootEvidenceDetailsText.Text=FormatSecureBootTechnicalDetails(secureBootEvidence);
             TechnicalDetailsExpander.Visibility=DeveloperFeaturesEnabled?Visibility.Visible:Visibility.Collapsed;
             TechnicalIncidentCodeText.Text=T("TechnicalIncidentIdentifiers",detail.Incident.Id,detail.Incident.Code);
             if (recoveryMatchesIncident)
@@ -651,7 +655,58 @@ public partial class MainWindow:Window
         DeviceHealthDetailsText.Text=string.Empty;
         DefenderEvidenceDetailsExpander.Visibility=Visibility.Collapsed;
         DefenderEvidenceDetailsText.Text=string.Empty;
+        SecureBootEvidenceDetailsExpander.Visibility=Visibility.Collapsed;
+        SecureBootEvidenceDetailsText.Text=string.Empty;
     }
+
+    private string FormatSecureBootEvidence(IReadOnlyList<ViewEvidence> evidence)
+    {
+        if(evidence.Count==0)return string.Empty;
+        var lines=new List<string>{"\n\n"+T("SecureBootEvidenceSummaryHeader")};
+        foreach(var item in evidence)
+        {
+            if(item.SecureBootStatus is null)continue;
+            lines.Add(T("SecureBootEvidenceOff"));
+            lines.Add(T("SecureBootEvidenceCheckedAt",item.AtUtc.ToLocalTime().ToString("g",Localization.Culture)));
+            lines.Add(T("SecureBootEvidenceImpact"));
+            lines.Add(T("SecureBootEvidenceNextStep"));
+        }
+        return "\n"+string.Join("\n",lines);
+    }
+
+    private string FormatSecureBootTechnicalDetails(IReadOnlyList<ViewEvidence> evidence)
+    {
+        var lines=new List<string>();
+        foreach(var item in evidence)
+        {
+            if(item.SecureBootStatus is not{} status)continue;
+            lines.Add(T("SecureBootEvidenceTechnicalValues",status.Source,FormatSecureBootEvidenceState(status.State),
+                FormatSecureBootEvidenceReason(status.Reason),FormatNullableBoolean(status.Enabled),
+                FormatNullableBoolean(status.Capable),item.AtUtc.ToLocalTime().ToString("g",Localization.Culture)));
+        }
+        return string.Join("\n",lines);
+    }
+
+    private string FormatSecureBootEvidenceState(string? state)=>state switch
+    {
+        "available"=>T("SecureBootEvidenceStateAvailable"),
+        "unavailable"=>T("SecureBootEvidenceStateUnavailable"),
+        "stale"=>T("SecureBootEvidenceStateStale"),
+        "access_denied"=>T("SecureBootEvidenceStateAccessDenied"),
+        _=>T("UnknownStatus")
+    };
+
+    private string FormatSecureBootEvidenceReason(string? reason)=>reason switch
+    {
+        "waiting_for_sample"=>T("SecureBootEvidenceReasonWaiting"),
+        "sample_expired"=>T("SecureBootEvidenceReasonExpired"),
+        "invalid_sample"=>T("SecureBootEvidenceReasonInvalid"),
+        "access_denied"=>T("SecureBootEvidenceReasonDenied"),
+        "status_source_missing" or "status_value_missing" or "status_query_failed" or "collector_unavailable" or "read_timeout"
+            =>T("SecureBootEvidenceReasonUnavailable"),
+        null=>T("SecureBootEvidenceReasonNone"),
+        _=>T("UnknownStatus")
+    };
 
     private string FormatDefenderEvidence(IReadOnlyList<ViewEvidence> evidence)
     {
