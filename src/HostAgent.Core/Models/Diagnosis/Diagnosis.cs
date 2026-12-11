@@ -34,6 +34,49 @@ public sealed record DiagnosticEvidence(
     public DiskHealthEvidenceDetail? DiskHealth { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ProcessCpuContributorEvidenceDetail? ProcessCpuContributor { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public WerEventEvidenceReference? WerEvent { get; init; }
+}
+
+// A local, persisted pointer to one WER record. The fingerprint is deliberately
+// excluded: Windows log identity is the contextual machine/log/provider/record/time tuple.
+public sealed record WerEventEvidenceReference(
+    string MachineName,
+    string LogName,
+    string Provider,
+    long RecordId,
+    int EventId,
+    DateTimeOffset OccurredAtUtc)
+{
+    private const string WerProvider = "Microsoft-Windows-WER-SystemErrorReporting";
+
+    public static WerEventEvidenceReference? From(EventLogEntryMetadata? entry)
+    {
+        if (entry is null || entry.RecordId is not (> 0) || entry.EventId != 1001
+            || !string.Equals(entry.LogName, "System", StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(entry.Provider, WerProvider, StringComparison.OrdinalIgnoreCase)
+            || entry.OccurredAtUtc is not { } occurredAt || occurredAt == default
+            || !IsSafeMachineName(entry.MachineName))
+            return null;
+
+        return new(entry.MachineName, entry.LogName, entry.Provider, entry.RecordId.Value, entry.EventId,
+            occurredAt.ToUniversalTime());
+    }
+
+    public bool IsValid() => RecordId > 0 && EventId == 1001
+        && string.Equals(LogName, "System", StringComparison.OrdinalIgnoreCase)
+        && string.Equals(Provider, WerProvider, StringComparison.OrdinalIgnoreCase)
+        && IsSafeMachineName(MachineName) && OccurredAtUtc != default;
+
+    public bool Matches(EventLogEntryMetadata? entry) => IsValid() && entry is not null
+        && entry.RecordId == RecordId && entry.EventId == EventId
+        && string.Equals(entry.LogName, LogName, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(entry.Provider, Provider, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(entry.MachineName, MachineName, StringComparison.OrdinalIgnoreCase)
+        && entry.OccurredAtUtc is { } occurredAt && occurredAt.ToUniversalTime() == OccurredAtUtc.ToUniversalTime();
+
+    private static bool IsSafeMachineName(string? value) => value is { Length: > 0 and <= 255 }
+        && !string.IsNullOrWhiteSpace(value) && !value.Any(char.IsControl);
 }
 
 // Safe, structured PnP evidence for the incident view. The raw PnP instance ID

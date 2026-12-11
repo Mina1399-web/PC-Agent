@@ -807,7 +807,27 @@ public sealed class DiagnosticEngineTests
         Assert.Equal("bugcheck:0xA", ReadProperty(Assert.Single(await EvaluateAsync(CreateEvidence(
             eventLog: new EventLogTelemetry(Now, [second], [])))), "CorrelationKey"));
         Assert.Contains("repeated_bugcheck_events", ReadStrings(diagnosis, "SecondarySymptoms"));
-        Assert.Equal(2, Assert.IsAssignableFrom<IEnumerable>(ReadProperty(diagnosis, "Evidence"))!.Cast<object>().Count());
+        var evidence = Assert.IsAssignableFrom<IEnumerable>(ReadProperty(diagnosis, "Evidence"))!.Cast<object>().ToArray();
+        Assert.Equal(2, evidence.Length);
+        var references = evidence.Select(item => ReadProperty(item, "WerEvent")).ToArray();
+        Assert.All(references, reference => Assert.NotNull(reference));
+        Assert.Equal(new long?[] { 42, 43 }, references
+            .Select(reference => (long?)ReadProperty(reference!, "RecordId"))
+            .OrderBy(recordId => recordId));
+        Assert.All(references, reference => Assert.Equal(1001, ReadInt32(reference!, "EventId")));
+    }
+
+    [Fact]
+    public async Task Wer_event_without_record_identity_keeps_generic_evidence_without_a_link()
+    {
+        var crash = new EventLogEntryMetadata("System", "Microsoft-Windows-WER-SystemErrorReporting", null, 1001,
+            "Error", Now, "host") { BugCheckCode = 0xA };
+
+        var diagnosis = Assert.Single(await EvaluateAsync(CreateEvidence(eventLog: new EventLogTelemetry(Now, [crash], []))));
+        var evidence = Assert.Single(Assert.IsAssignableFrom<IEnumerable>(ReadProperty(diagnosis, "Evidence")).Cast<object>());
+
+        Assert.Equal("eventlog.bugcheck", ReadProperty(evidence, "Source"));
+        Assert.Null(ReadProperty(evidence, "WerEvent"));
     }
 
     [Theory]

@@ -156,6 +156,23 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                     var id=request.Body.GetProperty("incidentId").GetString();
                     var incident=await Timed("incident_summary",()=>store.ReadIncidentSummaryAsync(id!,token));
                     if(incident is null)return Reply("serialize_incident",false,"view_incident_not_found",null);
+                    Incident? werSnapshotSource = null;
+                    if (incident.LatestDiagnosis.Evidence.Any(item => item.WerEvent is not null))
+                    {
+                        try
+                        {
+                            var fullIncident = await Timed("incident_wer_snapshot", () => store.ReadIncidentAsync(id!, token));
+                            if (fullIncident?.IncidentId == incident.IncidentId
+                                && fullIncident.LatestDiagnosis.DiagnosisId == incident.LatestDiagnosis.DiagnosisId)
+                                werSnapshotSource = fullIncident;
+                        }
+                        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+                        catch
+                        {
+                            // Generic incident evidence still renders; no event link is offered
+                            // when its bounded stored snapshot cannot be verified.
+                        }
+                    }
                     var serviceCondition = await ReadServiceConditionVerification(request.Body, incident, now, token);
                     var incidentDetail = new ViewIncidentDetail(Project(incident),
                         incident.LatestDiagnosis.ProbableRootCause.Code switch
@@ -177,7 +194,8 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                                 incident.LatestDiagnosis.ProbableRootCause, x.ObservedAtUtc, now),
                             DiskHealth = SafeDiskHealthEvidence(x.DiskHealth,now),
                             ProcessCpuContributor = SafeProcessCpuContributor(x.ProcessCpuContributor, x.Source,
-                                x.NumericValue, x.ObservedAtUtc, incident.LatestDiagnosis.ObservedAtUtc, now)
+                                x.NumericValue, x.ObservedAtUtc, incident.LatestDiagnosis.ObservedAtUtc, now),
+                            WerEvent = werSnapshotSource is null ? null : SafeWerEventEvidence(x, werSnapshotSource)
                         }).ToArray(),incident.LatestDiagnosis.Evidence.Count>16)
                     {
                         ServiceConditionVerification = serviceCondition
@@ -998,6 +1016,50 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
 
         return value with { ProcessName = name };
     }
+
+    private static ViewWerEvent? SafeWerEventEvidence(DiagnosticEvidence evidence, Incident incident)
+    {
+        var reference = evidence.WerEvent;
+        if (reference is null || evidence.Source != "eventlog.bugcheck" || !reference.IsValid()
+            || evidence.ObservedAtUtc.ToUniversalTime() != reference.OccurredAtUtc.ToUniversalTime())
+            return null;
+
+        // Only snapshots that stored this exact evidence may supply the linked row.
+        // A later telemetry sample can omit an older row; search the bounded history
+        // instead of letting that newer partial/empty sample hide the saved record.
+        EventLogEntryMetadata? entry = null;
+        foreach (var snapshot in incident.Snapshots.Where(item => item.DiagnosticEvidence.Any(saved =>
+                     saved.EvidenceId == evidence.EvidenceId && saved.WerEvent == reference)))
+        {
+            var matches = snapshot.EventLog?.Events?.Where(reference.Matches).Take(2).ToArray() ?? [];
+            if (matches.Length > 1) return null;
+            if (matches.Length == 0) continue;
+            if (entry is not null && (matches[0].BugCheckCode != entry.BugCheckCode
+                    || !string.Equals(matches[0].CrashDumpFileName, entry.CrashDumpFileName, StringComparison.Ordinal)
+                    || !(matches[0].BugCheckParameters ?? []).SequenceEqual(entry.BugCheckParameters ?? [])))
+                return null;
+            entry ??= matches[0];
+        }
+        if (entry is null) return null;
+
+        if (entry.RecordId is not { } recordId || entry.OccurredAtUtc is not { } occurredAt)
+            return null;
+        if (evidence.NumericValue is { } numeric)
+        {
+            if (!double.IsFinite(numeric) || numeric < 0 || numeric > uint.MaxValue
+                || Math.Truncate(numeric) != numeric || entry.BugCheckCode != (uint)numeric)
+                return null;
+        }
+        else if (entry.BugCheckCode is not null)
+        {
+            return null;
+        }
+
+        return new ViewWerEvent(entry.EventId, recordId, occurredAt, entry.BugCheckCode,
+            SafeDump(entry.CrashDumpFileName), "System", "Microsoft-Windows-WER-SystemErrorReporting",
+            entry.BugCheckParameters?.Take(4).ToArray() ?? []);
+    }
+
     private static string SafeCause(string value)=>value is "cpu_host_saturation" or "cpu_process_saturation" or "memory_pressure" or "disk_capacity"
         or "disk_failure_predicted"
         or "service_stopped" or "service_crash" or "windows_bugcheck" or "bugcheck_irql_not_less_or_equal"

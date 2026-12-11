@@ -594,11 +594,12 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
             foreach (var entry in occurrences)
             {
                 var occurredAt = entry.OccurredAtUtc!.Value;
-                evidenceItems.Add(Evidence(
+                var bugcheckEvidence = Evidence(
                     "eventlog.bugcheck",
                     $"Windows recorded bugcheck {codeText} (Event 1001, record {entry.RecordId?.ToString(CultureInfo.InvariantCulture) ?? "unknown"}).",
                     code,
-                    occurredAt));
+                    occurredAt);
+                evidenceItems.Add(bugcheckEvidence with { WerEvent = WerEventEvidenceReference.From(entry) });
                 for (var index = 0; index < entry.BugCheckParameters.Count; index++)
                 {
                     evidenceItems.Add(Evidence(

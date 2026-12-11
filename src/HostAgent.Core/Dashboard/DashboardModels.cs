@@ -85,7 +85,11 @@ public sealed record ViewEvidence(string Source, double? Value, DateTimeOffset A
     public DiskHealthEvidenceDetail? DiskHealth { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ProcessCpuContributorEvidenceDetail? ProcessCpuContributor { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ViewWerEvent? WerEvent { get; init; }
 }
+public sealed record ViewWerEvent(int EventId, long RecordId, DateTimeOffset AtUtc, uint? BugCheckCode,
+    string? DumpFileName, string LogName, string Provider, IReadOnlyList<ulong> BugCheckParameters);
 public sealed record ViewIncidentDetail(ViewIncident Incident, string ConfidenceScope, IReadOnlyList<ViewEvidence> Evidence, bool Truncated)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

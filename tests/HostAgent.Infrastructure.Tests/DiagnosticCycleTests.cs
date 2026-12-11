@@ -386,6 +386,11 @@ public sealed class DiagnosticCycleTests
         Assert.Equal("analyze_crash_dump", persisted.LatestDiagnosis.RecommendedRemediation.RecommendationCode);
         Assert.Contains(persisted.LatestDiagnosis.Evidence, evidence =>
             evidence.Source == "eventlog.bugcheck" && evidence.ObservedAtUtc == occurredAt);
+        var linkedEvidence = Assert.Single(persisted.LatestDiagnosis.Evidence, evidence => evidence.Source == "eventlog.bugcheck");
+        Assert.Equal(recordId, linkedEvidence.WerEvent?.RecordId);
+        Assert.Equal("System", linkedEvidence.WerEvent?.LogName);
+        Assert.Equal("Microsoft-Windows-WER-SystemErrorReporting", linkedEvidence.WerEvent?.Provider);
+        Assert.Equal(occurredAt, linkedEvidence.WerEvent?.OccurredAtUtc);
 
         var health = Assert.IsType<ServiceHealthSnapshot>(
             await reopened.ReadLatestServiceHealthAsync("event-log", sampledAt, CancellationToken.None));
