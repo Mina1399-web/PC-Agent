@@ -1,17 +1,35 @@
 using HostAgent.Core.Dashboard;
+using HostAgent.Core.Contracts;
 using HostAgent.Infrastructure.Collectors;
+using HostAgent.Core.Models.Security;
 using Microsoft.Extensions.Hosting;
 
 namespace HostAgent.Service;
 
-public sealed class FirewallPostureCache
+public sealed class FirewallPostureCache : IFirewallPostureEvidenceSource
 {
-    public static readonly TimeSpan MaximumAge = TimeSpan.FromMinutes(15);
+    public static readonly TimeSpan MaximumAge = FirewallPostureEvidence.MaximumAge;
     private ViewFirewallPosture? latest;
 
     public ViewFirewallPosture Read(DateTimeOffset now) => At(Volatile.Read(ref latest), now)
         ?? new(WindowsFirewallPostureReader.Source, "local_settings", null, "unavailable",
             "waiting_for_sample", null, []);
+
+    public IReadOnlyList<FirewallPostureEvidence> ReadDiagnosticStatus(DateTimeOffset nowUtc)
+    {
+        var snapshot = Read(nowUtc);
+        return snapshot.Profiles.Take(3).Select(profile => new FirewallPostureEvidence(
+            snapshot.Source,
+            snapshot.Scope,
+            snapshot.State,
+            snapshot.Reason,
+            snapshot.ObservedAtUtc,
+            snapshot.ActiveProfileMask,
+            profile.Profile,
+            profile.State,
+            profile.Reason,
+            profile.LocalEnabled)).ToArray();
+    }
 
     public void Publish(LocalFirewallPosture report, CancellationToken token)
     {

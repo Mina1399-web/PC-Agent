@@ -186,6 +186,91 @@ public sealed class IncidentHistoryUiTests
     });
 
     [Fact]
+    public Task Firewall_profile_incident_explains_local_setting_and_keeps_source_details_collapsed() => StaTest.RunAsync(() =>
+    {
+        var now=DateTimeOffset.UtcNow.AddMinutes(-1);
+        var loc=TestLocalization.CzechStandard();
+        var row=new ViewIncident(Guid.NewGuid().ToString("N"),"Detected","firewall_profile_disabled",100,"Warning",now,1)
+            {CreatedAtUtc=now,UpdatedAtUtc=now};
+        var evidence=new ViewEvidence("firewall.profile.private",null,now)
+        {
+            FirewallPosture=new(FirewallPostureEvidence.LocalSettingsSource,FirewallPostureEvidence.LocalSettingsScope,
+                "partial","profile_read_incomplete",now,0x3,"private","available",null,false)
+        };
+        var detail=new ViewIncidentDetail(row,"direct_observation",[evidence],false);
+        var view=new DashboardSnapshot(now,"Shadow",true,false,null,null,null,[],[],[],null,[row],[],[],[])
+            {SupportsIncidentHistory=true};
+        var controller=new DashboardController((payload,_)=>
+        {
+            var command=ViewProtocol.Parse(payload).Command;
+            return ValueTask.FromResult(command switch
+            {
+                "overview"=>AdminProtocol.Reply(true,"overview",view),
+                "history"=>AdminProtocol.Reply(true,"history",Array.Empty<ViewMetric>()),
+                "incident-page"=>AdminProtocol.Reply(true,"incident-page",new ViewIncidentPage([row],null)),
+                "incident"=>AdminProtocol.Reply(true,"incident",detail),
+                _=>throw new InvalidOperationException(command)
+            });
+        });
+        var window=new MainWindow(controller,loc);
+        try
+        {
+            window.Show();
+            Drain();
+            var tabs=Assert.IsAssignableFrom<TabControl>(window.FindName("DashboardTabs"));
+            tabs.SelectedItem=tabs.Items.OfType<TabItem>().Single(tab=>Equals(tab.Tag,DesktopRoute.Events));
+            Drain();
+            Assert.IsAssignableFrom<DataGrid>(window.FindName("IncidentsGrid")).SelectedIndex=0;
+            Drain();
+
+            var summary=Assert.IsAssignableFrom<TextBox>(window.FindName("DetailText")).Text;
+            Assert.Contains("Místní nastavení brány firewall je pro síťový profil vypnuté",summary);
+            Assert.Contains("Windows hlásí, že místní nastavení brány firewall je pro síťový profil Privátní vypnuté",summary);
+            Assert.Contains("může snížit místní ochranu brány firewall",summary);
+            Assert.Contains("Účinná zásada brány firewall se může lišit",summary);
+            Assert.Contains("Zabezpečení Windows",summary);
+            Assert.Contains("Host Agent nastavení brány firewall nemění",summary);
+            Assert.DoesNotContain(FirewallPostureEvidence.LocalSettingsSource,summary);
+            Assert.DoesNotContain("profile_read_incomplete",summary);
+
+            var details=Assert.IsAssignableFrom<Expander>(window.FindName("FirewallPostureEvidenceDetailsExpander"));
+            Assert.Equal(Visibility.Visible,details.Visibility);
+            Assert.False(details.IsExpanded);
+            details.IsExpanded=true;
+            Drain();
+            var technical=Assert.IsAssignableFrom<TextBlock>(window.FindName("FirewallPostureEvidenceDetailsText")).Text;
+            Assert.Contains(FirewallPostureEvidence.LocalSettingsSource,technical);
+            Assert.Contains("local_settings",technical);
+            Assert.Contains("Částečný",technical);
+            Assert.Contains("Nejméně jeden aktivní profil se nepodařilo načíst",technical);
+            Assert.Contains("místní nastavení povoleno: Ne",technical);
+            Assert.DoesNotContain("profile_read_incomplete",technical);
+
+            foreach(var (language,summaryText,impact,profile,partial,reason) in new[]
+            {
+                ("en","local firewall setting is off","Effective firewall policy can differ","Private","Partial","At least one active profile could not be read"),
+                ("de","lokale Firewall-Einstellung","Die wirksame Firewall-Richtlinie kann abweichen","Privat","Teilweise","Mindestens ein aktives Profil konnte nicht gelesen werden")
+            })
+            {
+                window.Localization.SelectLanguage(language);
+                Drain();
+                summary=Assert.IsAssignableFrom<TextBox>(window.FindName("DetailText")).Text;
+                Assert.Contains(summaryText,summary);
+                Assert.Contains(profile,summary);
+                Assert.Contains(impact,summary);
+                details=Assert.IsAssignableFrom<Expander>(window.FindName("FirewallPostureEvidenceDetailsExpander"));
+                details.IsExpanded=true;
+                Drain();
+                technical=Assert.IsAssignableFrom<TextBlock>(window.FindName("FirewallPostureEvidenceDetailsText")).Text;
+                Assert.Contains(partial,technical);
+                Assert.Contains(reason,technical);
+                Assert.DoesNotContain("profile_read_incomplete",technical);
+            }
+        }
+        finally{window.Close();}
+    });
+
+    [Fact]
     public Task Device_health_incident_shows_plain_summary_and_keeps_codes_collapsed() => StaTest.RunAsync(() =>
     {
         var now=DateTimeOffset.UtcNow.AddMinutes(-1);

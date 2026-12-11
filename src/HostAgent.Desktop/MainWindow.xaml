@@ -194,6 +194,9 @@
       <Expander x:Name="SecureBootEvidenceDetailsExpander" Header="{DynamicResource Loc.SecureBootEvidenceDetails}" Margin="0,4,0,0" Visibility="Collapsed">
        <TextBlock x:Name="SecureBootEvidenceDetailsText" TextWrapping="Wrap" Margin="12" AutomationProperties.Name="{DynamicResource Loc.SecureBootEvidenceDetails}"/>
       </Expander>
+      <Expander x:Name="FirewallPostureEvidenceDetailsExpander" Header="{DynamicResource Loc.FirewallPostureEvidenceDetails}" Margin="0,4,0,0" Visibility="Collapsed">
+       <TextBlock x:Name="FirewallPostureEvidenceDetailsText" TextWrapping="Wrap" Margin="12" AutomationProperties.Name="{DynamicResource Loc.FirewallPostureEvidenceDetails}"/>
+      </Expander>
       <Expander x:Name="TechnicalDetailsExpander" Header="{DynamicResource Loc.TechnicalDetails}" Margin="0,4,0,0" Visibility="Collapsed"><TextBlock x:Name="TechnicalIncidentCodeText" TextWrapping="Wrap" Margin="12" AutomationProperties.Name="{DynamicResource Loc.TechnicalDetails}"/></Expander>
      </StackPanel>
     </Grid>

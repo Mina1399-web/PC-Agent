@@ -928,6 +928,47 @@ public sealed class DashboardViewTests
     }
 
     [Fact]
+    public async Task Incident_detail_projects_firewall_evidence_only_for_the_matching_validated_profile()
+    {
+        await using var fixture=await OperatingModeTests.Fixture.Create();
+        var saved=Assert.Single(await fixture.Store.ReadIncidentHeadsAsync(default));
+        var at=DateTimeOffset.UtcNow.AddMinutes(-1);
+        var valid=new FirewallPostureEvidence(FirewallPostureEvidence.LocalSettingsSource,
+            FirewallPostureEvidence.LocalSettingsScope,"partial","profile_read_incomplete",at,0x3,
+            "private","available",null,false);
+        var mismatched=valid with { Profile="domain" };
+        var mismatchedTime=valid with { ObservedAtUtc=at.AddSeconds(-1) };
+        var incident=saved with{LatestDiagnosis=saved.LatestDiagnosis with{
+            ProbableRootCause=new("firewall_profile_disabled","Local firewall setting is off.","private"),
+            Evidence=[
+                new("firewall-evidence","firewall.profile.private","Firewall profile is locally off.",null,at)
+                    { FirewallPosture=valid },
+                new("mismatched-firewall-evidence","firewall.profile.private","Different profile.",null,at)
+                    { FirewallPosture=mismatched },
+                new("mismatched-firewall-time","firewall.profile.private","Different sample time.",null,at)
+                    { FirewallPosture=mismatchedTime }
+            ]
+        }};
+        await fixture.Store.SaveIncidentBundleAsync(incident,default);
+
+        using var reply=JsonDocument.Parse(await new DashboardDispatcher(fixture.Store,new(),new(),TimeProvider.System)
+            .DispatchAsync(ViewProtocol.Request("incident",new{incidentId=saved.IncidentId}),default));
+
+        Assert.True(reply.RootElement.GetProperty("ok").GetBoolean());
+        var root=reply.RootElement.GetProperty("data");
+        Assert.Equal("direct_observation",root.GetProperty("ConfidenceScope").GetString());
+        var rows=root.GetProperty("Evidence").EnumerateArray().ToArray();
+        Assert.Equal(3,rows.Length);
+        var projected=Assert.Single(rows,row=>row.TryGetProperty("FirewallPosture",out _));
+        Assert.Equal("firewall.profile.private",projected.GetProperty("Source").GetString());
+        var status=projected.GetProperty("FirewallPosture");
+        Assert.Equal(FirewallPostureEvidence.LocalSettingsSource,status.GetProperty("Source").GetString());
+        Assert.Equal("private",status.GetProperty("Profile").GetString());
+        Assert.False(status.GetProperty("LocalEnabled").GetBoolean());
+        Assert.Equal(2,rows.Count(row=>!row.TryGetProperty("FirewallPosture",out _)));
+    }
+
+    [Fact]
     public async Task Service_incident_exposes_only_a_validated_affected_service_identifier()
     {
         await using var f=await OperatingModeTests.Fixture.Create();

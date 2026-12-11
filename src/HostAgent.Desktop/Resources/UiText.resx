@@ -2103,4 +2103,33 @@ Quarantine folder: {1}</value></data>
   <data name="SecureBootEvidenceReasonInvalid" xml:space="preserve"><value>The measurement was invalid</value></data>
   <data name="SecureBootEvidenceReasonDenied" xml:space="preserve"><value>Windows denied access to the measurement</value></data>
   <data name="SecureBootEvidenceReasonUnavailable" xml:space="preserve"><value>The Secure Boot status could not be read</value></data>
+  <data name="DesignFirewallProfileDisabled" xml:space="preserve"><value>Local firewall setting is off for a network profile</value></data>
+  <data name="FirewallPostureEvidenceDetails" xml:space="preserve"><value>Firewall measurement details</value></data>
+  <data name="FirewallPostureEvidenceSummaryHeader" xml:space="preserve"><value>What Windows reported about the firewall</value></data>
+  <data name="FirewallPostureEvidenceOff" xml:space="preserve"><value>Windows reports its local firewall setting is off for the {0} network profile.</value></data>
+  <data name="FirewallPostureEvidenceCheckedAt" xml:space="preserve"><value>Windows recorded this status at {0}.</value></data>
+  <data name="FirewallPostureEvidenceImpact" xml:space="preserve"><value>This may reduce local firewall protection for connections on this network. Effective firewall policy can differ; this check does not assess overall security.</value></data>
+  <data name="FirewallPostureEvidenceNextStep" xml:space="preserve"><value>Review this profile in Windows Security under Firewall &amp; network protection. If this computer is managed, ask its administrator. Host Agent does not change firewall settings.</value></data>
+  <data name="FirewallPostureEvidenceTechnicalValues" xml:space="preserve"><value>Source: {0}; scope: {1}; report: {2}; report reason: {3}; active profile mask: {4}; profile: {5}; profile status: {6}; profile reason: {7}; local setting enabled: {8}; measured: {9}.</value></data>
+  <data name="FirewallProfileDomain" xml:space="preserve"><value>Domain</value></data>
+  <data name="FirewallProfilePrivate" xml:space="preserve"><value>Private</value></data>
+  <data name="FirewallProfilePublic" xml:space="preserve"><value>Public</value></data>
+  <data name="FirewallPostureStateAvailable" xml:space="preserve"><value>Available</value></data>
+  <data name="FirewallPostureStatePartial" xml:space="preserve"><value>Partial</value></data>
+  <data name="FirewallPostureStateUnknown" xml:space="preserve"><value>Unknown</value></data>
+  <data name="FirewallPostureStateUnavailable" xml:space="preserve"><value>Unavailable</value></data>
+  <data name="FirewallPostureStateAccessDenied" xml:space="preserve"><value>Access denied</value></data>
+  <data name="FirewallPostureStateStale" xml:space="preserve"><value>Outdated measurement</value></data>
+  <data name="FirewallPostureReasonNone" xml:space="preserve"><value>No additional reason reported</value></data>
+  <data name="FirewallPostureReasonWaiting" xml:space="preserve"><value>Waiting for the first measurement</value></data>
+  <data name="FirewallPostureReasonExpired" xml:space="preserve"><value>The measurement has expired</value></data>
+  <data name="FirewallPostureReasonInvalid" xml:space="preserve"><value>The measurement was invalid</value></data>
+  <data name="FirewallPostureReasonProfileIncomplete" xml:space="preserve"><value>At least one active profile could not be read</value></data>
+  <data name="FirewallPostureReasonUnknownProfiles" xml:space="preserve"><value>The system reported an unrecognized profile</value></data>
+  <data name="FirewallPostureReasonNoActiveProfiles" xml:space="preserve"><value>Windows reported no active network profiles</value></data>
+  <data name="FirewallPostureReasonAccessDenied" xml:space="preserve"><value>Windows denied access to the profile setting</value></data>
+  <data name="FirewallPostureReasonServiceUnavailable" xml:space="preserve"><value>The firewall settings service is unavailable</value></data>
+  <data name="FirewallPostureReasonUnsupported" xml:space="preserve"><value>This firewall settings source is not supported</value></data>
+  <data name="FirewallPostureReasonTimeout" xml:space="preserve"><value>The measurement timed out</value></data>
+  <data name="FirewallPostureReasonUnavailable" xml:space="preserve"><value>The firewall profile setting could not be read</value></data>
 </root>

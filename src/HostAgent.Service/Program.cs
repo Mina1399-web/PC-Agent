@@ -99,6 +99,7 @@ builder.Services.AddSingleton<IDefenderStatusEvidenceSource>(services => service
 builder.Services.AddHostedService<DefenderStatusWorker>();
 builder.Services.AddSingleton<WindowsFirewallPostureReader>();
 builder.Services.AddSingleton<FirewallPostureCache>();
+builder.Services.AddSingleton<IFirewallPostureEvidenceSource>(services => services.GetRequiredService<FirewallPostureCache>());
 builder.Services.AddHostedService<FirewallPostureWorker>();
 builder.Services.AddSingleton<WindowsSecureBootStatusReader>();
 builder.Services.AddSingleton<SecureBootStatusCache>();
