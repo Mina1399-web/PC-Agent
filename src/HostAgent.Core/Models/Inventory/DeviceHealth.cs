@@ -2,7 +2,8 @@ using HostAgent.Core.Dashboard;
 
 namespace HostAgent.Core.Models.Inventory;
 
-public sealed record DeviceHealthFinding(Guid? DeviceClass, uint? ProblemCode, string State, string Description);
+public sealed record DeviceHealthFinding(Guid? DeviceClass, uint? ProblemCode, string State, string Description,
+    string? DeviceName = null, string? DeviceReference = null, string IdentityStatus = "unknown");
 public sealed record DeviceHealthReport(string Outcome, ViewDataState Coverage, int Enumerated, int Checked,
     IReadOnlyList<DeviceHealthFinding> Findings)
 {

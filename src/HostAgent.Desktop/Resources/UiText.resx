@@ -1777,7 +1777,7 @@ Quarantine folder: {1}</value></data>
   <data name="IncidentHistoryEmpty" xml:space="preserve"><value>No incidents are saved.</value></data>
   <data name="IncidentHistoryRecoveryUnverified" xml:space="preserve"><value>Resolved is a saved incident state. Recovery has not been verified by this view.</value></data>
   <data name="DeviceHealthTitle" xml:space="preserve"><value>Windows device findings</value></data>
-  <data name="DeviceHealthRead" xml:space="preserve"><value>Read saved device findings</value></data>
+  <data name="DeviceHealthRead" xml:space="preserve"><value>Show device findings</value></data>
   <data name="DeviceHealthUnknown" xml:space="preserve"><value>PnP status is unknown</value></data>
   <data name="DeviceHealthUnavailable" xml:space="preserve"><value>PnP status is unavailable</value></data>
   <data name="DeviceHealthDenied" xml:space="preserve"><value>PnP access denied</value></data>
@@ -1787,6 +1787,15 @@ Quarantine folder: {1}</value></data>
   <data name="DeviceHealthLimit" xml:space="preserve"><value>The scan or findings list reached its limit.</value></data>
   <data name="DeviceHealthChecked" xml:space="preserve"><value>Checked {0} of {1} enumerated devices</value></data>
   <data name="DeviceHealthFinding" xml:space="preserve"><value>Class {0} · code {1} · {2}</value></data>
+  <data name="DeviceHealthNameUnavailable" xml:space="preserve"><value>Device name unavailable</value></data>
+  <data name="DeviceHealthFindingSummary" xml:space="preserve"><value>Device: {0} · {1}</value></data>
+  <data name="DeviceHealthReferenceForDuplicate" xml:space="preserve"><value>Distinguishing code (pseudonymous): {0}</value></data>
+  <data name="DeviceHealthTechnicalDetails" xml:space="preserve"><value>Technical details</value></data>
+  <data name="DeviceHealthTechnicalClass" xml:space="preserve"><value>Windows device class: {0}</value></data>
+  <data name="DeviceHealthTechnicalProblem" xml:space="preserve"><value>Windows problem code: {0}</value></data>
+  <data name="DeviceHealthIdentityPseudonymous" xml:space="preserve"><value>Pseudonymous sensitive identifier</value></data>
+  <data name="DeviceHealthIdentityUnknown" xml:space="preserve"><value>Device identity could not be verified</value></data>
+  <data name="DeviceHealthTechnicalReference" xml:space="preserve"><value>Pseudonymous reference: {0}</value></data>
   <data name="FirewallPostureTitle" xml:space="preserve"><value>Windows Firewall local posture</value></data>
   <data name="FirewallStatusAvailable" xml:space="preserve"><value>Local settings read successfully</value></data>
   <data name="FirewallStatusPartial" xml:space="preserve"><value>Some local profile settings are incomplete</value></data>

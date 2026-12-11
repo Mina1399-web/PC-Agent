@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Threading;
 using HostAgent.Core.Dashboard;
 using HostAgent.Core.Models.Inventory;
@@ -539,6 +540,16 @@ public sealed class DashboardInteractionTests
         finally { window?.Close(); }
     });
 
+    private static IEnumerable<DependencyObject> VisualDescendants(DependencyObject parent)
+    {
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(parent); index++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, index);
+            yield return child;
+            foreach (var descendant in VisualDescendants(child)) yield return descendant;
+        }
+    }
+
     [Theory]
     [InlineData("cs-CZ",true,true)]
     [InlineData("cs-CZ",true,false)]
@@ -617,6 +628,46 @@ public sealed class DashboardInteractionTests
         var summary = Assert.IsType<TextBlock>(window.FindName("DeviceHealthSummary"));
         PumpUntil(() => summary.Text.Contains(window.Localization.Text("DeviceHealthPnPProblem")));
         Assert.Single(Assert.IsType<ItemsControl>(window.FindName("DeviceHealthFindings")).Items);
+    });
+
+    [Theory]
+    [InlineData("cs-CZ")]
+    [InlineData("en")]
+    [InlineData("de")]
+    public Task Device_health_shows_friendly_names_and_only_exposes_duplicate_references_for_distinction(string language) => WithWindow((window, view) =>
+    {
+        window.Localization.SelectLanguage(language);
+        var at = DateTimeOffset.UtcNow;
+        view.DeviceHealthReply = new("unhealthy", new("Windows PnP", at, "available", null), 2, 2,
+        [
+            new(null, 10, "unhealthy", "unhealthy", "USB keyboard", "pnp-0123456789abcdef0123456789abcdef", "identified"),
+            new(null, 10, "unhealthy", "unhealthy", "USB keyboard", "pnp-fedcba9876543210fedcba9876543210", "identified")
+        ]);
+
+        ((TabControl)window.FindName("DashboardTabs")).SelectedIndex = 3;
+        var button = (Button)window.FindName("DeviceHealthRead");
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var items = (ItemsControl)window.FindName("DeviceHealthFindings");
+        PumpUntil(() => items.Items.Count == 2);
+
+        var rows = items.Items.Cast<object>().ToArray();
+        var summaries = rows.Select(row => row.GetType().GetProperty("Summary")?.GetValue(row) as string).ToArray();
+        Assert.All(summaries, summary => Assert.Contains("USB keyboard", Assert.IsType<string>(summary), StringComparison.OrdinalIgnoreCase));
+        var duplicateReferences = rows.Select(row => row.GetType().GetProperty("DuplicateReferenceLabel")?.GetValue(row) as string).ToArray();
+        Assert.All(duplicateReferences, reference => Assert.Contains("pnp-", Assert.IsType<string>(reference), StringComparison.Ordinal));
+        Assert.NotEqual(duplicateReferences[0], duplicateReferences[1]);
+
+        items.UpdateLayout();
+        var expanders = items.ItemContainerGenerator.Items.Cast<object>()
+            .Select((_, index) => items.ItemContainerGenerator.ContainerFromIndex(index))
+            .OfType<DependencyObject>()
+            .SelectMany(VisualDescendants)
+            .OfType<Expander>()
+            .ToArray();
+        Assert.Equal(2, expanders.Length);
+        Assert.All(expanders, expander => Assert.False(expander.IsExpanded));
+        Assert.All(expanders, expander => Assert.Equal(window.Localization.Text("DeviceHealthTechnicalDetails"),
+            System.Windows.Automation.AutomationProperties.GetName(expander)));
     });
 
     [Fact]
@@ -913,6 +964,7 @@ public sealed class DashboardInteractionTests
         public List<string> HardwareInventoryRequests { get; } = [];
         public Func<string, HardwareInventoryCategory?>? HardwareInventoryReply { get; set; }
         public int DeviceHealthRequests { get; private set; }
+        public DeviceHealthReport? DeviceHealthReply { get; set; }
         public List<TaskCompletionSource<byte[]>> NetworkRequests { get; } = [];
 
         public FakeView()
@@ -938,7 +990,7 @@ public sealed class DashboardInteractionTests
             {
                 DeviceHealthRequests++;
                 return ValueTask.FromResult(AdminProtocol.Reply(true, "device-health",
-                    new HostAgent.Core.Models.Inventory.DeviceHealthReport("unhealthy",
+                    DeviceHealthReply ?? new HostAgent.Core.Models.Inventory.DeviceHealthReport("unhealthy",
                         new("SetupAPI / Configuration Manager", DateTimeOffset.UtcNow, "available", null),
                         3, 3, [new(null, 10, "unhealthy", "unhealthy")])));
             }
