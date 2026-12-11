@@ -391,7 +391,18 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
         var dnsFailed = probes.Any(static probe => probe.Kind == NetworkProbeKind.DnsResolution
             && probe.Status is NetworkProbeStatus.Failed or NetworkProbeStatus.TimedOut);
 
-        if (gatewayFailed)
+        if (ipSucceeded && dnsFailed)
+        {
+            diagnoses.Add(CreateNetworkDiagnosis(
+                evidence,
+                probes,
+                "dns_failure",
+                "IP connectivity works while DNS resolution fails",
+                "check_dns_resolution",
+                90,
+                ["name_resolution_unavailable"]));
+        }
+        else if (gatewayFailed && ipFailed)
         {
             diagnoses.Add(CreateNetworkDiagnosis(
                 evidence,
@@ -403,17 +414,6 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
                 dnsFailed
                     ? ["internet_unreachable", "dns_resolution_failed"]
                     : ["internet_unreachable"]));
-        }
-        else if (gatewaySucceeded && ipSucceeded && dnsFailed)
-        {
-            diagnoses.Add(CreateNetworkDiagnosis(
-                evidence,
-                probes,
-                "dns_failure",
-                "IP connectivity works while DNS resolution fails",
-                "check_dns_resolution",
-                90,
-                ["name_resolution_unavailable"]));
         }
         else if (gatewaySucceeded && ipFailed)
         {
