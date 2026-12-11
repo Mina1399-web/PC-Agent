@@ -175,7 +175,9 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                             SecureBootStatus = SafeSecureBootStatusEvidence(x.SecureBootStatus),
                             FirewallPosture = SafeFirewallPostureEvidence(x.Source, x.FirewallPosture,
                                 incident.LatestDiagnosis.ProbableRootCause, x.ObservedAtUtc, now),
-                            DiskHealth = SafeDiskHealthEvidence(x.DiskHealth,now)
+                            DiskHealth = SafeDiskHealthEvidence(x.DiskHealth,now),
+                            ProcessCpuContributor = SafeProcessCpuContributor(x.ProcessCpuContributor, x.Source,
+                                x.NumericValue, x.ObservedAtUtc, incident.LatestDiagnosis.ObservedAtUtc, now)
                         }).ToArray(),incident.LatestDiagnosis.Evidence.Count>16)
                     {
                         ServiceConditionVerification = serviceCondition
@@ -955,6 +957,47 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                 ?subject:null;
     private static string? SafeAffectedDisk(string code,string? subject)
         =>code=="disk_failure_predicted"&&subject is not null&&IsCanonicalPhysicalDrive(subject)?subject:null;
+    private static ProcessCpuContributorEvidenceDetail? SafeProcessCpuContributor(
+        ProcessCpuContributorEvidenceDetail? value,
+        string source,
+        double? numericValue,
+        DateTimeOffset evidenceAtUtc,
+        DateTimeOffset diagnosisAtUtc,
+        DateTimeOffset nowUtc)
+    {
+        var name = value?.ProcessName;
+        if (value is null
+            || source != "process.cpu.concurrent_contributor"
+            || value.Source != ProcessCpuCoverage.WindowsProcessCpuSource
+            || value.ProcessSnapshotStatus != "available"
+            || value.ProcessId <= 0
+            || name is not { Length: > 0 and <= 64 }
+            || !name.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '_' or '-')
+            || value.ProcessStartedAtUtc <= DateTimeOffset.MinValue
+            || value.ProcessStartedAtUtc > value.CpuIntervalFromUtc
+            || value.CpuIntervalFromUtc >= value.CpuIntervalThroughUtc
+            || value.CpuIntervalThroughUtc - value.CpuIntervalFromUtc > ProcessCpuCoverage.MaximumInterval
+            || value.CpuIntervalThroughUtc < value.ProcessSnapshotStartedAtUtc
+            || value.CpuIntervalThroughUtc > value.ProcessSnapshotCompletedAtUtc
+            || value.ProcessSnapshotCompletedAtUtc - value.CpuIntervalThroughUtc > ProcessCpuCoverage.MaximumAge
+            || value.ProcessSnapshotStartedAtUtc > value.ProcessSnapshotCompletedAtUtc
+            || value.ProcessSnapshotCompletedAtUtc > diagnosisAtUtc
+            || value.ProcessSnapshotCompletedAtUtc > nowUtc
+            || diagnosisAtUtc - value.ProcessSnapshotCompletedAtUtc > ProcessCpuCoverage.MaximumAge
+            || value.ProcessesEnumerated is < 1 or > 4096
+            || value.CpuIntervalsMeasured is < 1 or > 4096
+            || value.CpuIntervalsMeasured > value.ProcessesEnumerated
+            || !double.IsFinite(value.CpuUsagePercent)
+            || value.CpuUsagePercent is <= 0 or > 100
+            || numericValue is not { } numeric
+            || !double.IsFinite(numeric)
+            || Math.Abs(numeric - value.CpuUsagePercent) > 0.000001
+            || evidenceAtUtc != value.CpuIntervalThroughUtc
+            || value.CpuIntervalThroughUtc > diagnosisAtUtc)
+            return null;
+
+        return value with { ProcessName = name };
+    }
     private static string SafeCause(string value)=>value is "cpu_host_saturation" or "cpu_process_saturation" or "memory_pressure" or "disk_capacity"
         or "disk_failure_predicted"
         or "service_stopped" or "service_crash" or "windows_bugcheck" or "bugcheck_irql_not_less_or_equal"

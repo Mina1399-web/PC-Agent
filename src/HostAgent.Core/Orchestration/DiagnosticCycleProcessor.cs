@@ -129,6 +129,13 @@ public sealed class DiagnosticCycleProcessor(
                 && nowUtc - diskHealthAt <= DiskHealthCoverage.MaximumAge)
                 timestamps.Add(diskHealthAt);
             var services = await Latest<ProcessServiceTelemetry>("process-services");
+            if (services?.ProcessCpuCoverage is { } processCpuCoverage
+                && processCpuCoverage.Source == ProcessCpuCoverage.WindowsProcessCpuSource
+                && processCpuCoverage.Status is "available" or "partial" or "unavailable"
+                && processCpuCoverage.CompletedAtUtc >= processCpuCoverage.StartedAtUtc
+                && processCpuCoverage.CompletedAtUtc <= nowUtc
+                && nowUtc - processCpuCoverage.CompletedAtUtc <= ProcessCpuCoverage.MaximumAge)
+                timestamps.Add(processCpuCoverage.CompletedAtUtc);
             var network = await Latest<NetworkTelemetry>("network");
             var events = await Latest<EventLogTelemetry>("event-log");
             var deviceHealth = deviceHealthSource?.Read(nowUtc);

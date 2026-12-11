@@ -2129,4 +2129,7 @@ Složka karantény: {1}</value></data>
   <data name="FirewallPostureReasonUnsupported" xml:space="preserve"><value>Tento zdroj nastavení brány firewall není podporovaný</value></data>
   <data name="FirewallPostureReasonTimeout" xml:space="preserve"><value>Měření překročilo časový limit</value></data>
   <data name="FirewallPostureReasonUnavailable" xml:space="preserve"><value>Nastavení profilu brány firewall se nepodařilo načíst</value></data>
+  <data name="ProcessCpuContributorDetails" xml:space="preserve"><value>Podrobnosti měření procesu</value></data>
+  <data name="ConcurrentCpuProcessContributor" xml:space="preserve"><value>Během dlouhodobého vysokého vytížení počítače bylo u procesu {0} naměřeno {1} % celkové kapacity procesoru v čase {2}. Časová souvislost neprokazuje, že zátěž způsobil.</value></data>
+  <data name="ConcurrentCpuProcessContributorTechnical" xml:space="preserve"><value>Zdroj: {0}; ID procesu: {1}; spuštění procesu: {2}; interval CPU: {3}–{4}; úplný snímek procesů: {5}–{6}; zjištěné procesy: {7}; změřené intervaly CPU: {8}.</value></data>
 </root>

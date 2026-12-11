@@ -136,7 +136,8 @@ public sealed class WindowsCpuMemoryCollector : ITelemetryCollector<CpuMemoryTel
                     var name = process.ProcessName;
                     if (id <= 0) continue;
                     var sample = WindowsProcessCpuSample.Read(id, warnings);
-                    var cpuPercent = _processCpu.Record(id, sample, DateTimeOffset.UtcNow, Environment.ProcessorCount);
+                    var cpuMeasurement = _processCpu.Record(id, sample, DateTimeOffset.UtcNow, Environment.ProcessorCount);
+                    var cpuPercent = cpuMeasurement.CpuUsagePercent;
                     if (sample.Exited) continue;
                     seenProcessIds.Add(id);
                     var memory = sample.WorkingSetBytes;

@@ -340,6 +340,118 @@ public sealed class DiagnosticEngineTests
     }
 
     [Fact]
+    public async Task Sustained_cpu_adds_one_verified_concurrent_contributor_without_claiming_cause()
+    {
+        var metrics = Enumerable.Range(-4, 5)
+            .Select(offset => CpuSample(Now.AddMinutes(offset), 95))
+            .ToArray();
+        var snapshotStarted = Now.AddMinutes(-2.6);
+        var snapshotCompleted = Now.AddSeconds(-10);
+        var intervalFrom = Now.AddMinutes(-2.5);
+        var intervalThrough = Now.AddMinutes(-2);
+        var processStarted = Now.AddHours(-2);
+        var process = new ProcessTelemetry(42, "SyntheticWorker", null, 37.5, null, processStarted)
+        {
+            CpuIdentityVerified = true,
+            CpuIntervalFromUtc = intervalFrom,
+            CpuIntervalThroughUtc = intervalThrough
+        };
+        var telemetry = new ProcessServiceTelemetry([process], [], [])
+        {
+            ProcessCpuCoverage = new(ProcessCpuCoverage.WindowsProcessCpuSource, snapshotStarted,
+                snapshotCompleted, "available", null, 1, 1)
+        };
+
+        var diagnosis = Assert.Single(await EvaluateAsync(CreateEvidence(
+            processServices: telemetry,
+            recentMetrics: metrics)));
+        var cause = ReadProperty(diagnosis, "ProbableRootCause")!;
+        Assert.Equal("cpu_host_saturation", ReadProperty(cause, "Code"));
+        Assert.Null(ReadProperty(cause, "Subject"));
+
+        var items = Assert.IsAssignableFrom<IEnumerable>(ReadProperty(diagnosis, "Evidence")).Cast<object>().ToArray();
+        Assert.Equal(6, items.Length);
+        var contributorEvidence = Assert.Single(items,
+            item => ReadProperty(item, "ProcessCpuContributor") is not null);
+        Assert.Equal("process.cpu.concurrent_contributor", ReadProperty(contributorEvidence, "Source"));
+        Assert.Equal(intervalThrough, ReadProperty(contributorEvidence, "ObservedAtUtc"));
+        var contributor = ReadProperty(contributorEvidence, "ProcessCpuContributor")!;
+        Assert.Equal(42, ReadProperty(contributor, "ProcessId"));
+        Assert.Equal("SyntheticWorker", ReadProperty(contributor, "ProcessName"));
+        Assert.Equal(processStarted, ReadProperty(contributor, "ProcessStartedAtUtc"));
+        Assert.Equal(intervalFrom, ReadProperty(contributor, "CpuIntervalFromUtc"));
+        Assert.Equal(intervalThrough, ReadProperty(contributor, "CpuIntervalThroughUtc"));
+        Assert.Contains("does not establish cause", Assert.IsType<string>(ReadProperty(contributorEvidence, "Observation")));
+    }
+
+    [Fact]
+    public async Task Sustained_cpu_stays_host_only_when_process_snapshot_or_overlap_is_untrusted()
+    {
+        var metrics = Enumerable.Range(-4, 5)
+            .Select(offset => CpuSample(Now.AddMinutes(offset), 95))
+            .ToArray();
+
+        ProcessServiceTelemetry Snapshot(
+            string status = "available",
+            DateTimeOffset? completedAt = null,
+            DateTimeOffset? intervalFrom = null,
+            DateTimeOffset? intervalThrough = null,
+            bool identityVerified = true,
+            DateTimeOffset? processStartedAt = null,
+            double cpuPercent = 37.5,
+            int enumerated = 1,
+            int intervalsMeasured = 1,
+            string source = ProcessCpuCoverage.WindowsProcessCpuSource,
+            bool includeInterval = true,
+            DateTimeOffset? snapshotStartedAt = null)
+        {
+            var completed = completedAt ?? Now.AddSeconds(-10);
+            var from = intervalFrom ?? Now.AddMinutes(-2.5);
+            var through = intervalThrough ?? Now.AddMinutes(-2);
+            var processStart = processStartedAt ?? Now.AddHours(-2);
+            var process = new ProcessTelemetry(42, "SyntheticWorker", null, cpuPercent, null, processStart)
+            {
+                CpuIdentityVerified = identityVerified,
+                CpuIntervalFromUtc = includeInterval ? from : null,
+                CpuIntervalThroughUtc = includeInterval ? through : null
+            };
+            return new ProcessServiceTelemetry([process], [], [])
+            {
+                ProcessCpuCoverage = new(source, snapshotStartedAt ?? completed.AddMinutes(-2.5), completed,
+                    status, status == "available" ? null : "incomplete_sample", enumerated, intervalsMeasured)
+            };
+        }
+
+        var cases = new[]
+        {
+            Snapshot(status: "partial"),
+            Snapshot(cpuPercent: 0),
+            Snapshot(completedAt: Now.AddMinutes(-3).AddSeconds(-1),
+                intervalFrom: Now.AddMinutes(-3.5), intervalThrough: Now.AddMinutes(-3).AddSeconds(-1)),
+            Snapshot(completedAt: Now.AddSeconds(5)),
+            Snapshot(enumerated: 4097),
+            Snapshot(identityVerified: false),
+            Snapshot(includeInterval: false),
+            Snapshot(intervalFrom: Now.AddMinutes(-5.5), intervalThrough: Now.AddMinutes(-5)),
+            Snapshot(intervalFrom: Now.AddMinutes(-4.5), intervalThrough: Now.AddMinutes(-1)),
+            Snapshot(snapshotStartedAt: Now.AddMinutes(-1)),
+            Snapshot(processStartedAt: Now.AddMinutes(-2)),
+            Snapshot(source: "unexpected-process-source")
+        };
+
+        foreach (var processServices in cases)
+        {
+            var diagnosis = Assert.Single(await EvaluateAsync(CreateEvidence(
+                processServices: processServices,
+                recentMetrics: metrics)));
+            var items = Assert.IsAssignableFrom<IEnumerable>(ReadProperty(diagnosis, "Evidence")).Cast<object>().ToArray();
+            Assert.Equal(5, items.Length);
+            Assert.All(items, item => Assert.Null(ReadProperty(item, "ProcessCpuContributor")));
+            Assert.Equal("cpu_host_saturation", ReadProperty(ReadProperty(diagnosis, "ProbableRootCause")!, "Code"));
+        }
+    }
+
+    [Fact]
     public async Task Duplicate_cpu_timestamp_does_not_supply_a_fifth_sustained_sample()
     {
         var repeatedAt = Now.AddMinutes(-3);

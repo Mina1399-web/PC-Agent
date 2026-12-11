@@ -4,7 +4,9 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using HostAgent.Core.Dashboard;
+using HostAgent.Core.Models.Diagnosis;
 using HostAgent.Core.Models.Inventory;
+using HostAgent.Core.Models.Telemetry;
 using HostAgent.Desktop;
 using HostAgent.Infrastructure.Administration;
 using HostAgent.Infrastructure.Dashboard;
@@ -67,6 +69,43 @@ public sealed class DashboardInteractionTests
         PumpUntil(() => ((Button)window.FindName("RefreshButton")).IsEnabled &&
             profiles.Text.Contains(window.Localization.Text("FirewallProfilesUnavailable")));
         Assert.DoesNotContain("zapnuto", profiles.Text);
+    });
+
+    [Theory]
+    [InlineData("cs-CZ")]
+    [InlineData("en")]
+    [InlineData("de")]
+    public Task Sustained_cpu_contributor_uses_plain_summary_and_collapsed_technical_details(string culture)
+        => WithWindow((window, view) =>
+    {
+        window.Localization.SelectLanguage(culture);
+        var now=DateTimeOffset.UtcNow;
+        var intervalFrom=now.AddMinutes(-2);
+        var intervalThrough=now.AddMinutes(-1);
+        var contributor=new ProcessCpuContributorEvidenceDetail(
+            ProcessCpuCoverage.WindowsProcessCpuSource,"available",42,
+            "SyntheticWorker",now.AddHours(-2),31.4,intervalFrom,intervalThrough,
+            now.AddMinutes(-1.5),now.AddSeconds(-20),50,48);
+        view.IncidentDetail=new ViewIncidentDetail(view.Incident,"probable_cause_estimate",
+        [new("process.cpu.concurrent_contributor",31.4,intervalThrough)
+            {ProcessCpuContributor=contributor}],false);
+
+        ((DataGrid)window.FindName("IncidentsGrid")).SelectedIndex=0;
+        var detail=(TextBox)window.FindName("DetailText");
+        var expected=window.Localization.Text("ConcurrentCpuProcessContributor","SyntheticWorker",
+            contributor.CpuUsagePercent.ToString("F1",window.Localization.Culture),
+            contributor.CpuIntervalThroughUtc.ToLocalTime().ToString("g",window.Localization.Culture));
+        PumpUntil(()=>detail.Text.Contains(expected,StringComparison.Ordinal));
+
+        var expander=(Expander)window.FindName("ProcessCpuContributorDetailsExpander");
+        var technical=(TextBlock)window.FindName("ProcessCpuContributorDetailsText");
+        Assert.False(expander.IsExpanded);
+        Assert.Equal(window.Localization.Text("ProcessCpuContributorDetails"),expander.Header);
+        Assert.Equal(window.Localization.Text("ProcessCpuContributorDetails"),
+            System.Windows.Automation.AutomationProperties.GetName(expander));
+        Assert.DoesNotContain(ProcessCpuCoverage.WindowsProcessCpuSource,detail.Text,StringComparison.Ordinal);
+        Assert.Contains(ProcessCpuCoverage.WindowsProcessCpuSource,technical.Text,StringComparison.Ordinal);
+        Assert.Contains("42",technical.Text,StringComparison.Ordinal);
     });
 
     [Fact]
@@ -957,6 +996,7 @@ public sealed class DashboardInteractionTests
             new("windows_firewall_inetfwpolicy2", "local_settings", DateTimeOffset.UtcNow, "available", null, 1,
                 [new("domain", true, "available", null)]);
         public List<TaskCompletionSource<byte[]>> Details { get; } = [];
+        public ViewIncidentDetail? IncidentDetail { get; set; }
         public TaskCompletionSource<byte[]>? PendingOverview {get;set;}
         public bool OverviewDelayed {get;private set;}
         public List<(string Group, TaskCompletionSource<byte[]> Reply)> DiskRequests { get; } = [];
@@ -1028,6 +1068,7 @@ public sealed class DashboardInteractionTests
         }
 
         public byte[] Detail(string source) => AdminProtocol.Reply(true, "incident",
-            new ViewIncidentDetail(Incident, "probable_cause_estimate", [new(source, 1, DateTimeOffset.UtcNow)], false));
+            IncidentDetail ?? new ViewIncidentDetail(Incident, "probable_cause_estimate",
+                [new(source, 1, DateTimeOffset.UtcNow)], false));
     }
 }

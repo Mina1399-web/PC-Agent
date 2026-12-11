@@ -197,6 +197,9 @@
       <Expander x:Name="FirewallPostureEvidenceDetailsExpander" Header="{DynamicResource Loc.FirewallPostureEvidenceDetails}" Margin="0,4,0,0" Visibility="Collapsed">
        <TextBlock x:Name="FirewallPostureEvidenceDetailsText" TextWrapping="Wrap" Margin="12" AutomationProperties.Name="{DynamicResource Loc.FirewallPostureEvidenceDetails}"/>
       </Expander>
+      <Expander x:Name="ProcessCpuContributorDetailsExpander" Header="{DynamicResource Loc.ProcessCpuContributorDetails}" AutomationProperties.Name="{DynamicResource Loc.ProcessCpuContributorDetails}" Margin="0,4,0,0" Visibility="Collapsed">
+       <TextBlock x:Name="ProcessCpuContributorDetailsText" TextWrapping="Wrap" Margin="12" AutomationProperties.Name="{DynamicResource Loc.ProcessCpuContributorDetails}"/>
+      </Expander>
       <Expander x:Name="TechnicalDetailsExpander" Header="{DynamicResource Loc.TechnicalDetails}" Margin="0,4,0,0" Visibility="Collapsed"><TextBlock x:Name="TechnicalIncidentCodeText" TextWrapping="Wrap" Margin="12" AutomationProperties.Name="{DynamicResource Loc.TechnicalDetails}"/></Expander>
      </StackPanel>
     </Grid>

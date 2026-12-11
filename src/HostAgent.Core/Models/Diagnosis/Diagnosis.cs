@@ -32,6 +32,8 @@ public sealed record DiagnosticEvidence(
     public FirewallPostureEvidence? FirewallPosture { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DiskHealthEvidenceDetail? DiskHealth { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ProcessCpuContributorEvidenceDetail? ProcessCpuContributor { get; init; }
 }
 
 // Safe, structured PnP evidence for the incident view. The raw PnP instance ID
@@ -60,6 +62,20 @@ public sealed record DiskHealthEvidenceDetail(
     string CoverageReason,
     int CandidateIndexesChecked,
     int DevicesResponded);
+
+public sealed record ProcessCpuContributorEvidenceDetail(
+    string Source,
+    string ProcessSnapshotStatus,
+    int ProcessId,
+    string ProcessName,
+    DateTimeOffset ProcessStartedAtUtc,
+    double CpuUsagePercent,
+    DateTimeOffset CpuIntervalFromUtc,
+    DateTimeOffset CpuIntervalThroughUtc,
+    DateTimeOffset ProcessSnapshotStartedAtUtc,
+    DateTimeOffset ProcessSnapshotCompletedAtUtc,
+    int ProcessesEnumerated,
+    int CpuIntervalsMeasured);
 
 public sealed record ProbableRootCause(
     string Code,
