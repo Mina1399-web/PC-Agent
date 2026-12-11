@@ -264,6 +264,22 @@ Ukončení procesu nebo zastavení služby může přerušit práci. Uložte sv�
     <value>CLI finished. Wait for a new measurement and use the comparison; improvement has not yet been verified.</value>
     <comment>Source (cs-CZ): CLI dokončeno. Počkejte na nové měření a použijte porovnání; zlepšení zatím není ověřeno.</comment>
   </data>
+  <data xml:space="preserve" name="ProcessIdentityStillPresentAfterAction">
+    <value>The selected program is still running. This does not confirm that its issue is resolved.</value>
+    <comment>Source (cs-CZ): Vybraný program je stále spuštěný. To nepotvrzuje, že jeho problém je vyřešen.</comment>
+  </data>
+  <data xml:space="preserve" name="ProcessIdentityNotObservedAfterAction">
+    <value>The exact program instance selected earlier is no longer visible. This does not prove what caused it or that the original issue is resolved.</value>
+    <comment>Source (cs-CZ): Původní přesná instance programu už není vidět. To samo neříká, co ji ukončilo, ani nepotvrzuje vyřešení původního problému.</comment>
+  </data>
+  <data xml:space="preserve" name="ProcessIdentityReadbackAccessDenied">
+    <value>Windows did not allow us to check whether the selected program is still running. The result remains unverified.</value>
+    <comment>Source (cs-CZ): Windows nám nedovolil ověřit, zda vybraný program stále běží. Výsledek proto zůstává nepotvrzený.</comment>
+  </data>
+  <data xml:space="preserve" name="ProcessIdentityReadbackUnavailable">
+    <value>We could not verify whether the selected program is still running. The result remains unverified.</value>
+    <comment>Source (cs-CZ): Nepodařilo se ověřit, zda vybraný program stále běží. Výsledek proto zůstává nepotvrzený.</comment>
+  </data>
   <data xml:space="preserve" name="TheCLIDidNotConfirmTheActionOrRejectedItASuccessfulRepairHasNotBeenE">
     <value>The CLI did not confirm the action or rejected it. A successful repair has not been established.</value>
     <comment>Source (cs-CZ): CLI zásah nepotvrdilo nebo jej odmítlo. Úspěšná oprava není doložena.</comment>
