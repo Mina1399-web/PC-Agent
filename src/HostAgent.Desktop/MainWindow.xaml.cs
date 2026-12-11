@@ -23,6 +23,7 @@ public partial class MainWindow:Window
 {
     private readonly DashboardController _controller;
     private readonly IDiskHealthReader _diskHealthReader;
+    private readonly IProcessIdentityReadbackReader _processIdentityReadbackReader;
     private readonly Func<WindowsArea, WindowsInventory> _readWindowsInventory;
     private readonly SemaphoreSlim _windowsInventoryGate=new(1,1);
     private int _windowsInventoryRequest;
@@ -62,7 +63,8 @@ public partial class MainWindow:Window
     public MainWindow(DashboardController controller, DesktopLocalization localization, IDiskHealthReader? diskHealthReader)
         : this(controller, localization, diskHealthReader, WindowsAdministration.Read) { }
     internal MainWindow(DashboardController controller, DesktopLocalization localization, IDiskHealthReader? diskHealthReader,
-        Func<WindowsArea, WindowsInventory> readWindowsInventory, Func<bool>? confirmDeveloperMode=null)
+        Func<WindowsArea, WindowsInventory> readWindowsInventory, Func<bool>? confirmDeveloperMode=null,
+        IProcessIdentityReadbackReader? processIdentityReadbackReader=null)
     {
         Localization=localization;
         _confirmDeveloperMode=confirmDeveloperMode;
@@ -70,6 +72,7 @@ public partial class MainWindow:Window
         catch(Exception error) when(error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException or ArgumentException)
         {_desktopMode=DesktopMode.Standard;_modePreferenceUnavailable=true;}
         _diskHealthReader = diskHealthReader ?? new WindowsDiskHealthReader();
+        _processIdentityReadbackReader = processIdentityReadbackReader ?? new WindowsProcessIdentityReadbackReader();
         _readWindowsInventory=readWindowsInventory;
         InitializeComponent();_controller=controller;
         SubsystemView.LoadRamProcessLoadAsync = async snapshot =>
@@ -691,22 +694,32 @@ public partial class MainWindow:Window
         }
         try
         {
+            var incidentId = _selectedOperationIncidentId!;
             var process=op==HelperOperation.TerminateProcess;
             int? pid=process&&int.TryParse(PidInput.Text,NumberStyles.None,CultureInfo.InvariantCulture,out var p)?p:null;
             long? ticks=process&&long.TryParse(TicksInput.Text,NumberStyles.None,CultureInfo.InvariantCulture,out var t)?t:null;
-            _=DashboardCommands.ProposalArguments(view,_selectedOperationIncidentId!,op,AliasInput.Text,pid,ticks);
+            _=DashboardCommands.ProposalArguments(view,incidentId,op,AliasInput.Text,pid,ticks);
             if(Messages.Show(this,T("OpenAdministratorVerificationForThisExactActionEndingAProcessOrStopp"),T("ManualAction"),MessageBoxButton.OKCancel,MessageBoxImage.Warning)!=MessageBoxResult.OK)return;
             if(!RequireDeveloperMode())return;
             _observation.Begin(view);_comparisonText=null;ComparisonText.Text="";OperationButton.IsEnabled=false;
             _childWorkflowPending=true;
             try
             {
-                using var child=DashboardCommands.Propose(view,_selectedOperationIncidentId!,op,AliasInput.Text,pid,ticks);
+                using var child=DashboardCommands.Propose(view,incidentId,op,AliasInput.Text,pid,ticks);
                 if(child is null)throw new InvalidOperationException();
                 await child.WaitForExitAsync(_closing.Token);
-                _observation.Complete(DateTimeOffset.UtcNow,child.ExitCode==0);
                 var succeeded=child.ExitCode==0;
-                _comparisonText=()=>succeeded?T("CLIFinishedWaitForANewMeasurementAndUseTheComparisonImprovementHasNo"):T("TheCLIDidNotConfirmTheActionOrRejectedItASuccessfulRepairHasNotBeenE");
+                var actionCompletedAtUtc=DateTimeOffset.UtcNow;
+                _observation.Complete(actionCompletedAtUtc,succeeded);
+                if(succeeded&&process&&pid is { } targetPid&&ticks is { } targetStartTicks)
+                {
+                    var readback=ProcessIdentityReadbackText.ObserveAfterConfirmedTermination(succeeded,op,
+                        incidentId,targetPid,targetStartTicks,actionCompletedAtUtc,_processIdentityReadbackReader);
+                    _comparisonText=()=>T("CLIFinishedWaitForANewMeasurementAndUseTheComparisonImprovementHasNo")+
+                        " "+ProcessIdentityReadbackText.Describe(readback,incidentId,targetPid,targetStartTicks,DateTimeOffset.UtcNow,Localization);
+                }
+                else
+                    _comparisonText=()=>succeeded?T("CLIFinishedWaitForANewMeasurementAndUseTheComparisonImprovementHasNo"):T("TheCLIDidNotConfirmTheActionOrRejectedItASuccessfulRepairHasNotBeenE");
                 ComparisonText.Text=_comparisonText();
                 await Refresh();
             }

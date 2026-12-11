@@ -264,6 +264,22 @@ Ukončení procesu nebo zastavení služby může přerušit práci. Uložte sv�
     <value>CLI abgeschlossen. Warten Sie auf eine neue Messung und verwenden Sie den Vergleich; eine Verbesserung ist noch nicht bestätigt.</value>
     <comment>Source (cs-CZ): CLI dokončeno. Počkejte na nové měření a použijte porovnání; zlepšení zatím není ověřeno.</comment>
   </data>
+  <data xml:space="preserve" name="ProcessIdentityStillPresentAfterAction">
+    <value>Das ausgewählte Programm läuft noch. Damit ist nicht bestätigt, dass das Problem behoben ist.</value>
+    <comment>Source (cs-CZ): Vybraný program je stále spuštěný. To nepotvrzuje, že jeho problém je vyřešen.</comment>
+  </data>
+  <data xml:space="preserve" name="ProcessIdentityNotObservedAfterAction">
+    <value>Die zuvor ausgewählte genaue Programm-Instanz ist nicht mehr sichtbar. Das beweist weder die Ursache noch, dass das ursprüngliche Problem behoben ist.</value>
+    <comment>Source (cs-CZ): Původní přesná instance programu už není vidět. To samo neříká, co ji ukončilo, ani nepotvrzuje vyřešení původního problému.</comment>
+  </data>
+  <data xml:space="preserve" name="ProcessIdentityReadbackAccessDenied">
+    <value>Windows hat die Prüfung nicht zugelassen, ob das ausgewählte Programm noch läuft. Das Ergebnis bleibt unbestätigt.</value>
+    <comment>Source (cs-CZ): Windows nám nedovolil ověřit, zda vybraný program stále běží. Výsledek proto zůstává nepotvrzený.</comment>
+  </data>
+  <data xml:space="preserve" name="ProcessIdentityReadbackUnavailable">
+    <value>Es konnte nicht geprüft werden, ob das ausgewählte Programm noch läuft. Das Ergebnis bleibt unbestätigt.</value>
+    <comment>Source (cs-CZ): Nepodařilo se ověřit, zda vybraný program stále běží. Výsledek proto zůstává nepotvrzený.</comment>
+  </data>
   <data xml:space="preserve" name="TheCLIDidNotConfirmTheActionOrRejectedItASuccessfulRepairHasNotBeenE">
     <value>Die CLI hat den Eingriff nicht bestätigt oder abgelehnt. Eine erfolgreiche Reparatur ist nicht belegt.</value>
     <comment>Source (cs-CZ): CLI zásah nepotvrdilo nebo jej odmítlo. Úspěšná oprava není doložena.</comment>
