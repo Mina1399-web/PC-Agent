@@ -678,13 +678,48 @@ public partial class MainWindow:Window
         foreach(var item in evidence)
         {
             if(item.DefenderStatus is not{} status)continue;
-            lines.Add(T("DefenderEvidenceTechnicalValues",status.Source,status.State,status.Reason??"—",
-                status.RunningMode??"—",FormatNullableBoolean(status.AntimalwareServiceEnabled),
+            lines.Add(T("DefenderEvidenceTechnicalValues",status.Source,FormatDefenderEvidenceState(status.State),
+                FormatDefenderEvidenceReason(status.Reason),FormatDefenderEvidenceMode(status.RunningMode),
+                FormatNullableBoolean(status.AntimalwareServiceEnabled),
                 FormatNullableBoolean(status.RealTimeProtectionEnabled),FormatNullableBoolean(status.OnAccessProtectionEnabled),
                 item.AtUtc.ToLocalTime().ToString("g",Localization.Culture)));
         }
         return string.Join("\n",lines);
     }
+
+    private string FormatDefenderEvidenceState(string? state)=>state switch
+    {
+        "available"=>T("DefenderEvidenceStateAvailable"),
+        "partial"=>T("DefenderStatusPartial"),
+        "disabled"=>T("DefenderStatusDisabled"),
+        "unavailable"=>T("DefenderStatusUnavailable"),
+        "stale"=>T("DefenderStatusStale"),
+        "access_denied"=>T("DefenderStatusAccessDenied"),
+        _=>T("UnknownStatus")
+    };
+
+    private string FormatDefenderEvidenceReason(string? reason)=>reason switch
+    {
+        "protection_not_enabled"=>T("DefenderReasonProtectionNotEnabled"),
+        "status_fields_missing_or_invalid"=>T("DefenderReasonFieldsInvalid"),
+        "access_denied"=>T("DefenderReasonAccessDenied"),
+        "sample_expired"=>T("DefenderReasonSampleExpired"),
+        "invalid_sample"=>T("DefenderReasonInvalidSample"),
+        "waiting_for_sample"=>T("DefenderReasonWaitingForSample"),
+        "read_timeout"=>T("DefenderReasonReadTimeout"),
+        "status_source_missing" or "service_unavailable" or "ambiguous_status_instances" or "status_query_failed"
+            =>T("DefenderReasonUnavailable"),
+        _=>T("UnknownStatus")
+    };
+
+    private string FormatDefenderEvidenceMode(string? mode)=>mode switch
+    {
+        "active"=>T("DefenderStatusActive"),
+        "passive"=>T("DefenderStatusPassive"),
+        "side_by_side_passive"=>T("DefenderEvidenceModeSideBySidePassive"),
+        "edr_block"=>T("DefenderEvidenceModeEdrBlock"),
+        _=>T("UnknownStatus")
+    };
 
     private string FormatNullableBoolean(bool? value)=>value switch
     {

@@ -69,10 +69,35 @@ public sealed class IncidentHistoryUiTests
             Drain();
             var technical=Assert.IsAssignableFrom<TextBlock>(window.FindName("DefenderEvidenceDetailsText")).Text;
             Assert.Contains(DefenderStatusEvidence.WindowsWmiSource,technical);
-            Assert.Contains("protection_not_enabled",technical);
+            Assert.Contains("Stav ochrany je neúplný",technical);
+            Assert.Contains("Jeden nebo více signálů ochrany není zapnutý.",technical);
+            Assert.Contains("Aktivní ochrana",technical);
+            Assert.DoesNotContain("protection_not_enabled",technical);
+            Assert.DoesNotContain("; partial;",technical);
+            Assert.DoesNotContain("; active;",technical);
             Assert.Contains("služba povolena: Ano",technical);
             Assert.Contains("ochrana v reálném čase: Ne",technical);
             Assert.Contains("ochrana při přístupu: Ne",technical);
+
+            foreach(var (language,state,reason,mode) in new[]
+            {
+                ("en","Protection status is partial","One or more protection signals are not enabled.","Active protection"),
+                ("de","Schutzstatus ist unvollständig","Ein oder mehrere Schutzsignale sind nicht aktiviert.","Aktiver Schutz")
+            })
+            {
+                window.Localization.SelectLanguage(language);
+                Drain();
+                details=Assert.IsAssignableFrom<Expander>(window.FindName("DefenderEvidenceDetailsExpander"));
+                details.IsExpanded=true;
+                Drain();
+                technical=Assert.IsAssignableFrom<TextBlock>(window.FindName("DefenderEvidenceDetailsText")).Text;
+                Assert.Contains(state,technical);
+                Assert.Contains(reason,technical);
+                Assert.Contains(mode,technical);
+                Assert.DoesNotContain("protection_not_enabled",technical);
+                Assert.DoesNotContain("; partial;",technical);
+                Assert.DoesNotContain("; active;",technical);
+            }
         }
         finally{window.Close();}
     });

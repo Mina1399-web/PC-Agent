@@ -1856,6 +1856,9 @@ Quarantäneordner: {1}</value></data>
   <data name="DefenderStatusPassive" xml:space="preserve"><value>Passiver Modus</value></data>
   <data name="DefenderStatusDisabled" xml:space="preserve"><value>Die Defender-Antimalware-Engine ist nicht aktiviert</value></data>
   <data name="DefenderStatusPartial" xml:space="preserve"><value>Schutzstatus ist unvollständig</value></data>
+  <data name="DefenderEvidenceStateAvailable" xml:space="preserve"><value>Vollständige Statusabfrage</value></data>
+  <data name="DefenderEvidenceModeSideBySidePassive" xml:space="preserve"><value>Paralleler passiver Modus</value></data>
+  <data name="DefenderEvidenceModeEdrBlock" xml:space="preserve"><value>EDR-Blockmodus</value></data>
   <data name="DefenderStatusAccessDenied" xml:space="preserve"><value>Zugriff auf Defender-Status verweigert</value></data>
   <data name="DefenderStatusStale" xml:space="preserve"><value>Defender-Status ist veraltet</value></data>
   <data name="DefenderStatusUnavailable" xml:space="preserve"><value>Defender-Status nicht verfügbar</value></data>
