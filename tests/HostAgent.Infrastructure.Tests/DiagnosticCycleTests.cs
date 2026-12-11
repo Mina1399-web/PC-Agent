@@ -3,6 +3,7 @@ using System.Text.Json;
 using HostAgent.Core.Contracts;
 using HostAgent.Core.Metrics;
 using HostAgent.Core.Models.Incidents;
+using HostAgent.Core.Models.Inventory;
 using HostAgent.Core.Models.Storage;
 using HostAgent.Core.Models.Telemetry;
 using HostAgent.Core.Orchestration;
@@ -13,6 +14,72 @@ namespace HostAgent.Infrastructure.Tests;
 
 public sealed class DiagnosticCycleTests
 {
+    [Fact]
+    public async Task Fresh_partial_pnp_report_creates_host_incident_without_other_telemetry_and_never_auto_resolves_it()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "HostAgentTests", Guid.NewGuid().ToString("N"), "pnp-roundtrip.db");
+        var source = new MutableDeviceHealthEvidenceSource(new("unhealthy",
+            new(DeviceHealthReport.Source, Now, "partial", "enumeration_limit"), 8, 6,
+            [
+                new(Guid.Parse("4d36e96f-e325-11ce-bfc1-08002be10318"), 10, "unhealthy", "unhealthy",
+                    DeviceName: "Network adapter", DeviceReference: "pnp-0123456789abcdef0123456789abcdef", IdentityStatus: "identified"),
+                new(null, 28, "unhealthy", "unhealthy", IdentityStatus: "unknown")
+            ]));
+        string incidentId;
+
+        await using (var store = new SqliteHostAgentStore(path))
+        {
+            using var processor = new DiagnosticCycleProcessor(store, source);
+            var incident = Assert.Single(await processor.ProcessAsync(Now, CancellationToken.None));
+            incidentId = incident.IncidentId;
+            Assert.Equal("device_health_problem:host", incident.CorrelationKey);
+            Assert.Equal(IncidentLifecycleState.Detected, incident.State);
+            Assert.Equal(3, incident.LatestDiagnosis.Evidence.Count);
+
+            source.Report = new("healthy", new(DeviceHealthReport.Source, Now.AddMinutes(1), "available", null),
+                8, 8, []);
+            Assert.Empty(await processor.ProcessAsync(Now.AddMinutes(1), CancellationToken.None));
+
+            var stillOpen = Assert.IsType<Incident>(await store.ReadIncidentAsync(incidentId, CancellationToken.None));
+            Assert.Equal(IncidentLifecycleState.Detected, stillOpen.State);
+            Assert.Equal(Now, stillOpen.UpdatedAtUtc);
+        }
+
+        await using var reopened = new SqliteHostAgentStore(path);
+        var persisted = Assert.IsType<Incident>(await reopened.ReadIncidentAsync(incidentId, CancellationToken.None));
+        Assert.Equal("device_health_problem", persisted.LatestDiagnosis.ProbableRootCause.Code);
+        Assert.Equal("review_device_health", persisted.LatestDiagnosis.RecommendedRemediation.RecommendationCode);
+        Assert.Contains(persisted.LatestDiagnosis.Evidence, item => item.Source == "device_health.pnp"
+            && item.Observation.Contains("partial", StringComparison.Ordinal)
+            && item.Observation.Contains("enumeration_limit", StringComparison.Ordinal));
+        var findings = persisted.LatestDiagnosis.Evidence.Where(item => item.Source == "device_health.pnp.finding").ToArray();
+        Assert.Equal(2, findings.Length);
+        Assert.Contains(findings, item => item.DeviceHealth?.DeviceName == "Network adapter"
+            && item.DeviceHealth.CoverageStatus == "partial"
+            && item.DeviceHealth.DeviceReference == "pnp-0123456789abcdef0123456789abcdef");
+        Assert.All(persisted.LatestDiagnosis.Evidence, item => Assert.DoesNotContain("RAW-INSTANCE-SENTINEL",
+            item.Observation, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Pnp_only_expired_or_future_report_does_not_start_a_diagnostic_cycle()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "HostAgentTests", Guid.NewGuid().ToString("N"), "pnp-invalid.db");
+        await using var store = new SqliteHostAgentStore(path);
+        var source = new MutableDeviceHealthEvidenceSource(new("unhealthy",
+            new(DeviceHealthReport.Source, Now.AddMinutes(-16), "available", null), 1, 1,
+            [new(null, 10, "unhealthy", "unhealthy")]));
+        using var processor = new DiagnosticCycleProcessor(store, source);
+
+        Assert.Empty(await processor.ProcessAsync(Now, CancellationToken.None));
+        source.Report = source.Report with
+        {
+            Coverage = source.Report.Coverage with { AtUtc = Now.AddSeconds(1) }
+        };
+        Assert.Empty(await processor.ProcessAsync(Now, CancellationToken.None));
+        Assert.Empty(await store.ReadIncidentsAsync(CancellationToken.None));
+    }
+
     [Fact]
     public async Task Telemetry_at_three_minute_boundary_is_included_but_older_data_is_excluded()
     {
@@ -275,5 +342,11 @@ public sealed class DiagnosticCycleTests
         public string CollectorId => "event-log";
         public ValueTask<CollectorResult<EventLogTelemetry>> CollectAsync(CancellationToken cancellationToken) =>
             ValueTask.FromResult(result);
+    }
+
+    private sealed class MutableDeviceHealthEvidenceSource(DeviceHealthReport report) : IDeviceHealthEvidenceSource
+    {
+        public DeviceHealthReport Report { get; set; } = report;
+        public DeviceHealthReport Read(DateTimeOffset nowUtc) => Report.At(nowUtc);
     }
 }

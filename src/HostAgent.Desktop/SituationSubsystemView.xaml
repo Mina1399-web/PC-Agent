@@ -83,6 +83,11 @@
                                    Focusable="True" KeyboardNavigation.IsTabStop="False"/>
                         <TextBlock x:Name="DetailStatus" TextWrapping="Wrap" Margin="0,8,0,0"/>
                         <TextBlock x:Name="DetailValue" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                        <StackPanel x:Name="HardwareContent" Visibility="Collapsed" Margin="0,8,0,0">
+                            <TextBlock Text="{DynamicResource Loc.OrbitHardwareIncidentsHeading}" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="OrbitHardwareIncidentsText" TextWrapping="Wrap" Style="{DynamicResource Caption}" Margin="0,4,0,0"/>
+                            <StackPanel x:Name="OrbitHardwareIncidentLinks"/>
+                        </StackPanel>
                         <StackPanel x:Name="RamContent" Visibility="Collapsed" Margin="0,8,0,0">
                             <TextBlock x:Name="RamCapacityText" TextWrapping="Wrap"/>
                             <TextBlock Text="{DynamicResource Loc.RamHistoryHeading}" FontWeight="SemiBold" Margin="0,12,0,4"/>

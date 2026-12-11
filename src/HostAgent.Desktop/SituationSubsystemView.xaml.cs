@@ -383,6 +383,7 @@ public partial class SituationSubsystemView : UserControl
         HardwareManagementAction.Visibility = _selected is Subsystem.Gpu or Subsystem.Hardware ? Visibility.Visible : Visibility.Collapsed;
         SecurityManagementAction.Visibility = _selected == Subsystem.Security ? Visibility.Visible : Visibility.Collapsed;
         WindowsEventsManagementAction.Visibility = _selected == Subsystem.Security ? Visibility.Visible : Visibility.Collapsed;
+        HardwareContent.Visibility = _selected == Subsystem.Hardware ? Visibility.Visible : Visibility.Collapsed;
         RamContent.Visibility = _selected == Subsystem.Memory ? Visibility.Visible : Visibility.Collapsed;
         NetworkContent.Visibility = _selected == Subsystem.Network ? Visibility.Visible : Visibility.Collapsed;
         DiskContent.Visibility = _selected == Subsystem.Disks ? Visibility.Visible : Visibility.Collapsed;
@@ -420,6 +421,11 @@ public partial class SituationSubsystemView : UserControl
             DetailValue.Text = disks.Value ?? loc.Text("SubsystemNoCurrentValue");
             RenderOrbitDiskDetails();
             return;
+        }
+
+        if (_selected == Subsystem.Hardware)
+        {
+            RenderHardwareIncidents(loc, _now);
         }
 
         var reading = ReadArea(_selected, loc);
@@ -934,6 +940,43 @@ public partial class SituationSubsystemView : UserControl
                 Tag = incident.Id, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
             button.Click += (_, _) => IncidentEvidenceRequested?.Invoke(button.Tag as string);
             OrbitDiskIncidentLinks.Children.Add(button);
+        }
+    }
+
+    private void RenderHardwareIncidents(DesktopLocalization loc, DateTimeOffset now)
+    {
+        OrbitHardwareIncidentLinks.Children.Clear();
+        var snapshot = _snapshot;
+        if (snapshot is null)
+        {
+            OrbitHardwareIncidentsText.Text = loc.Text("OrbitHardwareIncidentsUnavailable");
+            return;
+        }
+        if (!ViewFreshness.IsFresh(snapshot.GeneratedAtUtc, now))
+        {
+            OrbitHardwareIncidentsText.Text = loc.Text("OrbitHardwareIncidentsStale");
+            return;
+        }
+
+        var incidents = snapshot.Incidents.Where(item => item.AtUtc <= now
+                && item.Code == "device_health_problem")
+            .OrderByDescending(item => item.AtUtc).Take(20).ToArray();
+        OrbitHardwareIncidentsText.Text = incidents.Length == 0
+            ? loc.Text("OrbitHardwareIncidentsEmpty")
+            : loc.Text("OrbitHardwareIncidentsCount", incidents.Length);
+        foreach (var incident in incidents)
+        {
+            var button = new Button
+            {
+                Content = loc.Text("OrbitHardwareOpenIncidentEvidence",
+                    incident.AtUtc.ToLocalTime().ToString("G", loc.Culture),
+                    TechnicalText.Format(incident.Severity, loc.Culture)),
+                Tag = incident.Id,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(0, 4, 0, 0)
+            };
+            button.Click += (_, _) => IncidentEvidenceRequested?.Invoke(button.Tag as string);
+            OrbitHardwareIncidentLinks.Children.Add(button);
         }
     }
 

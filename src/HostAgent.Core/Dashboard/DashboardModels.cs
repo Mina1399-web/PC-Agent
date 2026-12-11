@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using HostAgent.Core.Models.Incidents;
+using HostAgent.Core.Models.Diagnosis;
 using HostAgent.Core.Models.Telemetry;
 
 namespace HostAgent.Core.Dashboard;
@@ -63,7 +64,11 @@ public sealed record ViewFirewallPosture(string Source, string Scope, DateTimeOf
     string State, string? Reason, int? ActiveProfileMask, IReadOnlyList<ViewFirewallProfile> Profiles);
 public sealed record ViewSecureBootStatus(string Source, string State, DateTimeOffset? ObservedAtUtc,
     string? Reason, bool? Enabled, bool? Capable);
-public sealed record ViewEvidence(string Source, double? Value, DateTimeOffset AtUtc);
+public sealed record ViewEvidence(string Source, double? Value, DateTimeOffset AtUtc)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DeviceHealthEvidenceDetail? DeviceHealth { get; init; }
+}
 public sealed record ViewIncidentDetail(ViewIncident Incident, string ConfidenceScope, IReadOnlyList<ViewEvidence> Evidence, bool Truncated);
 public sealed record ViewEvent(int EventId, long? RecordId, DateTimeOffset AtUtc, uint? BugCheckCode, string? DumpFileName);
 public sealed record ViewInvestigation(DateTimeOffset AtUtc, IReadOnlyList<ViewEvent> Events, IReadOnlyList<ViewIncident> Incidents, string Limitation)

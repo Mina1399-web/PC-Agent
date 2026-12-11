@@ -619,6 +619,61 @@ public sealed class SituationSubsystemViewTests
         });
 
     [Fact]
+    public Task Hardware_area_links_saved_device_problem_to_exact_incident_evidence()
+        => StaTest.RunAsync(() =>
+        {
+            var loc = TestLocalization.CzechStandard();
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                const string incidentId = "0123456789abcdef0123456789abcdef";
+                string? selected = null;
+                view.IncidentEvidenceRequested = id => selected = id;
+                window.Show();
+                view.Render(Snapshot() with
+                {
+                    Incidents = [new(incidentId, "Detected", "device_health_problem", 70, "Warning", Now, 1)]
+                }, loc, Now);
+                Choices(view, "SubsystemList")[6].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+                Assert.Equal(Visibility.Visible, Find<StackPanel>(view, "HardwareContent").Visibility);
+                Assert.Contains(loc.Text("OrbitHardwareIncidentsCount", 1), Text(view, "OrbitHardwareIncidentsText"));
+                var button = Assert.Single(Find<StackPanel>(view, "OrbitHardwareIncidentLinks").Children.OfType<Button>());
+                button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Equal(incidentId, selected);
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
+    public Task Hardware_area_does_not_call_an_empty_or_stale_incident_list_healthy()
+        => StaTest.RunAsync(() =>
+        {
+            var loc = TestLocalization.CzechStandard();
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                window.Show();
+                view.Render(Snapshot(), loc, Now);
+                Choices(view, "SubsystemList")[6].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Contains("Neznamená to potvrzení", Text(view, "OrbitHardwareIncidentsText"));
+                Assert.Empty(Find<StackPanel>(view, "OrbitHardwareIncidentLinks").Children);
+
+                view.Render(Snapshot() with { GeneratedAtUtc = Now.AddHours(-1), Incidents =
+                    [new("0123456789abcdef0123456789abcdef", "Detected", "device_health_problem", 70, "Warning", Now, 1)] }, loc, Now);
+                Assert.Contains("zastaralý", Text(view, "OrbitHardwareIncidentsText"), StringComparison.OrdinalIgnoreCase);
+                Assert.Empty(Find<StackPanel>(view, "OrbitHardwareIncidentLinks").Children);
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
     public Task Ram_process_failure_keeps_the_current_memory_reading_and_rejects_future_process_data() =>
         StaTest.RunAsync(() =>
         {

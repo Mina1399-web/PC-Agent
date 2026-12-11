@@ -192,6 +192,17 @@ Omezené důkazy (zdroj / hodnota / UTC):
     <value>{0} / {1} / {2:g}</value>
     <comment>Source (cs-CZ): {0} / {1} / {2:g}</comment>
   </data>
+  <data name="DeviceHealthEvidenceSummaryHeader" xml:space="preserve"><value>What Windows found</value></data>
+  <data name="DeviceHealthEvidenceCount" xml:space="preserve"><value>In this check, Windows reported problems for {0} devices. Last checked: {1}.</value></data>
+  <data name="DeviceHealthEvidenceFinding" xml:space="preserve"><value>In this check, Windows reported a problem with {0} (checked {1}).</value></data>
+  <data name="DeviceHealthEvidenceNameUnavailable" xml:space="preserve"><value>Device name unavailable</value></data>
+  <data name="DeviceHealthEvidencePartial" xml:space="preserve"><value>The check is incomplete: {0} of {1} detected entries were checked.</value></data>
+  <data name="DeviceHealthEvidenceCauseImpactUnconfirmed" xml:space="preserve"><value>The cause and effect have not been confirmed.</value></data>
+  <data name="DeviceHealthEvidenceDetails" xml:space="preserve"><value>Device check details</value></data>
+  <data name="DeviceHealthCoverageAvailable" xml:space="preserve"><value>available</value></data>
+  <data name="DeviceHealthCoveragePartial" xml:space="preserve"><value>partial</value></data>
+  <data name="DeviceHealthEvidenceTechnicalCoverage" xml:space="preserve"><value>Coverage: {0}; checked: {1}/{2}; reason: {3}; observed: {4:g}</value></data>
+  <data name="DeviceHealthEvidenceTechnicalFinding" xml:space="preserve"><value>Device: {0}; Windows problem code: {1}; device class: {2}; finding state: {3}; identity: {4}; pseudonymous device reference (stable during this service run; changes after service restart): {5}</value></data>
   <data xml:space="preserve" name="AdditionalEvidenceWasOmittedToLimitTheScope">
     <value>
 Additional evidence was omitted to limit the scope.</value>
@@ -1551,6 +1562,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="ModePreferenceSaveFailed" xml:space="preserve"><value>The interface mode could not be saved. The current mode remains active.</value></data>
   <data name="DeveloperModeActiveCloseToReturn" xml:space="preserve"><value>Developer mode is active. Close this maintenance window, then use the header button to return to Standard.</value></data>
   <data name="DesignOtherDiagnosis" xml:space="preserve"><value>Other recorded condition</value></data>
+  <data name="DesignDeviceHealthProblem" xml:space="preserve"><value>Windows-reported device problem</value></data>
   <data name="UnclassifiedDiagnostic" xml:space="preserve"><value>Unclassified diagnostic item</value></data>
   <data name="UnclassifiedCollectionLimitation" xml:space="preserve"><value>An additional collection limitation was reported.</value></data>
   <data name="SomeCollectionDataIsUnavailable" xml:space="preserve"><value>Some measurements are unavailable.</value></data>
@@ -1994,6 +2006,12 @@ Quarantine folder: {1}</value></data>
   <data name="NetDetailIcmpAverageRtt" xml:space="preserve"><value>Average round-trip time for successful ICMP replies: {0:0.##} ms</value></data>
   <data name="OrbitDiskHistoryRate" xml:space="preserve"><value>Latest recorded rate: {0}</value></data>
   <data name="OrbitDiskIncidentsHeading" xml:space="preserve"><value>Stored capacity incidents</value></data>
+  <data name="OrbitHardwareIncidentsHeading" xml:space="preserve"><value>Saved device incidents</value></data>
+  <data name="OrbitHardwareIncidentsUnavailable" xml:space="preserve"><value>Saved device incidents are unavailable.</value></data>
+  <data name="OrbitHardwareIncidentsStale" xml:space="preserve"><value>This dashboard snapshot is out of date. Refresh it before using this incident list.</value></data>
+  <data name="OrbitHardwareIncidentsEmpty" xml:space="preserve"><value>No device incidents are saved in this snapshot. This does not confirm that all devices are healthy.</value></data>
+  <data name="OrbitHardwareIncidentsCount" xml:space="preserve"><value>Saved device incidents: {0}</value></data>
+  <data name="OrbitHardwareOpenIncidentEvidence" xml:space="preserve"><value>Open device evidence · {0} · {1}</value></data>
   <data name="OrbitDiskCapacityHeading" xml:space="preserve"><value>Volume capacity and free space</value></data>
   <data name="OrbitDiskMaintenanceHeading" xml:space="preserve"><value>Temporary files</value></data>
   <data name="OrbitDiskHealthHeading" xml:space="preserve"><value>Failure prediction (separate from capacity)</value></data>

@@ -1,6 +1,8 @@
 using HostAgent.Core.Models.Baseline;
+using HostAgent.Core.Models.Inventory;
 using HostAgent.Core.Models.Incidents;
 using HostAgent.Core.Models.Telemetry;
+using System.Text.Json.Serialization;
 
 namespace HostAgent.Core.Models.Diagnosis;
 
@@ -17,7 +19,25 @@ public sealed record DiagnosticEvidence(
     string Source,
     string Observation,
     double? NumericValue,
-    DateTimeOffset ObservedAtUtc);
+    DateTimeOffset ObservedAtUtc)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DeviceHealthEvidenceDetail? DeviceHealth { get; init; }
+}
+
+// Safe, structured PnP evidence for the incident view. The raw PnP instance ID
+// is intentionally never part of a diagnosis or persisted incident.
+public sealed record DeviceHealthEvidenceDetail(
+    string CoverageStatus,
+    string? CoverageReason,
+    int Checked,
+    int Enumerated,
+    string? DeviceName,
+    Guid? DeviceClass,
+    uint? ProblemCode,
+    string? DeviceReference,
+    string? FindingState = null,
+    string? IdentityStatus = null);
 
 public sealed record ProbableRootCause(
     string Code,
@@ -37,7 +57,8 @@ public sealed record HostEvidence(
     NetworkTelemetry? Network,
     EventLogTelemetry? EventLog,
     IReadOnlyList<BaselineAssessment> Baselines,
-    IReadOnlyList<MetricSample> RecentMetrics);
+    IReadOnlyList<MetricSample> RecentMetrics,
+    DeviceHealthReport? DeviceHealth = null);
 
 public sealed record Diagnosis(
     string DiagnosisId,
