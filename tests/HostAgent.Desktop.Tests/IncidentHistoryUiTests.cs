@@ -65,7 +65,11 @@ public sealed class IncidentHistoryUiTests
         ValueTask<byte[]> ReadIncidentPage()
         {
             incidentPageRequests++;
-            return ValueTask.FromResult(AdminProtocol.Reply(true,"incident-page",new ViewIncidentPage([incident,other],null)));
+            var rows=new[]{incident,other}
+                .OrderByDescending(row=>row.CreatedAtUtc)
+                .ThenByDescending(row=>row.Id,StringComparer.Ordinal)
+                .ToArray();
+            return ValueTask.FromResult(AdminProtocol.Reply(true,"incident-page",new ViewIncidentPage(rows,null)));
         }
 
         var window=new MainWindow(controller,loc);
