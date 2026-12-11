@@ -7,6 +7,7 @@ using HostAgent.Core.Dashboard;
 using HostAgent.Core.Models.Diagnosis;
 using HostAgent.Core.Models.Telemetry;
 using HostAgent.Core.Models.Incidents;
+using HostAgent.Core.Models.Security;
 using HostAgent.Core.Models.Inventory;
 using System.Text.Json;
 using System.Text;
@@ -145,10 +146,18 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                     var incident=await Timed("incident_summary",()=>store.ReadIncidentSummaryAsync(id!,token));
                     if(incident is null)return Reply("serialize_incident",false,"view_incident_not_found",null);
                     return Reply("serialize_incident",true,"incident",new ViewIncidentDetail(Project(incident),
-                        IsCrash(incident.LatestDiagnosis.ProbableRootCause.Code)?"stop_code_classification_only":"probable_cause_estimate",
+                        incident.LatestDiagnosis.ProbableRootCause.Code switch
+                        {
+                            var code when IsCrash(code) => "stop_code_classification_only",
+                            "defender_protection_limited" => "direct_observation",
+                            _ => "probable_cause_estimate"
+                        },
                         incident.LatestDiagnosis.Evidence.Take(16).Select(x=>new ViewEvidence(SafeSource(x.Source),
                             x.NumericValue is {} v && double.IsFinite(v)?v:null,x.ObservedAtUtc)
-                        { DeviceHealth = SafeDeviceHealthEvidence(x.DeviceHealth) }).ToArray(),incident.LatestDiagnosis.Evidence.Count>16));
+                        {
+                            DeviceHealth = SafeDeviceHealthEvidence(x.DeviceHealth),
+                            DefenderStatus = SafeDefenderStatusEvidence(x.DefenderStatus)
+                        }).ToArray(),incident.LatestDiagnosis.Evidence.Count>16));
                 case "investigate":
                     // Read stored evidence only: no checkpoint changes, probes, process launches or dump uploads.
                     var logs=await Timed("telemetry_event_log",()=>store.ReadTelemetrySnapshotsAsync("event-log",now.AddHours(-24),now,256,token));
@@ -680,10 +689,11 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                 ?subject:null;
     private static string SafeCause(string value)=>value is "cpu_host_saturation" or "cpu_process_saturation" or "memory_pressure" or "disk_capacity"
         or "service_stopped" or "service_crash" or "windows_bugcheck" or "bugcheck_irql_not_less_or_equal"
-        or "device_health_problem"
+        or "device_health_problem" or "defender_protection_limited"
         or "gateway_failure" or "dns_failure" or "internet_connectivity_failure"
         or "gateway_unreachable" or "dns_resolution_failure" or "internet_unreachable" or "network_unavailable"?value:"other_diagnosis";
-    private static string SafeSource(string value)=>value=="device_health.pnp"?"device_health_summary":
+    private static string SafeSource(string value)=>value=="defender.protection"?"defender.protection":
+        value=="device_health.pnp"?"device_health_summary":
         value=="device_health.pnp.finding"?"device_health_finding":
         value.StartsWith("eventlog",StringComparison.Ordinal)?"eventlog":
         value.StartsWith("cpu",StringComparison.Ordinal)?"cpu":value.StartsWith("memory",StringComparison.Ordinal)?"memory":
@@ -701,6 +711,21 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
             IsSafeDeviceReference(value.DeviceReference) ? value.DeviceReference : null,
             value.FindingState == "unhealthy" ? value.FindingState : null,
             value.IdentityStatus is "identified" or "unknown" ? value.IdentityStatus : "unknown");
+    }
+
+    private static DefenderStatusEvidence? SafeDefenderStatusEvidence(DefenderStatusEvidence? value)
+    {
+        if (value is null
+            || value.Source != DefenderStatusEvidence.WindowsWmiSource
+            || value.State != "partial"
+            || value.Reason != "protection_not_enabled"
+            || value.RunningMode != "active"
+            || value.AntimalwareServiceEnabled is not true
+            || value.ObservedAtUtc is null
+            || (value.RealTimeProtectionEnabled is not false && value.OnAccessProtectionEnabled is not false))
+            return null;
+
+        return value with { };
     }
     private static string? SafeDeviceHealthName(string? value)
     {

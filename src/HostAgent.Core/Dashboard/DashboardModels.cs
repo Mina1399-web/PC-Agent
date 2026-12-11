@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using HostAgent.Core.Models.Incidents;
+using HostAgent.Core.Models.Security;
 using HostAgent.Core.Models.Diagnosis;
 using HostAgent.Core.Models.Telemetry;
 
@@ -68,6 +69,8 @@ public sealed record ViewEvidence(string Source, double? Value, DateTimeOffset A
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DeviceHealthEvidenceDetail? DeviceHealth { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DefenderStatusEvidence? DefenderStatus { get; init; }
 }
 public sealed record ViewIncidentDetail(ViewIncident Incident, string ConfidenceScope, IReadOnlyList<ViewEvidence> Evidence, bool Truncated);
 public sealed record ViewEvent(int EventId, long? RecordId, DateTimeOffset AtUtc, uint? BugCheckCode, string? DumpFileName);

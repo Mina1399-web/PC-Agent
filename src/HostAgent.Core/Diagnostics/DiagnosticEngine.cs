@@ -9,6 +9,7 @@ using HostAgent.Core.Models.Diagnosis;
 using HostAgent.Core.Models.Inventory;
 using HostAgent.Core.Models.Incidents;
 using HostAgent.Core.Models.Telemetry;
+using HostAgent.Core.Models.Security;
 
 namespace HostAgent.Core.Diagnostics;
 
@@ -37,6 +38,7 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
         AddBugCheckDiagnoses(evidence, diagnoses);
         AddServiceDiagnoses(evidence, diagnoses);
         AddDeviceHealthDiagnoses(evidence, diagnoses);
+        AddDefenderDiagnoses(evidence, diagnoses);
         AddAdaptiveDiagnoses(evidence, diagnoses);
         return ValueTask.FromResult<IReadOnlyList<Diagnosis>>(diagnoses.AsReadOnly());
     }
@@ -583,6 +585,52 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
             [],
             new RemediationRecommendation("review_device_health",
                 "Review the related device details in Hardware & Devices. This check does not identify a safe repair.")));
+    }
+
+    private static void AddDefenderDiagnoses(HostEvidence evidence, ICollection<Diagnosis> diagnoses)
+    {
+        var status = evidence.DefenderStatus;
+        if (status is null
+            || status.Source != DefenderStatusEvidence.WindowsWmiSource
+            || status.State != "partial"
+            || status.Reason != "protection_not_enabled"
+            || status.RunningMode != "active"
+            || status.AntimalwareServiceEnabled is not true
+            || status.ObservedAtUtc is not { } observedAt
+            || observedAt > evidence.SampledAtUtc
+            || evidence.SampledAtUtc - observedAt > DefenderStatusEvidence.MaximumAge)
+            return;
+
+        var realTimeDisabled = status.RealTimeProtectionEnabled is false;
+        var onAccessDisabled = status.OnAccessProtectionEnabled is false;
+        if (!realTimeDisabled && !onAccessDisabled) return;
+
+        var description = realTimeDisabled && onAccessDisabled
+            ? "real-time and on-access protection"
+            : realTimeDisabled ? "real-time protection" : "on-access protection";
+        var detail = new DefenderStatusEvidence(
+            status.Source, status.State, observedAt, status.Reason, status.RunningMode,
+            status.AntimalwareServiceEnabled, status.RealTimeProtectionEnabled,
+            status.OnAccessProtectionEnabled);
+
+        diagnoses.Add(CreateDiagnosis(
+            "defender_protection_limited:host",
+            observedAt,
+            DiagnosisSeverity.Warning,
+            100,
+            [Evidence(
+                "defender.protection",
+                $"Microsoft Defender reports {description} turned off. This does not establish whether another antivirus is protecting the computer.",
+                null,
+                observedAt) with { DefenderStatus = detail }],
+            new ProbableRootCause(
+                "defender_protection_limited",
+                $"The current Windows Defender sample reports {description} turned off; this check does not assess other antivirus software or overall protection.",
+                null),
+            [],
+            new RemediationRecommendation(
+                "review_windows_security",
+                "Review Virus & threat protection in Windows Security. Host Agent does not change security settings.")));
     }
 
     private static bool IsBoundedCode(string? value) => value is { Length: > 0 and <= 64 }

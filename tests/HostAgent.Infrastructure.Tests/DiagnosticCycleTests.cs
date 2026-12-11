@@ -6,6 +6,7 @@ using HostAgent.Core.Models.Incidents;
 using HostAgent.Core.Models.Inventory;
 using HostAgent.Core.Models.Storage;
 using HostAgent.Core.Models.Telemetry;
+using HostAgent.Core.Models.Security;
 using HostAgent.Core.Orchestration;
 using HostAgent.Infrastructure.Storage;
 using Xunit;
@@ -14,6 +15,66 @@ namespace HostAgent.Infrastructure.Tests;
 
 public sealed class DiagnosticCycleTests
 {
+    [Fact]
+    public async Task Current_Defender_partial_false_flag_round_trips_as_one_open_host_incident()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "HostAgentTests", Guid.NewGuid().ToString("N"), "defender-roundtrip.db");
+        var source = new MutableDefenderStatusEvidenceSource(new(
+            DefenderStatusEvidence.WindowsWmiSource, "partial", Now, "protection_not_enabled", "active", true, false, true));
+        string incidentId;
+
+        await using (var store = new SqliteHostAgentStore(path))
+        {
+            using var processor = new DiagnosticCycleProcessor(store, null, source);
+            var incident = Assert.Single(await processor.ProcessAsync(Now, CancellationToken.None));
+            incidentId = incident.IncidentId;
+            Assert.Equal("defender_protection_limited:host", incident.CorrelationKey);
+            Assert.Equal("review_windows_security", incident.LatestDiagnosis.RecommendedRemediation.RecommendationCode);
+            Assert.Contains(incident.LatestDiagnosis.Evidence, item => item.Source == "defender.protection"
+                && item.DefenderStatus?.State == "partial"
+                && item.DefenderStatus.Reason == "protection_not_enabled"
+                && item.DefenderStatus.RealTimeProtectionEnabled is false
+                && item.DefenderStatus.OnAccessProtectionEnabled is true);
+
+            var duplicate = Assert.Single(await processor.ProcessAsync(Now.AddSeconds(30), CancellationToken.None));
+            Assert.Equal(incidentId, duplicate.IncidentId);
+            Assert.Single(await store.ReadIncidentHeadsAsync(CancellationToken.None));
+
+            source.Status = new(DefenderStatusEvidence.WindowsWmiSource, "active", Now.AddMinutes(1), null,
+                "active", true, true, true);
+            Assert.Empty(await processor.ProcessAsync(Now.AddMinutes(1), CancellationToken.None));
+            var stillOpen = Assert.IsType<Incident>(await store.ReadIncidentAsync(incidentId, CancellationToken.None));
+            Assert.Equal(IncidentLifecycleState.Detected, stillOpen.State);
+        }
+
+        await using var reopened = new SqliteHostAgentStore(path);
+        var persisted = Assert.IsType<Incident>(await reopened.ReadIncidentAsync(incidentId, CancellationToken.None));
+        Assert.Equal("defender_protection_limited", persisted.LatestDiagnosis.ProbableRootCause.Code);
+        var evidence = Assert.Single(persisted.LatestDiagnosis.Evidence, item => item.DefenderStatus is not null);
+        Assert.Equal(DefenderStatusEvidence.WindowsWmiSource, evidence.DefenderStatus!.Source);
+        Assert.Equal(Now, evidence.DefenderStatus.ObservedAtUtc);
+        Assert.Equal("partial", evidence.DefenderStatus.State);
+        Assert.Equal("active", evidence.DefenderStatus.RunningMode);
+        Assert.True(evidence.DefenderStatus.AntimalwareServiceEnabled);
+        Assert.False(evidence.DefenderStatus.RealTimeProtectionEnabled);
+        Assert.True(evidence.DefenderStatus.OnAccessProtectionEnabled);
+    }
+
+    [Fact]
+    public async Task Defender_sample_outside_freshness_window_does_not_start_a_diagnostic_cycle()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "HostAgentTests", Guid.NewGuid().ToString("N"), "defender-stale.db");
+        await using var store = new SqliteHostAgentStore(path);
+        var source = new MutableDefenderStatusEvidenceSource(new(
+            DefenderStatusEvidence.WindowsWmiSource, "partial", Now.AddMinutes(-16), "protection_not_enabled", "active", true, false, true));
+        using var processor = new DiagnosticCycleProcessor(store, null, source);
+
+        Assert.Empty(await processor.ProcessAsync(Now, CancellationToken.None));
+        source.Status = source.Status with { ObservedAtUtc = Now.AddSeconds(1) };
+        Assert.Empty(await processor.ProcessAsync(Now, CancellationToken.None));
+        Assert.Empty(await store.ReadIncidentsAsync(CancellationToken.None));
+    }
+
     [Fact]
     public async Task Fresh_partial_pnp_report_creates_host_incident_without_other_telemetry_and_never_auto_resolves_it()
     {
@@ -348,5 +409,11 @@ public sealed class DiagnosticCycleTests
     {
         public DeviceHealthReport Report { get; set; } = report;
         public DeviceHealthReport Read(DateTimeOffset nowUtc) => Report.At(nowUtc);
+    }
+
+    private sealed class MutableDefenderStatusEvidenceSource(DefenderStatusEvidence status) : IDefenderStatusEvidenceSource
+    {
+        public DefenderStatusEvidence Status { get; set; } = status;
+        public DefenderStatusEvidence ReadDiagnosticStatus(DateTimeOffset nowUtc) => Status;
     }
 }

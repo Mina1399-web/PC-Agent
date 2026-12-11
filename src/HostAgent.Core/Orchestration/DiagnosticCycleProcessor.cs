@@ -6,12 +6,19 @@ using HostAgent.Core.Models.Diagnosis;
 using HostAgent.Core.Models.Incidents;
 using HostAgent.Core.Models.Inventory;
 using HostAgent.Core.Models.Telemetry;
+using HostAgent.Core.Models.Security;
 
 namespace HostAgent.Core.Orchestration;
 
-public sealed class DiagnosticCycleProcessor(IHostAgentStore store, IDeviceHealthEvidenceSource? deviceHealthSource) : IDisposable
+public sealed class DiagnosticCycleProcessor(
+    IHostAgentStore store,
+    IDeviceHealthEvidenceSource? deviceHealthSource,
+    IDefenderStatusEvidenceSource? defenderStatusSource) : IDisposable
 {
-    public DiagnosticCycleProcessor(IHostAgentStore store) : this(store, null) { }
+    public DiagnosticCycleProcessor(IHostAgentStore store, IDeviceHealthEvidenceSource? deviceHealthSource)
+        : this(store, deviceHealthSource, null) { }
+
+    public DiagnosticCycleProcessor(IHostAgentStore store) : this(store, null, null) { }
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly BaselineEngine _baseline = new();
@@ -119,6 +126,9 @@ public sealed class DiagnosticCycleProcessor(IHostAgentStore store, IDeviceHealt
             var deviceHealth = deviceHealthSource?.Read(nowUtc);
             if (IsCurrentDeviceHealthReport(deviceHealth, nowUtc, out var deviceHealthAt))
                 timestamps.Add(deviceHealthAt);
+            var defenderStatus = defenderStatusSource?.ReadDiagnosticStatus(nowUtc);
+            if (IsCurrentDefenderStatusSample(defenderStatus, nowUtc, out var defenderStatusAt))
+                timestamps.Add(defenderStatusAt);
             if (timestamps.Count == 0) return [];
             var observedAt = timestamps.Max();
             // Current and adaptive conclusions must stop when a newer read failed.
@@ -131,7 +141,8 @@ public sealed class DiagnosticCycleProcessor(IHostAgentStore store, IDeviceHealt
             }).ToArray();
             var evidence = new HostEvidence(observedAt, system, cpu, disk, services, network, events, currentAssessments,
                 cpu?.CpuUsagePercent is >= 0 and <= 100 && samples.LastOrDefault()?.SampledAtUtc == cpuAt
-                    ? samples.Where(sample => sample.SampledAtUtc >= observedAt.AddMinutes(-5)).ToArray() : [], deviceHealth);
+                    ? samples.Where(sample => sample.SampledAtUtc >= observedAt.AddMinutes(-5)).ToArray() : [], deviceHealth,
+                defenderStatus);
             var diagnoses = await new DiagnosticEngine().EvaluateAsync(evidence, cancellationToken);
             var incidents = new IncidentEngine();
             incidents.Restore(await store.ReadIncidentHeadsAsync(cancellationToken));
@@ -168,6 +179,20 @@ public sealed class DiagnosticCycleProcessor(IHostAgentStore store, IDeviceHealt
             || atUtc > nowUtc
             || nowUtc - atUtc > DeviceHealthReport.MaximumAge
             || report.Coverage.Status is not ("available" or "partial"))
+            return false;
+
+        sampledAtUtc = atUtc;
+        return true;
+    }
+
+    private static bool IsCurrentDefenderStatusSample(DefenderStatusEvidence? report, DateTimeOffset nowUtc,
+        out DateTimeOffset sampledAtUtc)
+    {
+        sampledAtUtc = default;
+        if (report?.State is not ("active" or "partial")
+            || report.ObservedAtUtc is not { } atUtc
+            || atUtc > nowUtc
+            || nowUtc - atUtc > DefenderStatusEvidence.MaximumAge)
             return false;
 
         sampledAtUtc = atUtc;

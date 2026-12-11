@@ -5,6 +5,7 @@ using HostAgent.Core.Dashboard;
 using HostAgent.Core.Models.Diagnosis;
 using HostAgent.Core.Models.Incidents;
 using HostAgent.Core.Models.Telemetry;
+using HostAgent.Core.Models.Security;
 using HostAgent.Infrastructure.Dashboard;
 using HostAgent.Infrastructure.Administration;
 using HostAgent.Infrastructure.Pipes;
@@ -822,6 +823,36 @@ public sealed class DashboardViewTests
         Assert.Equal("pnp-0123456789abcdef0123456789abcdef",device.GetProperty("DeviceReference").GetString());
         Assert.DoesNotContain("RAW-INSTANCE-SENTINEL",reply.RootElement.GetRawText(),StringComparison.Ordinal);
         Assert.DoesNotContain("InstanceId",reply.RootElement.GetRawText(),StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Incident_detail_projects_only_the_validated_Defender_diagnostic_snapshot()
+    {
+        await using var fixture=await OperatingModeTests.Fixture.Create();
+        var saved=Assert.Single(await fixture.Store.ReadIncidentHeadsAsync(default));
+        var defender=new DefenderStatusEvidence(DefenderStatusEvidence.WindowsWmiSource,"partial",DateTimeOffset.UtcNow,
+            "protection_not_enabled","active",true,false,true);
+        var defenderIncident=saved with{LatestDiagnosis=saved.LatestDiagnosis with{
+            ProbableRootCause=new("defender_protection_limited","Microsoft Defender reports real-time protection turned off.",null),
+            Evidence=[new("defender-evidence","defender.protection","Microsoft Defender reports real-time protection turned off.",null,defender.ObservedAtUtc!.Value)
+                { DefenderStatus=defender }]
+        }};
+        await fixture.Store.SaveIncidentBundleAsync(defenderIncident,default);
+
+        using var reply=JsonDocument.Parse(await new DashboardDispatcher(fixture.Store,new(),new(),TimeProvider.System)
+            .DispatchAsync(ViewProtocol.Request("incident",new{incidentId=saved.IncidentId}),default));
+
+        Assert.True(reply.RootElement.GetProperty("ok").GetBoolean());
+        var root=reply.RootElement.GetProperty("data");
+        Assert.Equal("direct_observation",root.GetProperty("ConfidenceScope").GetString());
+        var evidence=Assert.Single(root.GetProperty("Evidence").EnumerateArray());
+        Assert.Equal("defender.protection",evidence.GetProperty("Source").GetString());
+        var projected=evidence.GetProperty("DefenderStatus");
+        Assert.Equal(DefenderStatusEvidence.WindowsWmiSource,projected.GetProperty("Source").GetString());
+        Assert.Equal("partial",projected.GetProperty("State").GetString());
+        Assert.Equal("protection_not_enabled",projected.GetProperty("Reason").GetString());
+        Assert.False(projected.GetProperty("RealTimeProtectionEnabled").GetBoolean());
+        Assert.True(projected.GetProperty("OnAccessProtectionEnabled").GetBoolean());
     }
 
     [Fact]

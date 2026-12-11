@@ -5,6 +5,7 @@ using HostAgent.Service;
 using HostAgent.Infrastructure.Collectors;
 using HostAgent.Infrastructure.Dashboard;
 using HostAgent.Infrastructure.Pipes;
+using HostAgent.Core.Models.Security;
 using Xunit;
 
 namespace HostAgent.Infrastructure.Tests;
@@ -55,6 +56,25 @@ public sealed class WindowsDefenderStatusTests
         Assert.Equal("active", report.RunningMode);
         Assert.False(report.RealTimeProtectionEnabled);
         Assert.True(report.OnAccessProtectionEnabled);
+    }
+
+    [Fact]
+    public void Diagnostic_cache_projection_preserves_the_specific_partial_disabled_protection_sample()
+    {
+        var cache = new DefenderStatusCache();
+        cache.Publish(new(WindowsDefenderStatusReader.Source, FixedClock.Now, "partial", "protection_not_enabled",
+            true, "active", false, true), default);
+
+        var projected = cache.ReadDiagnosticStatus(FixedClock.Now.AddMinutes(1));
+
+        Assert.Equal(DefenderStatusEvidence.WindowsWmiSource, projected.Source);
+        Assert.Equal("partial", projected.State);
+        Assert.Equal("protection_not_enabled", projected.Reason);
+        Assert.Equal("active", projected.RunningMode);
+        Assert.True(projected.AntimalwareServiceEnabled);
+        Assert.False(projected.RealTimeProtectionEnabled);
+        Assert.True(projected.OnAccessProtectionEnabled);
+        Assert.Equal(FixedClock.Now, projected.ObservedAtUtc);
     }
 
     [Fact]

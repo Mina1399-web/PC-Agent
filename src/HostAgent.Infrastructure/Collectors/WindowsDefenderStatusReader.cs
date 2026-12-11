@@ -1,5 +1,6 @@
 using System.Management;
 using System.Runtime.InteropServices;
+using HostAgent.Core.Models.Security;
 
 namespace HostAgent.Infrastructure.Collectors;
 
@@ -14,7 +15,7 @@ internal sealed record DefenderStatusProperties(
 
 public sealed class WindowsDefenderStatusReader
 {
-    public const string Source = @"WMI root\Microsoft\Windows\Defender:MSFT_MpComputerStatus";
+    public const string Source = DefenderStatusEvidence.WindowsWmiSource;
     private const string Namespace = @"\\.\root\Microsoft\Windows\Defender";
     private const string StatusFields = "AMServiceEnabled, RealTimeProtectionEnabled, OnAccessProtectionEnabled";
     private static readonly TimeSpan MaximumWait = TimeSpan.FromSeconds(3);

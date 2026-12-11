@@ -5,6 +5,7 @@ using System.Windows.Threading;
 using HostAgent.Core.Dashboard;
 using HostAgent.Core.Models.Diagnosis;
 using HostAgent.Core.Models.Incidents;
+using HostAgent.Core.Models.Security;
 using HostAgent.Desktop;
 using HostAgent.Infrastructure.Administration;
 using HostAgent.Infrastructure.Dashboard;
@@ -14,6 +15,68 @@ namespace HostAgent.Desktop.Tests;
 
 public sealed class IncidentHistoryUiTests
 {
+    [Fact]
+    public Task Defender_incident_explains_the_observed_setting_and_keeps_source_details_collapsed() => StaTest.RunAsync(() =>
+    {
+        var now=DateTimeOffset.UtcNow.AddMinutes(-1);
+        var loc=TestLocalization.CzechStandard();
+        var row=new ViewIncident(Guid.NewGuid().ToString("N"),"Detected","defender_protection_limited",100,"Warning",now,1)
+            {CreatedAtUtc=now,UpdatedAtUtc=now};
+        var evidence=new ViewEvidence("defender.protection",null,now)
+        {
+            DefenderStatus=new(DefenderStatusEvidence.WindowsWmiSource,"partial",now,"protection_not_enabled",
+                "active",true,false,false)
+        };
+        var detail=new ViewIncidentDetail(row,"direct_observation",[evidence],false);
+        var view=new DashboardSnapshot(now,"Shadow",true,false,null,null,null,[],[],[],null,[row],[],[],[])
+            {SupportsIncidentHistory=true};
+        var controller=new DashboardController((payload,_)=>
+        {
+            var command=ViewProtocol.Parse(payload).Command;
+            return ValueTask.FromResult(command switch
+            {
+                "overview"=>AdminProtocol.Reply(true,"overview",view),
+                "history"=>AdminProtocol.Reply(true,"history",Array.Empty<ViewMetric>()),
+                "incident-page"=>AdminProtocol.Reply(true,"incident-page",new ViewIncidentPage([row],null)),
+                "incident"=>AdminProtocol.Reply(true,"incident",detail),
+                _=>throw new InvalidOperationException(command)
+            });
+        });
+        var window=new MainWindow(controller,loc);
+        try
+        {
+            window.Show();
+            Drain();
+            var tabs=Assert.IsAssignableFrom<TabControl>(window.FindName("DashboardTabs"));
+            tabs.SelectedItem=tabs.Items.OfType<TabItem>().Single(tab=>Equals(tab.Tag,DesktopRoute.Events));
+            Drain();
+            Assert.IsAssignableFrom<DataGrid>(window.FindName("IncidentsGrid")).SelectedIndex=0;
+            Drain();
+
+            var summary=Assert.IsAssignableFrom<TextBox>(window.FindName("DetailText")).Text;
+            Assert.Contains("Microsoft Defender",summary);
+            Assert.Contains("Ochrana v reálném čase je vypnutá",summary);
+            Assert.Contains("Ochrana při přístupu k souborům je vypnutá",summary);
+            Assert.Contains("Zabezpečení Windows",summary);
+            Assert.Contains("může snížit ochranu Microsoft Defenderem",summary);
+            Assert.Contains("Nehodnotí jiný antivirus",summary);
+            Assert.Contains("Jistota popisuje, co nahlásil Windows",summary);
+
+            var details=Assert.IsAssignableFrom<Expander>(window.FindName("DefenderEvidenceDetailsExpander"));
+            Assert.Equal(Visibility.Visible,details.Visibility);
+            Assert.False(details.IsExpanded);
+            details.IsExpanded=true;
+            Drain();
+            var technical=Assert.IsAssignableFrom<TextBlock>(window.FindName("DefenderEvidenceDetailsText")).Text;
+            Assert.Contains(DefenderStatusEvidence.WindowsWmiSource,technical);
+            Assert.Contains("protection_not_enabled",technical);
+            Assert.Contains("služba povolena: Ano",technical);
+            Assert.Contains("ochrana v reálném čase: Ne",technical);
+            Assert.Contains("ochrana při přístupu: Ne",technical);
+        }
+        finally{window.Close();}
+    });
+
     [Fact]
     public Task Device_health_incident_shows_plain_summary_and_keeps_codes_collapsed() => StaTest.RunAsync(() =>
     {
