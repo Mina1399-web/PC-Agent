@@ -598,6 +598,7 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                 :value.FailureCode is null);
     private static bool IsCanonicalPhysicalDrive(string value)
     {
+        if(!value.StartsWith("PhysicalDrive",StringComparison.Ordinal))return false;
         var suffix=value["PhysicalDrive".Length..];
         return suffix.Length is 1 or 2
             &&suffix.All(char.IsAsciiDigit)
