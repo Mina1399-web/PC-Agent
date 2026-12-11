@@ -182,6 +182,18 @@
      <WrapPanel Grid.Row="2" Margin="0,16,0,8"><Button x:Name="RefreshHistoryButton" Visibility="Collapsed" Content="{DynamicResource Loc.IncidentHistoryRefresh}" Click="RefreshIncidentHistoryClick"/><Button x:Name="OlderIncidentsButton" Visibility="Collapsed" Content="{DynamicResource Loc.IncidentHistoryOlder}" Click="LoadOlderIncidentsClick"/><Button Content="{DynamicResource Loc.ExportIncident}" ToolTip="{DynamicResource Loc.SaveALocalJSONFileWithLimitedEvidence}" Click="ExportClick"/></WrapPanel>
      <TextBox Grid.Row="3" x:Name="DetailText" MinHeight="70" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" BorderThickness="0" Padding="20" AutomationProperties.Name="{DynamicResource Loc.IncidentDetailsAndLimitedEvidence}" Text="{DynamicResource Loc.SelectAnIncidentToViewTheAvailableCodesTimesAndNumericEvidence}"/>
      <StackPanel Grid.Row="4" Margin="0,8,0,0">
+      <StackPanel x:Name="WerEventLinksPanel" Visibility="Collapsed" Margin="0,0,0,8">
+       <TextBlock Text="{DynamicResource Loc.WerEventLinksIntro}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="8,4"/>
+       <StackPanel x:Name="WerEventLinksButtons"/>
+      </StackPanel>
+      <Expander x:Name="WerEventDetailsExpander" Header="{DynamicResource Loc.WerEventDetails}" Margin="0,0,0,4" Visibility="Collapsed">
+       <StackPanel Margin="12">
+        <TextBlock x:Name="WerEventSummaryText" TextWrapping="Wrap" Margin="0,0,0,8" AutomationProperties.Name="{DynamicResource Loc.WerEventDetails}"/>
+        <Expander x:Name="WerEventTechnicalDetailsExpander" Header="{DynamicResource Loc.WerEventTechnicalDetails}" IsExpanded="False">
+         <TextBlock x:Name="WerEventTechnicalDetailsText" TextWrapping="Wrap" Margin="12" AutomationProperties.Name="{DynamicResource Loc.WerEventTechnicalDetails}"/>
+        </Expander>
+       </StackPanel>
+      </Expander>
       <Expander x:Name="DeviceHealthDetailsExpander" Header="{DynamicResource Loc.DeviceHealthEvidenceDetails}" Visibility="Collapsed">
        <TextBlock x:Name="DeviceHealthDetailsText" TextWrapping="Wrap" Margin="12" AutomationProperties.Name="{DynamicResource Loc.DeviceHealthEvidenceDetails}"/>
       </Expander>

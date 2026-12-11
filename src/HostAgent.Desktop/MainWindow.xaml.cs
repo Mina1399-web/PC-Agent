@@ -42,6 +42,7 @@ public partial class MainWindow:Window
     private ViewMetric[] _cpuHistory=[],_memoryHistory=[];
     private bool _memoryHistoryLoaded;
     private ViewIncidentDetail? _selectedDetail;
+    private ViewWerEvent? _selectedWerEvent;
     private string? _selectedOperationIncidentId;
     private int _detailRequestVersion;
     private readonly OperationObservation _observation=new();
@@ -623,9 +624,13 @@ public partial class MainWindow:Window
             var secureBootEvidence=detail.Evidence.Where(x=>x.SecureBootStatus is not null).ToArray();
             var firewallPostureEvidence=detail.Evidence.Where(x=>x.FirewallPosture is not null).ToArray();
             var processCpuContributorEvidence=detail.Evidence.Where(x=>x.ProcessCpuContributor is not null).Take(1).ToArray();
+            var linkedWerEvidence=detail.Evidence.Where(x=>IsValidWerEvent(x.WerEvent)).ToArray();
+            var werEvents=linkedWerEvidence.Select(x=>x.WerEvent!)
+                .DistinctBy(x=>(x.LogName,x.Provider,x.EventId,x.RecordId,x.AtUtc))
+                .OrderBy(x=>x.AtUtc).ThenBy(x=>x.RecordId).ToArray();
             var regularEvidence=detail.Evidence.Where(x=>x.DeviceHealth is null && x.DiskHealth is null
                 && x.DefenderStatus is null && x.SecureBootStatus is null && x.FirewallPosture is null
-                && x.ProcessCpuContributor is null).ToArray();
+                && x.ProcessCpuContributor is null && !IsValidWerEvent(x.WerEvent)).ToArray();
             DetailText.Text=T("IncidentCodeStatusConfidence",T("IncidentSummary",TechnicalText.Format(detail.Incident.Code,Localization.Culture),detail.Incident.AtUtc.ToLocalTime().ToString("g",Localization.Culture)),TechnicalText.Format(detail.Incident.Code,Localization.Culture),TechnicalText.Format(detail.Incident.State,Localization.Culture),detail.Incident.Confidence)+
                 (detail.Incident.AffectedService is{} service?T("AffectedService",service):string.Empty)+
                 T("LimitedEvidenceSourceValueUTC",scope)+
@@ -674,6 +679,7 @@ public partial class MainWindow:Window
             FirewallPostureEvidenceDetailsText.Text=FormatFirewallPostureTechnicalDetails(firewallPostureEvidence);
             ProcessCpuContributorDetailsExpander.Visibility=processCpuContributorEvidence.Length>0?Visibility.Visible:Visibility.Collapsed;
             ProcessCpuContributorDetailsText.Text=FormatProcessCpuContributorTechnicalDetails(processCpuContributorEvidence);
+            RenderWerEventLinks(werEvents);
             TechnicalDetailsExpander.Visibility=DeveloperFeaturesEnabled?Visibility.Visible:Visibility.Collapsed;
             TechnicalIncidentCodeText.Text=T("TechnicalIncidentIdentifiers",detail.Incident.Id,detail.Incident.Code);
             if (recoveryMatchesIncident)
@@ -701,6 +707,14 @@ public partial class MainWindow:Window
 
     private void HideDeviceHealthDetails()
     {
+        _selectedWerEvent=null;
+        WerEventLinksPanel.Visibility=Visibility.Collapsed;
+        WerEventLinksButtons.Children.Clear();
+        WerEventDetailsExpander.Visibility=Visibility.Collapsed;
+        WerEventDetailsExpander.IsExpanded=false;
+        WerEventSummaryText.Text=string.Empty;
+        WerEventTechnicalDetailsExpander.IsExpanded=false;
+        WerEventTechnicalDetailsText.Text=string.Empty;
         DeviceHealthDetailsExpander.Visibility=Visibility.Collapsed;
         DeviceHealthDetailsText.Text=string.Empty;
         DiskHealthEvidenceDetailsExpander.Visibility=Visibility.Collapsed;
@@ -713,6 +727,83 @@ public partial class MainWindow:Window
         FirewallPostureEvidenceDetailsText.Text=string.Empty;
         ProcessCpuContributorDetailsExpander.Visibility=Visibility.Collapsed;
         ProcessCpuContributorDetailsText.Text=string.Empty;
+    }
+
+    private static bool IsValidWerEvent(ViewWerEvent? value)=>value is not null
+        && value.EventId==1001 && value.RecordId>0 && value.AtUtc!=default
+        && value.AtUtc<=DateTimeOffset.UtcNow
+        && string.Equals(value.LogName,"System",StringComparison.OrdinalIgnoreCase)
+        && string.Equals(value.Provider,"Microsoft-Windows-WER-SystemErrorReporting",StringComparison.OrdinalIgnoreCase)
+        && value.BugCheckParameters is { Count: <=4 };
+
+    private void RenderWerEventLinks(IReadOnlyList<ViewWerEvent> events)
+    {
+        WerEventLinksButtons.Children.Clear();
+        if(events.Count==0)
+        {
+            _selectedWerEvent=null;
+            WerEventLinksPanel.Visibility=Visibility.Collapsed;
+            WerEventDetailsExpander.Visibility=Visibility.Collapsed;
+            WerEventDetailsExpander.IsExpanded=false;
+            WerEventTechnicalDetailsExpander.IsExpanded=false;
+            WerEventSummaryText.Text=string.Empty;
+            WerEventTechnicalDetailsText.Text=string.Empty;
+            return;
+        }
+
+        WerEventLinksPanel.Visibility=Visibility.Visible;
+        foreach(var item in events)
+        {
+            var button=new Button
+            {
+                Content=T("ViewSavedWerEvent",item.AtUtc.ToLocalTime().ToString("g",Localization.Culture)),
+                Tag=item,
+                HorizontalAlignment=HorizontalAlignment.Left,
+                Margin=new Thickness(4,2,4,2),
+                Padding=new Thickness(10,6,10,6)
+            };
+            System.Windows.Automation.AutomationProperties.SetName(button,
+                T("ViewSavedWerEventAutomation",item.AtUtc.ToLocalTime().ToString("g",Localization.Culture)));
+            button.Click+=WerEventLinkClick;
+            WerEventLinksButtons.Children.Add(button);
+        }
+
+        if(_selectedWerEvent is not null && events.Any(item=>SameWerEvent(item,_selectedWerEvent)))
+            RenderSelectedWerEvent();
+        else
+        {
+            _selectedWerEvent=null;
+            WerEventDetailsExpander.Visibility=Visibility.Collapsed;
+            WerEventDetailsExpander.IsExpanded=false;
+            WerEventTechnicalDetailsExpander.IsExpanded=false;
+            WerEventSummaryText.Text=string.Empty;
+            WerEventTechnicalDetailsText.Text=string.Empty;
+        }
+    }
+
+    private static bool SameWerEvent(ViewWerEvent left,ViewWerEvent right)
+        =>left.EventId==right.EventId && left.RecordId==right.RecordId && left.AtUtc==right.AtUtc
+            && string.Equals(left.LogName,right.LogName,StringComparison.OrdinalIgnoreCase)
+            && string.Equals(left.Provider,right.Provider,StringComparison.OrdinalIgnoreCase);
+
+    private void WerEventLinkClick(object sender,RoutedEventArgs e)
+    {
+        if(sender is not Button { Tag: ViewWerEvent item } || !IsValidWerEvent(item))return;
+        _selectedWerEvent=item;
+        RenderSelectedWerEvent();
+        WerEventDetailsExpander.Focus();
+    }
+
+    private void RenderSelectedWerEvent()
+    {
+        if(_selectedWerEvent is not { } item || !IsValidWerEvent(item))return;
+        WerEventDetailsExpander.Visibility=Visibility.Visible;
+        WerEventDetailsExpander.IsExpanded=true;
+        WerEventSummaryText.Text=T("WerEventSavedRecordSummary");
+        WerEventTechnicalDetailsText.Text=T("WerEventTechnicalValues",item.EventId,item.RecordId,item.Provider,
+            item.LogName,item.AtUtc.ToLocalTime().ToString("g",Localization.Culture),
+            item.BugCheckCode is { } code?$"0x{code:X8}":"—",
+            item.DumpFileName??"—",string.Join(", ",item.BugCheckParameters.Select(value=>$"0x{value:X}")));
     }
 
     private string FormatProcessCpuContributorSummary(IReadOnlyList<ViewEvidence> evidence)

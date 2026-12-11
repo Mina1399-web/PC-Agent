@@ -831,6 +831,117 @@ public sealed class DashboardViewTests
     }
 
     [Fact]
+    public async Task Incident_detail_links_each_same_code_WER_record_only_to_its_exact_stored_event()
+    {
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        var saved = Assert.Single(await fixture.Store.ReadIncidentHeadsAsync(default));
+        var now = DateTimeOffset.UtcNow;
+        var firstAt = now.AddMinutes(-11);
+        var secondAt = now.AddMinutes(-4);
+        var first = new EventLogEntryMetadata("System", "Microsoft-Windows-WER-SystemErrorReporting", 4201, 1001,
+            "Error", firstAt, "private-machine")
+        {
+            BugCheckCode = 0xA,
+            CrashDumpFileName = "101226-1200-01.dmp",
+            EventFingerprint = "fingerprint-at-diagnosis"
+        };
+        var second = first with { RecordId = 4202, OccurredAtUtc = secondAt, CrashDumpFileName = null };
+        var storedFirst = first with { EventFingerprint = "fingerprint-at-readback" };
+        var firstEvidence = new DiagnosticEvidence("wer-first", "eventlog.bugcheck", "Windows recorded bugcheck 0xA.",
+            0xA, firstAt) { WerEvent = WerEventEvidenceReference.From(first) };
+        var secondEvidence = new DiagnosticEvidence("wer-second", "eventlog.bugcheck", "Windows recorded bugcheck 0xA.",
+            0xA, secondAt) { WerEvent = WerEventEvidenceReference.From(second) };
+        var diagnosis = saved.LatestDiagnosis with
+        {
+            DiagnosisId = Guid.NewGuid().ToString("N"),
+            ObservedAtUtc = now,
+            ProbableRootCause = new("windows_bugcheck", "Windows recorded a crash report.", null),
+            Evidence = [firstEvidence, secondEvidence]
+        };
+        var snapshot = new IncidentSnapshot(Guid.NewGuid().ToString("N"), saved.IncidentId, now,
+            null, null, null, null, null, new EventLogTelemetry(now, [storedFirst, second], []), [], [firstEvidence, secondEvidence]);
+        var laterSnapshot = new IncidentSnapshot(Guid.NewGuid().ToString("N"), saved.IncidentId, now.AddMinutes(1),
+            null, null, null, null, null, new EventLogTelemetry(now.AddMinutes(1), [], []), [], [firstEvidence, secondEvidence]);
+        await fixture.Store.SaveIncidentBundleAsync(saved with
+        {
+            UpdatedAtUtc = now,
+            LatestDiagnosis = diagnosis,
+            Snapshots = [snapshot, laterSnapshot]
+        }, default);
+
+        var dispatcher = new DashboardDispatcher(fixture.Store, new(), new(), TimeProvider.System);
+        using var reply = JsonDocument.Parse(await dispatcher.DispatchAsync(
+            ViewProtocol.Request("incident", new { incidentId = saved.IncidentId }), default));
+
+        Assert.True(reply.RootElement.GetProperty("ok").GetBoolean());
+        var evidence = reply.RootElement.GetProperty("data").GetProperty("Evidence").EnumerateArray().ToArray();
+        Assert.Equal(2, evidence.Length);
+        var links = evidence.Select(item => item.GetProperty("WerEvent")).ToArray();
+        Assert.Equal(new long[] { 4201, 4202 }, links.Select(item => item.GetProperty("RecordId").GetInt64()).ToArray());
+        Assert.All(links, item =>
+        {
+            Assert.Equal(1001, item.GetProperty("EventId").GetInt32());
+            Assert.Equal("System", item.GetProperty("LogName").GetString());
+            Assert.Equal("Microsoft-Windows-WER-SystemErrorReporting", item.GetProperty("Provider").GetString());
+        });
+        Assert.Equal(firstAt, links[0].GetProperty("AtUtc").GetDateTimeOffset());
+        Assert.Equal(secondAt, links[1].GetProperty("AtUtc").GetDateTimeOffset());
+        Assert.DoesNotContain("private-machine", reply.RootElement.GetRawText(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("record")]
+    [InlineData("machine")]
+    [InlineData("log")]
+    [InlineData("provider")]
+    [InlineData("time")]
+    [InlineData("event")]
+    [InlineData("duplicate")]
+    public async Task Incident_detail_omits_WER_link_for_mismatched_or_ambiguous_stored_identity(string variant)
+    {
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        var saved = Assert.Single(await fixture.Store.ReadIncidentHeadsAsync(default));
+        var now = DateTimeOffset.UtcNow;
+        var at = now.AddMinutes(-2);
+        var expected = new EventLogEntryMetadata("System", "Microsoft-Windows-WER-SystemErrorReporting", 6201, 1001,
+            "Error", at, "synthetic-machine") { BugCheckCode = 0x1A };
+        var mismatched = variant switch
+        {
+            "record" => expected with { RecordId = 6202 },
+            "machine" => expected with { MachineName = "different-machine" },
+            "log" => expected with { LogName = "Application" },
+            "provider" => expected with { Provider = "Other-WER-Provider" },
+            "time" => expected with { OccurredAtUtc = at.AddSeconds(1) },
+            "event" => expected with { EventId = 1002 },
+            _ => expected
+        };
+        IReadOnlyList<EventLogEntryMetadata> stored = variant == "duplicate"
+            ? new[] { expected, expected }
+            : new[] { mismatched };
+        var evidence = new DiagnosticEvidence("wer-identity", "eventlog.bugcheck", "Windows recorded a bugcheck.",
+            0x1A, at) { WerEvent = WerEventEvidenceReference.From(expected) };
+        var diagnosis = saved.LatestDiagnosis with
+        {
+            DiagnosisId = Guid.NewGuid().ToString("N"),
+            ObservedAtUtc = now,
+            ProbableRootCause = new("windows_bugcheck", "Windows recorded a crash report.", null),
+            Evidence = [evidence]
+        };
+        var snapshot = new IncidentSnapshot(Guid.NewGuid().ToString("N"), saved.IncidentId, now,
+            null, null, null, null, null, new EventLogTelemetry(now, stored, []), [], [evidence]);
+        await fixture.Store.SaveIncidentBundleAsync(saved with { UpdatedAtUtc = now, LatestDiagnosis = diagnosis, Snapshots = [snapshot] }, default);
+
+        var dispatcher = new DashboardDispatcher(fixture.Store, new(), new(), TimeProvider.System);
+        using var reply = JsonDocument.Parse(await dispatcher.DispatchAsync(
+            ViewProtocol.Request("incident", new { incidentId = saved.IncidentId }), default));
+
+        Assert.True(reply.RootElement.GetProperty("ok").GetBoolean());
+        var row = Assert.Single(reply.RootElement.GetProperty("data").GetProperty("Evidence").EnumerateArray());
+        Assert.Equal("eventlog", row.GetProperty("Source").GetString());
+        Assert.False(row.TryGetProperty("WerEvent", out _));
+    }
+
+    [Fact]
     public async Task Incident_detail_projects_bounded_device_health_evidence_without_raw_instance_id()
     {
         await using var fixture=await OperatingModeTests.Fixture.Create();

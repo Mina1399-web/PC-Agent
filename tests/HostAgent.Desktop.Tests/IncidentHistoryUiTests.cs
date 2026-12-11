@@ -18,6 +18,110 @@ namespace HostAgent.Desktop.Tests;
 public sealed class IncidentHistoryUiTests
 {
     [Fact]
+    public Task Incident_detail_opens_only_saved_WER_records_with_accessible_localized_links() => StaTest.RunAsync(() =>
+    {
+        var now=DateTimeOffset.UtcNow;
+        var at=now.AddMinutes(-7);
+        var incident=new ViewIncident(Guid.NewGuid().ToString("N"),"Detected","windows_bugcheck",80,"Warning",at,2)
+            {CreatedAtUtc=at,UpdatedAtUtc=now};
+        var other=new ViewIncident(Guid.NewGuid().ToString("N"),"Detected","memory_pressure",70,"Warning",at,1)
+            {CreatedAtUtc=at,UpdatedAtUtc=now};
+        var first=new ViewWerEvent(1001,4201,at,0xA,"101226-1200-01.dmp","System",
+            "Microsoft-Windows-WER-SystemErrorReporting",[0x1234,0x5678]);
+        var second=first with{RecordId=4202,AtUtc=at.AddMinutes(2),DumpFileName=null};
+        ViewIncidentDetail Detail(ViewIncident row,IReadOnlyList<ViewEvidence> evidence)
+            =>new(row,"stop_code_classification_only",evidence,false);
+        var firstDetail=Detail(incident,
+        [
+            new ViewEvidence("eventlog.bugcheck",0xA,at){WerEvent=first},
+            new ViewEvidence("eventlog.bugcheck",0xA,second.AtUtc){WerEvent=second}
+        ]);
+        var otherDetail=Detail(other,[new ViewEvidence("eventlog.bugcheck",0xA,now)
+            {WerEvent=new ViewWerEvent(999,0,default,null,null,"System","Microsoft-Windows-WER-SystemErrorReporting",[])}]);
+        var view=new DashboardSnapshot(now,"Shadow",true,false,null,null,null,[],[],[],null,
+            [incident,other],[],[],[]){SupportsIncidentHistory=true};
+        var loc=TestLocalization.CzechStandard();
+        var investigationRequests=0;
+        var controller=new DashboardController((payload,_)=>
+        {
+            var request=ViewProtocol.Parse(payload);
+            return request.Command switch
+            {
+                "overview"=>ValueTask.FromResult(AdminProtocol.Reply(true,"overview",view)),
+                "history"=>ValueTask.FromResult(AdminProtocol.Reply(true,"history",Array.Empty<ViewMetric>())),
+                "incident-page"=>ValueTask.FromResult(AdminProtocol.Reply(true,"incident-page",new ViewIncidentPage([incident,other],null))),
+                "incident"=>ValueTask.FromResult(AdminProtocol.Reply(true,"incident",
+                    request.Body.GetProperty("incidentId").GetString()==incident.Id?firstDetail:otherDetail)),
+                "investigate"=>CountInvestigation(),
+                _=>ValueTask.FromResult(AdminProtocol.Reply(false,"view_request_rejected",null))
+            };
+        });
+        ValueTask<byte[]> CountInvestigation()
+        {
+            investigationRequests++;
+            return ValueTask.FromResult(AdminProtocol.Reply(false,"view_request_rejected",null));
+        }
+
+        var window=new MainWindow(controller,loc);
+        try
+        {
+            window.Show();
+            Drain();
+            var tabs=Assert.IsAssignableFrom<TabControl>(window.FindName("DashboardTabs"));
+            tabs.SelectedItem=tabs.Items.OfType<TabItem>().Single(tab=>Equals(tab.Tag,DesktopRoute.Events));
+            var grid=Assert.IsAssignableFrom<DataGrid>(window.FindName("IncidentsGrid"));
+            PumpUntil(()=>grid.Items.Count==2);
+            grid.SelectedIndex=0;
+
+            var panel=Assert.IsAssignableFrom<StackPanel>(window.FindName("WerEventLinksPanel"));
+            PumpUntil(()=>panel.Visibility==Visibility.Visible);
+            Assert.True(panel.Visibility==Visibility.Visible,
+                $"WER links were not rendered. Rows={grid.Items.Count}, selected={grid.SelectedItem}, detail={Assert.IsAssignableFrom<TextBox>(window.FindName("DetailText")).Text}");
+            var buttons=Assert.IsAssignableFrom<StackPanel>(window.FindName("WerEventLinksButtons"))
+                .Children.OfType<Button>().ToArray();
+            Assert.Equal(2,buttons.Length);
+            Assert.Contains("Zobrazit uložený záznam",buttons[0].Content.ToString());
+            Assert.Contains("Otevřít jeden uložený záznam",System.Windows.Automation.AutomationProperties.GetName(buttons[0]));
+            buttons[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Drain();
+
+            var details=Assert.IsAssignableFrom<Expander>(window.FindName("WerEventDetailsExpander"));
+            Assert.Equal(Visibility.Visible,details.Visibility);
+            Assert.True(details.IsExpanded);
+            Assert.Equal(loc.Text("WerEventSavedRecordSummary"),
+                Assert.IsAssignableFrom<TextBlock>(window.FindName("WerEventSummaryText")).Text);
+            var technical=Assert.IsAssignableFrom<Expander>(window.FindName("WerEventTechnicalDetailsExpander"));
+            Assert.False(technical.IsExpanded);
+
+            window.Localization.SelectLanguage("en");
+            Drain();
+            buttons=Assert.IsAssignableFrom<StackPanel>(window.FindName("WerEventLinksButtons"))
+                .Children.OfType<Button>().ToArray();
+            Assert.Contains("View saved record",buttons[0].Content.ToString());
+            Assert.True(details.IsExpanded);
+            Assert.False(technical.IsExpanded);
+            technical.IsExpanded=true;
+            Drain();
+            var technicalText=Assert.IsAssignableFrom<TextBlock>(window.FindName("WerEventTechnicalDetailsText")).Text;
+            Assert.Contains("Event ID: 1001",technicalText);
+            Assert.Contains("Record ID: 4202",technicalText);
+            Assert.Contains("Microsoft-Windows-WER-SystemErrorReporting",technicalText);
+            Assert.Contains("Bugcheck code: 0x0000000A",technicalText);
+            Assert.DoesNotContain("synthetic-machine",technicalText);
+            Assert.Equal(0,investigationRequests);
+
+            grid.SelectedIndex=1;
+            Drain();
+            Assert.Equal(Visibility.Collapsed,panel.Visibility);
+            Assert.Equal(Visibility.Collapsed,details.Visibility);
+            Assert.False(details.IsExpanded);
+            Assert.Empty(Assert.IsAssignableFrom<StackPanel>(window.FindName("WerEventLinksButtons")).Children);
+            Assert.Contains("eventlog.bugcheck",Assert.IsAssignableFrom<TextBox>(window.FindName("DetailText")).Text);
+        }
+        finally{window.Close();}
+    });
+
+    [Fact]
     public Task Defender_incident_explains_the_observed_setting_and_keeps_source_details_collapsed() => StaTest.RunAsync(() =>
     {
         var now=DateTimeOffset.UtcNow.AddMinutes(-1);
@@ -729,4 +833,16 @@ public sealed class IncidentHistoryUiTests
     });
 
     private static void Drain() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+
+    private static void PumpUntil(Func<bool> condition)
+    {
+        var deadline=DateTime.UtcNow.AddSeconds(5);
+        while(!condition())
+        {
+            if(DateTime.UtcNow>=deadline)throw new TimeoutException("The expected incident evidence UI did not appear.");
+            var frame=new DispatcherFrame();
+            Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background,new Action(()=>frame.Continue=false));
+            Dispatcher.PushFrame(frame);
+        }
+    }
 }

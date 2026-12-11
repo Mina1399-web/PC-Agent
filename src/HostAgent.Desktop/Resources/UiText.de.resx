@@ -1793,6 +1793,13 @@ Quarantäneordner: {1}</value></data>
   <data name="ProcessesByCpuUsage" xml:space="preserve"><value>Prozesse nach CPU-Auslastung</value></data>
   <data name="ProcessRankingCoverage" xml:space="preserve"><value>Bis zu 10 Prozesse · Messwert für {0} von {1} Zeilen der Stichprobe</value></data>
   <data name="IncidentHistoryIntro" xml:space="preserve"><value>Wählen Sie einen gespeicherten Vorfall aus, um seine Belege zu prüfen.</value></data>
+  <data name="WerEventLinksIntro" xml:space="preserve"><value>Gespeicherte Windows-Absturzberichte, die mit diesem Vorfall verknüpft sind. Bei einer unvollständigen Ereignisprotokoll-Abfrage sind möglicherweise nur einige Einträge verfügbar.</value></data>
+  <data name="ViewSavedWerEvent" xml:space="preserve"><value>Gespeicherten Eintrag vom {0} anzeigen</value></data>
+  <data name="ViewSavedWerEventAutomation" xml:space="preserve"><value>Einen gespeicherten Windows-Absturzbericht vom {0} öffnen</value></data>
+  <data name="WerEventDetails" xml:space="preserve"><value>Gespeicherter Absturzbericht</value></data>
+  <data name="WerEventSavedRecordSummary" xml:space="preserve"><value>Dies ist ein einzelner gespeicherter Windows-Absturzbericht. Er zeigt nicht, ob weitere Einträge fehlen, und identifiziert keinen fehlerhaften Treiber.</value></data>
+  <data name="WerEventTechnicalDetails" xml:space="preserve"><value>Technische Ereignisdetails</value></data>
+  <data name="WerEventTechnicalValues" xml:space="preserve"><value>Ereignis-ID: {0}&#xA;Datensatz-ID: {1}&#xA;Anbieter: {2}&#xA;Protokoll: {3}&#xA;Aufgezeichnet: {4}&#xA;Bugcheck-Code: {5}&#xA;Dump-Datei: {6}&#xA;Parameter: {7}</value></data>
   <data name="IncidentHistoryRefresh" xml:space="preserve"><value>Verlauf aktualisieren</value></data>
   <data name="IncidentHistoryOlder" xml:space="preserve"><value>Ältere Vorfälle laden</value></data>
   <data name="IncidentHistoryCreated" xml:space="preserve"><value>Erstellt (UTC)</value></data>

@@ -1796,6 +1796,13 @@ Quarantine folder: {1}</value></data>
   <data name="ProcessesByCpuUsage" xml:space="preserve"><value>Processes by CPU usage</value></data>
   <data name="ProcessRankingCoverage" xml:space="preserve"><value>Showing up to 10 processes · {0} of {1} sampled rows have this measurement</value></data>
   <data name="IncidentHistoryIntro" xml:space="preserve"><value>Select a saved incident to review its evidence.</value></data>
+  <data name="WerEventLinksIntro" xml:space="preserve"><value>Saved Windows crash records linked to this incident. A partial event read may contain only some records.</value></data>
+  <data name="ViewSavedWerEvent" xml:space="preserve"><value>View saved record from {0}</value></data>
+  <data name="ViewSavedWerEventAutomation" xml:space="preserve"><value>Open one saved Windows crash record from {0}</value></data>
+  <data name="WerEventDetails" xml:space="preserve"><value>Saved crash record</value></data>
+  <data name="WerEventSavedRecordSummary" xml:space="preserve"><value>This is one saved Windows crash record. It does not show whether other records were missed and does not identify a faulty driver.</value></data>
+  <data name="WerEventTechnicalDetails" xml:space="preserve"><value>Technical event details</value></data>
+  <data name="WerEventTechnicalValues" xml:space="preserve"><value>Event ID: {0}&#xA;Record ID: {1}&#xA;Provider: {2}&#xA;Log: {3}&#xA;Recorded: {4}&#xA;Bugcheck code: {5}&#xA;Dump file: {6}&#xA;Parameters: {7}</value></data>
   <data name="IncidentHistoryRefresh" xml:space="preserve"><value>Refresh history</value></data>
   <data name="IncidentHistoryOlder" xml:space="preserve"><value>Load older incidents</value></data>
   <data name="IncidentHistoryCreated" xml:space="preserve"><value>Created (UTC)</value></data>
