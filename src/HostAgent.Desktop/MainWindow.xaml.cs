@@ -621,8 +621,9 @@ public partial class MainWindow:Window
             var diskHealthEvidence=detail.Evidence.Where(x=>x.DiskHealth is not null).ToArray();
             var defenderEvidence=detail.Evidence.Where(x=>x.DefenderStatus is not null).ToArray();
             var secureBootEvidence=detail.Evidence.Where(x=>x.SecureBootStatus is not null).ToArray();
+            var firewallPostureEvidence=detail.Evidence.Where(x=>x.FirewallPosture is not null).ToArray();
             var regularEvidence=detail.Evidence.Where(x=>x.DeviceHealth is null && x.DiskHealth is null
-                && x.DefenderStatus is null && x.SecureBootStatus is null).ToArray();
+                && x.DefenderStatus is null && x.SecureBootStatus is null && x.FirewallPosture is null).ToArray();
             DetailText.Text=T("IncidentCodeStatusConfidence",T("IncidentSummary",TechnicalText.Format(detail.Incident.Code,Localization.Culture),detail.Incident.AtUtc.ToLocalTime().ToString("g",Localization.Culture)),TechnicalText.Format(detail.Incident.Code,Localization.Culture),TechnicalText.Format(detail.Incident.State,Localization.Culture),detail.Incident.Confidence)+
                 (detail.Incident.AffectedService is{} service?T("AffectedService",service):string.Empty)+
                 T("LimitedEvidenceSourceValueUTC",scope)+
@@ -631,6 +632,7 @@ public partial class MainWindow:Window
                 FormatDiskHealthEvidence(diskHealthEvidence)+
                 FormatDefenderEvidence(defenderEvidence)+
                 FormatSecureBootEvidence(secureBootEvidence)+
+                FormatFirewallPostureEvidence(firewallPostureEvidence)+
                 (detail.Truncated?T("AdditionalEvidenceWasOmittedToLimitTheScope"):"")+
                 (detail.Incident.State == "Resolved" ? "\n" + T("IncidentHistoryRecoveryUnverified") : "")+
                 T("ViewingThisInformationDoesNotApproveAnAutomaticRepair");
@@ -665,6 +667,8 @@ public partial class MainWindow:Window
             DefenderEvidenceDetailsText.Text=FormatDefenderTechnicalDetails(defenderEvidence);
             SecureBootEvidenceDetailsExpander.Visibility=secureBootEvidence.Length>0?Visibility.Visible:Visibility.Collapsed;
             SecureBootEvidenceDetailsText.Text=FormatSecureBootTechnicalDetails(secureBootEvidence);
+            FirewallPostureEvidenceDetailsExpander.Visibility=firewallPostureEvidence.Length>0?Visibility.Visible:Visibility.Collapsed;
+            FirewallPostureEvidenceDetailsText.Text=FormatFirewallPostureTechnicalDetails(firewallPostureEvidence);
             TechnicalDetailsExpander.Visibility=DeveloperFeaturesEnabled?Visibility.Visible:Visibility.Collapsed;
             TechnicalIncidentCodeText.Text=T("TechnicalIncidentIdentifiers",detail.Incident.Id,detail.Incident.Code);
             if (recoveryMatchesIncident)
@@ -700,6 +704,8 @@ public partial class MainWindow:Window
         DefenderEvidenceDetailsText.Text=string.Empty;
         SecureBootEvidenceDetailsExpander.Visibility=Visibility.Collapsed;
         SecureBootEvidenceDetailsText.Text=string.Empty;
+        FirewallPostureEvidenceDetailsExpander.Visibility=Visibility.Collapsed;
+        FirewallPostureEvidenceDetailsText.Text=string.Empty;
     }
 
     private string FormatDiskHealthEvidence(IReadOnlyList<ViewEvidence> evidence)
@@ -778,6 +784,82 @@ public partial class MainWindow:Window
         "status_source_missing" or "status_value_missing" or "status_query_failed" or "collector_unavailable" or "read_timeout"
             =>T("SecureBootEvidenceReasonUnavailable"),
         null=>T("SecureBootEvidenceReasonNone"),
+        _=>T("UnknownStatus")
+    };
+
+    private string FormatFirewallPostureEvidence(IReadOnlyList<ViewEvidence> evidence)
+    {
+        if(evidence.Count==0)return string.Empty;
+        var lines=new List<string>{"\n\n"+T("FirewallPostureEvidenceSummaryHeader")};
+        foreach(var item in evidence)
+        {
+            if(item.FirewallPosture is not{} status)continue;
+            lines.Add(T("FirewallPostureEvidenceOff",FormatFirewallProfile(status.Profile)));
+            lines.Add(T("FirewallPostureEvidenceCheckedAt",item.AtUtc.ToLocalTime().ToString("g",Localization.Culture)));
+        }
+        lines.Add(T("FirewallPostureEvidenceImpact"));
+        lines.Add(T("FirewallPostureEvidenceNextStep"));
+        return "\n"+string.Join("\n",lines);
+    }
+
+    private string FormatFirewallPostureTechnicalDetails(IReadOnlyList<ViewEvidence> evidence)
+    {
+        var lines=new List<string>();
+        foreach(var item in evidence)
+        {
+            if(item.FirewallPosture is not{} status)continue;
+            lines.Add(T("FirewallPostureEvidenceTechnicalValues",status.Source,status.Scope,
+                FormatFirewallPostureState(status.State),FormatFirewallPostureReason(status.Reason),
+                status.ActiveProfileMask?.ToString(Localization.Culture)??"—",FormatFirewallProfile(status.Profile),
+                FormatFirewallProfileState(status.ProfileState),FormatFirewallPostureReason(status.ProfileReason),
+                FormatNullableBoolean(status.LocalEnabled),item.AtUtc.ToLocalTime().ToString("g",Localization.Culture)));
+        }
+        return string.Join("\n",lines);
+    }
+
+    private string FormatFirewallProfile(string? profile)=>profile switch
+    {
+        "domain"=>T("FirewallProfileDomain"),
+        "private"=>T("FirewallProfilePrivate"),
+        "public"=>T("FirewallProfilePublic"),
+        _=>T("UnknownStatus")
+    };
+
+    private string FormatFirewallProfileState(string? state)=>state switch
+    {
+        "available"=>T("FirewallPostureStateAvailable"),
+        "unavailable"=>T("FirewallPostureStateUnavailable"),
+        "unknown"=>T("FirewallPostureStateUnknown"),
+        "access_denied"=>T("FirewallPostureStateAccessDenied"),
+        _=>T("UnknownStatus")
+    };
+
+    private string FormatFirewallPostureState(string? state)=>state switch
+    {
+        "available"=>T("FirewallPostureStateAvailable"),
+        "partial"=>T("FirewallPostureStatePartial"),
+        "unknown"=>T("FirewallPostureStateUnknown"),
+        "unavailable"=>T("FirewallPostureStateUnavailable"),
+        "access_denied"=>T("FirewallPostureStateAccessDenied"),
+        "stale"=>T("FirewallPostureStateStale"),
+        _=>T("UnknownStatus")
+    };
+
+    private string FormatFirewallPostureReason(string? reason)=>reason switch
+    {
+        null=>T("FirewallPostureReasonNone"),
+        "waiting_for_sample"=>T("FirewallPostureReasonWaiting"),
+        "sample_expired"=>T("FirewallPostureReasonExpired"),
+        "invalid_sample"=>T("FirewallPostureReasonInvalid"),
+        "profile_read_incomplete"=>T("FirewallPostureReasonProfileIncomplete"),
+        "unknown_profile_bits"=>T("FirewallPostureReasonUnknownProfiles"),
+        "no_active_profiles"=>T("FirewallPostureReasonNoActiveProfiles"),
+        "access_denied"=>T("FirewallPostureReasonAccessDenied"),
+        "service_unavailable"=>T("FirewallPostureReasonServiceUnavailable"),
+        "unsupported_source"=>T("FirewallPostureReasonUnsupported"),
+        "read_timeout"=>T("FirewallPostureReasonTimeout"),
+        "collector_unavailable"=>T("FirewallPostureReasonUnavailable"),
+        "policy_read_failed"=>T("FirewallPostureReasonUnavailable"),
         _=>T("UnknownStatus")
     };
 

@@ -29,6 +29,8 @@ public sealed record DiagnosticEvidence(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SecureBootStatusEvidence? SecureBootStatus { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FirewallPostureEvidence? FirewallPosture { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DiskHealthEvidenceDetail? DiskHealth { get; init; }
 }
 
@@ -80,7 +82,8 @@ public sealed record HostEvidence(
     IReadOnlyList<MetricSample> RecentMetrics,
     DeviceHealthReport? DeviceHealth = null,
     DefenderStatusEvidence? DefenderStatus = null,
-    SecureBootStatusEvidence? SecureBootStatus = null);
+    SecureBootStatusEvidence? SecureBootStatus = null,
+    IReadOnlyList<FirewallPostureEvidence>? FirewallPosture = null);
 
 public sealed record Diagnosis(
     string DiagnosisId,

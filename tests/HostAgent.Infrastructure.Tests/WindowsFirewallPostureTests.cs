@@ -123,6 +123,12 @@ public sealed class WindowsFirewallPostureTests
         Assert.Equal("partial", json.RootElement.GetProperty("data").GetProperty("State").GetString());
         Assert.Equal(3, json.RootElement.GetProperty("data").GetProperty("Profiles").GetArrayLength());
         Assert.Equal("access_denied", json.RootElement.GetProperty("data").GetProperty("Profiles")[1].GetProperty("Reason").GetString());
+        var diagnosticRows = cache.ReadDiagnosticStatus(FixedClock.Now);
+        Assert.Equal(3, diagnosticRows.Count);
+        Assert.Equal("public", diagnosticRows[2].Profile);
+        Assert.False(diagnosticRows[2].LocalEnabled);
+        Assert.Equal("partial", diagnosticRows[2].State);
+        Assert.Equal("profile_read_incomplete", diagnosticRows[2].Reason);
         await using var stream = new MemoryStream();
         await HelperProtocol.WriteFrameAsync(stream, response, default);
         stream.Position = 0;
@@ -141,6 +147,7 @@ public sealed class WindowsFirewallPostureTests
             "available", null, 1, [new("domain", true, "available", null)]), default);
         Assert.Equal("stale", cache.Read(FixedClock.Now).State);
         Assert.Empty(cache.Read(FixedClock.Now).Profiles);
+        Assert.Empty(cache.ReadDiagnosticStatus(FixedClock.Now));
     }
 
     private static LocalFirewallPosture Read(FakePolicy policy) =>

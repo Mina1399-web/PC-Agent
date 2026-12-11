@@ -199,6 +199,105 @@ public sealed class DiagnosticEngineTests
     }
 
     [Fact]
+    public async Task Fresh_explicitly_disabled_active_firewall_profiles_create_profile_scoped_warnings()
+    {
+        var profiles = new[]
+        {
+            new FirewallPostureEvidence(FirewallPostureEvidence.LocalSettingsSource,
+                FirewallPostureEvidence.LocalSettingsScope, "available", null, Now, 0x5,
+                "domain", "available", null, false),
+            new FirewallPostureEvidence(FirewallPostureEvidence.LocalSettingsSource,
+                FirewallPostureEvidence.LocalSettingsScope, "available", null, Now, 0x5,
+                "public", "available", null, false)
+        };
+
+        var diagnoses = await EvaluateAsync(CreateEvidence(firewallPosture: profiles));
+
+        Assert.Equal(2, diagnoses.Count);
+        Assert.Equal(new[] { "firewall_profile_disabled:domain", "firewall_profile_disabled:public" },
+            diagnoses.Select(diagnosis => (string)ReadProperty(diagnosis, "CorrelationKey")!).Order().ToArray());
+        foreach (var diagnosis in diagnoses)
+        {
+            Assert.Equal("Warning", ReadProperty(diagnosis, "Severity")?.ToString());
+            Assert.Equal(100, ReadInt32(diagnosis, "Confidence"));
+            Assert.Equal("firewall_profile_disabled", ReadProperty(ReadProperty(diagnosis, "ProbableRootCause")!, "Code"));
+            Assert.Equal("review_firewall_profile", ReadProperty(ReadProperty(diagnosis, "RecommendedRemediation")!, "RecommendationCode"));
+            var evidence = Assert.Single(Assert.IsAssignableFrom<IEnumerable>(ReadProperty(diagnosis, "Evidence")).Cast<object>());
+            var detail = Assert.IsType<FirewallPostureEvidence>(ReadProperty(evidence, "FirewallPosture"));
+            Assert.False(detail.LocalEnabled);
+            Assert.Equal(FirewallPostureEvidence.LocalSettingsSource, detail.Source);
+            Assert.Equal(FirewallPostureEvidence.LocalSettingsScope, detail.Scope);
+        }
+    }
+
+    [Fact]
+    public async Task Partial_report_can_warn_only_for_an_explicitly_disabled_available_active_profile()
+    {
+        var profiles = new[]
+        {
+            new FirewallPostureEvidence(FirewallPostureEvidence.LocalSettingsSource,
+                FirewallPostureEvidence.LocalSettingsScope, "partial", "profile_read_incomplete", Now, 0x3,
+                "domain", "unavailable", "access_denied", null),
+            new FirewallPostureEvidence(FirewallPostureEvidence.LocalSettingsSource,
+                FirewallPostureEvidence.LocalSettingsScope, "partial", "profile_read_incomplete", Now, 0x3,
+                "private", "available", null, false)
+        };
+
+        var diagnosis = Assert.Single(await EvaluateAsync(CreateEvidence(firewallPosture: profiles)));
+
+        Assert.Equal("firewall_profile_disabled:private", ReadProperty(diagnosis, "CorrelationKey"));
+        var evidence = Assert.Single(Assert.IsAssignableFrom<IEnumerable>(ReadProperty(diagnosis, "Evidence")).Cast<object>());
+        var detail = Assert.IsType<FirewallPostureEvidence>(ReadProperty(evidence, "FirewallPosture"));
+        Assert.Equal("partial", detail.State);
+        Assert.Equal("profile_read_incomplete", detail.Reason);
+        Assert.Equal("private", detail.Profile);
+    }
+
+    [Fact]
+    public async Task Firewall_profile_sample_at_the_fifteen_minute_boundary_is_still_accepted()
+    {
+        var status = new FirewallPostureEvidence(FirewallPostureEvidence.LocalSettingsSource,
+            FirewallPostureEvidence.LocalSettingsScope, "available", null, Now.AddMinutes(-15), 0x2,
+            "private", "available", null, false);
+
+        var diagnosis = Assert.Single(await EvaluateAsync(CreateEvidence(firewallPosture: [status])));
+
+        Assert.Equal("firewall_profile_disabled:private", ReadProperty(diagnosis, "CorrelationKey"));
+    }
+
+    [Fact]
+    public async Task Unknown_failed_stale_future_or_malformed_firewall_posture_never_creates_a_disabled_diagnosis()
+    {
+        FirewallPostureEvidence Row(string profile = "private", string state = "available", string? reason = null,
+            DateTimeOffset? at = null, int? mask = 0x2, string profileState = "available",
+            string? profileReason = null, bool? enabled = false, string source = FirewallPostureEvidence.LocalSettingsSource,
+            string scope = FirewallPostureEvidence.LocalSettingsScope) => new(source, scope, state, reason,
+                at ?? Now, mask, profile, profileState, profileReason, enabled);
+
+        var invalidReports = new IReadOnlyList<FirewallPostureEvidence>[]
+        {
+            [Row(state: "partial", reason: "unknown_profile_bits", mask: 0x82)],
+            [Row(state: "partial", reason: "no_active_profiles", mask: 0)],
+            [Row(state: "unknown", reason: "policy_read_failed")],
+            [Row(state: "unavailable", reason: "access_denied")],
+            [Row(at: Now.AddMinutes(-16))],
+            [Row(at: Now.AddSeconds(1))],
+            [Row(mask: null)],
+            [Row(mask: 0x1)],
+            [Row(profile: "work")],
+            [Row(profileState: "unknown", profileReason: "policy_read_failed", enabled: null)],
+            [Row(enabled: null)],
+            [Row(state: "partial", reason: "profile_read_incomplete", profileState: "unavailable", profileReason: "access_denied", enabled: null)],
+            [Row(source: "unexpected-source")],
+            [Row(scope: "effective_policy")],
+            [Row(state: "partial", reason: "profile_read_incomplete"), Row()]
+        };
+
+        foreach (var sample in invalidReports)
+            Assert.Empty(await EvaluateAsync(CreateEvidence(firewallPosture: sample)));
+    }
+
+    [Fact]
     public async Task Isolated_cpu_spike_is_ignored_even_with_a_dominant_legacy_process()
     {
         var spikeEvidence = CreateEvidence(
@@ -646,7 +745,8 @@ public sealed class DiagnosticEngineTests
         EventLogTelemetry? eventLog = null,
         IReadOnlyList<MetricSample>? recentMetrics = null,
         DefenderStatusEvidence? defenderStatus = null,
-        SecureBootStatusEvidence? secureBootStatus = null)
+        SecureBootStatusEvidence? secureBootStatus = null,
+        IReadOnlyList<FirewallPostureEvidence>? firewallPosture = null)
     {
         var assembly = typeof(CollectorResult<>).Assembly;
         var evidenceType = assembly.GetType("HostAgent.Core.Models.Diagnosis.HostEvidence");
@@ -668,7 +768,8 @@ public sealed class DiagnosticEngineTests
             recentMetrics ?? Array.Empty<MetricSample>(),
             null,
             defenderStatus,
-            secureBootStatus
+            secureBootStatus,
+            firewallPosture
         ]);
         return evidence;
     }

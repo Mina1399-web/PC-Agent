@@ -2100,4 +2100,33 @@ Složka karantény: {1}</value></data>
   <data name="SecureBootEvidenceReasonInvalid" xml:space="preserve"><value>Měření nebylo platné</value></data>
   <data name="SecureBootEvidenceReasonDenied" xml:space="preserve"><value>Windows odepřel přístup k měření</value></data>
   <data name="SecureBootEvidenceReasonUnavailable" xml:space="preserve"><value>Stav zabezpečeného spouštění se nepodařilo načíst</value></data>
+  <data name="DesignFirewallProfileDisabled" xml:space="preserve"><value>Místní nastavení brány firewall je pro síťový profil vypnuté</value></data>
+  <data name="FirewallPostureEvidenceDetails" xml:space="preserve"><value>Podrobnosti měření brány firewall</value></data>
+  <data name="FirewallPostureEvidenceSummaryHeader" xml:space="preserve"><value>Co Windows hlásí o bráně firewall</value></data>
+  <data name="FirewallPostureEvidenceOff" xml:space="preserve"><value>Windows hlásí, že místní nastavení brány firewall je pro síťový profil {0} vypnuté.</value></data>
+  <data name="FirewallPostureEvidenceCheckedAt" xml:space="preserve"><value>Windows tento stav zaznamenal v {0}.</value></data>
+  <data name="FirewallPostureEvidenceImpact" xml:space="preserve"><value>To může snížit místní ochranu brány firewall pro připojení v této síti. Účinná zásada brány firewall se může lišit; toto měření neposuzuje celkové zabezpečení.</value></data>
+  <data name="FirewallPostureEvidenceNextStep" xml:space="preserve"><value>V Zabezpečení Windows otevřete Brána firewall a ochrana sítě a zkontrolujte tento profil. Pokud počítač spravuje organizace, obraťte se na jejího správce. Host Agent nastavení brány firewall nemění.</value></data>
+  <data name="FirewallPostureEvidenceTechnicalValues" xml:space="preserve"><value>Zdroj: {0}; rozsah: {1}; stav měření: {2}; důvod měření: {3}; maska aktivních profilů: {4}; profil: {5}; stav profilu: {6}; důvod profilu: {7}; místní nastavení povoleno: {8}; měřeno: {9}.</value></data>
+  <data name="FirewallProfileDomain" xml:space="preserve"><value>Doménový</value></data>
+  <data name="FirewallProfilePrivate" xml:space="preserve"><value>Privátní</value></data>
+  <data name="FirewallProfilePublic" xml:space="preserve"><value>Veřejný</value></data>
+  <data name="FirewallPostureStateAvailable" xml:space="preserve"><value>Dostupný</value></data>
+  <data name="FirewallPostureStatePartial" xml:space="preserve"><value>Částečný</value></data>
+  <data name="FirewallPostureStateUnknown" xml:space="preserve"><value>Neznámý</value></data>
+  <data name="FirewallPostureStateUnavailable" xml:space="preserve"><value>Nedostupný</value></data>
+  <data name="FirewallPostureStateAccessDenied" xml:space="preserve"><value>Přístup odepřen</value></data>
+  <data name="FirewallPostureStateStale" xml:space="preserve"><value>Zastaralé měření</value></data>
+  <data name="FirewallPostureReasonNone" xml:space="preserve"><value>Další důvod nebyl uveden</value></data>
+  <data name="FirewallPostureReasonWaiting" xml:space="preserve"><value>Čeká se na první měření</value></data>
+  <data name="FirewallPostureReasonExpired" xml:space="preserve"><value>Měření již není aktuální</value></data>
+  <data name="FirewallPostureReasonInvalid" xml:space="preserve"><value>Měření nebylo platné</value></data>
+  <data name="FirewallPostureReasonProfileIncomplete" xml:space="preserve"><value>Nejméně jeden aktivní profil se nepodařilo načíst</value></data>
+  <data name="FirewallPostureReasonUnknownProfiles" xml:space="preserve"><value>Systém nahlásil nerozpoznaný profil</value></data>
+  <data name="FirewallPostureReasonNoActiveProfiles" xml:space="preserve"><value>Windows nenahlásil žádný aktivní síťový profil</value></data>
+  <data name="FirewallPostureReasonAccessDenied" xml:space="preserve"><value>Windows odepřel přístup k nastavení profilu</value></data>
+  <data name="FirewallPostureReasonServiceUnavailable" xml:space="preserve"><value>Služba nastavení brány firewall není dostupná</value></data>
+  <data name="FirewallPostureReasonUnsupported" xml:space="preserve"><value>Tento zdroj nastavení brány firewall není podporovaný</value></data>
+  <data name="FirewallPostureReasonTimeout" xml:space="preserve"><value>Měření překročilo časový limit</value></data>
+  <data name="FirewallPostureReasonUnavailable" xml:space="preserve"><value>Nastavení profilu brány firewall se nepodařilo načíst</value></data>
 </root>

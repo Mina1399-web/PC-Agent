@@ -2100,4 +2100,33 @@ Quarantäneordner: {1}</value></data>
   <data name="SecureBootEvidenceReasonInvalid" xml:space="preserve"><value>Die Messung war ungültig</value></data>
   <data name="SecureBootEvidenceReasonDenied" xml:space="preserve"><value>Windows hat den Zugriff auf die Messung verweigert</value></data>
   <data name="SecureBootEvidenceReasonUnavailable" xml:space="preserve"><value>Der Secure-Boot-Status konnte nicht gelesen werden</value></data>
+  <data name="DesignFirewallProfileDisabled" xml:space="preserve"><value>Die lokale Firewall-Einstellung ist für ein Netzwerkprofil ausgeschaltet</value></data>
+  <data name="FirewallPostureEvidenceDetails" xml:space="preserve"><value>Details zur Firewall-Messung</value></data>
+  <data name="FirewallPostureEvidenceSummaryHeader" xml:space="preserve"><value>Was Windows zur Firewall meldet</value></data>
+  <data name="FirewallPostureEvidenceOff" xml:space="preserve"><value>Windows meldet, dass die lokale Firewall-Einstellung für das Netzwerkprofil „{0}“ ausgeschaltet ist.</value></data>
+  <data name="FirewallPostureEvidenceCheckedAt" xml:space="preserve"><value>Windows hat diesen Status um {0} erfasst.</value></data>
+  <data name="FirewallPostureEvidenceImpact" xml:space="preserve"><value>Das kann den lokalen Firewall-Schutz für Verbindungen in diesem Netzwerk verringern. Die wirksame Firewall-Richtlinie kann abweichen; diese Messung bewertet nicht die Gesamtsicherheit.</value></data>
+  <data name="FirewallPostureEvidenceNextStep" xml:space="preserve"><value>Prüfen Sie dieses Profil in der Windows-Sicherheit unter Firewall- &amp; Netzwerkschutz. Wird dieser Computer verwaltet, wenden Sie sich an die zuständige Administration. Host Agent ändert keine Firewall-Einstellungen.</value></data>
+  <data name="FirewallPostureEvidenceTechnicalValues" xml:space="preserve"><value>Quelle: {0}; Bereich: {1}; Bericht: {2}; Berichtsgrund: {3}; Maske aktiver Profile: {4}; Profil: {5}; Profilstatus: {6}; Profilgrund: {7}; lokale Einstellung aktiviert: {8}; gemessen: {9}.</value></data>
+  <data name="FirewallProfileDomain" xml:space="preserve"><value>Domäne</value></data>
+  <data name="FirewallProfilePrivate" xml:space="preserve"><value>Privat</value></data>
+  <data name="FirewallProfilePublic" xml:space="preserve"><value>Öffentlich</value></data>
+  <data name="FirewallPostureStateAvailable" xml:space="preserve"><value>Verfügbar</value></data>
+  <data name="FirewallPostureStatePartial" xml:space="preserve"><value>Teilweise</value></data>
+  <data name="FirewallPostureStateUnknown" xml:space="preserve"><value>Unbekannt</value></data>
+  <data name="FirewallPostureStateUnavailable" xml:space="preserve"><value>Nicht verfügbar</value></data>
+  <data name="FirewallPostureStateAccessDenied" xml:space="preserve"><value>Zugriff verweigert</value></data>
+  <data name="FirewallPostureStateStale" xml:space="preserve"><value>Veraltete Messung</value></data>
+  <data name="FirewallPostureReasonNone" xml:space="preserve"><value>Kein zusätzlicher Grund gemeldet</value></data>
+  <data name="FirewallPostureReasonWaiting" xml:space="preserve"><value>Warten auf die erste Messung</value></data>
+  <data name="FirewallPostureReasonExpired" xml:space="preserve"><value>Die Messung ist abgelaufen</value></data>
+  <data name="FirewallPostureReasonInvalid" xml:space="preserve"><value>Die Messung war ungültig</value></data>
+  <data name="FirewallPostureReasonProfileIncomplete" xml:space="preserve"><value>Mindestens ein aktives Profil konnte nicht gelesen werden</value></data>
+  <data name="FirewallPostureReasonUnknownProfiles" xml:space="preserve"><value>Das System meldete ein unbekanntes Profil</value></data>
+  <data name="FirewallPostureReasonNoActiveProfiles" xml:space="preserve"><value>Windows meldete keine aktiven Netzwerkprofile</value></data>
+  <data name="FirewallPostureReasonAccessDenied" xml:space="preserve"><value>Windows verweigerte den Zugriff auf die Profileinstellung</value></data>
+  <data name="FirewallPostureReasonServiceUnavailable" xml:space="preserve"><value>Der Firewall-Einstellungsdienst ist nicht verfügbar</value></data>
+  <data name="FirewallPostureReasonUnsupported" xml:space="preserve"><value>Diese Firewall-Einstellungsquelle wird nicht unterstützt</value></data>
+  <data name="FirewallPostureReasonTimeout" xml:space="preserve"><value>Die Messung hat das Zeitlimit überschritten</value></data>
+  <data name="FirewallPostureReasonUnavailable" xml:space="preserve"><value>Die Firewall-Profileinstellung konnte nicht gelesen werden</value></data>
 </root>

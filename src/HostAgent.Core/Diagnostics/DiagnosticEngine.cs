@@ -40,6 +40,7 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
         AddDeviceHealthDiagnoses(evidence, diagnoses);
         AddDefenderDiagnoses(evidence, diagnoses);
         AddSecureBootDiagnoses(evidence, diagnoses);
+        AddFirewallPostureDiagnoses(evidence, diagnoses);
         AddAdaptiveDiagnoses(evidence, diagnoses);
         return ValueTask.FromResult<IReadOnlyList<Diagnosis>>(diagnoses.AsReadOnly());
     }
@@ -761,6 +762,63 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
             new RemediationRecommendation(
                 "review_secure_boot_settings",
                 "Manually review the Secure Boot setting in the computer's firmware settings. Host Agent does not change firmware or boot settings.")));
+    }
+
+    private static void AddFirewallPostureDiagnoses(HostEvidence evidence, ICollection<Diagnosis> diagnoses)
+    {
+        var rows = evidence.FirewallPosture;
+        if (rows is null || rows.Count is < 1 or > 3) return;
+
+        foreach (var row in rows)
+        {
+            var profileFlag = FirewallPostureEvidence.ProfileFlag(row.Profile);
+            if (profileFlag is null
+                || row.Source != FirewallPostureEvidence.LocalSettingsSource
+                || row.Scope != FirewallPostureEvidence.LocalSettingsScope
+                || row.ObservedAtUtc is not { } observedAt
+                || observedAt > evidence.SampledAtUtc
+                || evidence.SampledAtUtc - observedAt > FirewallPostureEvidence.MaximumAge
+                || row.ActiveProfileMask is not { } activeMask
+                || activeMask <= 0
+                || (activeMask & ~FirewallPostureEvidence.KnownProfileMask) != 0
+                || (activeMask & profileFlag.Value) == 0
+                || row.ProfileState != "available"
+                || row.ProfileReason is not null
+                || row.LocalEnabled is not false)
+                continue;
+
+            var reportIsComplete = row.State == "available" && row.Reason is null;
+            var reportHasOnlyAnotherProfileGap = row.State == "partial" && row.Reason == "profile_read_incomplete";
+            if ((!reportIsComplete && !reportHasOnlyAnotherProfileGap)
+                || rows.Count(candidate => candidate.Profile == row.Profile) != 1)
+                continue;
+
+            var displayProfile = row.Profile switch
+            {
+                "domain" => "Domain",
+                "private" => "Private",
+                _ => "Public"
+            };
+            var detail = row with { };
+            diagnoses.Add(CreateDiagnosis(
+                $"firewall_profile_disabled:{row.Profile}",
+                observedAt,
+                DiagnosisSeverity.Warning,
+                100,
+                [Evidence(
+                    $"firewall.profile.{row.Profile}",
+                    $"Windows reports its local firewall setting is off for the {displayProfile} profile. Effective policy may differ.",
+                    null,
+                    observedAt) with { FirewallPosture = detail }],
+                new ProbableRootCause(
+                    "firewall_profile_disabled",
+                    $"Windows reports the local firewall setting is off for the {displayProfile} profile; this does not establish the effective firewall policy.",
+                    row.Profile),
+                [],
+                new RemediationRecommendation(
+                    "review_firewall_profile",
+                    $"Review the {displayProfile} network profile in Windows Security or ask the device administrator. Host Agent does not change firewall settings.")));
+        }
     }
 
     private static bool IsBoundedCode(string? value) => value is { Length: > 0 and <= 64 }

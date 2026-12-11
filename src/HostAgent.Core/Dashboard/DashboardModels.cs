@@ -80,6 +80,8 @@ public sealed record ViewEvidence(string Source, double? Value, DateTimeOffset A
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SecureBootStatusEvidence? SecureBootStatus { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FirewallPostureEvidence? FirewallPosture { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DiskHealthEvidenceDetail? DiskHealth { get; init; }
 }
 public sealed record ViewIncidentDetail(ViewIncident Incident, string ConfidenceScope, IReadOnlyList<ViewEvidence> Evidence, bool Truncated)

@@ -163,6 +163,7 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                             var code when IsCrash(code) => "stop_code_classification_only",
                             "defender_protection_limited" => "direct_observation",
                             "secure_boot_not_enabled" => "direct_observation",
+                            "firewall_profile_disabled" => "direct_observation",
                             "disk_failure_predicted" => "direct_observation",
                             _ => "probable_cause_estimate"
                         },
@@ -172,6 +173,8 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                             DeviceHealth = SafeDeviceHealthEvidence(x.DeviceHealth),
                             DefenderStatus = SafeDefenderStatusEvidence(x.DefenderStatus),
                             SecureBootStatus = SafeSecureBootStatusEvidence(x.SecureBootStatus),
+                            FirewallPosture = SafeFirewallPostureEvidence(x.Source, x.FirewallPosture,
+                                incident.LatestDiagnosis.ProbableRootCause, x.ObservedAtUtc, now),
                             DiskHealth = SafeDiskHealthEvidence(x.DiskHealth,now)
                         }).ToArray(),incident.LatestDiagnosis.Evidence.Count>16)
                     {
@@ -955,11 +958,12 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
     private static string SafeCause(string value)=>value is "cpu_host_saturation" or "cpu_process_saturation" or "memory_pressure" or "disk_capacity"
         or "disk_failure_predicted"
         or "service_stopped" or "service_crash" or "windows_bugcheck" or "bugcheck_irql_not_less_or_equal"
-        or "device_health_problem" or "defender_protection_limited" or "secure_boot_not_enabled"
+        or "device_health_problem" or "defender_protection_limited" or "secure_boot_not_enabled" or "firewall_profile_disabled"
         or "gateway_failure" or "dns_failure" or "internet_connectivity_failure"
         or "gateway_unreachable" or "dns_resolution_failure" or "internet_unreachable" or "network_unavailable"?value:"other_diagnosis";
     private static string SafeSource(string value)=>value=="defender.protection"?"defender.protection":
         value=="secure_boot.status"?"secure_boot_status":
+        value is "firewall.profile.domain" or "firewall.profile.private" or "firewall.profile.public"?value:
         value=="device_health.pnp"?"device_health_summary":
         value=="device_health.pnp.finding"?"device_health_finding":
         value.StartsWith("eventlog",StringComparison.Ordinal)?"eventlog":
@@ -1004,6 +1008,34 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
             || value.ObservedAtUtc is null
             || value.Capable is not true
             || value.Enabled is not false)
+            return null;
+
+        return value with { };
+    }
+
+    private static FirewallPostureEvidence? SafeFirewallPostureEvidence(string evidenceSource,
+        FirewallPostureEvidence? value, ProbableRootCause rootCause, DateTimeOffset evidenceAtUtc,
+        DateTimeOffset nowUtc)
+    {
+        if (value is null
+            || rootCause.Code != "firewall_profile_disabled"
+            || !string.Equals(rootCause.Subject, value.Profile, StringComparison.Ordinal)
+            || !string.Equals(evidenceSource, $"firewall.profile.{value.Profile}", StringComparison.Ordinal)
+            || FirewallPostureEvidence.ProfileFlag(value.Profile) is not { } profileFlag
+            || value.Source != FirewallPostureEvidence.LocalSettingsSource
+            || value.Scope != FirewallPostureEvidence.LocalSettingsScope
+            || value.ObservedAtUtc is not { } atUtc
+            || atUtc != evidenceAtUtc
+            || atUtc > nowUtc
+            || value.ActiveProfileMask is not { } mask
+            || mask <= 0
+            || (mask & ~FirewallPostureEvidence.KnownProfileMask) != 0
+            || (mask & profileFlag) == 0
+            || value.ProfileState != "available"
+            || value.ProfileReason is not null
+            || value.LocalEnabled is not false
+            || !(value.State == "available" && value.Reason is null
+                || value.State == "partial" && value.Reason == "profile_read_incomplete"))
             return null;
 
         return value with { };

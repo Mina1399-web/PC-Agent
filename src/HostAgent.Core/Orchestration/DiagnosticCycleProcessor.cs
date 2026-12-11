@@ -14,12 +14,13 @@ public sealed class DiagnosticCycleProcessor(
     IHostAgentStore store,
     IDeviceHealthEvidenceSource? deviceHealthSource,
     IDefenderStatusEvidenceSource? defenderStatusSource,
-    ISecureBootStatusEvidenceSource? secureBootStatusSource = null) : IDisposable
+    ISecureBootStatusEvidenceSource? secureBootStatusSource = null,
+    IFirewallPostureEvidenceSource? firewallPostureSource = null) : IDisposable
 {
     public DiagnosticCycleProcessor(IHostAgentStore store, IDeviceHealthEvidenceSource? deviceHealthSource)
-        : this(store, deviceHealthSource, null, null) { }
+        : this(store, deviceHealthSource, null, null, null) { }
 
-    public DiagnosticCycleProcessor(IHostAgentStore store) : this(store, null, null, null) { }
+    public DiagnosticCycleProcessor(IHostAgentStore store) : this(store, null, null, null, null) { }
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly BaselineEngine _baseline = new();
@@ -139,6 +140,9 @@ public sealed class DiagnosticCycleProcessor(
             var secureBootStatus = secureBootStatusSource?.ReadDiagnosticStatus(nowUtc);
             if (IsCurrentSecureBootStatusSample(secureBootStatus, nowUtc, out var secureBootStatusAt))
                 timestamps.Add(secureBootStatusAt);
+            var firewallPosture = firewallPostureSource?.ReadDiagnosticStatus(nowUtc) ?? [];
+            if (IsCurrentFirewallPostureSample(firewallPosture, nowUtc, out var firewallPostureAt))
+                timestamps.Add(firewallPostureAt);
             if (timestamps.Count == 0) return [];
             var observedAt = timestamps.Max();
             // Current and adaptive conclusions must stop when a newer read failed.
@@ -152,7 +156,7 @@ public sealed class DiagnosticCycleProcessor(
             var evidence = new HostEvidence(observedAt, system, cpu, disk, services, network, events, currentAssessments,
                 cpu?.CpuUsagePercent is >= 0 and <= 100 && samples.LastOrDefault()?.SampledAtUtc == cpuAt
                     ? samples.Where(sample => sample.SampledAtUtc >= observedAt.AddMinutes(-5)).ToArray() : [], deviceHealth,
-                defenderStatus, secureBootStatus);
+                defenderStatus, secureBootStatus, firewallPosture);
             var diagnoses = await new DiagnosticEngine().EvaluateAsync(evidence, cancellationToken);
             var incidents = new IncidentEngine();
             incidents.Restore(await store.ReadIncidentHeadsAsync(cancellationToken));
@@ -221,6 +225,22 @@ public sealed class DiagnosticCycleProcessor(
             return false;
 
         sampledAtUtc = atUtc;
+        return true;
+    }
+
+    private static bool IsCurrentFirewallPostureSample(IReadOnlyList<FirewallPostureEvidence> rows,
+        DateTimeOffset nowUtc, out DateTimeOffset sampledAtUtc)
+    {
+        sampledAtUtc = default;
+        var sample = rows.FirstOrDefault(row => row.Source == FirewallPostureEvidence.LocalSettingsSource
+            && row.Scope == FirewallPostureEvidence.LocalSettingsScope
+            && (row.State == "available" && row.Reason is null
+                || row.State == "partial" && row.Reason == "profile_read_incomplete")
+            && row.ObservedAtUtc is { } atUtc
+            && atUtc <= nowUtc
+            && nowUtc - atUtc <= FirewallPostureEvidence.MaximumAge);
+        if (sample?.ObservedAtUtc is not { } currentAt) return false;
+        sampledAtUtc = currentAt;
         return true;
     }
 

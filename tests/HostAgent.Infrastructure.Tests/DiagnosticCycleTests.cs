@@ -8,7 +8,9 @@ using HostAgent.Core.Models.Storage;
 using HostAgent.Core.Models.Telemetry;
 using HostAgent.Core.Models.Security;
 using HostAgent.Core.Orchestration;
+using HostAgent.Infrastructure.Collectors;
 using HostAgent.Infrastructure.Storage;
+using HostAgent.Service;
 using Xunit;
 
 namespace HostAgent.Infrastructure.Tests;
@@ -193,6 +195,51 @@ public sealed class DiagnosticCycleTests
         source.Status = source.Status with { ObservedAtUtc = Now.AddSeconds(1) };
         Assert.Empty(await processor.ProcessAsync(Now, CancellationToken.None));
         Assert.Empty(await store.ReadIncidentsAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Cached_firewall_profile_warning_round_trips_and_later_enabled_sample_does_not_auto_resolve()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "HostAgentTests", Guid.NewGuid().ToString("N"), "firewall-roundtrip.db");
+        var cache = new FirewallPostureCache();
+        cache.Publish(new(WindowsFirewallPostureReader.Source, Now, "local_settings", "partial",
+            "profile_read_incomplete", 0x3,
+            [new("domain", false, "available", null), new("private", null, "unavailable", "access_denied")]),
+            CancellationToken.None);
+        string incidentId;
+
+        await using (var store = new SqliteHostAgentStore(path))
+        {
+            using var processor = new DiagnosticCycleProcessor(store, null, null, null, cache);
+            var incident = Assert.Single(await processor.ProcessAsync(Now, CancellationToken.None));
+            incidentId = incident.IncidentId;
+            Assert.Equal("firewall_profile_disabled:domain", incident.CorrelationKey);
+            Assert.Equal("review_firewall_profile", incident.LatestDiagnosis.RecommendedRemediation.RecommendationCode);
+            var evidence = Assert.Single(incident.LatestDiagnosis.Evidence, item => item.FirewallPosture is not null);
+            Assert.Equal("firewall.profile.domain", evidence.Source);
+            Assert.Equal("partial", evidence.FirewallPosture!.State);
+            Assert.Equal("profile_read_incomplete", evidence.FirewallPosture.Reason);
+            Assert.Equal("domain", evidence.FirewallPosture.Profile);
+            Assert.False(evidence.FirewallPosture.LocalEnabled);
+
+            var duplicate = Assert.Single(await processor.ProcessAsync(Now.AddSeconds(30), CancellationToken.None));
+            Assert.Equal(incidentId, duplicate.IncidentId);
+            Assert.Single(await store.ReadIncidentHeadsAsync(CancellationToken.None));
+
+            cache.Publish(new(WindowsFirewallPostureReader.Source, Now.AddMinutes(1), "local_settings", "available",
+                null, 0x1, [new("domain", true, "available", null)]), CancellationToken.None);
+            Assert.Empty(await processor.ProcessAsync(Now.AddMinutes(1), CancellationToken.None));
+            var stillOpen = Assert.IsType<Incident>(await store.ReadIncidentAsync(incidentId, CancellationToken.None));
+            Assert.Equal(IncidentLifecycleState.Detected, stillOpen.State);
+        }
+
+        await using var reopened = new SqliteHostAgentStore(path);
+        var persisted = Assert.IsType<Incident>(await reopened.ReadIncidentAsync(incidentId, CancellationToken.None));
+        var savedEvidence = Assert.Single(persisted.LatestDiagnosis.Evidence, item => item.FirewallPosture is not null);
+        Assert.Equal(FirewallPostureEvidence.LocalSettingsSource, savedEvidence.FirewallPosture!.Source);
+        Assert.Equal("domain", savedEvidence.FirewallPosture.Profile);
+        Assert.Equal(Now, savedEvidence.FirewallPosture.ObservedAtUtc);
+        Assert.False(savedEvidence.FirewallPosture.LocalEnabled);
     }
 
     [Fact]
