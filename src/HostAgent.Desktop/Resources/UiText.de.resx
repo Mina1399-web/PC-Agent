@@ -1856,6 +1856,9 @@ Quarantäneordner: {1}</value></data>
   <data name="DefenderStatusPassive" xml:space="preserve"><value>Passiver Modus</value></data>
   <data name="DefenderStatusDisabled" xml:space="preserve"><value>Die Defender-Antimalware-Engine ist nicht aktiviert</value></data>
   <data name="DefenderStatusPartial" xml:space="preserve"><value>Schutzstatus ist unvollständig</value></data>
+  <data name="DefenderEvidenceStateAvailable" xml:space="preserve"><value>Vollständige Statusabfrage</value></data>
+  <data name="DefenderEvidenceModeSideBySidePassive" xml:space="preserve"><value>Paralleler passiver Modus</value></data>
+  <data name="DefenderEvidenceModeEdrBlock" xml:space="preserve"><value>EDR-Blockmodus</value></data>
   <data name="DefenderStatusAccessDenied" xml:space="preserve"><value>Zugriff auf Defender-Status verweigert</value></data>
   <data name="DefenderStatusStale" xml:space="preserve"><value>Defender-Status ist veraltet</value></data>
   <data name="DefenderStatusUnavailable" xml:space="preserve"><value>Defender-Status nicht verfügbar</value></data>
@@ -2050,4 +2053,17 @@ Quarantäneordner: {1}</value></data>
   <data name="OrbitOpenServices" xml:space="preserve"><value>Dienste öffnen</value></data>
   <data name="OrbitOpenStorageInventory" xml:space="preserve"><value>Laufwerksübersicht öffnen</value></data>
   <data name="OrbitOpenWindowsEvents" xml:space="preserve"><value>Windows-Ereignisprotokoll öffnen</value></data>
+  <data name="ConfidenceRefersToDirectObservation" xml:space="preserve"><value>Die Sicherheit beschreibt, was Windows gemeldet hat. Sie beweist weder eine Ursache des Vorfalls noch bewertet sie den Gesamtschutz.</value></data>
+  <data name="DesignDefenderProtectionLimited" xml:space="preserve"><value>Microsoft Defender meldet eine deaktivierte Schutzeinstellung</value></data>
+  <data name="DefenderEvidenceSummaryHeader" xml:space="preserve"><value>Meldung von Microsoft Defender</value></data>
+  <data name="DefenderRealTimeProtectionOff" xml:space="preserve"><value>Der Echtzeitschutz ist deaktiviert.</value></data>
+  <data name="DefenderOnAccessProtectionOff" xml:space="preserve"><value>Der Zugriffsschutz ist deaktiviert.</value></data>
+  <data name="DefenderEvidenceCheckedAt" xml:space="preserve"><value>Windows hat diesen Zustand zuletzt um {0} gemeldet.</value></data>
+  <data name="DefenderEvidenceNextStep" xml:space="preserve"><value>Öffnen Sie Windows-Sicherheit und prüfen Sie „Viren- &amp; Bedrohungsschutz“. Host Agent hat keine Sicherheitseinstellung geändert.</value></data>
+  <data name="DefenderEvidenceImpact" xml:space="preserve"><value>Diese Einstellung kann den Schutz durch Microsoft Defender verringern. Diese Prüfung kann nicht feststellen, ob der Computer anderweitig geschützt ist.</value></data>
+  <data name="DefenderEvidenceScopeLimit" xml:space="preserve"><value>Diese Prüfung betrifft nur Microsoft Defender. Andere Antivirenprogramme und der Gesamtschutz werden nicht bewertet.</value></data>
+  <data name="DefenderEvidenceDetails" xml:space="preserve"><value>Details zum Defender-Status</value></data>
+  <data name="DefenderEvidenceTechnicalValues" xml:space="preserve"><value>Quelle: {0}; Status: {1}; Grund: {2}; Modus: {3}; Dienst aktiviert: {4}; Echtzeitschutz aktiviert: {5}; Zugriffsschutz aktiviert: {6}; erfasst: {7}.</value></data>
+  <data name="DefenderValueEnabled" xml:space="preserve"><value>Ja</value></data>
+  <data name="DefenderValueDisabled" xml:space="preserve"><value>Nein</value></data>
 </root>

@@ -95,6 +95,7 @@ builder.Services.AddSingleton<IDeviceHealthEvidenceSource>(services => services.
 builder.Services.AddHostedService<DeviceHealthWorker>();
 builder.Services.AddSingleton<WindowsDefenderStatusReader>();
 builder.Services.AddSingleton<DefenderStatusCache>();
+builder.Services.AddSingleton<IDefenderStatusEvidenceSource>(services => services.GetRequiredService<DefenderStatusCache>());
 builder.Services.AddHostedService<DefenderStatusWorker>();
 builder.Services.AddSingleton<WindowsFirewallPostureReader>();
 builder.Services.AddSingleton<FirewallPostureCache>();

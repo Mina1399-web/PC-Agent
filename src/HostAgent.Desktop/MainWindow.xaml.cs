@@ -603,14 +603,21 @@ public partial class MainWindow:Window
             if(SelectedEventIncident is null){HideDeviceHealthDetails();TechnicalDetailsExpander.Visibility=Visibility.Collapsed;DetailText.Text=T("SelectAnIncidentToViewTheAvailableCodesTimesAndNumericEvidence");return;}
             var detail=_selectedDetail;
             if(detail is null){HideDeviceHealthDetails();TechnicalDetailsExpander.Visibility=Visibility.Collapsed;DetailText.Text=T("DetailsAreUnavailable");return;}
-            var scope=detail.ConfidenceScope=="stop_code_classification_only"?T("ConfidenceRefersToTheStopCodeClassificationItDoesNotIdentifyAFaultyD"):T("ConfidenceIsAnEstimateOfTheLikelyCauseNotAGuaranteeOfTheCorrectRepai");
+            var scope=detail.ConfidenceScope switch
+            {
+                "stop_code_classification_only"=>T("ConfidenceRefersToTheStopCodeClassificationItDoesNotIdentifyAFaultyD"),
+                "direct_observation"=>T("ConfidenceRefersToDirectObservation"),
+                _=>T("ConfidenceIsAnEstimateOfTheLikelyCauseNotAGuaranteeOfTheCorrectRepai")
+            };
             var deviceEvidence=detail.Evidence.Where(x=>x.DeviceHealth is not null).ToArray();
-            var regularEvidence=detail.Evidence.Where(x=>x.DeviceHealth is null).ToArray();
+            var defenderEvidence=detail.Evidence.Where(x=>x.DefenderStatus is not null).ToArray();
+            var regularEvidence=detail.Evidence.Where(x=>x.DeviceHealth is null && x.DefenderStatus is null).ToArray();
             DetailText.Text=T("IncidentCodeStatusConfidence",T("IncidentSummary",TechnicalText.Format(detail.Incident.Code,Localization.Culture),detail.Incident.AtUtc.ToLocalTime().ToString("g",Localization.Culture)),TechnicalText.Format(detail.Incident.Code,Localization.Culture),TechnicalText.Format(detail.Incident.State,Localization.Culture),detail.Incident.Confidence)+
                 (detail.Incident.AffectedService is{} service?T("AffectedService",service):string.Empty)+
                 T("LimitedEvidenceSourceValueUTC",scope)+
                 string.Join("\n",regularEvidence.Select(x=>T("EvidenceValues",x.Source,x.Value?.ToString(Localization.Culture)??"—",x.AtUtc)))+
                 FormatDeviceHealthEvidence(deviceEvidence)+
+                FormatDefenderEvidence(defenderEvidence)+
                 (detail.Truncated?T("AdditionalEvidenceWasOmittedToLimitTheScope"):"")+
                 (detail.Incident.State == "Resolved" ? "\n" + T("IncidentHistoryRecoveryUnverified") : "")+
                 T("ViewingThisInformationDoesNotApproveAnAutomaticRepair");
@@ -625,6 +632,8 @@ public partial class MainWindow:Window
             }
             DeviceHealthDetailsExpander.Visibility=deviceEvidence.Length>0?Visibility.Visible:Visibility.Collapsed;
             DeviceHealthDetailsText.Text=FormatDeviceHealthTechnicalDetails(deviceEvidence);
+            DefenderEvidenceDetailsExpander.Visibility=defenderEvidence.Length>0?Visibility.Visible:Visibility.Collapsed;
+            DefenderEvidenceDetailsText.Text=FormatDefenderTechnicalDetails(defenderEvidence);
             TechnicalDetailsExpander.Visibility=DeveloperFeaturesEnabled?Visibility.Visible:Visibility.Collapsed;
             TechnicalIncidentCodeText.Text=T("TechnicalIncidentIdentifiers",detail.Incident.Id,detail.Incident.Code);
             if (recoveryMatchesIncident)
@@ -640,7 +649,84 @@ public partial class MainWindow:Window
     {
         DeviceHealthDetailsExpander.Visibility=Visibility.Collapsed;
         DeviceHealthDetailsText.Text=string.Empty;
+        DefenderEvidenceDetailsExpander.Visibility=Visibility.Collapsed;
+        DefenderEvidenceDetailsText.Text=string.Empty;
     }
+
+    private string FormatDefenderEvidence(IReadOnlyList<ViewEvidence> evidence)
+    {
+        if(evidence.Count==0)return string.Empty;
+        var lines=new List<string>{"\n\n"+T("DefenderEvidenceSummaryHeader")};
+        foreach(var item in evidence)
+        {
+            if(item.DefenderStatus is not{} status)continue;
+            if(status.RealTimeProtectionEnabled is false)
+                lines.Add(T("DefenderRealTimeProtectionOff"));
+            if(status.OnAccessProtectionEnabled is false)
+                lines.Add(T("DefenderOnAccessProtectionOff"));
+            lines.Add(T("DefenderEvidenceCheckedAt",item.AtUtc.ToLocalTime().ToString("g",Localization.Culture)));
+        }
+        lines.Add(T("DefenderEvidenceNextStep"));
+        lines.Add(T("DefenderEvidenceImpact"));
+        lines.Add(T("DefenderEvidenceScopeLimit"));
+        return "\n"+string.Join("\n",lines);
+    }
+
+    private string FormatDefenderTechnicalDetails(IReadOnlyList<ViewEvidence> evidence)
+    {
+        var lines=new List<string>();
+        foreach(var item in evidence)
+        {
+            if(item.DefenderStatus is not{} status)continue;
+            lines.Add(T("DefenderEvidenceTechnicalValues",status.Source,FormatDefenderEvidenceState(status.State),
+                FormatDefenderEvidenceReason(status.Reason),FormatDefenderEvidenceMode(status.RunningMode),
+                FormatNullableBoolean(status.AntimalwareServiceEnabled),
+                FormatNullableBoolean(status.RealTimeProtectionEnabled),FormatNullableBoolean(status.OnAccessProtectionEnabled),
+                item.AtUtc.ToLocalTime().ToString("g",Localization.Culture)));
+        }
+        return string.Join("\n",lines);
+    }
+
+    private string FormatDefenderEvidenceState(string? state)=>state switch
+    {
+        "available"=>T("DefenderEvidenceStateAvailable"),
+        "partial"=>T("DefenderStatusPartial"),
+        "disabled"=>T("DefenderStatusDisabled"),
+        "unavailable"=>T("DefenderStatusUnavailable"),
+        "stale"=>T("DefenderStatusStale"),
+        "access_denied"=>T("DefenderStatusAccessDenied"),
+        _=>T("UnknownStatus")
+    };
+
+    private string FormatDefenderEvidenceReason(string? reason)=>reason switch
+    {
+        "protection_not_enabled"=>T("DefenderReasonProtectionNotEnabled"),
+        "status_fields_missing_or_invalid"=>T("DefenderReasonFieldsInvalid"),
+        "access_denied"=>T("DefenderReasonAccessDenied"),
+        "sample_expired"=>T("DefenderReasonSampleExpired"),
+        "invalid_sample"=>T("DefenderReasonInvalidSample"),
+        "waiting_for_sample"=>T("DefenderReasonWaitingForSample"),
+        "read_timeout"=>T("DefenderReasonReadTimeout"),
+        "status_source_missing" or "service_unavailable" or "ambiguous_status_instances" or "status_query_failed"
+            =>T("DefenderReasonUnavailable"),
+        _=>T("UnknownStatus")
+    };
+
+    private string FormatDefenderEvidenceMode(string? mode)=>mode switch
+    {
+        "active"=>T("DefenderStatusActive"),
+        "passive"=>T("DefenderStatusPassive"),
+        "side_by_side_passive"=>T("DefenderEvidenceModeSideBySidePassive"),
+        "edr_block"=>T("DefenderEvidenceModeEdrBlock"),
+        _=>T("UnknownStatus")
+    };
+
+    private string FormatNullableBoolean(bool? value)=>value switch
+    {
+        true=>T("DefenderValueEnabled"),
+        false=>T("DefenderValueDisabled"),
+        _=>T("UnknownStatus")
+    };
 
     private string FormatDeviceHealthEvidence(IReadOnlyList<ViewEvidence> evidence)
     {

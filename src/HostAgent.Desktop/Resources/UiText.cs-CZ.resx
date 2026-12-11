@@ -1856,6 +1856,9 @@ Složka karantény: {1}</value></data>
   <data name="DefenderStatusPassive" xml:space="preserve"><value>Pasivní režim</value></data>
   <data name="DefenderStatusDisabled" xml:space="preserve"><value>Antimalwarový modul Defenderu není zapnutý</value></data>
   <data name="DefenderStatusPartial" xml:space="preserve"><value>Stav ochrany je neúplný</value></data>
+  <data name="DefenderEvidenceStateAvailable" xml:space="preserve"><value>Úplný odečet stavu</value></data>
+  <data name="DefenderEvidenceModeSideBySidePassive" xml:space="preserve"><value>Souběžný pasivní režim</value></data>
+  <data name="DefenderEvidenceModeEdrBlock" xml:space="preserve"><value>Režim blokování EDR</value></data>
   <data name="DefenderStatusAccessDenied" xml:space="preserve"><value>Přístup ke stavu Defenderu byl odepřen</value></data>
   <data name="DefenderStatusStale" xml:space="preserve"><value>Stav Defenderu je zastaralý</value></data>
   <data name="DefenderStatusUnavailable" xml:space="preserve"><value>Stav Defenderu není dostupný</value></data>
@@ -2050,4 +2053,17 @@ Složka karantény: {1}</value></data>
   <data name="OrbitOpenServices" xml:space="preserve"><value>Otevřít služby</value></data>
   <data name="OrbitOpenStorageInventory" xml:space="preserve"><value>Otevřít přehled disků</value></data>
   <data name="OrbitOpenWindowsEvents" xml:space="preserve"><value>Otevřít protokol událostí Windows</value></data>
+  <data name="ConfidenceRefersToDirectObservation" xml:space="preserve"><value>Jistota popisuje, co nahlásil Windows; nepotvrzuje, že to způsobilo událost, ani nehodnotí celkovou ochranu.</value></data>
+  <data name="DesignDefenderProtectionLimited" xml:space="preserve"><value>Microsoft Defender hlásí vypnuté nastavení ochrany</value></data>
+  <data name="DefenderEvidenceSummaryHeader" xml:space="preserve"><value>Co nahlásil Microsoft Defender</value></data>
+  <data name="DefenderRealTimeProtectionOff" xml:space="preserve"><value>Ochrana v reálném čase je vypnutá.</value></data>
+  <data name="DefenderOnAccessProtectionOff" xml:space="preserve"><value>Ochrana při přístupu k souborům je vypnutá.</value></data>
+  <data name="DefenderEvidenceCheckedAt" xml:space="preserve"><value>Windows tento stav naposledy zaznamenal v {0}.</value></data>
+  <data name="DefenderEvidenceNextStep" xml:space="preserve"><value>Otevřete Zabezpečení Windows a zkontrolujte Ochranu před viry a hrozbami. Host Agent žádné nastavení zabezpečení nezměnil.</value></data>
+  <data name="DefenderEvidenceImpact" xml:space="preserve"><value>Vypnuté nastavení může snížit ochranu Microsoft Defenderem. Tato kontrola nedokáže určit, zda počítač chrání něco jiného.</value></data>
+  <data name="DefenderEvidenceScopeLimit" xml:space="preserve"><value>Kontrola se týká pouze Microsoft Defenderu. Nehodnotí jiný antivirus ani celkovou ochranu počítače.</value></data>
+  <data name="DefenderEvidenceDetails" xml:space="preserve"><value>Podrobnosti stavu Defenderu</value></data>
+  <data name="DefenderEvidenceTechnicalValues" xml:space="preserve"><value>Zdroj: {0}; stav: {1}; důvod: {2}; režim: {3}; služba povolena: {4}; ochrana v reálném čase: {5}; ochrana při přístupu: {6}; zjištěno: {7}.</value></data>
+  <data name="DefenderValueEnabled" xml:space="preserve"><value>Ano</value></data>
+  <data name="DefenderValueDisabled" xml:space="preserve"><value>Ne</value></data>
 </root>

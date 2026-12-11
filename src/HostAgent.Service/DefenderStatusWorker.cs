@@ -1,16 +1,26 @@
 using HostAgent.Core.Dashboard;
+using HostAgent.Core.Contracts;
 using HostAgent.Infrastructure.Collectors;
+using HostAgent.Core.Models.Security;
 using Microsoft.Extensions.Hosting;
 
 namespace HostAgent.Service;
 
-public sealed class DefenderStatusCache
+public sealed class DefenderStatusCache : IDefenderStatusEvidenceSource
 {
-    public static readonly TimeSpan MaximumAge = TimeSpan.FromMinutes(15);
+    public static readonly TimeSpan MaximumAge = DefenderStatusEvidence.MaximumAge;
     private ViewDefenderStatus? latest;
 
     public ViewDefenderStatus Read(DateTimeOffset now) => At(Volatile.Read(ref latest), now)
         ?? new(WindowsDefenderStatusReader.Source, "unavailable", null, "waiting_for_sample", null, null, null, null);
+
+    public DefenderStatusEvidence ReadDiagnosticStatus(DateTimeOffset now)
+    {
+        var value = Read(now);
+        return new DefenderStatusEvidence(value.Source, value.State, value.ObservedAtUtc, value.Reason,
+            value.RunningMode, value.AntimalwareServiceEnabled, value.RealTimeProtectionEnabled,
+            value.OnAccessProtectionEnabled);
+    }
 
     public void Publish(DefenderStatus report, CancellationToken token)
     {

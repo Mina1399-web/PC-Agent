@@ -1859,6 +1859,9 @@ Quarantine folder: {1}</value></data>
   <data name="DefenderStatusPassive" xml:space="preserve"><value>Passive mode</value></data>
   <data name="DefenderStatusDisabled" xml:space="preserve"><value>Defender antimalware engine is not enabled</value></data>
   <data name="DefenderStatusPartial" xml:space="preserve"><value>Protection status is partial</value></data>
+  <data name="DefenderEvidenceStateAvailable" xml:space="preserve"><value>Complete status reading</value></data>
+  <data name="DefenderEvidenceModeSideBySidePassive" xml:space="preserve"><value>Side-by-side passive mode</value></data>
+  <data name="DefenderEvidenceModeEdrBlock" xml:space="preserve"><value>EDR block mode</value></data>
   <data name="DefenderStatusAccessDenied" xml:space="preserve"><value>Defender status access denied</value></data>
   <data name="DefenderStatusStale" xml:space="preserve"><value>Defender status is stale</value></data>
   <data name="DefenderStatusUnavailable" xml:space="preserve"><value>Defender status unavailable</value></data>
@@ -2053,4 +2056,17 @@ Quarantine folder: {1}</value></data>
   <data name="OrbitOpenServices" xml:space="preserve"><value>Open services</value></data>
   <data name="OrbitOpenStorageInventory" xml:space="preserve"><value>Open disk inventory</value></data>
   <data name="OrbitOpenWindowsEvents" xml:space="preserve"><value>Open Windows event log</value></data>
+  <data name="ConfidenceRefersToDirectObservation" xml:space="preserve"><value>Confidence describes what Windows reported; it does not prove that this caused the incident or assess overall protection.</value></data>
+  <data name="DesignDefenderProtectionLimited" xml:space="preserve"><value>Microsoft Defender reports a protection setting is off</value></data>
+  <data name="DefenderEvidenceSummaryHeader" xml:space="preserve"><value>What Microsoft Defender reported</value></data>
+  <data name="DefenderRealTimeProtectionOff" xml:space="preserve"><value>Real-time protection is turned off.</value></data>
+  <data name="DefenderOnAccessProtectionOff" xml:space="preserve"><value>On-access protection is turned off.</value></data>
+  <data name="DefenderEvidenceCheckedAt" xml:space="preserve"><value>Windows last reported this at {0}.</value></data>
+  <data name="DefenderEvidenceNextStep" xml:space="preserve"><value>Open Windows Security and review Virus &amp; threat protection. Host Agent has not changed any security setting.</value></data>
+  <data name="DefenderEvidenceImpact" xml:space="preserve"><value>This setting can reduce Microsoft Defender's protection. This check cannot tell whether the computer is otherwise protected.</value></data>
+  <data name="DefenderEvidenceScopeLimit" xml:space="preserve"><value>This check covers Microsoft Defender only; it does not assess other antivirus software or overall protection.</value></data>
+  <data name="DefenderEvidenceDetails" xml:space="preserve"><value>Defender status details</value></data>
+  <data name="DefenderEvidenceTechnicalValues" xml:space="preserve"><value>Source: {0}; state: {1}; reason: {2}; mode: {3}; service enabled: {4}; real-time protection enabled: {5}; on-access protection enabled: {6}; observed: {7}.</value></data>
+  <data name="DefenderValueEnabled" xml:space="preserve"><value>Yes</value></data>
+  <data name="DefenderValueDisabled" xml:space="preserve"><value>No</value></data>
 </root>

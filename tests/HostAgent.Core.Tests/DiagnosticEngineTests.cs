@@ -2,6 +2,7 @@ using System.Collections;
 using System.Reflection;
 using System.Text.Json;
 using HostAgent.Core.Models.Telemetry;
+using HostAgent.Core.Models.Security;
 using Xunit;
 
 namespace HostAgent.Core.Tests;
@@ -10,6 +11,66 @@ public sealed class DiagnosticEngineTests
 {
     private static readonly DateTimeOffset Now =
         new(2026, 10, 6, 12, 0, 0, TimeSpan.Zero);
+
+    [Theory]
+    [InlineData(false, true, "real-time")]
+    [InlineData(true, false, "on-access")]
+    [InlineData(false, false, "real-time")]
+    public async Task Current_active_Defender_partial_with_an_explicit_false_flag_creates_direct_observation(
+        bool realTime, bool onAccess, string expectedFlag)
+    {
+        var status = new DefenderStatusEvidence(DefenderStatusEvidence.WindowsWmiSource, "partial", Now,
+            "protection_not_enabled", "active", true, realTime, onAccess);
+
+        var diagnosis = Assert.Single(await EvaluateAsync(CreateEvidence(defenderStatus: status)));
+
+        Assert.Equal("defender_protection_limited:host", ReadProperty(diagnosis, "CorrelationKey"));
+        Assert.Equal("Warning", ReadProperty(diagnosis, "Severity")?.ToString());
+        Assert.Equal(100, ReadInt32(diagnosis, "Confidence"));
+        Assert.Equal("defender_protection_limited", ReadProperty(ReadProperty(diagnosis, "ProbableRootCause")!, "Code"));
+        Assert.Equal("review_windows_security", ReadProperty(ReadProperty(diagnosis, "RecommendedRemediation")!, "RecommendationCode"));
+        var evidence = Assert.Single(Assert.IsAssignableFrom<IEnumerable>(ReadProperty(diagnosis, "Evidence")).Cast<object>());
+        Assert.Equal("defender.protection", ReadProperty(evidence, "Source"));
+        Assert.Contains(expectedFlag, Assert.IsType<string>(ReadProperty(evidence, "Observation")));
+        var snapshot = Assert.IsType<DefenderStatusEvidence>(ReadProperty(evidence, "DefenderStatus"));
+        Assert.Equal("partial", snapshot.State);
+        Assert.Equal("protection_not_enabled", snapshot.Reason);
+        Assert.Equal(realTime, snapshot.RealTimeProtectionEnabled);
+        Assert.Equal(onAccess, snapshot.OnAccessProtectionEnabled);
+    }
+
+    [Fact]
+    public async Task Defender_sample_at_the_fifteen_minute_freshness_boundary_is_still_accepted()
+    {
+        var status = new DefenderStatusEvidence(DefenderStatusEvidence.WindowsWmiSource, "partial", Now.AddMinutes(-15),
+            "protection_not_enabled", "active", true, false, true);
+
+        var diagnosis = Assert.Single(await EvaluateAsync(CreateEvidence(defenderStatus: status)));
+
+        Assert.Equal("defender_protection_limited:host", ReadProperty(diagnosis, "CorrelationKey"));
+    }
+
+    [Fact]
+    public async Task Passive_disabled_unknown_malformed_stale_and_future_Defender_samples_do_not_create_diagnoses()
+    {
+        var invalid = new[]
+        {
+            new DefenderStatusEvidence(DefenderStatusEvidence.WindowsWmiSource,"passive",Now,null,"passive",true,false,false),
+            new DefenderStatusEvidence(DefenderStatusEvidence.WindowsWmiSource,"partial",Now,"protection_not_enabled","side_by_side_passive",true,false,false),
+            new DefenderStatusEvidence(DefenderStatusEvidence.WindowsWmiSource,"partial",Now,"protection_not_enabled","edr_block",true,false,true),
+            new DefenderStatusEvidence(DefenderStatusEvidence.WindowsWmiSource,"disabled",Now,"protection_not_enabled","active",false,false,false),
+            new DefenderStatusEvidence(DefenderStatusEvidence.WindowsWmiSource,"partial",Now,"missing_fields","active",true,false,null),
+            new DefenderStatusEvidence(DefenderStatusEvidence.WindowsWmiSource,"partial",Now,"protection_not_enabled","active",true,null,null),
+            new DefenderStatusEvidence(DefenderStatusEvidence.WindowsWmiSource,"active",Now,"protection_not_enabled","active",true,false,true),
+            new DefenderStatusEvidence("unexpected-source","partial",Now,"protection_not_enabled","active",true,false,true),
+            new DefenderStatusEvidence(DefenderStatusEvidence.WindowsWmiSource,"unavailable",Now,"access_denied",null,null,false,false),
+            new DefenderStatusEvidence(DefenderStatusEvidence.WindowsWmiSource,"partial",Now.AddMinutes(-16),"protection_not_enabled","active",true,false,true),
+            new DefenderStatusEvidence(DefenderStatusEvidence.WindowsWmiSource,"partial",Now.AddSeconds(1),"protection_not_enabled","active",true,false,true)
+        };
+
+        foreach (var sample in invalid)
+            Assert.Empty(await EvaluateAsync(CreateEvidence(defenderStatus: sample)));
+    }
 
     [Fact]
     public async Task Isolated_cpu_spike_is_ignored_even_with_a_dominant_legacy_process()
@@ -457,7 +518,8 @@ public sealed class DiagnosticEngineTests
         ProcessServiceTelemetry? processServices = null,
         NetworkTelemetry? network = null,
         EventLogTelemetry? eventLog = null,
-        IReadOnlyList<MetricSample>? recentMetrics = null)
+        IReadOnlyList<MetricSample>? recentMetrics = null,
+        DefenderStatusEvidence? defenderStatus = null)
     {
         var assembly = typeof(CollectorResult<>).Assembly;
         var evidenceType = assembly.GetType("HostAgent.Core.Models.Diagnosis.HostEvidence");
@@ -477,7 +539,8 @@ public sealed class DiagnosticEngineTests
             eventLog,
             baselineList,
             recentMetrics ?? Array.Empty<MetricSample>(),
-            null
+            null,
+            defenderStatus
         ]);
         return evidence;
     }

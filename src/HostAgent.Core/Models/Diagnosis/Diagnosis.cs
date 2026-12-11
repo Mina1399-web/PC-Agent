@@ -2,6 +2,7 @@ using HostAgent.Core.Models.Baseline;
 using HostAgent.Core.Models.Inventory;
 using HostAgent.Core.Models.Incidents;
 using HostAgent.Core.Models.Telemetry;
+using HostAgent.Core.Models.Security;
 using System.Text.Json.Serialization;
 
 namespace HostAgent.Core.Models.Diagnosis;
@@ -23,6 +24,8 @@ public sealed record DiagnosticEvidence(
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DeviceHealthEvidenceDetail? DeviceHealth { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DefenderStatusEvidence? DefenderStatus { get; init; }
 }
 
 // Safe, structured PnP evidence for the incident view. The raw PnP instance ID
@@ -58,7 +61,8 @@ public sealed record HostEvidence(
     EventLogTelemetry? EventLog,
     IReadOnlyList<BaselineAssessment> Baselines,
     IReadOnlyList<MetricSample> RecentMetrics,
-    DeviceHealthReport? DeviceHealth = null);
+    DeviceHealthReport? DeviceHealth = null,
+    DefenderStatusEvidence? DefenderStatus = null);
 
 public sealed record Diagnosis(
     string DiagnosisId,
