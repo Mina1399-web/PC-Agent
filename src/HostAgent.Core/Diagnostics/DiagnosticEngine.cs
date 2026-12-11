@@ -554,7 +554,7 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
             if (finding.DeviceClass is { } deviceClass)
                 details.Add($"Device class {deviceClass:D}.");
             if (IsReportLocalReference(finding.DeviceReference))
-                details.Add($"Report-local device reference {finding.DeviceReference}.");
+                details.Add($"Pseudonymous device reference (stable during this service run; rotates after service restart): {finding.DeviceReference}.");
             else
                 details.Add("Device reference is unavailable.");
             items.Add(Evidence("device_health.pnp.finding", string.Join(" ", details),

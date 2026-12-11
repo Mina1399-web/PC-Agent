@@ -67,6 +67,8 @@ public sealed class IncidentHistoryUiTests
             var technical=Assert.IsAssignableFrom<TextBlock>(window.FindName("DeviceHealthDetailsText")).Text;
             Assert.Contains("kód problému Windows: 10",technical);
             Assert.Contains("pnp-0123456789abcdef0123456789abcdef",technical);
+            Assert.Contains("stabilní během běhu služby",technical);
+            Assert.Contains("po jejím restartu se změní",technical);
             Assert.DoesNotContain("RAW-INSTANCE-SENTINEL",technical,StringComparison.Ordinal);
         }
         finally{window.Close();}

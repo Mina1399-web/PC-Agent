@@ -49,6 +49,7 @@ public sealed class DeviceHealthDiagnosisTests
         Assert.Equal(8, namedFinding.DeviceHealth?.Checked);
         Assert.Equal(10, namedFinding.DeviceHealth?.Enumerated);
         Assert.Equal("pnp-0123456789abcdef0123456789abcdef", namedFinding.DeviceHealth?.DeviceReference);
+        Assert.Contains("stable during this service run; rotates after service restart", namedFinding.Observation, StringComparison.Ordinal);
         Assert.Equal("unhealthy", namedFinding.DeviceHealth?.FindingState);
         Assert.Equal("identified", namedFinding.DeviceHealth?.IdentityStatus);
         Assert.DoesNotContain('\n', namedFinding.DeviceHealth?.DeviceName ?? string.Empty);

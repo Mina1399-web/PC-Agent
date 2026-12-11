@@ -202,7 +202,7 @@ Omezené důkazy (zdroj / hodnota / UTC):
   <data name="DeviceHealthCoverageAvailable" xml:space="preserve"><value>verfügbar</value></data>
   <data name="DeviceHealthCoveragePartial" xml:space="preserve"><value>teilweise</value></data>
   <data name="DeviceHealthEvidenceTechnicalCoverage" xml:space="preserve"><value>Abdeckung: {0}; geprüft: {1}/{2}; Grund: {3}; erfasst: {4:g}</value></data>
-  <data name="DeviceHealthEvidenceTechnicalFinding" xml:space="preserve"><value>Gerät: {0}; Windows-Problemcode: {1}; Geräteklasse: {2}; Fundstatus: {3}; Identität: {4}; berichtsinterne Referenz: {5}</value></data>
+  <data name="DeviceHealthEvidenceTechnicalFinding" xml:space="preserve"><value>Gerät: {0}; Windows-Problemcode: {1}; Geräteklasse: {2}; Fundstatus: {3}; Identität: {4}; pseudonyme Gerätekennung (während dieses Dienstlaufs stabil; ändert sich nach einem Dienstneustart): {5}</value></data>
   <data xml:space="preserve" name="AdditionalEvidenceWasOmittedToLimitTheScope">
     <value>
 Weitere Nachweise wurden aufgrund der Umfangsbegrenzung ausgelassen.</value>

@@ -202,7 +202,7 @@ Omezené důkazy (zdroj / hodnota / UTC):
   <data name="DeviceHealthCoverageAvailable" xml:space="preserve"><value>available</value></data>
   <data name="DeviceHealthCoveragePartial" xml:space="preserve"><value>partial</value></data>
   <data name="DeviceHealthEvidenceTechnicalCoverage" xml:space="preserve"><value>Coverage: {0}; checked: {1}/{2}; reason: {3}; observed: {4:g}</value></data>
-  <data name="DeviceHealthEvidenceTechnicalFinding" xml:space="preserve"><value>Device: {0}; Windows problem code: {1}; device class: {2}; finding state: {3}; identity: {4}; report-local reference: {5}</value></data>
+  <data name="DeviceHealthEvidenceTechnicalFinding" xml:space="preserve"><value>Device: {0}; Windows problem code: {1}; device class: {2}; finding state: {3}; identity: {4}; pseudonymous device reference (stable during this service run; changes after service restart): {5}</value></data>
   <data xml:space="preserve" name="AdditionalEvidenceWasOmittedToLimitTheScope">
     <value>
 Additional evidence was omitted to limit the scope.</value>
