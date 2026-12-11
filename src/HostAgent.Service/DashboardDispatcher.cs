@@ -150,13 +150,15 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                         {
                             var code when IsCrash(code) => "stop_code_classification_only",
                             "defender_protection_limited" => "direct_observation",
+                            "secure_boot_not_enabled" => "direct_observation",
                             _ => "probable_cause_estimate"
                         },
                         incident.LatestDiagnosis.Evidence.Take(16).Select(x=>new ViewEvidence(SafeSource(x.Source),
                             x.NumericValue is {} v && double.IsFinite(v)?v:null,x.ObservedAtUtc)
                         {
                             DeviceHealth = SafeDeviceHealthEvidence(x.DeviceHealth),
-                            DefenderStatus = SafeDefenderStatusEvidence(x.DefenderStatus)
+                            DefenderStatus = SafeDefenderStatusEvidence(x.DefenderStatus),
+                            SecureBootStatus = SafeSecureBootStatusEvidence(x.SecureBootStatus)
                         }).ToArray(),incident.LatestDiagnosis.Evidence.Count>16));
                 case "investigate":
                     // Read stored evidence only: no checkpoint changes, probes, process launches or dump uploads.
@@ -689,10 +691,11 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                 ?subject:null;
     private static string SafeCause(string value)=>value is "cpu_host_saturation" or "cpu_process_saturation" or "memory_pressure" or "disk_capacity"
         or "service_stopped" or "service_crash" or "windows_bugcheck" or "bugcheck_irql_not_less_or_equal"
-        or "device_health_problem" or "defender_protection_limited"
+        or "device_health_problem" or "defender_protection_limited" or "secure_boot_not_enabled"
         or "gateway_failure" or "dns_failure" or "internet_connectivity_failure"
         or "gateway_unreachable" or "dns_resolution_failure" or "internet_unreachable" or "network_unavailable"?value:"other_diagnosis";
     private static string SafeSource(string value)=>value=="defender.protection"?"defender.protection":
+        value=="secure_boot.status"?"secure_boot_status":
         value=="device_health.pnp"?"device_health_summary":
         value=="device_health.pnp.finding"?"device_health_finding":
         value.StartsWith("eventlog",StringComparison.Ordinal)?"eventlog":
@@ -723,6 +726,20 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
             || value.AntimalwareServiceEnabled is not true
             || value.ObservedAtUtc is null
             || (value.RealTimeProtectionEnabled is not false && value.OnAccessProtectionEnabled is not false))
+            return null;
+
+        return value with { };
+    }
+
+    private static SecureBootStatusEvidence? SafeSecureBootStatusEvidence(SecureBootStatusEvidence? value)
+    {
+        if (value is null
+            || value.Source != SecureBootStatusEvidence.RegistrySource
+            || value.State != "available"
+            || value.Reason is not null
+            || value.ObservedAtUtc is null
+            || value.Capable is not true
+            || value.Enabled is not false)
             return null;
 
         return value with { };

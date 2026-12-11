@@ -1,3 +1,4 @@
+using HostAgent.Core.Models.Security;
 using Microsoft.Win32;
 
 namespace HostAgent.Infrastructure.Collectors;
@@ -8,7 +9,7 @@ public sealed record SecureBootStatus(
 
 public sealed class WindowsSecureBootStatusReader
 {
-    public const string Source = @"HKLM\SYSTEM\CurrentControlSet\Control\SecureBoot\State";
+    public const string Source = SecureBootStatusEvidence.RegistrySource;
     private const string StatePath = @"SYSTEM\CurrentControlSet\Control\SecureBoot\State";
 
     public SecureBootStatus Read(DateTimeOffset observedAtUtc)

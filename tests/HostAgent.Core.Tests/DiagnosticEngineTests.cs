@@ -12,6 +12,56 @@ public sealed class DiagnosticEngineTests
     private static readonly DateTimeOffset Now =
         new(2026, 10, 6, 12, 0, 0, TimeSpan.Zero);
 
+    [Fact]
+    public async Task Secure_Boot_warning_requires_fresh_supported_and_explicitly_disabled_status()
+    {
+        var status = new SecureBootStatusEvidence(SecureBootStatusEvidence.RegistrySource,
+            "available", Now, null, false, true);
+
+        var diagnosis = Assert.Single(await EvaluateAsync(CreateEvidence(secureBootStatus: status)));
+
+        Assert.Equal("secure_boot_not_enabled:host", ReadProperty(diagnosis, "CorrelationKey"));
+        Assert.Equal("Warning", ReadProperty(diagnosis, "Severity")?.ToString());
+        Assert.Equal(100, ReadInt32(diagnosis, "Confidence"));
+        Assert.Equal("secure_boot_not_enabled", ReadProperty(ReadProperty(diagnosis, "ProbableRootCause")!, "Code"));
+        Assert.Equal("review_secure_boot_settings", ReadProperty(ReadProperty(diagnosis, "RecommendedRemediation")!, "RecommendationCode"));
+        var evidence = Assert.Single(Assert.IsAssignableFrom<IEnumerable>(ReadProperty(diagnosis, "Evidence")).Cast<object>());
+        Assert.Equal("secure_boot.status", ReadProperty(evidence, "Source"));
+        var snapshot = Assert.IsType<SecureBootStatusEvidence>(ReadProperty(evidence, "SecureBootStatus"));
+        Assert.Equal(SecureBootStatusEvidence.RegistrySource, snapshot.Source);
+        Assert.Equal("available", snapshot.State);
+        Assert.Null(snapshot.Reason);
+        Assert.False(snapshot.Enabled);
+        Assert.True(snapshot.Capable);
+    }
+
+    [Fact]
+    public async Task Secure_Boot_fifteen_minute_boundary_is_valid_but_unknown_contradictory_stale_and_future_samples_are_not()
+    {
+        var boundary = new SecureBootStatusEvidence(SecureBootStatusEvidence.RegistrySource,
+            "available", Now.AddMinutes(-15), null, false, true);
+        Assert.Single(await EvaluateAsync(CreateEvidence(secureBootStatus: boundary)));
+
+        var invalid = new[]
+        {
+            new SecureBootStatusEvidence(SecureBootStatusEvidence.RegistrySource,"available",Now,null,true,true),
+            new SecureBootStatusEvidence(SecureBootStatusEvidence.RegistrySource,"available",Now,null,false,false),
+            new SecureBootStatusEvidence(SecureBootStatusEvidence.RegistrySource,"available",Now,null,false,null),
+            new SecureBootStatusEvidence(SecureBootStatusEvidence.RegistrySource,"available",Now,null,null,true),
+            new SecureBootStatusEvidence(SecureBootStatusEvidence.RegistrySource,"available",Now,"unexpected_reason",false,true),
+            new SecureBootStatusEvidence(SecureBootStatusEvidence.RegistrySource,"partial",Now,null,false,true),
+            new SecureBootStatusEvidence(SecureBootStatusEvidence.RegistrySource,"malformed",Now,null,false,true),
+            new SecureBootStatusEvidence(SecureBootStatusEvidence.RegistrySource,"unavailable",Now,"access_denied",false,true),
+            new SecureBootStatusEvidence("unexpected-source","available",Now,null,false,true),
+            new SecureBootStatusEvidence(SecureBootStatusEvidence.RegistrySource,"available",null,null,false,true),
+            new SecureBootStatusEvidence(SecureBootStatusEvidence.RegistrySource,"available",Now.AddMinutes(-16),null,false,true),
+            new SecureBootStatusEvidence(SecureBootStatusEvidence.RegistrySource,"available",Now.AddSeconds(1),null,false,true)
+        };
+
+        foreach (var sample in invalid)
+            Assert.Empty(await EvaluateAsync(CreateEvidence(secureBootStatus: sample)));
+    }
+
     [Theory]
     [InlineData(false, true, "real-time")]
     [InlineData(true, false, "on-access")]
@@ -519,7 +569,8 @@ public sealed class DiagnosticEngineTests
         NetworkTelemetry? network = null,
         EventLogTelemetry? eventLog = null,
         IReadOnlyList<MetricSample>? recentMetrics = null,
-        DefenderStatusEvidence? defenderStatus = null)
+        DefenderStatusEvidence? defenderStatus = null,
+        SecureBootStatusEvidence? secureBootStatus = null)
     {
         var assembly = typeof(CollectorResult<>).Assembly;
         var evidenceType = assembly.GetType("HostAgent.Core.Models.Diagnosis.HostEvidence");
@@ -540,7 +591,8 @@ public sealed class DiagnosticEngineTests
             baselineList,
             recentMetrics ?? Array.Empty<MetricSample>(),
             null,
-            defenderStatus
+            defenderStatus,
+            secureBootStatus
         ]);
         return evidence;
     }

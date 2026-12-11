@@ -856,6 +856,44 @@ public sealed class DashboardViewTests
     }
 
     [Fact]
+    public async Task Incident_detail_projects_only_the_validated_Secure_Boot_diagnostic_snapshot()
+    {
+        await using var fixture=await OperatingModeTests.Fixture.Create();
+        var saved=Assert.Single(await fixture.Store.ReadIncidentHeadsAsync(default));
+        var secureBoot=new SecureBootStatusEvidence(SecureBootStatusEvidence.RegistrySource,"available",
+            DateTimeOffset.UtcNow,null,false,true);
+        var invalidSecureBoot=secureBoot with { Source="unexpected-source", Enabled=true };
+        var incident=saved with{LatestDiagnosis=saved.LatestDiagnosis with{
+            ProbableRootCause=new("secure_boot_not_enabled","Secure Boot is supported but disabled.",null),
+            Evidence=[
+                new("secure-boot-evidence","secure_boot.status","Supported but disabled",null,secureBoot.ObservedAtUtc!.Value)
+                    { SecureBootStatus=secureBoot },
+                new("invalid-secure-boot-evidence","secure_boot.status","Invalid source",null,secureBoot.ObservedAtUtc.Value)
+                    { SecureBootStatus=invalidSecureBoot }
+            ]
+        }};
+        await fixture.Store.SaveIncidentBundleAsync(incident,default);
+
+        using var reply=JsonDocument.Parse(await new DashboardDispatcher(fixture.Store,new(),new(),TimeProvider.System)
+            .DispatchAsync(ViewProtocol.Request("incident",new{incidentId=saved.IncidentId}),default));
+
+        Assert.True(reply.RootElement.GetProperty("ok").GetBoolean());
+        var root=reply.RootElement.GetProperty("data");
+        Assert.Equal("direct_observation",root.GetProperty("ConfidenceScope").GetString());
+        var evidenceRows=root.GetProperty("Evidence").EnumerateArray().ToArray();
+        Assert.Equal(2,evidenceRows.Length);
+        var evidence=evidenceRows.Single(item=>item.TryGetProperty("SecureBootStatus",out _));
+        Assert.Equal("secure_boot_status",evidence.GetProperty("Source").GetString());
+        var projected=evidence.GetProperty("SecureBootStatus");
+        Assert.Equal(SecureBootStatusEvidence.RegistrySource,projected.GetProperty("Source").GetString());
+        Assert.Equal("available",projected.GetProperty("State").GetString());
+        Assert.False(projected.GetProperty("Enabled").GetBoolean());
+        Assert.True(projected.GetProperty("Capable").GetBoolean());
+        var rejected=evidenceRows.Single(item=>!item.TryGetProperty("SecureBootStatus",out _));
+        Assert.False(rejected.TryGetProperty("SecureBootStatus",out _));
+    }
+
+    [Fact]
     public async Task Service_incident_exposes_only_a_validated_affected_service_identifier()
     {
         await using var f=await OperatingModeTests.Fixture.Create();

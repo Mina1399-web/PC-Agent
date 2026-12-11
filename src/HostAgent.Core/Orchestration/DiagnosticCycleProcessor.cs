@@ -13,12 +13,13 @@ namespace HostAgent.Core.Orchestration;
 public sealed class DiagnosticCycleProcessor(
     IHostAgentStore store,
     IDeviceHealthEvidenceSource? deviceHealthSource,
-    IDefenderStatusEvidenceSource? defenderStatusSource) : IDisposable
+    IDefenderStatusEvidenceSource? defenderStatusSource,
+    ISecureBootStatusEvidenceSource? secureBootStatusSource = null) : IDisposable
 {
     public DiagnosticCycleProcessor(IHostAgentStore store, IDeviceHealthEvidenceSource? deviceHealthSource)
-        : this(store, deviceHealthSource, null) { }
+        : this(store, deviceHealthSource, null, null) { }
 
-    public DiagnosticCycleProcessor(IHostAgentStore store) : this(store, null, null) { }
+    public DiagnosticCycleProcessor(IHostAgentStore store) : this(store, null, null, null) { }
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly BaselineEngine _baseline = new();
@@ -129,6 +130,9 @@ public sealed class DiagnosticCycleProcessor(
             var defenderStatus = defenderStatusSource?.ReadDiagnosticStatus(nowUtc);
             if (IsCurrentDefenderStatusSample(defenderStatus, nowUtc, out var defenderStatusAt))
                 timestamps.Add(defenderStatusAt);
+            var secureBootStatus = secureBootStatusSource?.ReadDiagnosticStatus(nowUtc);
+            if (IsCurrentSecureBootStatusSample(secureBootStatus, nowUtc, out var secureBootStatusAt))
+                timestamps.Add(secureBootStatusAt);
             if (timestamps.Count == 0) return [];
             var observedAt = timestamps.Max();
             // Current and adaptive conclusions must stop when a newer read failed.
@@ -142,7 +146,7 @@ public sealed class DiagnosticCycleProcessor(
             var evidence = new HostEvidence(observedAt, system, cpu, disk, services, network, events, currentAssessments,
                 cpu?.CpuUsagePercent is >= 0 and <= 100 && samples.LastOrDefault()?.SampledAtUtc == cpuAt
                     ? samples.Where(sample => sample.SampledAtUtc >= observedAt.AddMinutes(-5)).ToArray() : [], deviceHealth,
-                defenderStatus);
+                defenderStatus, secureBootStatus);
             var diagnoses = await new DiagnosticEngine().EvaluateAsync(evidence, cancellationToken);
             var incidents = new IncidentEngine();
             incidents.Restore(await store.ReadIncidentHeadsAsync(cancellationToken));
@@ -193,6 +197,21 @@ public sealed class DiagnosticCycleProcessor(
             || report.ObservedAtUtc is not { } atUtc
             || atUtc > nowUtc
             || nowUtc - atUtc > DefenderStatusEvidence.MaximumAge)
+            return false;
+
+        sampledAtUtc = atUtc;
+        return true;
+    }
+
+    private static bool IsCurrentSecureBootStatusSample(SecureBootStatusEvidence? report, DateTimeOffset nowUtc,
+        out DateTimeOffset sampledAtUtc)
+    {
+        sampledAtUtc = default;
+        if (report?.State != "available"
+            || report.Reason is not null
+            || report.ObservedAtUtc is not { } atUtc
+            || atUtc > nowUtc
+            || nowUtc - atUtc > SecureBootStatusEvidence.MaximumAge)
             return false;
 
         sampledAtUtc = atUtc;

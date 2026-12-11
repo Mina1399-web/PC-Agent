@@ -1,16 +1,24 @@
 using HostAgent.Core.Dashboard;
+using HostAgent.Core.Contracts;
+using HostAgent.Core.Models.Security;
 using HostAgent.Infrastructure.Collectors;
 using Microsoft.Extensions.Hosting;
 
 namespace HostAgent.Service;
 
-public sealed class SecureBootStatusCache
+public sealed class SecureBootStatusCache : ISecureBootStatusEvidenceSource
 {
-    public static readonly TimeSpan MaximumAge = TimeSpan.FromMinutes(15);
+    public static readonly TimeSpan MaximumAge = SecureBootStatusEvidence.MaximumAge;
     private ViewSecureBootStatus? latest;
 
     public ViewSecureBootStatus Read(DateTimeOffset now) => At(Volatile.Read(ref latest), now)
         ?? new(WindowsSecureBootStatusReader.Source, "unavailable", null, "waiting_for_sample", null, null);
+
+    public SecureBootStatusEvidence ReadDiagnosticStatus(DateTimeOffset nowUtc)
+    {
+        var value = Read(nowUtc);
+        return new(value.Source, value.State, value.ObservedAtUtc, value.Reason, value.Enabled, value.Capable);
+    }
 
     public void Publish(SecureBootStatus report, CancellationToken token)
     {
