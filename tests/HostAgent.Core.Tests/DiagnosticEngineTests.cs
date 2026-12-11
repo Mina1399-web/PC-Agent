@@ -886,6 +886,33 @@ public sealed class DiagnosticEngineTests
         Assert.Equal(2, first.Select(item => ReadProperty(item, "CorrelationKey")).Distinct().Count());
     }
 
+    [Fact]
+    public async Task WHEA_event_18_is_only_a_saved_observation_and_requires_exact_fresh_system_identity()
+    {
+        var records = new[]
+        {
+            new EventLogEntryMetadata("System", "Microsoft-Windows-WHEA-Logger", 8101, 18, "Information", Now, "host"),
+            new EventLogEntryMetadata("System", "OtherProvider", 8102, 18, "Error", Now, "host"),
+            new EventLogEntryMetadata("System", "Microsoft-Windows-WHEA-Logger", 8103, 17, "Error", Now, "host"),
+            new EventLogEntryMetadata("Application", "Microsoft-Windows-WHEA-Logger", 8104, 18, "Error", Now, "host"),
+            new EventLogEntryMetadata("System", "Microsoft-Windows-WHEA-Logger", null, 18, "Error", Now, "host"),
+            new EventLogEntryMetadata("System", "Microsoft-Windows-WHEA-Logger", 8106, 18, "Error", null, "host"),
+            new EventLogEntryMetadata("System", "Microsoft-Windows-WHEA-Logger", 8107, 18, "Error", Now.AddTicks(1), "host"),
+            new EventLogEntryMetadata("System", "Microsoft-Windows-WHEA-Logger", 8108, 18, "Error", Now.AddHours(-24).AddTicks(-1), "host")
+        };
+
+        var diagnoses = await EvaluateAsync(CreateEvidence(eventLog: new EventLogTelemetry(Now, records, [])));
+
+        var diagnosis = Assert.Single(diagnoses);
+        Assert.Equal("whea_event_recorded", ReadProperty(ReadProperty(diagnosis, "ProbableRootCause")!, "Code"));
+        Assert.Equal("Information", ReadProperty(diagnosis, "Severity")!.ToString());
+        Assert.Contains("WHEA-Logger event 18", (string)ReadProperty(ReadProperty(diagnosis, "ProbableRootCause")!, "Summary")!);
+        Assert.Equal("review_saved_whea_event", ReadProperty(ReadProperty(diagnosis, "RecommendedRemediation")!, "RecommendationCode"));
+        Assert.Contains("not been interpreted", (string)ReadProperty(ReadProperty(diagnosis, "RecommendedRemediation")!, "Summary")!);
+        var reference = Assert.Single(Assert.IsAssignableFrom<IEnumerable>(ReadProperty(diagnosis, "Evidence"))!.Cast<object>());
+        Assert.Equal(8101L, ReadInt64(ReadProperty(reference, "SavedWindowsEvent")!, "RecordId"));
+    }
+
     private static long ReadInt64(object instance, string name) =>
         Convert.ToInt64(ReadProperty(instance, name), System.Globalization.CultureInfo.InvariantCulture);
 

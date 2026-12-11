@@ -18,14 +18,16 @@ namespace HostAgent.Desktop.Tests;
 public sealed class IncidentHistoryUiTests
 {
     [Theory]
-    [InlineData(41,"Microsoft-Windows-Kernel-Power","Windows zaznamenal ukazatel neočekávaného vypnutí","Windows recorded an unexpected-shutdown indicator")]
-    [InlineData(6008,"EventLog","Windows v čase","Windows recorded that the previous shutdown was unexpected")]
-    public Task Shutdown_event_detail_uses_plain_localized_summary_and_expandable_saved_record_details(
-        int eventId,string provider,string czechSummary,string englishSummary) => StaTest.RunAsync(() =>
+    [InlineData(41,"Microsoft-Windows-Kernel-Power","Windows zaznamenal ukazatel neočekávaného vypnutí","Windows recorded an unexpected-shutdown indicator","Tato událost neurčuje příčinu","This event does not establish the cause","Další krok: poznamenejte si","Next step: note whether")]
+    [InlineData(6008,"EventLog","Windows v čase","Windows recorded that the previous shutdown was unexpected","Tato událost neurčuje příčinu","This event does not establish the cause","Další krok: poznamenejte si","Next step: note whether")]
+    [InlineData(18,"Microsoft-Windows-WHEA-Logger","Windows zaznamenal systémovou událost v čase","Windows recorded a system event at","Tento záznam sám neurčuje příčinu","This record alone does not explain the reason","Další krok: pokud se v této době","Next step: if something went wrong around this time")]
+    public Task Saved_Windows_event_detail_uses_plain_localized_summary_and_expandable_record_details(
+        int eventId,string provider,string czechSummary,string englishSummary,
+        string czechLimit,string englishLimit,string czechNext,string englishNext) => StaTest.RunAsync(() =>
     {
         var now=DateTimeOffset.UtcNow;
         var at=now.AddMinutes(-3);
-        var incident=new ViewIncident(Guid.NewGuid().ToString("N"),"Detected","unexpected_shutdown_event",100,"Warning",now,1)
+        var incident=new ViewIncident(Guid.NewGuid().ToString("N"),"Detected",eventId==18?"whea_event_recorded":"unexpected_shutdown_event",100,eventId==18?"Information":"Warning",now,1)
             {CreatedAtUtc=now,UpdatedAtUtc=now};
         var savedEvent=new ViewSavedWindowsEvent(eventId,7123,at,"System",provider);
         var detail=new ViewIncidentDetail(incident,"direct_observation",
@@ -58,8 +60,8 @@ public sealed class IncidentHistoryUiTests
             grid.SelectedItem=incident;
             var summary=Assert.IsAssignableFrom<TextBox>(window.FindName("DetailText"));
             PumpUntil(()=>summary.Text.Contains(czechSummary,StringComparison.Ordinal));
-            Assert.Contains("Tato událost neurčuje příčinu ani dobu",summary.Text);
-            Assert.Contains("Další krok: poznamenejte si",summary.Text);
+            Assert.Contains(czechLimit,summary.Text);
+            Assert.Contains(czechNext,summary.Text);
 
             var expander=Assert.IsAssignableFrom<Expander>(window.FindName("ShutdownEventEvidenceDetailsExpander"));
             Assert.Equal(Visibility.Visible,expander.Visibility);
@@ -72,9 +74,17 @@ public sealed class IncidentHistoryUiTests
             window.Localization.SelectLanguage("en");
             Drain();
             Assert.Contains(englishSummary,summary.Text);
-            Assert.Contains("This event does not establish the cause",summary.Text);
-            Assert.Contains("Next step: note whether",summary.Text);
+            Assert.Contains(englishLimit,summary.Text);
+            Assert.Contains(englishNext,summary.Text);
             Assert.Contains($"Event ID: {eventId}",technical.Text);
+            if(eventId==18)
+            {
+                window.Localization.SelectLanguage("de");
+                Drain();
+                Assert.Contains("Windows hat am",summary.Text);
+                Assert.Contains("Dieser Eintrag allein nennt weder den Grund",summary.Text);
+                Assert.Contains("Nächster Schritt:",summary.Text);
+            }
         }
         finally { window.Close(); }
     });

@@ -258,6 +258,7 @@ public sealed class WindowsEventLogCollector : ITelemetryCollector<EventLogTelem
             condition += $" or (Provider[@Name='Microsoft-Windows-WER-SystemErrorReporting'] and EventID=1001 and TimeCreated[@SystemTime >= '{extendedStart}'])";
             condition += $" or (Provider[@Name='Microsoft-Windows-Kernel-Power'] and EventID=41 and TimeCreated[@SystemTime >= '{extendedStart}'])";
             condition += $" or (Provider[@Name='EventLog'] and EventID=6008 and TimeCreated[@SystemTime >= '{extendedStart}'])";
+            condition += $" or (Provider[@Name='Microsoft-Windows-WHEA-Logger'] and EventID=18 and TimeCreated[@SystemTime >= '{extendedStart}'])";
         }
         var cursor = checkpoint?.LastRecordId is { } id ? $" and EventRecordID > {id.ToString(CultureInfo.InvariantCulture)}" : string.Empty;
         var query = $"*[System[(Level=1 or Level=2 or Level=3) and TimeCreated[@SystemTime <= '{upper}'] and ({condition}){cursor}]]";

@@ -2146,4 +2146,8 @@ Složka karantény: {1}</value></data>
   <data name="ShutdownEventNextStep" xml:space="preserve"><value>Další krok: poznamenejte si, zda jste zaznamenali přerušení. Pokud se to opakuje, proberte tyto uložené podrobnosti s podporou.</value></data>
   <data name="ShutdownEventEvidenceDetails" xml:space="preserve"><value>Podrobnosti uložené události</value></data>
   <data name="ShutdownEventTechnicalValues" xml:space="preserve"><value>ID události: {0}; ID záznamu: {1}; poskytovatel: {2}; protokol: {3}; zaznamenáno: {4}</value></data>
+  <data name="WheaEventObserved" xml:space="preserve"><value>Windows zaznamenal systémovou událost v čase {0}.</value></data>
+  <data name="WheaEventEvidenceLimits" xml:space="preserve"><value>Tento záznam sám neurčuje příčinu ani neoznačuje konkrétní součást počítače.</value></data>
+  <data name="WheaEventNextStep" xml:space="preserve"><value>Další krok: pokud se v této době něco pokazilo, předejte uložený záznam podpoře.</value></data>
+  <data name="DesignWheaEventRecorded" xml:space="preserve"><value>Uložená událost Windows</value></data>
 </root>

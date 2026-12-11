@@ -889,23 +889,26 @@ public sealed class DashboardViewTests
         Assert.DoesNotContain("private-machine", reply.RootElement.GetRawText(), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task Incident_detail_projects_shutdown_reference_only_from_its_exact_saved_event_snapshot()
+    [Theory]
+    [InlineData(41, "Microsoft-Windows-Kernel-Power", "eventlog.unexpected-shutdown", "unexpected_shutdown_event")]
+    [InlineData(18, "Microsoft-Windows-WHEA-Logger", "eventlog.whea", "whea_event_recorded")]
+    public async Task Incident_detail_projects_saved_windows_event_reference_only_from_its_exact_snapshot(
+        int eventId, string provider, string evidenceSource, string diagnosisCode)
     {
         await using var fixture = await OperatingModeTests.Fixture.Create();
         var saved = Assert.Single(await fixture.Store.ReadIncidentHeadsAsync(default));
         var now = DateTimeOffset.UtcNow;
         var at = now.AddMinutes(-4);
-        var entry = new EventLogEntryMetadata("System", "Microsoft-Windows-Kernel-Power", 7123, 41,
-            "Critical", at, "private-machine");
+        var entry = new EventLogEntryMetadata("System", provider, 7123, eventId,
+            "Error", at, "private-machine");
         var reference = Assert.IsType<SavedWindowsEventReference>(SavedWindowsEventReference.From(entry));
-        var evidence = new DiagnosticEvidence("shutdown-event", "eventlog.unexpected-shutdown",
-            "Windows recorded an unexpected-shutdown indicator.", null, at) { SavedWindowsEvent = reference };
+        var evidence = new DiagnosticEvidence("saved-windows-event", evidenceSource,
+            "Windows recorded a saved event.", null, at) { SavedWindowsEvent = reference };
         var diagnosis = saved.LatestDiagnosis with
         {
             DiagnosisId = Guid.NewGuid().ToString("N"),
             ObservedAtUtc = now,
-            ProbableRootCause = new("unexpected_shutdown_event", "Windows recorded an unexpected-shutdown indicator.", null),
+            ProbableRootCause = new(diagnosisCode, "Windows recorded a saved event.", null),
             Evidence = [evidence]
         };
         var matching = new IncidentSnapshot(Guid.NewGuid().ToString("N"), saved.IncidentId, now,
@@ -926,10 +929,10 @@ public sealed class DashboardViewTests
         Assert.True(reply.RootElement.GetProperty("ok").GetBoolean());
         var row = Assert.Single(reply.RootElement.GetProperty("data").GetProperty("Evidence").EnumerateArray());
         var projected = row.GetProperty("SavedWindowsEvent");
-        Assert.Equal(41, projected.GetProperty("EventId").GetInt32());
+        Assert.Equal(eventId, projected.GetProperty("EventId").GetInt32());
         Assert.Equal(7123, projected.GetProperty("RecordId").GetInt64());
         Assert.Equal(at, projected.GetProperty("AtUtc").GetDateTimeOffset());
-        Assert.Equal("Microsoft-Windows-Kernel-Power", projected.GetProperty("Provider").GetString());
+        Assert.Equal(provider, projected.GetProperty("Provider").GetString());
         Assert.Equal("System", projected.GetProperty("LogName").GetString());
         Assert.DoesNotContain("private-machine", reply.RootElement.GetRawText(), StringComparison.Ordinal);
     }

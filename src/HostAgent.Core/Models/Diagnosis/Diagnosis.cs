@@ -83,7 +83,7 @@ public sealed record WerEventEvidenceReference(
         && !string.IsNullOrWhiteSpace(value) && !value.Any(char.IsControl);
 }
 
-// Exact persisted System-log identity for the two bounded unexpected-shutdown indicators.
+// Exact persisted System-log identity for explicitly supported saved Windows event observations.
 public sealed record SavedWindowsEventReference(
     string MachineName,
     string LogName,
@@ -126,7 +126,8 @@ public sealed record SavedWindowsEventReference(
 
     private static bool IsSupportedPair(string provider, int eventId) =>
         eventId == 41 && string.Equals(provider, "Microsoft-Windows-Kernel-Power", StringComparison.Ordinal)
-        || eventId == 6008 && string.Equals(provider, "EventLog", StringComparison.Ordinal);
+        || eventId == 6008 && string.Equals(provider, "EventLog", StringComparison.Ordinal)
+        || eventId == 18 && string.Equals(provider, "Microsoft-Windows-WHEA-Logger", StringComparison.Ordinal);
 
     private static bool IsSafeMachineName(string? value) => value is { Length: > 0 and <= 255 }
         && !string.IsNullOrWhiteSpace(value) && !value.Any(char.IsControl);

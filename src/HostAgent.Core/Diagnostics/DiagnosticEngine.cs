@@ -36,7 +36,7 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
         AddDiskDiagnoses(evidence, diagnoses);
         AddNetworkDiagnoses(evidence, diagnoses);
         AddBugCheckDiagnoses(evidence, diagnoses);
-        AddUnexpectedShutdownDiagnoses(evidence, diagnoses);
+        AddSavedWindowsEventDiagnoses(evidence, diagnoses);
         AddServiceDiagnoses(evidence, diagnoses);
         AddDeviceHealthDiagnoses(evidence, diagnoses);
         AddDefenderDiagnoses(evidence, diagnoses);
@@ -644,15 +644,31 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
         }
     }
 
-    private static void AddUnexpectedShutdownDiagnoses(HostEvidence evidence, ICollection<Diagnosis> diagnoses)
+    private static void AddSavedWindowsEventDiagnoses(HostEvidence evidence, ICollection<Diagnosis> diagnoses)
     {
         foreach (var entry in evidence.EventLog?.Events ?? [])
         {
             if (entry.OccurredAtUtc is not { } occurredAt
                 || occurredAt > evidence.SampledAtUtc
                 || evidence.SampledAtUtc - occurredAt > EventCorrelationWindow
-                || entry.Level is not ("Error" or "Critical")
                 || SavedWindowsEventReference.From(entry) is not { } reference)
+                continue;
+
+            if (reference.EventId == 18)
+            {
+                var wheaEvidence = Evidence("eventlog.whea",
+                    $"Windows recorded WHEA-Logger event 18 at {occurredAt:O}.", null, occurredAt)
+                    with { SavedWindowsEvent = reference };
+                diagnoses.Add(CreateDiagnosis(
+                    "whea_event_recorded:" + reference.CorrelationKey(), evidence.SampledAtUtc,
+                    DiagnosisSeverity.Information, 100, [wheaEvidence],
+                    new ProbableRootCause("whea_event_recorded", "Windows recorded a WHEA-Logger event 18.", null),
+                    [], new RemediationRecommendation("review_saved_whea_event",
+                        "Review this saved event. Its details have not been interpreted as a cause or a particular component.")));
+                continue;
+            }
+
+            if (entry.Level is not ("Error" or "Critical"))
                 continue;
 
             var eventName = reference.EventId == 41
