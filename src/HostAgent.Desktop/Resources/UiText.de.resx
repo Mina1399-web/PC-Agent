@@ -2139,4 +2139,11 @@ Quarantäneordner: {1}</value></data>
   <data name="ProcessCpuContributorDetails" xml:space="preserve"><value>Details zur Prozessmessung</value></data>
   <data name="ConcurrentCpuProcessContributor" xml:space="preserve"><value>Während der anhaltend hohen CPU-Auslastung des Computers wurden beim Prozess {0} {1} % der gesamten CPU-Kapazität gemessen (Zeitpunkt: {2}). Diese zeitliche Überschneidung beweist nicht, dass der Prozess die hohe Auslastung verursacht hat.</value></data>
   <data name="ConcurrentCpuProcessContributorTechnical" xml:space="preserve"><value>Quelle: {0}; Prozess-ID: {1}; Prozessstart: {2}; CPU-Messintervall: {3}–{4}; vollständige Prozessaufnahme: {5}–{6}; erfasste Prozesse: {7}; gemessene CPU-Intervalle: {8}.</value></data>
+  <data name="DesignUnexpectedShutdownIndicator" xml:space="preserve"><value>Hinweis auf unerwartetes Herunterfahren aufgezeichnet</value></data>
+  <data name="ShutdownEventKernelPowerObserved" xml:space="preserve"><value>Windows hat am {0} einen Hinweis auf ein unerwartetes Herunterfahren aufgezeichnet.</value></data>
+  <data name="ShutdownEventLogObserved" xml:space="preserve"><value>Windows hat am {0} aufgezeichnet, dass das vorherige Herunterfahren unerwartet war.</value></data>
+  <data name="ShutdownEventEvidenceLimits" xml:space="preserve"><value>Dieses Ereignis belegt weder die Ursache noch, wie lange das Gerät nicht verfügbar war.</value></data>
+  <data name="ShutdownEventNextStep" xml:space="preserve"><value>Nächster Schritt: Notieren Sie, ob es zu einer Unterbrechung kam. Wenn dies erneut auftritt, besprechen Sie diese gespeicherten Details mit dem Support.</value></data>
+  <data name="ShutdownEventEvidenceDetails" xml:space="preserve"><value>Details zum gespeicherten Ereignis</value></data>
+  <data name="ShutdownEventTechnicalValues" xml:space="preserve"><value>Ereignis-ID: {0}; Datensatz-ID: {1}; Anbieter: {2}; Protokoll: {3}; aufgezeichnet: {4}</value></data>
 </root>

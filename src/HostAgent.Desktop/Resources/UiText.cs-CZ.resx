@@ -2139,4 +2139,11 @@ Složka karantény: {1}</value></data>
   <data name="ProcessCpuContributorDetails" xml:space="preserve"><value>Podrobnosti měření procesu</value></data>
   <data name="ConcurrentCpuProcessContributor" xml:space="preserve"><value>Během dlouhodobého vysokého vytížení počítače bylo u procesu {0} naměřeno {1} % celkové kapacity procesoru v čase {2}. Časová souvislost neprokazuje, že zátěž způsobil.</value></data>
   <data name="ConcurrentCpuProcessContributorTechnical" xml:space="preserve"><value>Zdroj: {0}; ID procesu: {1}; spuštění procesu: {2}; interval CPU: {3}–{4}; úplný snímek procesů: {5}–{6}; zjištěné procesy: {7}; změřené intervaly CPU: {8}.</value></data>
+  <data name="DesignUnexpectedShutdownIndicator" xml:space="preserve"><value>Zaznamenán ukazatel neočekávaného vypnutí</value></data>
+  <data name="ShutdownEventKernelPowerObserved" xml:space="preserve"><value>Windows zaznamenal ukazatel neočekávaného vypnutí v čase {0}.</value></data>
+  <data name="ShutdownEventLogObserved" xml:space="preserve"><value>Windows v čase {0} zaznamenal, že předchozí vypnutí nebylo očekávané.</value></data>
+  <data name="ShutdownEventEvidenceLimits" xml:space="preserve"><value>Tato událost neurčuje příčinu ani dobu, po kterou zařízení nebylo dostupné.</value></data>
+  <data name="ShutdownEventNextStep" xml:space="preserve"><value>Další krok: poznamenejte si, zda jste zaznamenali přerušení. Pokud se to opakuje, proberte tyto uložené podrobnosti s podporou.</value></data>
+  <data name="ShutdownEventEvidenceDetails" xml:space="preserve"><value>Podrobnosti uložené události</value></data>
+  <data name="ShutdownEventTechnicalValues" xml:space="preserve"><value>ID události: {0}; ID záznamu: {1}; poskytovatel: {2}; protokol: {3}; zaznamenáno: {4}</value></data>
 </root>

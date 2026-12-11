@@ -36,6 +36,7 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
         AddDiskDiagnoses(evidence, diagnoses);
         AddNetworkDiagnoses(evidence, diagnoses);
         AddBugCheckDiagnoses(evidence, diagnoses);
+        AddUnexpectedShutdownDiagnoses(evidence, diagnoses);
         AddServiceDiagnoses(evidence, diagnoses);
         AddDeviceHealthDiagnoses(evidence, diagnoses);
         AddDefenderDiagnoses(evidence, diagnoses);
@@ -640,6 +641,38 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
                 new RemediationRecommendation(
                     "analyze_crash_dump",
                     $"{dumpInstruction} with !analyze -v to identify the faulting driver before changing or disabling drivers.")));
+        }
+    }
+
+    private static void AddUnexpectedShutdownDiagnoses(HostEvidence evidence, ICollection<Diagnosis> diagnoses)
+    {
+        foreach (var entry in evidence.EventLog?.Events ?? [])
+        {
+            if (entry.OccurredAtUtc is not { } occurredAt
+                || occurredAt > evidence.SampledAtUtc
+                || evidence.SampledAtUtc - occurredAt > EventCorrelationWindow
+                || entry.Level is not ("Error" or "Critical")
+                || SavedWindowsEventReference.From(entry) is not { } reference)
+                continue;
+
+            var eventName = reference.EventId == 41
+                ? "Kernel-Power unexpected-shutdown indicator"
+                : "Windows unexpected-shutdown indicator";
+            var savedEvidence = Evidence("eventlog.unexpected-shutdown",
+                $"Windows recorded a {eventName} (Event {reference.EventId}); this does not establish a cause or outage duration.",
+                null, occurredAt) with { SavedWindowsEvent = reference };
+
+            diagnoses.Add(CreateDiagnosis(
+                "unexpected_shutdown_event:" + reference.CorrelationKey(),
+                evidence.SampledAtUtc,
+                DiagnosisSeverity.Warning,
+                100,
+                [savedEvidence],
+                new ProbableRootCause("unexpected_shutdown_event",
+                    "Windows recorded an unexpected-shutdown indicator; its cause and duration are unknown", null),
+                [],
+                new RemediationRecommendation("review_saved_shutdown_event",
+                    "Review this saved Windows event. It does not identify why the shutdown occurred or how long the device was unavailable.")));
         }
     }
 

@@ -625,16 +625,19 @@ public partial class MainWindow:Window
             var firewallPostureEvidence=detail.Evidence.Where(x=>x.FirewallPosture is not null).ToArray();
             var processCpuContributorEvidence=detail.Evidence.Where(x=>x.ProcessCpuContributor is not null).Take(1).ToArray();
             var linkedWerEvidence=detail.Evidence.Where(x=>IsValidWerEvent(x.WerEvent)).ToArray();
+            var savedShutdownEvidence=detail.Evidence.Where(x=>IsValidSavedWindowsEvent(x,detail.Incident.AtUtc)).ToArray();
             var werEvents=linkedWerEvidence.Select(x=>x.WerEvent!)
                 .DistinctBy(x=>(x.LogName,x.Provider,x.EventId,x.RecordId,x.AtUtc))
                 .OrderBy(x=>x.AtUtc).ThenBy(x=>x.RecordId).ToArray();
             var regularEvidence=detail.Evidence.Where(x=>x.DeviceHealth is null && x.DiskHealth is null
                 && x.DefenderStatus is null && x.SecureBootStatus is null && x.FirewallPosture is null
-                && x.ProcessCpuContributor is null && !IsValidWerEvent(x.WerEvent)).ToArray();
+                && x.ProcessCpuContributor is null && !IsValidWerEvent(x.WerEvent)
+                && !IsValidSavedWindowsEvent(x,detail.Incident.AtUtc)).ToArray();
             DetailText.Text=T("IncidentCodeStatusConfidence",T("IncidentSummary",TechnicalText.Format(detail.Incident.Code,Localization.Culture),detail.Incident.AtUtc.ToLocalTime().ToString("g",Localization.Culture)),TechnicalText.Format(detail.Incident.Code,Localization.Culture),TechnicalText.Format(detail.Incident.State,Localization.Culture),detail.Incident.Confidence)+
                 (detail.Incident.AffectedService is{} service?T("AffectedService",service):string.Empty)+
                 T("LimitedEvidenceSourceValueUTC",scope)+
                 FormatProcessCpuContributorSummary(processCpuContributorEvidence)+
+                FormatSavedWindowsEventSummary(savedShutdownEvidence)+
                 string.Join("\n",regularEvidence.Select(x=>T("EvidenceValues",x.Source,x.Value?.ToString(Localization.Culture)??"—",x.AtUtc)))+
                 FormatDeviceHealthEvidence(deviceEvidence)+
                 FormatDiskHealthEvidence(diskHealthEvidence)+
@@ -680,6 +683,7 @@ public partial class MainWindow:Window
             ProcessCpuContributorDetailsExpander.Visibility=processCpuContributorEvidence.Length>0?Visibility.Visible:Visibility.Collapsed;
             ProcessCpuContributorDetailsText.Text=FormatProcessCpuContributorTechnicalDetails(processCpuContributorEvidence);
             RenderWerEventLinks(werEvents);
+            RenderSavedWindowsEventEvidence(savedShutdownEvidence);
             TechnicalDetailsExpander.Visibility=DeveloperFeaturesEnabled?Visibility.Visible:Visibility.Collapsed;
             TechnicalIncidentCodeText.Text=T("TechnicalIncidentIdentifiers",detail.Incident.Id,detail.Incident.Code);
             if (recoveryMatchesIncident)
@@ -735,6 +739,35 @@ public partial class MainWindow:Window
         && string.Equals(value.LogName,"System",StringComparison.OrdinalIgnoreCase)
         && string.Equals(value.Provider,"Microsoft-Windows-WER-SystemErrorReporting",StringComparison.OrdinalIgnoreCase)
         && value.BugCheckParameters is { Count: <=4 };
+
+    private static bool IsValidSavedWindowsEvent(ViewEvidence evidence,DateTimeOffset diagnosisAtUtc)
+    {
+        var value=evidence.SavedWindowsEvent;
+        return evidence.Source=="eventlog" && value is not null && value.RecordId>0
+            && value.AtUtc!=default && evidence.AtUtc.ToUniversalTime()==value.AtUtc.ToUniversalTime()
+            && value.AtUtc<=diagnosisAtUtc && diagnosisAtUtc-value.AtUtc<=TimeSpan.FromHours(24)
+            && string.Equals(value.LogName,"System",StringComparison.Ordinal)
+            && (value.EventId==41 && string.Equals(value.Provider,"Microsoft-Windows-Kernel-Power",StringComparison.Ordinal)
+                || value.EventId==6008 && string.Equals(value.Provider,"EventLog",StringComparison.Ordinal));
+    }
+
+    private string FormatSavedWindowsEventSummary(IReadOnlyList<ViewEvidence> evidence)
+        =>evidence.Count==0?string.Empty:string.Join("\n",evidence.Select(item=>
+            T(item.SavedWindowsEvent!.EventId==41?"ShutdownEventKernelPowerObserved":"ShutdownEventLogObserved",
+                item.SavedWindowsEvent.AtUtc.ToLocalTime().ToString("g",Localization.Culture))
+            +" "+T("ShutdownEventEvidenceLimits")))+"\n"+T("ShutdownEventNextStep");
+
+    private void RenderSavedWindowsEventEvidence(IReadOnlyList<ViewEvidence> evidence)
+    {
+        ShutdownEventEvidenceDetailsExpander.Visibility=evidence.Count>0?Visibility.Visible:Visibility.Collapsed;
+        ShutdownEventEvidenceDetailsExpander.IsExpanded=false;
+        ShutdownEventEvidenceDetailsText.Text=string.Join("\n",evidence.Select(item=>
+        {
+            var value=item.SavedWindowsEvent!;
+            return T("ShutdownEventTechnicalValues",value.EventId,value.RecordId,value.Provider,value.LogName,
+                value.AtUtc.ToUniversalTime().ToString("O",CultureInfo.InvariantCulture));
+        }));
+    }
 
     private void RenderWerEventLinks(IReadOnlyList<ViewWerEvent> events)
     {

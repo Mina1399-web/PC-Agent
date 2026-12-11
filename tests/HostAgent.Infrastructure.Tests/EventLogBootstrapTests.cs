@@ -73,6 +73,75 @@ public sealed class EventLogBootstrapTests
     }
 
     [Fact]
+    public async Task First_scan_backfills_only_the_two_exact_shutdown_provider_and_event_pairs()
+    {
+        var factory = new QueryReaderFactory(now =>
+        [
+            Shutdown(1, "Microsoft-Windows-Kernel-Power", 41, now.AddHours(-2)),
+            Shutdown(2, "EventLog", 6008, now.AddHours(-23)),
+            Shutdown(3, "OtherProvider", 41, now.AddHours(-2)),
+            Shutdown(4, "Microsoft-Windows-Kernel-Power", 6008, now.AddHours(-2)),
+            Shutdown(5, "EventLog", 41, now.AddHours(-2)),
+            Shutdown(6, "OtherProvider", 6008, now.AddHours(-2)),
+            Shutdown(7, "Microsoft-Windows-Kernel-Power", 41, now.AddHours(-25)),
+            Shutdown(8, "EventLog", 6008, now.AddHours(-25)),
+            Shutdown(9, "Microsoft-Windows-Kernel-Power", 41, null),
+            Shutdown(10, "EventLog", 6008, now.AddMinutes(1))
+        ]);
+
+        var result = await new WindowsEventLogCollector(new Checkpoints(), factory).CollectAsync(default);
+
+        Assert.Equal(new long?[] { 1, 2 }, result.Value!.Events.Select(item => item.RecordId));
+    }
+
+    [Theory]
+    [InlineData("Microsoft-Windows-Kernel-Power", 41, 864000000000L, true)]
+    [InlineData("EventLog", 6008, 864000000000L, true)]
+    [InlineData("Microsoft-Windows-Kernel-Power", 41, 864000000001L, false)]
+    [InlineData("EventLog", 6008, 864000000001L, false)]
+    [InlineData("Microsoft-Windows-Kernel-Power", 41, -1L, false)]
+    [InlineData("EventLog", 6008, -1L, false)]
+    public async Task Shutdown_bootstrap_exceptions_require_timestamp_within_inclusive_24_hour_window(
+        string provider, int eventId, long ageTicks, bool expected)
+    {
+        var factory = new QueryReaderFactory(now =>
+        [Shutdown(41, provider, eventId, now.AddTicks(-ageTicks))]);
+
+        var result = await new WindowsEventLogCollector(new Checkpoints(), factory).CollectAsync(default);
+
+        Assert.Equal(expected ? 1 : 0, result.Value!.Events.Count);
+    }
+
+    [Fact]
+    public async Task Truncated_shutdown_bootstrap_resumes_exact_pair_without_expanding_coverage_claim()
+    {
+        var checkpoints = new Checkpoints();
+        var factory = new QueryReaderFactory(now => Enumerable.Range(1, 101)
+            .Select(id => id <= 100
+                ? Wer(id, now.AddHours(-1))
+                : Shutdown(id, "EventLog", 6008, now.AddHours(-23)))
+            .ToArray());
+
+        var first = await new WindowsEventLogCollector(checkpoints, factory).CollectAsync(default);
+        Assert.Equal(100, first.Value!.Events.Count);
+        Assert.Contains("event_log_system_truncated", first.Warnings);
+        var incomplete = Assert.IsType<SystemServiceEventCoverage>(first.Value.SystemServiceCoverage);
+        Assert.Equal(SystemServiceEventCoverage.Incomplete, incomplete.State);
+        Assert.NotEqual(first.SampledAtUtc.AddHours(-24), incomplete.CoveredFromUtc);
+        checkpoints.Save(first.Value);
+
+        var second = await new WindowsEventLogCollector(checkpoints, factory).CollectAsync(default);
+        var shutdown = Assert.Single(second.Value!.Events);
+        Assert.Equal(6008, shutdown.EventId);
+        Assert.Equal("EventLog", shutdown.Provider);
+        Assert.Equal(101, shutdown.RecordId);
+        var completed = Assert.IsType<SystemServiceEventCoverage>(second.Value.SystemServiceCoverage);
+        Assert.Equal(SystemServiceEventCoverage.Complete, completed.State);
+        Assert.Equal(incomplete.CoveredFromUtc, completed.CoveredFromUtc);
+        Assert.Equal(second.SampledAtUtc, completed.CoveredThroughUtc);
+    }
+
+    [Fact]
     public async Task Saved_checkpoint_does_not_repeat_backfilled_Wer_and_admits_new_event()
     {
         var checkpoints = new Checkpoints();
@@ -152,6 +221,9 @@ public sealed class EventLogBootstrapTests
     private static EventLogRecordData Wer(long id, DateTimeOffset? time) =>
         new(id, 2, 1001, "Microsoft-Windows-WER-SystemErrorReporting", time?.UtcDateTime, "host", $"bm-{id}")
         { BugCheck = new(10, [1, 2, 3, 4], "101226-15000-01.dmp") };
+
+    private static EventLogRecordData Shutdown(long id, string provider, int eventId, DateTimeOffset? time) =>
+        new(id, eventId == 41 ? 1 : 2, eventId, provider, time?.UtcDateTime, "host", $"bm-{id}");
 
     private sealed class Checkpoints : ICollectorCheckpointStore
     {
