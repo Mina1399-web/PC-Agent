@@ -6,7 +6,7 @@ namespace HostAgent.Infrastructure.Collectors;
 
 public interface IDiskHealthReader
 {
-    ValueTask<IReadOnlyList<DiskHealthTelemetry>> ReadAsync(CancellationToken cancellationToken);
+    ValueTask<DiskHealthReadResult> ReadAsync(CancellationToken cancellationToken);
 }
 
 // Read-only Windows failure prediction. Unsupported devices yield no claim of health.
@@ -14,13 +14,13 @@ public interface IDiskHealthReader
 public sealed partial class WindowsDiskHealthReader : IDiskHealthReader
 {
     private readonly object _gate = new();
-    private Task<IReadOnlyList<DiskHealthTelemetry>>? _pending;
+    private Task<DiskHealthReadResult>? _pending;
     private DateTimeOffset _started;
 
-    public async ValueTask<IReadOnlyList<DiskHealthTelemetry>> ReadAsync(CancellationToken cancellationToken)
+    public async ValueTask<DiskHealthReadResult> ReadAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        Task<IReadOnlyList<DiskHealthTelemetry>> pending;
+        Task<DiskHealthReadResult> pending;
         lock (_gate)
         {
             if (_pending is null || _pending.IsCompleted && DateTimeOffset.UtcNow - _started > TimeSpan.FromMinutes(5))
@@ -31,13 +31,14 @@ public sealed partial class WindowsDiskHealthReader : IDiskHealthReader
             pending = _pending;
         }
         try { return await pending.WaitAsync(TimeSpan.FromSeconds(3), cancellationToken); }
-        catch (TimeoutException) { return []; }
+        catch (TimeoutException) { return Unavailable(DiskHealthCoverage.ReadTimeout); }
     }
 
-    private static IReadOnlyList<DiskHealthTelemetry> Probe()
+    private static DiskHealthReadResult Probe()
     {
+        var requestedAtUtc = DateTimeOffset.UtcNow;
         var results = new List<DiskHealthTelemetry>();
-        for (var index = 0; index < 64; index++)
+        for (var index = 0; index < DiskHealthCoverage.CandidateIndexLimit; index++)
         {
             var device = "PhysicalDrive" + index;
             using var handle = CreateFile(@"\\.\" + device, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
@@ -47,10 +48,32 @@ public sealed partial class WindowsDiskHealthReader : IDiskHealthReader
             if (!DeviceIoControl(handle, predictFailure, IntPtr.Zero, 0, buffer, (uint)buffer.Length, out var returned, IntPtr.Zero)
                 || returned < buffer.Length) continue;
             var failed = BitConverter.ToUInt32(buffer, 0) != 0;
-            results.Add(new(device, failed ? "FailurePredicted" : "NoFailurePredicted", failed ? "smart_failure_predicted" : null));
+            results.Add(new(device, failed ? "FailurePredicted" : "NoFailurePredicted", failed ? "smart_failure_predicted" : null)
+            { ObservedAtUtc = DateTimeOffset.UtcNow });
         }
-        return results.AsReadOnly();
+        var completedAtUtc = DateTimeOffset.UtcNow;
+        var devices = results.AsReadOnly();
+        var coverage = new DiskHealthCoverage(
+            DiskHealthCoverage.StoragePredictFailureSource,
+            requestedAtUtc,
+            completedAtUtc,
+            devices.Count == 0 ? DiskHealthCoverage.Unavailable : DiskHealthCoverage.DeviceScoped,
+            devices.Count == 0 ? DiskHealthCoverage.NoSupportedResponses : DiskHealthCoverage.BoundedIndexScan,
+            DiskHealthCoverage.CandidateIndexLimit,
+            devices.Count);
+        return new DiskHealthReadResult(coverage, devices);
     }
+
+    private static DiskHealthReadResult Unavailable(string reason) => new(
+        new DiskHealthCoverage(
+            DiskHealthCoverage.StoragePredictFailureSource,
+            DateTimeOffset.UtcNow,
+            null,
+            DiskHealthCoverage.Unavailable,
+            reason,
+            null,
+            null),
+        Array.Empty<DiskHealthTelemetry>());
 
     [LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
     private static partial SafeFileHandle CreateFile(string path, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);

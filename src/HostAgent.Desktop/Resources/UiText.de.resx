@@ -2005,7 +2005,7 @@ Quarantäneordner: {1}</value></data>
   <data name="OrbitNetworkOpenTools" xml:space="preserve"><value>Windows-Tools für optionale Sonden öffnen</value></data>
   <data name="NetDetailIcmpAverageRtt" xml:space="preserve"><value>Durchschnittliche Antwortzeit erfolgreicher ICMP-Antworten: {0:0.##} ms</value></data>
   <data name="OrbitDiskHistoryRate" xml:space="preserve"><value>Letzte aufgezeichnete Rate: {0}</value></data>
-  <data name="OrbitDiskIncidentsHeading" xml:space="preserve"><value>Gespeicherte Kapazitätsvorfälle</value></data>
+  <data name="OrbitDiskIncidentsHeading" xml:space="preserve"><value>Gespeicherte Datenträgervorfälle</value></data>
   <data name="OrbitHardwareIncidentsHeading" xml:space="preserve"><value>Gespeicherte Gerätevorfälle</value></data>
   <data name="OrbitHardwareIncidentsUnavailable" xml:space="preserve"><value>Gespeicherte Gerätevorfälle sind nicht verfügbar.</value></data>
   <data name="OrbitHardwareIncidentsStale" xml:space="preserve"><value>Diese Dashboard-Ansicht ist veraltet. Aktualisieren Sie sie, bevor Sie diese Vorfallliste verwenden.</value></data>
@@ -2015,6 +2015,13 @@ Quarantäneordner: {1}</value></data>
   <data name="OrbitDiskCapacityHeading" xml:space="preserve"><value>Volume und freier Speicherplatz</value></data>
   <data name="OrbitDiskMaintenanceHeading" xml:space="preserve"><value>Temporäre Dateien</value></data>
   <data name="OrbitDiskHealthHeading" xml:space="preserve"><value>Ausfallvorhersage (getrennt von Kapazität)</value></data>
+  <data name="DesignDiskFailurePredicted" xml:space="preserve"><value>Mögliches Problem mit physischem Datenträger</value></data>
+  <data name="DiskHealthEvidenceDetails" xml:space="preserve"><value>Details zur Datenträgerprüfung</value></data>
+  <data name="DiskHealthEvidenceSummaryHeader" xml:space="preserve"><value>Was Windows gemeldet hat</value></data>
+  <data name="DiskHealthEvidencePossibleFailure" xml:space="preserve"><value>Windows hat ein mögliches Problem bei {0} gemeldet · gemessen {1}.</value></data>
+  <data name="DiskHealthEvidenceNextStep" xml:space="preserve"><value>Sichern Sie jetzt wichtige Dateien und lassen Sie diesen physischen Datenträger von einem Techniker oder Hersteller prüfen.</value></data>
+  <data name="DiskHealthEvidenceScopeLimit" xml:space="preserve"><value>Dies ist eine frühe Warnung aus einer Windows-Prüfung. Sie bestätigt keinen Ausfall und bestimmt keinen Laufwerksbuchstaben.</value></data>
+  <data name="DiskHealthEvidenceTechnicalValues" xml:space="preserve"><value>Quelle: {0}; Gerät: {1}; Status: {2}; Code: {3}; Geräteprobe: {4}; Prüfanforderung: {5}; Prüfung abgeschlossen: {6}; geprüfte Indexe: {7}; antwortende Geräte: {8}; Abdeckung: {9}; Abdeckungsgrund: {10}.</value></data>
   <data name="OrbitDiskHealthNoKnownPredictions" xml:space="preserve"><value>Diese aktuelle Messung enthält keine Gerätevorhersage.</value></data>
   <data name="OrbitDiskRecommendationsHeading" xml:space="preserve"><value>Empfohlene nächste Schritte</value></data>
   <data name="OrbitDiskHistoryUnavailable" xml:space="preserve"><value>Der gespeicherte Datenträgerverlauf ist nicht verfügbar oder ungültig.</value></data>
@@ -2030,6 +2037,11 @@ Quarantäneordner: {1}</value></data>
   <data name="OrbitDiskCapacityPartialEmpty" xml:space="preserve"><value>Die unvollständige Messung enthält keine gültige Volume-Kapazität.</value></data>
   <data name="OrbitDiskOpenStorageTools" xml:space="preserve"><value>Speicherwerkzeuge öffnen</value></data>
   <data name="OrbitDiskHealthNotPerVolume" xml:space="preserve"><value>Dieses Signal ist einzelnen Volumes nicht zugeordnet und garantiert keinen Zustand.</value></data>
+  <data name="OrbitDiskHealthFailure" xml:space="preserve"><value>Windows hat ein mögliches Problem bei {0} gemeldet · gemessen {1}.</value></data>
+  <data name="OrbitDiskHealthNoPrediction" xml:space="preserve"><value>Für {0} physische Datenträger, die in dieser Messung geantwortet haben, wurde kein Ausfall vorhergesagt. Das garantiert keinen fehlerfreien Zustand.</value></data>
+  <data name="OrbitDiskHealthNextStep" xml:space="preserve"><value>Sichern Sie jetzt wichtige Dateien und lassen Sie den genannten physischen Datenträger von einem Techniker oder Hersteller prüfen.</value></data>
+  <data name="OrbitDiskHealthScope" xml:space="preserve"><value>Diese frühe Warnung gilt nur für den genannten physischen Datenträger und ist keinem Laufwerksbuchstaben zugeordnet. Keine Antwort bedeutet unbekannt; keine Warnung garantiert keinen fehlerfreien Zustand.</value></data>
+  <data name="OrbitDiskFailureIncidentEvidence" xml:space="preserve"><value>Mögliches Datenträgerproblem · {0} · {1} · {2}</value></data>
   <data name="OrbitDiskOpenIncidentEvidence" xml:space="preserve"><value>Nachweis öffnen · {0} · {1}</value></data>
   <data name="OrbitDiskHistorySeries" xml:space="preserve"><value>{0}: {1} von {2} Intervallen · {3} · {4} · {5}</value></data>
   <data name="OrbitDiskMaintenanceAction" xml:space="preserve"><value>Wartung temporärer Dateien öffnen</value></data>
@@ -2038,8 +2050,8 @@ Quarantäneordner: {1}</value></data>
   <data name="OrbitDiskCleanupUnsupportedVolume" xml:space="preserve"><value>Die Bereinigungsvorschau ist nur für das unterstützte Standardlaufwerk ({0}) verfügbar.</value></data>
   <data name="OrbitDiskHistoryWindow" xml:space="preserve"><value>{0:g} bis {1:g}</value></data>
   <data name="OrbitDiskRecommendationsEmpty" xml:space="preserve"><value>Die aktuellen Messungen stützen keine Empfehlung zum Speicherplatz.</value></data>
-  <data name="OrbitDiskIncidentsEmpty" xml:space="preserve"><value>In der geladenen Übersicht ist kein passender Kapazitätsvorfall vorhanden.</value></data>
-  <data name="OrbitDiskIncidentsCount" xml:space="preserve"><value>{0} passende Kapazitätsvorfälle in der geladenen Übersicht.</value></data>
+  <data name="OrbitDiskIncidentsEmpty" xml:space="preserve"><value>In der geladenen Übersicht ist kein passender Datenträgervorfall vorhanden.</value></data>
+  <data name="OrbitDiskIncidentsCount" xml:space="preserve"><value>{0} passende Datenträgervorfälle in der geladenen Übersicht.</value></data>
   <data name="OrbitDiskRecommendationsCount" xml:space="preserve"><value>{0} Empfehlungen zum Speicherplatz basierend auf aktuellen Messungen.</value></data>
   <data name="OrbitDiskHistoryHeading" xml:space="preserve"><value>Datenträgeraktivität · letzte 24 Stunden</value></data>
   <data name="OrbitCenterTitle" xml:space="preserve"><value>Orbit-Zentrale</value></data>

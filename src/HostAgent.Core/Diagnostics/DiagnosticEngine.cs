@@ -192,6 +192,99 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
                 secondary.Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
                 new RemediationRecommendation("review_disk_capacity", "Review disk usage and identify approved cleanup options.")));
         }
+
+        AddDiskHealthDiagnoses(evidence, diagnoses);
+    }
+
+    private static void AddDiskHealthDiagnoses(HostEvidence evidence, ICollection<Diagnosis> diagnoses)
+    {
+        var disk = evidence.Disk;
+        var coverage = disk?.HealthCoverage;
+        if (disk is null || coverage is null
+            || coverage.Source != DiskHealthCoverage.StoragePredictFailureSource
+            || coverage.Status != DiskHealthCoverage.DeviceScoped
+            || coverage.Reason != DiskHealthCoverage.BoundedIndexScan
+            || coverage.CompletedAtUtc is not { } completedAtUtc
+            || coverage.CandidateIndexesChecked != DiskHealthCoverage.CandidateIndexLimit
+            || coverage.DevicesResponded != disk.Health.Count
+            || disk.Health.Count == 0
+            || coverage.RequestedAtUtc > completedAtUtc
+            || completedAtUtc > evidence.SampledAtUtc
+            || evidence.SampledAtUtc - completedAtUtc > DiskHealthCoverage.MaximumAge)
+        {
+            return;
+        }
+
+        foreach (var group in disk.Health.GroupBy(static item => item.DeviceId, StringComparer.Ordinal))
+        {
+            if (group.Count() != 1)
+            {
+                continue;
+            }
+
+            var device = group.First();
+            if (!IsCanonicalPhysicalDrive(device.DeviceId)
+                || device.Status != "FailurePredicted"
+                || device.FailureCode != "smart_failure_predicted"
+                || device.ObservedAtUtc is not { } deviceObservedAtUtc
+                || deviceObservedAtUtc < coverage.RequestedAtUtc
+                || deviceObservedAtUtc > completedAtUtc
+                || deviceObservedAtUtc > evidence.SampledAtUtc
+                || evidence.SampledAtUtc - deviceObservedAtUtc > DiskHealthCoverage.MaximumAge)
+            {
+                continue;
+            }
+
+            var detail = new DiskHealthEvidenceDetail(
+                coverage.Source,
+                device.DeviceId,
+                device.Status,
+                device.FailureCode,
+                deviceObservedAtUtc,
+                coverage.RequestedAtUtc,
+                completedAtUtc,
+                coverage.Status,
+                coverage.Reason,
+                coverage.CandidateIndexesChecked.Value,
+                coverage.DevicesResponded.Value);
+            var diagnosticEvidence = Evidence(
+                "disk.health.failure_prediction",
+                $"Windows reported a possible disk failure for {device.DeviceId}.",
+                null,
+                deviceObservedAtUtc) with { DiskHealth = detail };
+
+            diagnoses.Add(CreateDiagnosis(
+                "disk_failure_predicted:" + device.DeviceId,
+                deviceObservedAtUtc,
+                DiagnosisSeverity.Warning,
+                100,
+                [diagnosticEvidence],
+                new ProbableRootCause(
+                    "disk_failure_predicted",
+                    "Windows reports that this physical disk may fail",
+                    device.DeviceId),
+                [],
+                new RemediationRecommendation(
+                    "back_up_and_check_disk",
+                    "Back up important files, then check this disk with its manufacturer or a technician. This reading does not confirm that the disk has failed.")));
+        }
+    }
+
+    private static bool IsCanonicalPhysicalDrive(string? value)
+    {
+        const string prefix = "PhysicalDrive";
+        if (value is null || !value.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var suffix = value.AsSpan(prefix.Length);
+        return suffix.Length is 1 or 2
+            && suffix.IndexOfAnyExceptInRange('0', '9') < 0
+            && (suffix.Length == 1 || suffix[0] != '0')
+            && int.TryParse(suffix, NumberStyles.None, CultureInfo.InvariantCulture, out var index)
+            && index is >= 0 and < DiskHealthCoverage.CandidateIndexLimit
+            && string.Equals(value, prefix + index.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
 
     private static bool IsRelatedDiskError(EventLogEntryMetadata entry, DateTimeOffset sampledAtUtc)

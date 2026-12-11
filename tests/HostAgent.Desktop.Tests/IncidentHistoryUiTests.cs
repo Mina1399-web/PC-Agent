@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -6,6 +7,7 @@ using HostAgent.Core.Dashboard;
 using HostAgent.Core.Models.Diagnosis;
 using HostAgent.Core.Models.Incidents;
 using HostAgent.Core.Models.Security;
+using HostAgent.Core.Models.Telemetry;
 using HostAgent.Desktop;
 using HostAgent.Infrastructure.Administration;
 using HostAgent.Infrastructure.Dashboard;
@@ -242,6 +244,73 @@ public sealed class IncidentHistoryUiTests
         }
         finally{window.Close();}
     });
+
+    [Theory]
+    [InlineData("cs-CZ", "Systém Windows zaznamenal možný problém")]
+    [InlineData("en", "Windows reported a possible problem")]
+    [InlineData("de", "Windows hat ein mögliches Problem")]
+    public Task Disk_failure_incident_shows_backup_guidance_and_keeps_native_details_collapsed(string language, string expectedSummary) =>
+        StaTest.RunAsync(() =>
+        {
+            var now=DateTimeOffset.UtcNow.AddMinutes(-1);
+            var preferences=new DesktopLocalizationTests.PreferencesFixture();
+            var loc=new DesktopLocalization(preferences.Preferences,CultureInfo.GetCultureInfo(language));
+            var row=new ViewIncident(Guid.NewGuid().ToString("N"),"Detected","disk_failure_predicted",100,"Warning",now,1)
+            {CreatedAtUtc=now,UpdatedAtUtc=now,AffectedDisk="PhysicalDrive0"};
+            var evidence=new ViewEvidence("disk.health.failure_prediction",null,now)
+            {
+                DiskHealth=new(DiskHealthCoverage.StoragePredictFailureSource,"PhysicalDrive0","FailurePredicted",
+                    "smart_failure_predicted",now,now.AddSeconds(-2),now,DiskHealthCoverage.DeviceScoped,
+                    DiskHealthCoverage.BoundedIndexScan,64,1)
+            };
+            var detail=new ViewIncidentDetail(row,"direct_observation",[evidence],false);
+            var view=new DashboardSnapshot(now,"Shadow",true,false,null,null,null,[],[],[],null,[row],[],[],[])
+                {SupportsIncidentHistory=true};
+            var controller=new DashboardController((payload,_)=>
+            {
+                var command=ViewProtocol.Parse(payload).Command;
+                return ValueTask.FromResult(command switch
+                {
+                    "overview"=>AdminProtocol.Reply(true,"overview",view),
+                    "history"=>AdminProtocol.Reply(true,"history",Array.Empty<ViewMetric>()),
+                    "incident-page"=>AdminProtocol.Reply(true,"incident-page",new ViewIncidentPage([row],null)),
+                    "incident"=>AdminProtocol.Reply(true,"incident",detail),
+                    _=>throw new InvalidOperationException(command)
+                });
+            });
+            var window=new MainWindow(controller,loc);
+            try
+            {
+                window.Show();
+                Drain();
+                var tabs=Assert.IsAssignableFrom<TabControl>(window.FindName("DashboardTabs"));
+                tabs.SelectedItem=tabs.Items.OfType<TabItem>().Single(tab=>Equals(tab.Tag,DesktopRoute.Events));
+                Drain();
+                Assert.IsAssignableFrom<DataGrid>(window.FindName("IncidentsGrid")).SelectedIndex=0;
+                Drain();
+
+                var summary=Assert.IsAssignableFrom<TextBox>(window.FindName("DetailText")).Text;
+                Assert.Contains(expectedSummary,summary);
+                Assert.Contains("PhysicalDrive0",summary);
+                Assert.Contains(loc.Text("DiskHealthEvidenceNextStep"),summary);
+                Assert.Contains(loc.Text("DiskHealthEvidenceScopeLimit"),summary);
+                Assert.DoesNotContain("smart_failure_predicted",summary,StringComparison.Ordinal);
+                Assert.DoesNotContain(DiskHealthCoverage.StoragePredictFailureSource,summary,StringComparison.Ordinal);
+
+                var details=Assert.IsAssignableFrom<Expander>(window.FindName("DiskHealthEvidenceDetailsExpander"));
+                Assert.Equal(Visibility.Visible,details.Visibility);
+                Assert.False(details.IsExpanded);
+                details.IsExpanded=true;
+                Drain();
+                var technical=Assert.IsAssignableFrom<TextBlock>(window.FindName("DiskHealthEvidenceDetailsText")).Text;
+                Assert.Contains(DiskHealthCoverage.StoragePredictFailureSource,technical);
+                Assert.Contains("PhysicalDrive0",technical);
+                Assert.Contains("smart_failure_predicted",technical);
+                Assert.Contains("64",technical);
+                Assert.Contains("1",technical);
+            }
+            finally{window.Close();preferences.Dispose();}
+        });
 
     [Fact]
     public Task More_pages_keep_selection_on_failure_and_late_replies_cannot_overwrite_refresh() => StaTest.RunAsync(() =>

@@ -2008,7 +2008,7 @@ Quarantine folder: {1}</value></data>
   <data name="OrbitNetworkOpenTools" xml:space="preserve"><value>Open Windows tools for optional probes</value></data>
   <data name="NetDetailIcmpAverageRtt" xml:space="preserve"><value>Average round-trip time for successful ICMP replies: {0:0.##} ms</value></data>
   <data name="OrbitDiskHistoryRate" xml:space="preserve"><value>Latest recorded rate: {0}</value></data>
-  <data name="OrbitDiskIncidentsHeading" xml:space="preserve"><value>Stored capacity incidents</value></data>
+  <data name="OrbitDiskIncidentsHeading" xml:space="preserve"><value>Stored disk incidents</value></data>
   <data name="OrbitHardwareIncidentsHeading" xml:space="preserve"><value>Saved device incidents</value></data>
   <data name="OrbitHardwareIncidentsUnavailable" xml:space="preserve"><value>Saved device incidents are unavailable.</value></data>
   <data name="OrbitHardwareIncidentsStale" xml:space="preserve"><value>This dashboard snapshot is out of date. Refresh it before using this incident list.</value></data>
@@ -2018,6 +2018,13 @@ Quarantine folder: {1}</value></data>
   <data name="OrbitDiskCapacityHeading" xml:space="preserve"><value>Volume capacity and free space</value></data>
   <data name="OrbitDiskMaintenanceHeading" xml:space="preserve"><value>Temporary files</value></data>
   <data name="OrbitDiskHealthHeading" xml:space="preserve"><value>Failure prediction (separate from capacity)</value></data>
+  <data name="DesignDiskFailurePredicted" xml:space="preserve"><value>Possible physical disk failure</value></data>
+  <data name="DiskHealthEvidenceDetails" xml:space="preserve"><value>Disk check details</value></data>
+  <data name="DiskHealthEvidenceSummaryHeader" xml:space="preserve"><value>What Windows reported</value></data>
+  <data name="DiskHealthEvidencePossibleFailure" xml:space="preserve"><value>Windows reported a possible problem for {0} · measured {1}.</value></data>
+  <data name="DiskHealthEvidenceNextStep" xml:space="preserve"><value>Back up important files now, then ask a technician or the disk manufacturer to check this physical disk.</value></data>
+  <data name="DiskHealthEvidenceScopeLimit" xml:space="preserve"><value>This is an early warning from one Windows check. It does not confirm that the disk has failed or identify a drive letter.</value></data>
+  <data name="DiskHealthEvidenceTechnicalValues" xml:space="preserve"><value>Source: {0}; device: {1}; status: {2}; code: {3}; device sample: {4}; scan requested: {5}; scan completed: {6}; candidate indexes checked: {7}; devices that replied: {8}; coverage: {9}; coverage reason: {10}.</value></data>
   <data name="OrbitDiskHealthNoKnownPredictions" xml:space="preserve"><value>No device prediction was included in this current reading.</value></data>
   <data name="OrbitDiskRecommendationsHeading" xml:space="preserve"><value>Recommended next steps</value></data>
   <data name="OrbitDiskHistoryUnavailable" xml:space="preserve"><value>The saved disk history is unavailable or invalid.</value></data>
@@ -2033,6 +2040,11 @@ Quarantine folder: {1}</value></data>
   <data name="OrbitDiskCapacityPartialEmpty" xml:space="preserve"><value>The partial reading contains no valid volume capacities.</value></data>
   <data name="OrbitDiskOpenStorageTools" xml:space="preserve"><value>Open storage tools</value></data>
   <data name="OrbitDiskHealthNotPerVolume" xml:space="preserve"><value>This signal is not mapped to individual volumes; it is not a guarantee of health.</value></data>
+  <data name="OrbitDiskHealthFailure" xml:space="preserve"><value>Windows reported a possible problem for {0} · measured {1}.</value></data>
+  <data name="OrbitDiskHealthNoPrediction" xml:space="preserve"><value>No possible failure was reported for {0} physical disk(s) that replied in this reading. This does not guarantee their health.</value></data>
+  <data name="OrbitDiskHealthNextStep" xml:space="preserve"><value>Back up important files now, then ask a technician or the disk manufacturer to check the named physical disk.</value></data>
+  <data name="OrbitDiskHealthScope" xml:space="preserve"><value>This early warning applies only to the named physical disk and is not mapped to a drive letter. No reply means unknown; no warning is not a guarantee of health.</value></data>
+  <data name="OrbitDiskFailureIncidentEvidence" xml:space="preserve"><value>Possible disk issue · {0} · {1} · {2}</value></data>
   <data name="OrbitDiskOpenIncidentEvidence" xml:space="preserve"><value>Open evidence · {0} · {1}</value></data>
   <data name="OrbitDiskHistorySeries" xml:space="preserve"><value>{0}: {1} of {2} intervals · {3} · {4} · {5}</value></data>
   <data name="OrbitDiskMaintenanceAction" xml:space="preserve"><value>Open temporary-file maintenance</value></data>
@@ -2041,8 +2053,8 @@ Quarantine folder: {1}</value></data>
   <data name="OrbitDiskCleanupUnsupportedVolume" xml:space="preserve"><value>Cleanup preview is available only for the supported default volume ({0}).</value></data>
   <data name="OrbitDiskHistoryWindow" xml:space="preserve"><value>{0:g} to {1:g}</value></data>
   <data name="OrbitDiskRecommendationsEmpty" xml:space="preserve"><value>No disk-space recommendation is supported by the current measurements.</value></data>
-  <data name="OrbitDiskIncidentsEmpty" xml:space="preserve"><value>No matching capacity incident is present in the loaded overview.</value></data>
-  <data name="OrbitDiskIncidentsCount" xml:space="preserve"><value>{0} matching capacity incident(s) in the loaded overview.</value></data>
+  <data name="OrbitDiskIncidentsEmpty" xml:space="preserve"><value>No matching disk incident is present in the loaded overview.</value></data>
+  <data name="OrbitDiskIncidentsCount" xml:space="preserve"><value>{0} matching disk incident(s) in the loaded overview.</value></data>
   <data name="OrbitDiskRecommendationsCount" xml:space="preserve"><value>{0} disk-space recommendation(s) based on current measurements.</value></data>
   <data name="OrbitDiskHistoryHeading" xml:space="preserve"><value>Disk activity · last 24 hours</value></data>
   <data name="OrbitCenterTitle" xml:space="preserve"><value>Orbit center</value></data>

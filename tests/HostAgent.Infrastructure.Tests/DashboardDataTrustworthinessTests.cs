@@ -1,4 +1,5 @@
 using System.Text.Json;
+using HostAgent.Core.Models.Telemetry;
 using HostAgent.Core.Dashboard;
 using HostAgent.Infrastructure.Dashboard;
 using HostAgent.Service;
@@ -78,9 +79,10 @@ public sealed class DashboardDataTrustworthinessTests
                 CapacityBytes = 100L, UsedBytes = 40L, FreeBytes = 60L, UsedPercent = 40d } },
             Health = new[]
             {
-                new { DeviceId = "PhysicalDrive0", Status = "FailurePredicted", FailureCode = (string?)"smart_failure_predicted" },
-                new { DeviceId = "PhysicalDrive1", Status = "NoFailurePredicted", FailureCode = (string?)null }
-            }
+                new { DeviceId = "PhysicalDrive0", Status = "FailurePredicted", FailureCode = (string?)"smart_failure_predicted", ObservedAtUtc = Now.AddMilliseconds(-500) },
+                new { DeviceId = "PhysicalDrive1", Status = "NoFailurePredicted", FailureCode = (string?)null, ObservedAtUtc = Now.AddMilliseconds(-500) }
+            },
+            HealthCoverage = CompleteDiskHealthCoverage(2)
         });
 
         var view = await Read<DashboardSnapshot>(fixture, "overview", new { });
@@ -99,7 +101,8 @@ public sealed class DashboardDataTrustworthinessTests
         {
             Volumes = new[] { new { RootPath = "C:\\", VolumeLabel = "System", FileSystem = "NTFS",
                 CapacityBytes = 100L, UsedBytes = 40L, FreeBytes = 60L, UsedPercent = 40d } },
-            Health = Array.Empty<object>()
+            Health = Array.Empty<object>(),
+            HealthCoverage = UnavailableDiskHealthCoverage()
         }, "smart_health_unavailable");
 
         var view = await Read<DashboardSnapshot>(fixture, "overview", new { });
@@ -107,7 +110,7 @@ public sealed class DashboardDataTrustworthinessTests
         Assert.Single(view.Disks);
         Assert.Empty(view.DiskHealth??[]);
         Assert.Equal("unavailable", view.DiskHealthState?.Status);
-        Assert.Equal("smart_health_unavailable", view.DiskHealthState?.Reason);
+        Assert.Equal(DiskHealthCoverage.NoSupportedResponses, view.DiskHealthState?.Reason);
     }
 
     [Fact]
@@ -135,20 +138,51 @@ public sealed class DashboardDataTrustworthinessTests
     }
 
     [Fact]
-    public async Task Unavailable_disk_health_rows_are_not_reported_as_available()
+    public async Task Device_unavailable_health_row_is_preserved_under_complete_coverage()
     {
         await using var fixture = await OperatingModeTests.Fixture.Create();
         await Save(fixture, "disk", Now, 0, new
         {
             Volumes = new[] { new { RootPath = "C:\\", VolumeLabel = "System", FileSystem = "NTFS",
                 CapacityBytes = 100L, UsedBytes = 40L, FreeBytes = 60L, UsedPercent = 40d } },
-            Health = new[] { new { DeviceId = "PhysicalDrive0", Status = "DeviceUnavailable", FailureCode = (string?)null } }
+            Health = new[]
+            {
+                new { DeviceId = "PhysicalDrive0", Status = "DeviceUnavailable", FailureCode = (string?)null,
+                    ObservedAtUtc = Now.AddMilliseconds(-500) }
+            },
+            HealthCoverage = CompleteDiskHealthCoverage(1)
         });
 
         var view = await Read<DashboardSnapshot>(fixture, "overview", new { });
 
+        // This status describes a complete current read; the row still explicitly says its device was unavailable.
+        Assert.Equal("available", view.DiskHealthState?.Status);
+        var row = Assert.Single(view.DiskHealth??[]);
+        Assert.Equal("DeviceUnavailable", row.Status);
+        Assert.Null(row.FailureCode);
+    }
+
+    [Fact]
+    public async Task Missing_disk_health_coverage_metadata_remains_unknown_and_keeps_volume_data()
+    {
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        await Save(fixture, "disk", Now, 0, new
+        {
+            Volumes = new[] { new { RootPath = "C:\\", VolumeLabel = "System", FileSystem = "NTFS",
+                CapacityBytes = 100L, UsedBytes = 40L, FreeBytes = 60L, UsedPercent = 40d } },
+            Health = new[]
+            {
+                new { DeviceId = "PhysicalDrive0", Status = "NoFailurePredicted", FailureCode = (string?)null,
+                    ObservedAtUtc = Now.AddMilliseconds(-500) }
+            }
+        });
+
+        var view = await Read<DashboardSnapshot>(fixture, "overview", new { });
+
+        Assert.Single(view.Disks);
+        Assert.Single(view.DiskHealth??[]);
         Assert.Equal("unavailable", view.DiskHealthState?.Status);
-        Assert.Equal("smart_health_unavailable", view.DiskHealthState?.Reason);
+        Assert.Equal("coverage_metadata_unavailable", view.DiskHealthState?.Reason);
     }
 
     [Fact]
@@ -186,8 +220,10 @@ public sealed class DashboardDataTrustworthinessTests
             {
                 DeviceId = "PhysicalDrive" + index,
                 Status = "NoFailurePredicted",
-                FailureCode = (string?)null
-            }).ToArray()
+                FailureCode = (string?)null,
+                ObservedAtUtc = Now.AddMilliseconds(-500)
+            }).ToArray(),
+            HealthCoverage = CompleteDiskHealthCoverage(64)
         });
 
         var view = await Read<DashboardSnapshot>(fixture, "overview", new { });
@@ -277,6 +313,16 @@ public sealed class DashboardDataTrustworthinessTests
         Assert.Equal("available", state.Status);
         Assert.Equal(0d, view.Memory?.Value);
     }
+
+    private static DiskHealthCoverage CompleteDiskHealthCoverage(int devicesResponded) =>
+        new(DiskHealthCoverage.StoragePredictFailureSource, Now.AddSeconds(-1), Now,
+            DiskHealthCoverage.DeviceScoped, DiskHealthCoverage.BoundedIndexScan,
+            DiskHealthCoverage.CandidateIndexLimit, devicesResponded);
+
+    private static DiskHealthCoverage UnavailableDiskHealthCoverage() =>
+        new(DiskHealthCoverage.StoragePredictFailureSource, Now.AddSeconds(-1), Now,
+            DiskHealthCoverage.Unavailable, DiskHealthCoverage.NoSupportedResponses,
+            DiskHealthCoverage.CandidateIndexLimit, 0);
 
     private static async Task Save(OperatingModeTests.Fixture fixture, string collector, DateTimeOffset at,
         int status, object value, string? warning = null) =>

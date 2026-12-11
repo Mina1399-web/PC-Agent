@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Reflection;
 using System.Text.Json;
+using HostAgent.Core.Models.Diagnosis;
 using HostAgent.Core.Models.Telemetry;
 using HostAgent.Core.Models.Security;
 using Xunit;
@@ -11,6 +12,81 @@ public sealed class DiagnosticEngineTests
 {
     private static readonly DateTimeOffset Now =
         new(2026, 10, 6, 12, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public async Task Fresh_explicit_disk_failure_prediction_creates_a_device_scoped_warning()
+    {
+        var health = new DiskHealthTelemetry("PhysicalDrive0", "FailurePredicted", "smart_failure_predicted")
+        { ObservedAtUtc = Now };
+        var coverage = new DiskHealthCoverage(DiskHealthCoverage.StoragePredictFailureSource,
+            Now.AddSeconds(-1), Now, DiskHealthCoverage.DeviceScoped, DiskHealthCoverage.BoundedIndexScan, 64, 1);
+        var disk = new DiskTelemetry([], null, [health]) { HealthCoverage = coverage };
+
+        var diagnosis = Assert.Single(await EvaluateAsync(CreateEvidence(disk: disk)));
+
+        Assert.Equal("disk_failure_predicted:PhysicalDrive0", ReadProperty(diagnosis, "CorrelationKey"));
+        Assert.Equal("Warning", ReadProperty(diagnosis, "Severity")?.ToString());
+        Assert.Equal("disk_failure_predicted", ReadProperty(ReadProperty(diagnosis, "ProbableRootCause")!, "Code"));
+        Assert.Equal("back_up_and_check_disk", ReadProperty(ReadProperty(diagnosis, "RecommendedRemediation")!, "RecommendationCode"));
+        var evidence = Assert.Single(Assert.IsAssignableFrom<IEnumerable>(ReadProperty(diagnosis, "Evidence")).Cast<object>());
+        var detail = Assert.IsType<DiskHealthEvidenceDetail>(ReadProperty(evidence, "DiskHealth"));
+        Assert.Equal(DiskHealthCoverage.StoragePredictFailureSource, detail.Source);
+        Assert.Equal("PhysicalDrive0", detail.DeviceId);
+        Assert.Equal(Now, detail.DeviceObservedAtUtc);
+        Assert.Equal(DiskHealthCoverage.DeviceScoped, detail.CoverageStatus);
+        Assert.Equal(64, detail.CandidateIndexesChecked);
+        Assert.Equal(1, detail.DevicesResponded);
+    }
+
+    [Fact]
+    public async Task Missing_unavailable_stale_future_or_malformed_disk_health_coverage_never_claims_failure_or_health()
+    {
+        var row = new DiskHealthTelemetry("PhysicalDrive0", "FailurePredicted", "smart_failure_predicted")
+        { ObservedAtUtc = Now };
+        var goodCoverage = ValidDiskCoverage(1);
+        var invalid = new[]
+        {
+            new DiskTelemetry([], null, [row]),
+            new DiskTelemetry([], null, [row]) { HealthCoverage = goodCoverage with { Source = "other" } },
+            new DiskTelemetry([], null, [row]) { HealthCoverage = goodCoverage with { Status = DiskHealthCoverage.Unavailable } },
+            new DiskTelemetry([], null, [row]) { HealthCoverage = goodCoverage with { Reason = "unknown_coverage" } },
+            new DiskTelemetry([], null, [row]) { HealthCoverage = goodCoverage with { CandidateIndexesChecked = 63 } },
+            new DiskTelemetry([], null, [row]) { HealthCoverage = goodCoverage with { DevicesResponded = 0 } },
+            new DiskTelemetry([], null, [row]) { HealthCoverage = goodCoverage with { CompletedAtUtc = Now.AddSeconds(1) } },
+            new DiskTelemetry([], null, [row with { ObservedAtUtc = Now.AddSeconds(1) }]) { HealthCoverage = goodCoverage },
+            new DiskTelemetry([], null, [row with { ObservedAtUtc = Now.AddMinutes(-6) }]) { HealthCoverage = goodCoverage },
+            new DiskTelemetry([], null, [row with { DeviceId = "PhysicalDrive64" }]) { HealthCoverage = goodCoverage },
+            new DiskTelemetry([], null, [row with { FailureCode = "other_failure_code" }]) { HealthCoverage = goodCoverage },
+            new DiskTelemetry([], null, [row with { Status = "NoFailurePredicted", FailureCode = null }]) { HealthCoverage = goodCoverage },
+            new DiskTelemetry([], null, [row, row]) { HealthCoverage = ValidDiskCoverage(2) }
+        };
+
+        foreach (var disk in invalid)
+            Assert.Empty(await EvaluateAsync(CreateEvidence(disk: disk)));
+    }
+
+    [Fact]
+    public async Task Explicit_no_failure_result_is_scoped_to_its_device_and_sample()
+    {
+        var noFailure = new DiskHealthTelemetry("PhysicalDrive0", "NoFailurePredicted", null)
+        { ObservedAtUtc = Now };
+        var failure = new DiskHealthTelemetry("PhysicalDrive1", "FailurePredicted", "smart_failure_predicted")
+        { ObservedAtUtc = Now };
+        var disk = new DiskTelemetry([], null, [noFailure, failure]) { HealthCoverage = ValidDiskCoverage(2) };
+
+        var diagnosis = Assert.Single(await EvaluateAsync(CreateEvidence(disk: disk)));
+
+        Assert.Equal("disk_failure_predicted:PhysicalDrive1", ReadProperty(diagnosis, "CorrelationKey"));
+    }
+
+    private static DiskHealthCoverage ValidDiskCoverage(int respondedDevices) => new(
+        DiskHealthCoverage.StoragePredictFailureSource,
+        Now.AddSeconds(-1),
+        Now,
+        DiskHealthCoverage.DeviceScoped,
+        DiskHealthCoverage.BoundedIndexScan,
+        DiskHealthCoverage.CandidateIndexLimit,
+        respondedDevices);
 
     [Fact]
     public async Task Secure_Boot_warning_requires_fresh_supported_and_explicitly_disabled_status()

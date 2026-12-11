@@ -13,6 +13,7 @@ internal static class TechnicalText
         ["windows_bugcheck"]="DesignWindowsCrash",["bugcheck_irql_not_less_or_equal"]="DesignWindowsCrashIrql",
         ["other_diagnosis"]="DesignOtherDiagnosis",
         ["device_health_problem"]="DesignDeviceHealthProblem",
+        ["disk_failure_predicted"]="DesignDiskFailurePredicted",
         ["defender_protection_limited"]="DesignDefenderProtectionLimited",
         ["secure_boot_not_enabled"]="DesignSecureBootNotEnabled",
         ["memory_pressure"]="DesignMemoryPressure",["cpu_host_saturation"]="DesignCpuLoad",["cpu_process_saturation"]="DesignProcessCpuLoad",

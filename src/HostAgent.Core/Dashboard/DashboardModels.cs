@@ -24,7 +24,11 @@ public sealed record ViewDisk(string Drive, long FreeBytes, long CapacityBytes, 
     public double? UsedPercent { get; init; }
     public bool? LowSpaceStatus => DiskSpacePolicy.Classify(IsLowSpace, CapacityBytes, FreeBytes, UsedPercent);
 }
-public sealed record ViewDiskHealth(string DeviceId, string Status, string? FailureCode);
+public sealed record ViewDiskHealth(string DeviceId, string Status, string? FailureCode)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? ObservedAtUtc { get; init; }
+}
 public sealed record ViewProcess(int Pid, string Name, double? CpuPercent, long? MemoryBytes)
 { public long? StartTimeUtcTicks {get;init;} }
 public sealed record ViewProcessLoad(IReadOnlyList<ViewProcess> TopCpu, IReadOnlyList<ViewProcess> TopRam,
@@ -43,6 +47,8 @@ public sealed record ViewService(string Name, string State);
 public sealed record ViewIncident(string Id, string State, string Code, int Confidence, string Severity, DateTimeOffset AtUtc, int Recurrences)
 {
     public string? AffectedService { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AffectedDisk { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DateTimeOffset? CreatedAtUtc { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -73,6 +79,8 @@ public sealed record ViewEvidence(string Source, double? Value, DateTimeOffset A
     public DefenderStatusEvidence? DefenderStatus { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SecureBootStatusEvidence? SecureBootStatus { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DiskHealthEvidenceDetail? DiskHealth { get; init; }
 }
 public sealed record ViewIncidentDetail(ViewIncident Incident, string ConfidenceScope, IReadOnlyList<ViewEvidence> Evidence, bool Truncated);
 public sealed record ViewEvent(int EventId, long? RecordId, DateTimeOffset AtUtc, uint? BugCheckCode, string? DumpFileName);

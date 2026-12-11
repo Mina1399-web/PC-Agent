@@ -5,7 +5,35 @@ namespace HostAgent.Core.Models.Telemetry;
 public sealed record DiskTelemetry(
     IReadOnlyList<DiskVolumeTelemetry> Volumes,
     DiskIoTelemetry? IoCounters,
-    IReadOnlyList<DiskHealthTelemetry> Health);
+    IReadOnlyList<DiskHealthTelemetry> Health)
+{
+    // Optional for schema-1 snapshots written before per-device freshness and coverage were recorded.
+    // Missing metadata is unknown and must never be treated as a healthy result.
+    public DiskHealthCoverage? HealthCoverage { get; init; }
+}
+
+public sealed record DiskHealthCoverage(
+    string Source,
+    DateTimeOffset RequestedAtUtc,
+    DateTimeOffset? CompletedAtUtc,
+    string Status,
+    string? Reason,
+    int? CandidateIndexesChecked,
+    int? DevicesResponded)
+{
+    public const string StoragePredictFailureSource = "windows.storage_predict_failure";
+    public const string DeviceScoped = "device_scoped";
+    public const string Unavailable = "unavailable";
+    public const string BoundedIndexScan = "bounded_physical_drive_index_scan";
+    public const string NoSupportedResponses = "no_supported_device_responses";
+    public const string ReadTimeout = "read_timeout";
+    public const int CandidateIndexLimit = 64;
+    public static readonly TimeSpan MaximumAge = TimeSpan.FromMinutes(5);
+}
+
+public sealed record DiskHealthReadResult(
+    DiskHealthCoverage Coverage,
+    IReadOnlyList<DiskHealthTelemetry> Devices);
 
 public sealed record DiskVolumeTelemetry(
     string RootPath,
@@ -63,4 +91,8 @@ public sealed record DiskIoCounterDiagnostic(
 public sealed record DiskHealthTelemetry(
     string DeviceId,
     string Status,
-    string? FailureCode);
+    string? FailureCode)
+{
+    // Null on older retained telemetry. A diagnostic requires an actual observation time.
+    public DateTimeOffset? ObservedAtUtc { get; init; }
+}

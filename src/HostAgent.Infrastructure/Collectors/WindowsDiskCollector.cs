@@ -97,10 +97,13 @@ public sealed class WindowsDiskCollector : ITelemetryCollector<DiskTelemetry>
             warnings.Add("some_disk_io_counters_unavailable");
         }
 
-        var health = await _healthReader.ReadAsync(cancellationToken);
-        if (health.Count == 0) warnings.Add("smart_health_unavailable");
+        var healthResult = await _healthReader.ReadAsync(cancellationToken);
+        var health = healthResult.Devices;
+        if (healthResult.Coverage.Status != DiskHealthCoverage.DeviceScoped || health.Count == 0)
+            warnings.Add("smart_health_unavailable");
         if (health.Any(item => item.FailureCode == "smart_failure_predicted")) warnings.Add("smart_failure_predicted");
-        var telemetry = new DiskTelemetry(volumes.AsReadOnly(), ioCounters, health);
+        var telemetry = new DiskTelemetry(volumes.AsReadOnly(), ioCounters, health)
+        { HealthCoverage = healthResult.Coverage };
         return warnings.Count == 0
             ? CollectorResult<DiskTelemetry>.Success(CollectorId, now, telemetry)
             : CollectorResult<DiskTelemetry>.Partial(CollectorId, now, telemetry, warnings);

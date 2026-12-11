@@ -182,6 +182,40 @@ public sealed class DashboardViewTests
         Assert.Equal(confidence, projected.GetProperty("Confidence").GetInt32());
     }
 
+    [Theory]
+    [InlineData("P")]
+    [InlineData("InvalidPrefix0")]
+    public async Task Overview_omits_noncanonical_affected_disk_subject_without_failing_projection(string subject)
+    {
+        await using var f = await OperatingModeTests.Fixture.Create();
+        var now = DateTimeOffset.UtcNow;
+        var diagnosis = new Diagnosis(
+            Guid.NewGuid().ToString("N"),
+            "disk_failure_predicted:" + subject,
+            now,
+            DiagnosisSeverity.High,
+            90,
+            [],
+            new ProbableRootCause("disk_failure_predicted", "Synthetic disk diagnosis", subject),
+            [],
+            new RemediationRecommendation("inspect_disk", "Review the reported disk."),
+            IncidentLifecycleState.Detected);
+        var incident = new Incident(diagnosis.DiagnosisId, diagnosis.CorrelationKey, IncidentLifecycleState.Detected,
+            now, now, 1, diagnosis, []);
+        await f.Store.SaveIncidentBundleAsync(incident, default);
+
+        var bytes = await new DashboardDispatcher(f.Store, new(), new(), TimeProvider.System)
+            .DispatchAsync(ViewProtocol.Request("overview", new { }), default);
+
+        using var reply = JsonDocument.Parse(bytes);
+        Assert.True(reply.RootElement.GetProperty("ok").GetBoolean());
+        var projected = Assert.Single(reply.RootElement.GetProperty("data").GetProperty("Incidents").EnumerateArray(),
+            item => item.GetProperty("Id").GetString() == incident.IncidentId);
+        Assert.Equal("disk_failure_predicted", projected.GetProperty("Code").GetString());
+        Assert.True(!projected.TryGetProperty("AffectedDisk", out var affectedDisk)
+            || affectedDisk.ValueKind == JsonValueKind.Null);
+    }
+
     [Fact]
     public async Task Overview_reports_stage_timings_without_payload_or_exception_text()
     {
