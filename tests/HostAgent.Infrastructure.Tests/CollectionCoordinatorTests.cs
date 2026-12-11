@@ -131,7 +131,10 @@ public sealed class CollectionCoordinatorTests
         public string CollectorId => "network";
         public ValueTask<CollectorResult<NetworkTelemetry>> CollectAsync(CancellationToken cancellationToken) =>
             ValueTask.FromResult(CollectorResult<NetworkTelemetry>.Success(CollectorId, Now,
-                new([], [new(NetworkProbeKind.Gateway, "192.0.2.1", NetworkProbeStatus.Failed, TimeSpan.Zero, null, null, "fixture")])));
+                new([], [
+                    new(NetworkProbeKind.Gateway, "192.0.2.1", NetworkProbeStatus.Failed, TimeSpan.Zero, null, null, "fixture"),
+                    new(NetworkProbeKind.InternetIp, "198.51.100.1", NetworkProbeStatus.Failed, TimeSpan.Zero, null, null, "fixture")
+                ])));
     }
     private sealed class FailedJob : ITelemetryCollectionJob
     {

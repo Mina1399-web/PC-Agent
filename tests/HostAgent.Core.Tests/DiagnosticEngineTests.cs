@@ -554,6 +554,44 @@ public sealed class DiagnosticEngineTests
     }
 
     [Fact]
+    public async Task Successful_ip_reachability_keeps_dns_failure_specific_when_gateway_probe_times_out()
+    {
+        var diagnosis = Assert.Single(await EvaluateAsync(CreateEvidence(network: new NetworkTelemetry(
+            [],
+            [Probe(NetworkProbeKind.Gateway, "192.0.2.1", NetworkProbeStatus.TimedOut),
+             Probe(NetworkProbeKind.InternetIp, "203.0.113.1", NetworkProbeStatus.Succeeded),
+             Probe(NetworkProbeKind.DnsResolution, "example.test", NetworkProbeStatus.Failed)]))));
+
+        Assert.Equal("dns_failure", ReadProperty(ReadProperty(diagnosis, "ProbableRootCause")!, "Code"));
+        Assert.Contains("name_resolution_unavailable", ReadStrings(diagnosis, "SecondarySymptoms"));
+        Assert.DoesNotContain("internet_unreachable", ReadStrings(diagnosis, "SecondarySymptoms"));
+    }
+
+    [Fact]
+    public async Task Gateway_probe_failure_alone_does_not_override_successful_ip_and_dns_reachability()
+    {
+        var diagnoses = await EvaluateAsync(CreateEvidence(network: new NetworkTelemetry(
+            [],
+            [Probe(NetworkProbeKind.Gateway, "192.0.2.1", NetworkProbeStatus.Failed),
+             Probe(NetworkProbeKind.InternetIp, "203.0.113.1", NetworkProbeStatus.Succeeded),
+             Probe(NetworkProbeKind.DnsResolution, "example.test", NetworkProbeStatus.Succeeded)])));
+
+        Assert.Empty(diagnoses);
+    }
+
+    [Fact]
+    public async Task Unavailable_external_ip_probe_does_not_turn_gateway_failure_into_a_diagnosis()
+    {
+        var diagnoses = await EvaluateAsync(CreateEvidence(network: new NetworkTelemetry(
+            [],
+            [Probe(NetworkProbeKind.Gateway, "192.0.2.1", NetworkProbeStatus.Failed),
+             Probe(NetworkProbeKind.InternetIp, "203.0.113.1", NetworkProbeStatus.Unavailable),
+             Probe(NetworkProbeKind.DnsResolution, "example.test", NetworkProbeStatus.Unavailable)])));
+
+        Assert.Empty(diagnoses);
+    }
+
+    [Fact]
     public async Task Fixed_memory_pressure_and_service_stop_produce_deterministic_diagnoses()
     {
         var evidence = CreateEvidence(
