@@ -2129,4 +2129,7 @@ Quarantäneordner: {1}</value></data>
   <data name="FirewallPostureReasonUnsupported" xml:space="preserve"><value>Diese Firewall-Einstellungsquelle wird nicht unterstützt</value></data>
   <data name="FirewallPostureReasonTimeout" xml:space="preserve"><value>Die Messung hat das Zeitlimit überschritten</value></data>
   <data name="FirewallPostureReasonUnavailable" xml:space="preserve"><value>Die Firewall-Profileinstellung konnte nicht gelesen werden</value></data>
+  <data name="ProcessCpuContributorDetails" xml:space="preserve"><value>Details zur Prozessmessung</value></data>
+  <data name="ConcurrentCpuProcessContributor" xml:space="preserve"><value>Während der anhaltend hohen CPU-Auslastung des Computers wurden beim Prozess {0} {1} % der gesamten CPU-Kapazität gemessen (Zeitpunkt: {2}). Diese zeitliche Überschneidung beweist nicht, dass der Prozess die hohe Auslastung verursacht hat.</value></data>
+  <data name="ConcurrentCpuProcessContributorTechnical" xml:space="preserve"><value>Quelle: {0}; Prozess-ID: {1}; Prozessstart: {2}; CPU-Messintervall: {3}–{4}; vollständige Prozessaufnahme: {5}–{6}; erfasste Prozesse: {7}; gemessene CPU-Intervalle: {8}.</value></data>
 </root>

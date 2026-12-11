@@ -622,11 +622,14 @@ public partial class MainWindow:Window
             var defenderEvidence=detail.Evidence.Where(x=>x.DefenderStatus is not null).ToArray();
             var secureBootEvidence=detail.Evidence.Where(x=>x.SecureBootStatus is not null).ToArray();
             var firewallPostureEvidence=detail.Evidence.Where(x=>x.FirewallPosture is not null).ToArray();
+            var processCpuContributorEvidence=detail.Evidence.Where(x=>x.ProcessCpuContributor is not null).Take(1).ToArray();
             var regularEvidence=detail.Evidence.Where(x=>x.DeviceHealth is null && x.DiskHealth is null
-                && x.DefenderStatus is null && x.SecureBootStatus is null && x.FirewallPosture is null).ToArray();
+                && x.DefenderStatus is null && x.SecureBootStatus is null && x.FirewallPosture is null
+                && x.ProcessCpuContributor is null).ToArray();
             DetailText.Text=T("IncidentCodeStatusConfidence",T("IncidentSummary",TechnicalText.Format(detail.Incident.Code,Localization.Culture),detail.Incident.AtUtc.ToLocalTime().ToString("g",Localization.Culture)),TechnicalText.Format(detail.Incident.Code,Localization.Culture),TechnicalText.Format(detail.Incident.State,Localization.Culture),detail.Incident.Confidence)+
                 (detail.Incident.AffectedService is{} service?T("AffectedService",service):string.Empty)+
                 T("LimitedEvidenceSourceValueUTC",scope)+
+                FormatProcessCpuContributorSummary(processCpuContributorEvidence)+
                 string.Join("\n",regularEvidence.Select(x=>T("EvidenceValues",x.Source,x.Value?.ToString(Localization.Culture)??"—",x.AtUtc)))+
                 FormatDeviceHealthEvidence(deviceEvidence)+
                 FormatDiskHealthEvidence(diskHealthEvidence)+
@@ -669,6 +672,8 @@ public partial class MainWindow:Window
             SecureBootEvidenceDetailsText.Text=FormatSecureBootTechnicalDetails(secureBootEvidence);
             FirewallPostureEvidenceDetailsExpander.Visibility=firewallPostureEvidence.Length>0?Visibility.Visible:Visibility.Collapsed;
             FirewallPostureEvidenceDetailsText.Text=FormatFirewallPostureTechnicalDetails(firewallPostureEvidence);
+            ProcessCpuContributorDetailsExpander.Visibility=processCpuContributorEvidence.Length>0?Visibility.Visible:Visibility.Collapsed;
+            ProcessCpuContributorDetailsText.Text=FormatProcessCpuContributorTechnicalDetails(processCpuContributorEvidence);
             TechnicalDetailsExpander.Visibility=DeveloperFeaturesEnabled?Visibility.Visible:Visibility.Collapsed;
             TechnicalIncidentCodeText.Text=T("TechnicalIncidentIdentifiers",detail.Incident.Id,detail.Incident.Code);
             if (recoveryMatchesIncident)
@@ -706,7 +711,31 @@ public partial class MainWindow:Window
         SecureBootEvidenceDetailsText.Text=string.Empty;
         FirewallPostureEvidenceDetailsExpander.Visibility=Visibility.Collapsed;
         FirewallPostureEvidenceDetailsText.Text=string.Empty;
+        ProcessCpuContributorDetailsExpander.Visibility=Visibility.Collapsed;
+        ProcessCpuContributorDetailsText.Text=string.Empty;
     }
+
+    private string FormatProcessCpuContributorSummary(IReadOnlyList<ViewEvidence> evidence)
+    {
+        if (evidence.Count == 0 || evidence[0].ProcessCpuContributor is not { } contributor)
+            return string.Empty;
+        return "\n" + T("ConcurrentCpuProcessContributor", contributor.ProcessName,
+            contributor.CpuUsagePercent.ToString("F1", Localization.Culture),
+            contributor.CpuIntervalThroughUtc.ToLocalTime().ToString("g", Localization.Culture));
+    }
+
+    private string FormatProcessCpuContributorTechnicalDetails(IReadOnlyList<ViewEvidence> evidence)
+        => string.Join("\n", evidence.Where(item => item.ProcessCpuContributor is not null).Select(item =>
+        {
+            var value = item.ProcessCpuContributor!;
+            return T("ConcurrentCpuProcessContributorTechnical", value.Source, value.ProcessId,
+                value.ProcessStartedAtUtc.ToLocalTime().ToString("g", Localization.Culture),
+                value.CpuIntervalFromUtc.ToLocalTime().ToString("g", Localization.Culture),
+                value.CpuIntervalThroughUtc.ToLocalTime().ToString("g", Localization.Culture),
+                value.ProcessSnapshotStartedAtUtc.ToLocalTime().ToString("g", Localization.Culture),
+                value.ProcessSnapshotCompletedAtUtc.ToLocalTime().ToString("g", Localization.Culture),
+                value.ProcessesEnumerated, value.CpuIntervalsMeasured);
+        }));
 
     private string FormatDiskHealthEvidence(IReadOnlyList<ViewEvidence> evidence)
     {

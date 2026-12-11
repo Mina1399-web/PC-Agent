@@ -22,13 +22,26 @@ public sealed class WindowsProcessServicesCollector : ITelemetryCollector<Proces
         cancellationToken.ThrowIfCancellationRequested();
         var now = DateTimeOffset.UtcNow;
         var warnings = new List<string>();
-        var processes = ReadProcesses(warnings, cancellationToken);
+        var processStartedAt = DateTimeOffset.UtcNow;
+        var processWarnings = new List<string>();
+        var processes = ReadProcesses(processWarnings, cancellationToken, out var processesEnumerated,
+            out var cpuIntervalsMeasured);
+        var processCompletedAt = DateTimeOffset.UtcNow;
+        warnings.AddRange(processWarnings);
         var serviceWarnings = new List<string>();
         var services = ReadServices(now, serviceWarnings, cancellationToken, out var changes, out var serviceCoverage);
         warnings.AddRange(serviceWarnings);
         var telemetry = new ProcessServiceTelemetry(processes, services, changes)
         {
-            ServiceCoverage = serviceCoverage
+            ServiceCoverage = serviceCoverage,
+            ProcessCpuCoverage = new(
+                ProcessCpuCoverage.WindowsProcessCpuSource,
+                processStartedAt,
+                processCompletedAt,
+                processWarnings.Count == 0 ? "available" : "partial",
+                processWarnings.FirstOrDefault(),
+                processesEnumerated,
+                cpuIntervalsMeasured)
         };
 
         return ValueTask.FromResult(warnings.Count == 0
@@ -38,8 +51,12 @@ public sealed class WindowsProcessServicesCollector : ITelemetryCollector<Proces
 
     private IReadOnlyList<ProcessTelemetry> ReadProcesses(
         ICollection<string> warnings,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        out int processesEnumerated,
+        out int cpuIntervalsMeasured)
     {
+        processesEnumerated = 0;
+        cpuIntervalsMeasured = 0;
         Process[] runningProcesses;
         try
         {
@@ -52,6 +69,7 @@ public sealed class WindowsProcessServicesCollector : ITelemetryCollector<Proces
             return Array.Empty<ProcessTelemetry>();
         }
 
+        processesEnumerated = runningProcesses.Length;
         var result = new List<ProcessTelemetry>(Math.Min(runningProcesses.Length, MaximumProcesses));
         var seen = new HashSet<int>();
         for (var index = 0; index < runningProcesses.Length; index++)
@@ -76,16 +94,19 @@ public sealed class WindowsProcessServicesCollector : ITelemetryCollector<Proces
                     var name = process.ProcessName;
                     var sample = WindowsProcessCpuSample.Read(id, warnings);
                     var now = DateTimeOffset.UtcNow;
-                    var cpuPercent = _processCpu.Record(id, sample, now, Environment.ProcessorCount);
+                    var cpuMeasurement = _processCpu.Record(id, sample, now, Environment.ProcessorCount);
+                    if (cpuMeasurement.HasInterval) cpuIntervalsMeasured++;
                     if (sample.Exited) continue;
                     seen.Add(id);
                     var memory = sample.WorkingSetBytes;
-                    if (memory is null && cpuPercent is null) continue;
+                    if (memory is null && cpuMeasurement.CpuUsagePercent is null) continue;
                     var path = TryGetExecutablePath(process,warnings);
                     var verified = sample.StartedAt is { } startedAt && startedAt <= now;
-                    result.Add(new(id, name, path, cpuPercent, memory, verified ? sample.StartedAt : null)
+                    result.Add(new(id, name, path, cpuMeasurement.CpuUsagePercent, memory, verified ? sample.StartedAt : null)
                     {
-                        CpuIdentityVerified = verified
+                        CpuIdentityVerified = verified,
+                        CpuIntervalFromUtc = cpuMeasurement.IntervalFromUtc,
+                        CpuIntervalThroughUtc = cpuMeasurement.IntervalThroughUtc
                     });
                 }
                 catch (Exception exception) when (

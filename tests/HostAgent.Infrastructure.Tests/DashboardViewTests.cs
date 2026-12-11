@@ -969,6 +969,65 @@ public sealed class DashboardViewTests
     }
 
     [Fact]
+    public async Task Incident_detail_projects_only_a_fresh_bounded_process_cpu_contributor()
+    {
+        await using var fixture=await OperatingModeTests.Fixture.Create();
+        var saved=Assert.Single(await fixture.Store.ReadIncidentHeadsAsync(default));
+        var now=DateTimeOffset.UtcNow;
+        var intervalFrom=now.AddMinutes(-2);
+        var intervalThrough=now.AddMinutes(-1);
+        var detail=new ProcessCpuContributorEvidenceDetail(
+            ProcessCpuCoverage.WindowsProcessCpuSource,"available",42,"SyntheticWorker",
+            now.AddHours(-2),31.4,intervalFrom,intervalThrough,now.AddMinutes(-1.5),now.AddSeconds(-20),50,48);
+        var rejected=detail with { ProcessName="PrivateProcess", Source="unexpected-source" };
+        var idle=detail with { ProcessName="IdleProcess", CpuUsagePercent=0 };
+        var overlong=detail with
+        {
+            ProcessName="StaleProcess",
+            CpuUsagePercent=20,
+            CpuIntervalFromUtc=now.AddMinutes(-5),
+            CpuIntervalThroughUtc=now.AddSeconds(-20)
+        };
+        var incident=saved with{LatestDiagnosis=saved.LatestDiagnosis with{
+            ObservedAtUtc=now,
+            ProbableRootCause=new("cpu_host_saturation","Sustained host CPU saturation",null),
+            Evidence=[
+                new("cpu-contributor","process.cpu.concurrent_contributor",
+                    "A process measurement overlapped the host CPU window.",31.4,intervalThrough)
+                    { ProcessCpuContributor=detail },
+                new("rejected-cpu-contributor","process.cpu.concurrent_contributor",
+                    "Invalid process detail must be omitted.",31.4,intervalThrough)
+                    { ProcessCpuContributor=rejected },
+                new("idle-cpu-contributor","process.cpu.concurrent_contributor",
+                    "A zero CPU measurement is not a contributor.",0,intervalThrough)
+                    { ProcessCpuContributor=idle },
+                new("overlong-cpu-contributor","process.cpu.concurrent_contributor",
+                    "An overlong CPU interval must be omitted.",20,overlong.CpuIntervalThroughUtc)
+                    { ProcessCpuContributor=overlong }
+            ]
+        }};
+        await fixture.Store.SaveIncidentBundleAsync(incident,default);
+
+        using var reply=JsonDocument.Parse(await new DashboardDispatcher(fixture.Store,new(),new(),TimeProvider.System)
+            .DispatchAsync(ViewProtocol.Request("incident",new{incidentId=saved.IncidentId}),default));
+
+        Assert.True(reply.RootElement.GetProperty("ok").GetBoolean());
+        var root=reply.RootElement.GetProperty("data");
+        var rows=root.GetProperty("Evidence").EnumerateArray().ToArray();
+        var projected=Assert.Single(rows,row=>row.TryGetProperty("ProcessCpuContributor",out _));
+        var process=projected.GetProperty("ProcessCpuContributor");
+        Assert.Equal(ProcessCpuCoverage.WindowsProcessCpuSource,process.GetProperty("Source").GetString());
+        Assert.Equal(42,process.GetProperty("ProcessId").GetInt32());
+        Assert.Equal("SyntheticWorker",process.GetProperty("ProcessName").GetString());
+        Assert.Equal(31.4,process.GetProperty("CpuUsagePercent").GetDouble());
+        Assert.Equal(intervalThrough,projected.GetProperty("AtUtc").GetDateTimeOffset());
+        Assert.Equal(3,rows.Count(row=>!row.TryGetProperty("ProcessCpuContributor",out _)));
+        Assert.DoesNotContain("PrivateProcess",reply.RootElement.GetRawText(),StringComparison.Ordinal);
+        Assert.DoesNotContain("IdleProcess",reply.RootElement.GetRawText(),StringComparison.Ordinal);
+        Assert.DoesNotContain("StaleProcess",reply.RootElement.GetRawText(),StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Service_incident_exposes_only_a_validated_affected_service_identifier()
     {
         await using var f=await OperatingModeTests.Fixture.Create();

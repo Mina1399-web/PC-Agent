@@ -106,6 +106,13 @@ public sealed class WindowsCollectorIntegrationTests
         var process = Assert.Single(result.Value.Processes, item => item.ProcessId == current.Id);
         Assert.False(string.IsNullOrWhiteSpace(process.ProcessName));
         Assert.True(process.MemoryBytes > 0);
+        var processCpuCoverage = Assert.IsType<ProcessCpuCoverage>(result.Value.ProcessCpuCoverage);
+        Assert.Equal(ProcessCpuCoverage.WindowsProcessCpuSource, processCpuCoverage.Source);
+        Assert.Contains(processCpuCoverage.Status, new[] { "available", "partial" });
+        Assert.Equal(processCpuCoverage.Status == "available", processCpuCoverage.Reason is null);
+        Assert.True(processCpuCoverage.StartedAtUtc <= processCpuCoverage.CompletedAtUtc);
+        Assert.True(processCpuCoverage.ProcessesEnumerated >= result.Value.Processes.Count);
+        Assert.InRange(processCpuCoverage.CpuIntervalsMeasured, 0, processCpuCoverage.ProcessesEnumerated);
         Assert.All(
             result.Value.Processes,
             item =>
@@ -114,6 +121,17 @@ public sealed class WindowsCollectorIntegrationTests
                 Assert.True(item.MemoryBytes >= 0);
                 Assert.True(item.CpuUsagePercent is null or >= 0 and <= 100);
                 Assert.True(item.ExecutablePath is null or { Length: > 0 });
+                if (item.CpuUsagePercent is not null)
+                {
+                    Assert.True(item.CpuIdentityVerified);
+                    Assert.NotNull(item.StartedAtUtc);
+                    Assert.NotNull(item.CpuIntervalFromUtc);
+                    Assert.NotNull(item.CpuIntervalThroughUtc);
+                    Assert.True(item.StartedAtUtc!.Value <= item.CpuIntervalFromUtc!.Value);
+                    Assert.True(item.CpuIntervalFromUtc.Value < item.CpuIntervalThroughUtc!.Value);
+                    Assert.True(item.CpuIntervalThroughUtc.Value >= processCpuCoverage.StartedAtUtc);
+                    Assert.True(item.CpuIntervalThroughUtc.Value <= processCpuCoverage.CompletedAtUtc);
+                }
             });
         Assert.All(result.Value.Services, service => Assert.False(string.IsNullOrWhiteSpace(service.ServiceName)));
         Assert.All(result.Value.ServiceChanges, change => Assert.Equal(TimeSpan.Zero, change.ObservedAtUtc.Offset));

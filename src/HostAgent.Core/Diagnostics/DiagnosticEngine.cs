@@ -67,18 +67,83 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
                 $"CPU usage was {sample.Value.ToString("F1", CultureInfo.InvariantCulture)}%.",
                 sample.Value,
                 sample.SampledAtUtc))
-            .ToArray();
+            .ToList();
+        if (SelectConcurrentCpuContributor(evidence, sustained[0].SampledAtUtc, sustained[^1].SampledAtUtc)
+            is { } contributor)
+        {
+            evidenceItems.Add(Evidence(
+                "process.cpu.concurrent_contributor",
+                "A process CPU measurement overlapped the sustained host CPU window; timing overlap does not establish cause.",
+                contributor.CpuUsagePercent,
+                contributor.CpuIntervalThroughUtc) with { ProcessCpuContributor = contributor });
+        }
         var confidence = 60 + Math.Min(15, (sustained.Count - 5) * 3);
         diagnoses.Add(CreateDiagnosis(
             "cpu_sustained:host",
             evidence.SampledAtUtc,
             DiagnosisSeverity.High,
             confidence,
-            evidenceItems,
+            evidenceItems.AsReadOnly(),
             new ProbableRootCause("cpu_host_saturation", "Sustained host CPU saturation", null),
             [],
             new RemediationRecommendation("inspect_host_cpu_load",
                 "Review CPU usage over time and check whether the current workload is expected.")));
+    }
+
+    private static ProcessCpuContributorEvidenceDetail? SelectConcurrentCpuContributor(
+        HostEvidence evidence,
+        DateTimeOffset hostWindowFromUtc,
+        DateTimeOffset hostWindowThroughUtc)
+    {
+        var telemetry = evidence.ProcessServices;
+        var processes = telemetry?.Processes;
+        var coverage = telemetry?.ProcessCpuCoverage;
+        if (processes is not { Count: > 0 and <= 4096 }
+            || coverage is null
+            || coverage.Source != ProcessCpuCoverage.WindowsProcessCpuSource
+            || coverage.Status != "available"
+            || coverage.Reason is not null
+            || coverage.StartedAtUtc > coverage.CompletedAtUtc
+            || coverage.CompletedAtUtc > evidence.SampledAtUtc
+            || evidence.SampledAtUtc - coverage.CompletedAtUtc > ProcessCpuCoverage.MaximumAge
+            || coverage.ProcessesEnumerated is < 1 or > 4096
+            || coverage.CpuIntervalsMeasured is < 1 or > 4096
+            || coverage.CpuIntervalsMeasured > coverage.ProcessesEnumerated)
+            return null;
+
+        return processes
+            .Where(process => process.ProcessId > 0
+                && process.CpuIdentityVerified
+                && process.ProcessName is { Length: > 0 and <= 64 }
+                && process.StartedAtUtc is { } startedAtUtc
+                && process.CpuUsagePercent is > 0 and <= 100
+                && process.CpuIntervalFromUtc is { } intervalFromUtc
+                && process.CpuIntervalThroughUtc is { } intervalThroughUtc
+                && startedAtUtc <= intervalFromUtc
+                && intervalFromUtc < intervalThroughUtc
+                && intervalThroughUtc - intervalFromUtc <= ProcessCpuCoverage.MaximumInterval
+                && intervalThroughUtc >= coverage.StartedAtUtc
+                && intervalThroughUtc <= coverage.CompletedAtUtc
+                && coverage.CompletedAtUtc - intervalThroughUtc <= ProcessCpuCoverage.MaximumAge
+                && intervalThroughUtc <= evidence.SampledAtUtc
+                && intervalFromUtc < hostWindowThroughUtc
+                && intervalThroughUtc > hostWindowFromUtc)
+            .OrderByDescending(static process => process.CpuUsagePercent)
+            .ThenBy(static process => process.ProcessId)
+            .Select(process => new ProcessCpuContributorEvidenceDetail(
+                ProcessCpuCoverage.WindowsProcessCpuSource,
+                coverage.Status,
+                process.ProcessId,
+                process.ProcessName,
+                process.StartedAtUtc!.Value,
+                process.CpuUsagePercent!.Value,
+                process.CpuIntervalFromUtc!.Value,
+                process.CpuIntervalThroughUtc!.Value,
+                coverage.StartedAtUtc,
+                coverage.CompletedAtUtc,
+                coverage.ProcessesEnumerated,
+                coverage.CpuIntervalsMeasured))
+            .FirstOrDefault();
     }
 
     private static IReadOnlyList<MetricSample> GetSustainedCpuSamples(IReadOnlyList<MetricSample> samples)

@@ -97,20 +97,21 @@ internal sealed class ProcessCpuTracker
     private readonly Dictionary<int, Observation> previous = [];
     private readonly record struct Observation(DateTimeOffset Start, TimeSpan Cpu, DateTimeOffset At);
 
-    internal double? Record(int pid, ProcessTimeSample sample, DateTimeOffset at, int processorCount)
+    internal ProcessCpuMeasurement Record(int pid, ProcessTimeSample sample, DateTimeOffset at, int processorCount)
     {
         lock (previous)
         {
             if (sample.Exited || sample.StartedAt is not { } start || start > at || sample.CpuTime is not { } cpu)
             {
                 previous.Remove(pid);
-                return null;
+                return default;
             }
             var hadPrevious = previous.TryGetValue(pid, out var old);
             previous[pid] = new(start, cpu, at);
-            if (!hadPrevious || old.Start != start || at <= old.At || cpu < old.Cpu) return null;
-            return Math.Clamp(100d * (cpu - old.Cpu).TotalSeconds /
+            if (!hadPrevious || old.Start != start || at <= old.At || cpu < old.Cpu) return default;
+            var percent = Math.Clamp(100d * (cpu - old.Cpu).TotalSeconds /
                 ((at - old.At).TotalSeconds * Math.Max(1, processorCount)), 0, 100);
+            return new(percent, old.At, at);
         }
     }
 
@@ -120,4 +121,13 @@ internal sealed class ProcessCpuTracker
             foreach (var pid in previous.Keys.Where(pid => !seen.Contains(pid)).ToArray())
                 previous.Remove(pid);
     }
+}
+
+internal readonly record struct ProcessCpuMeasurement(
+    double? CpuUsagePercent,
+    DateTimeOffset? IntervalFromUtc,
+    DateTimeOffset? IntervalThroughUtc)
+{
+    internal bool HasInterval => CpuUsagePercent is not null
+        && IntervalFromUtc is { } from && IntervalThroughUtc is { } through && from < through;
 }

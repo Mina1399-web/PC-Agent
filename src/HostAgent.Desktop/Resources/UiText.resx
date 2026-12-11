@@ -2132,4 +2132,7 @@ Quarantine folder: {1}</value></data>
   <data name="FirewallPostureReasonUnsupported" xml:space="preserve"><value>This firewall settings source is not supported</value></data>
   <data name="FirewallPostureReasonTimeout" xml:space="preserve"><value>The measurement timed out</value></data>
   <data name="FirewallPostureReasonUnavailable" xml:space="preserve"><value>The firewall profile setting could not be read</value></data>
+  <data name="ProcessCpuContributorDetails" xml:space="preserve"><value>Process measurement details</value></data>
+  <data name="ConcurrentCpuProcessContributor" xml:space="preserve"><value>During the computer's sustained high CPU use, {0} was measured using {1}% of total CPU capacity at {2}. This timing overlap does not prove that the process caused the high load.</value></data>
+  <data name="ConcurrentCpuProcessContributorTechnical" xml:space="preserve"><value>Source: {0}; process ID: {1}; process start: {2}; CPU interval: {3}–{4}; complete process snapshot: {5}–{6}; processes enumerated: {7}; CPU intervals measured: {8}.</value></data>
 </root>
