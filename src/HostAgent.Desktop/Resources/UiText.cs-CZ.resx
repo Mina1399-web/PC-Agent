@@ -1774,7 +1774,7 @@ Složka karantény: {1}</value></data>
   <data name="IncidentHistoryEmpty" xml:space="preserve"><value>Nejsou uložené žádné incidenty.</value></data>
   <data name="IncidentHistoryRecoveryUnverified" xml:space="preserve"><value>Vyřešeno je uložený stav incidentu. Tento přehled nepotvrzuje zotavení.</value></data>
   <data name="DeviceHealthTitle" xml:space="preserve"><value>Nálezy zařízení Windows</value></data>
-  <data name="DeviceHealthRead" xml:space="preserve"><value>Načíst uložené nálezy zařízení</value></data>
+  <data name="DeviceHealthRead" xml:space="preserve"><value>Zobrazit nálezy zařízení</value></data>
   <data name="DeviceHealthUnknown" xml:space="preserve"><value>Stav PnP není známý</value></data>
   <data name="DeviceHealthUnavailable" xml:space="preserve"><value>Stav PnP je nedostupný</value></data>
   <data name="DeviceHealthDenied" xml:space="preserve"><value>Přístup k PnP odepřen</value></data>
@@ -1784,6 +1784,15 @@ Složka karantény: {1}</value></data>
   <data name="DeviceHealthLimit" xml:space="preserve"><value>Sběr nebo seznam nálezů dosáhl limitu.</value></data>
   <data name="DeviceHealthChecked" xml:space="preserve"><value>Prověřeno {0} z {1} vypsaných zařízení</value></data>
   <data name="DeviceHealthFinding" xml:space="preserve"><value>Třída {0} · kód {1} · {2}</value></data>
+  <data name="DeviceHealthNameUnavailable" xml:space="preserve"><value>Název zařízení není dostupný</value></data>
+  <data name="DeviceHealthFindingSummary" xml:space="preserve"><value>Zařízení: {0} · {1}</value></data>
+  <data name="DeviceHealthReferenceForDuplicate" xml:space="preserve"><value>Rozlišovací kód (pseudonymní): {0}</value></data>
+  <data name="DeviceHealthTechnicalDetails" xml:space="preserve"><value>Technické podrobnosti</value></data>
+  <data name="DeviceHealthTechnicalClass" xml:space="preserve"><value>Třída zařízení Windows: {0}</value></data>
+  <data name="DeviceHealthTechnicalProblem" xml:space="preserve"><value>Kód problému Windows: {0}</value></data>
+  <data name="DeviceHealthIdentityPseudonymous" xml:space="preserve"><value>Pseudonymní citlivý identifikátor</value></data>
+  <data name="DeviceHealthIdentityUnknown" xml:space="preserve"><value>Identitu zařízení se nepodařilo ověřit</value></data>
+  <data name="DeviceHealthTechnicalReference" xml:space="preserve"><value>Pseudonymní identifikátor: {0}</value></data>
   <data name="FirewallPostureTitle" xml:space="preserve"><value>Lokální stav brány Windows Firewall</value></data>
   <data name="FirewallStatusAvailable" xml:space="preserve"><value>Lokální nastavení bylo načteno</value></data>
   <data name="FirewallStatusPartial" xml:space="preserve"><value>Některá lokální nastavení profilů nejsou úplná</value></data>

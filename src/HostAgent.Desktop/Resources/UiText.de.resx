@@ -1774,7 +1774,7 @@ Quarantäneordner: {1}</value></data>
   <data name="IncidentHistoryEmpty" xml:space="preserve"><value>Es sind keine Vorfälle gespeichert.</value></data>
   <data name="IncidentHistoryRecoveryUnverified" xml:space="preserve"><value>Behoben ist ein gespeicherter Vorfallstatus. Diese Ansicht bestätigt keine Wiederherstellung.</value></data>
   <data name="DeviceHealthTitle" xml:space="preserve"><value>Windows-Gerätebefunde</value></data>
-  <data name="DeviceHealthRead" xml:space="preserve"><value>Gespeicherte Gerätebefunde lesen</value></data>
+  <data name="DeviceHealthRead" xml:space="preserve"><value>Gerätebefunde anzeigen</value></data>
   <data name="DeviceHealthUnknown" xml:space="preserve"><value>PnP-Status unbekannt</value></data>
   <data name="DeviceHealthUnavailable" xml:space="preserve"><value>PnP-Status nicht verfügbar</value></data>
   <data name="DeviceHealthDenied" xml:space="preserve"><value>PnP-Zugriff verweigert</value></data>
@@ -1784,6 +1784,15 @@ Quarantäneordner: {1}</value></data>
   <data name="DeviceHealthLimit" xml:space="preserve"><value>Die Prüfung oder Befundliste hat ihre Grenze erreicht.</value></data>
   <data name="DeviceHealthChecked" xml:space="preserve"><value>{0} von {1} aufgelisteten Geräten geprüft</value></data>
   <data name="DeviceHealthFinding" xml:space="preserve"><value>Klasse {0} · Code {1} · {2}</value></data>
+  <data name="DeviceHealthNameUnavailable" xml:space="preserve"><value>Gerätename nicht verfügbar</value></data>
+  <data name="DeviceHealthFindingSummary" xml:space="preserve"><value>Gerät: {0} · {1}</value></data>
+  <data name="DeviceHealthReferenceForDuplicate" xml:space="preserve"><value>Unterscheidungscode (pseudonym): {0}</value></data>
+  <data name="DeviceHealthTechnicalDetails" xml:space="preserve"><value>Technische Details</value></data>
+  <data name="DeviceHealthTechnicalClass" xml:space="preserve"><value>Windows-Geräteklasse: {0}</value></data>
+  <data name="DeviceHealthTechnicalProblem" xml:space="preserve"><value>Windows-Problemcode: {0}</value></data>
+  <data name="DeviceHealthIdentityPseudonymous" xml:space="preserve"><value>Pseudonyme vertrauliche Kennung</value></data>
+  <data name="DeviceHealthIdentityUnknown" xml:space="preserve"><value>Geräteidentität konnte nicht bestätigt werden</value></data>
+  <data name="DeviceHealthTechnicalReference" xml:space="preserve"><value>Pseudonyme Referenz: {0}</value></data>
   <data name="FirewallPostureTitle" xml:space="preserve"><value>Lokaler Status der Windows-Firewall</value></data>
   <data name="FirewallStatusAvailable" xml:space="preserve"><value>Lokale Einstellungen erfolgreich gelesen</value></data>
   <data name="FirewallStatusPartial" xml:space="preserve"><value>Einige lokale Profileinstellungen sind unvollständig</value></data>

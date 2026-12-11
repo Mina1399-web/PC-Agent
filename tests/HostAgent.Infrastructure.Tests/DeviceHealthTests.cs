@@ -83,6 +83,88 @@ public sealed class DeviceHealthTests
         Assert.NotNull(report.Coverage.AtUtc);
     }
 
+    [Fact]
+    public void Device_health_wire_finding_exposes_only_the_pseudonymous_identity_contract()
+    {
+        const string rawId = "USB\\VID_1234&PID_5678\\RAW-INSTANCE-SENTINEL";
+        const string keySentinel = "secret-key-sentinel-not-a-wire-field";
+        var finding = JsonSerializer.Deserialize<DeviceHealthFinding>(
+            """{"DeviceClass":null,"ProblemCode":10,"State":"unhealthy","Description":"unhealthy","DeviceName":"USB keyboard","DeviceReference":"pnp-00112233445566778899aabbccddeeff","IdentityStatus":"identified","InstanceId":"USB\\\\VID_1234&PID_5678\\\\RAW-INSTANCE-SENTINEL","IdentityKey":"secret-key-sentinel-not-a-wire-field"}""")!;
+
+        using var encoded = JsonDocument.Parse(JsonSerializer.Serialize(finding));
+        var json = encoded.RootElement.GetRawText();
+        Assert.Equal("USB keyboard", encoded.RootElement.GetProperty("DeviceName").GetString());
+        Assert.Equal("pnp-00112233445566778899aabbccddeeff", encoded.RootElement.GetProperty("DeviceReference").GetString());
+        Assert.Equal("identified", encoded.RootElement.GetProperty("IdentityStatus").GetString());
+        Assert.DoesNotContain(rawId, json, StringComparison.Ordinal);
+        Assert.DoesNotContain(keySentinel, json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Same_named_devices_receive_distinct_refresh_stable_pseudonymous_references()
+    {
+        DeviceHealthReport ProjectOne(string instanceId, byte[] key) => WindowsDeviceHealthReader.Project(
+            [new Status(Guid.Parse("11111111-2222-3333-4444-555555555555"), 0, 1024, 10,
+                "USB keyboard", "USB input device", instanceId)], TimeProvider.System, CancellationToken.None, key);
+        var key = Enumerable.Range(0, 32).Select(value => (byte)value).ToArray();
+
+        var first = Assert.Single(ProjectOne("USB\\VID_1234&PID_5678\\PORT-A", key).Findings);
+        var sameRefresh = Assert.Single(ProjectOne("USB\\VID_1234&PID_5678\\PORT-A", key).Findings);
+        var otherDevice = Assert.Single(ProjectOne("USB\\VID_1234&PID_5678\\PORT-B", key).Findings);
+        var afterRestart = Assert.Single(ProjectOne("USB\\VID_1234&PID_5678\\PORT-A",
+            Enumerable.Repeat((byte)0xA5, 32).ToArray()).Findings);
+
+        Assert.Equal("USB keyboard", first.DeviceName);
+        Assert.StartsWith("pnp-", first.DeviceReference, StringComparison.Ordinal);
+        Assert.Equal(36, first.DeviceReference!.Length);
+        Assert.Equal("pnp-64e7cebcb5992920d50582cebb61bee4", first.DeviceReference);
+        Assert.Equal("identified", first.IdentityStatus);
+        Assert.Equal(first.DeviceReference, sameRefresh.DeviceReference);
+        Assert.NotEqual(first.DeviceReference, otherDevice.DeviceReference);
+        Assert.NotEqual(first.DeviceReference, afterRestart.DeviceReference);
+
+        var wire = JsonSerializer.Serialize(ProjectOne("USB\\VID_1234&PID_5678\\RAW-INSTANCE-SENTINEL", key));
+        Assert.DoesNotContain("USB\\VID_1234&PID_5678\\RAW-INSTANCE-SENTINEL", wire, StringComparison.Ordinal);
+        Assert.DoesNotContain(Convert.ToHexString(key), wire, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Missing_device_identity_keeps_the_problem_and_does_not_invent_a_reference()
+    {
+        var report = WindowsDeviceHealthReader.Project(
+            [new Status(Guid.Parse("11111111-2222-3333-4444-555555555555"), 0, 1024, 10,
+                "USB keyboard", "USB input device", null)], TimeProvider.System, CancellationToken.None,
+            Enumerable.Repeat((byte)0x42, 32).ToArray());
+
+        var finding = Assert.Single(report.Findings);
+        Assert.Equal("unhealthy", report.Outcome);
+        Assert.Equal("unhealthy", finding.State);
+        Assert.Equal("USB keyboard", finding.DeviceName);
+        Assert.Null(finding.DeviceReference);
+        Assert.Equal("unknown", finding.IdentityStatus);
+    }
+
+    [Fact]
+    public void Older_device_findings_without_identity_fields_remain_unknown()
+    {
+        var finding = JsonSerializer.Deserialize<DeviceHealthFinding>(
+            """{"DeviceClass":null,"ProblemCode":10,"State":"unhealthy","Description":"unhealthy"}""")!;
+
+        Assert.Null(finding.DeviceName);
+        Assert.Null(finding.DeviceReference);
+        Assert.Equal("unknown", finding.IdentityStatus);
+    }
+
+    [Fact]
+    public void Device_names_strip_unicode_controls_collapse_space_and_stop_at_128_scalars()
+    {
+        Assert.Equal("USB Keyboard", WindowsPnpIdentity.SelectName("\u202E USB\0  Keyboard \u2066", "Fallback"));
+        Assert.Equal("Device Description", WindowsPnpIdentity.SelectName(" \u202E ", "  Device\nDescription  "));
+
+        var longName = WindowsPnpIdentity.SanitizeName(string.Concat(Enumerable.Repeat("😀", 140)));
+        Assert.Equal(128, longName!.EnumerateRunes().Count());
+    }
+
     private static DeviceHealthReport Project(params Status[] statuses) =>
         WindowsDeviceHealthReader.Project(statuses,TimeProvider.System,default);
 }

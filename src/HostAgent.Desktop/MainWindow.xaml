@@ -224,7 +224,19 @@
       <Button x:Name="DeviceHealthRead" Content="{DynamicResource Loc.DeviceHealthRead}" Click="ReadDeviceHealthClick" HorizontalAlignment="Left"/>
       <TextBlock x:Name="DeviceHealthSummary" Text="{DynamicResource Loc.DeviceHealthUnknown}" Margin="0,8,0,8" TextWrapping="Wrap"/>
       <ItemsControl x:Name="DeviceHealthFindings" AutomationProperties.Name="{DynamicResource Loc.DeviceHealthTitle}">
-       <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,6"/></DataTemplate></ItemsControl.ItemTemplate>
+       <ItemsControl.ItemTemplate><DataTemplate><StackPanel Margin="0,0,0,8">
+        <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+        <TextBlock Text="{Binding DuplicateReferenceLabel}" TextWrapping="Wrap" Style="{StaticResource Caption}" Margin="0,2,0,0"/>
+        <Expander Header="{DynamicResource Loc.DeviceHealthTechnicalDetails}" IsExpanded="False" Margin="0,2,0,0"
+                  AutomationProperties.Name="{DynamicResource Loc.DeviceHealthTechnicalDetails}">
+         <StackPanel Margin="8,4,0,0">
+          <TextBlock Text="{Binding DeviceClass}" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding ProblemCode}" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding Identity}" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding DeviceReference}" TextWrapping="Wrap"/>
+         </StackPanel>
+        </Expander>
+       </StackPanel></DataTemplate></ItemsControl.ItemTemplate>
       </ItemsControl>
      </StackPanel></Border>
      <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="{DynamicResource Loc.MonitoredServices}" Style="{StaticResource SectionTitle}"/><TextBlock x:Name="ServicesEmptyText" Text="{DynamicResource Loc.ServiceStatusesAreNotAvailableYet}" Style="{StaticResource Caption}" Margin="0,0,0,12"/><DataGrid x:Name="ServicesGrid" Height="230" AutomationProperties.Name="{DynamicResource Loc.SavedServiceStatuses}"><DataGrid.Columns><DataGridTextColumn ElementStyle="{StaticResource GridText}" local:DesktopLocalization.HeaderKey="Service" Binding="{Binding Name}" Width="2*"/><DataGridTextColumn ElementStyle="{StaticResource GridText}" local:DesktopLocalization.HeaderKey="Status" Binding="{Binding State, Converter={StaticResource TechnicalText}}" Width="*"/></DataGrid.Columns></DataGrid></StackPanel></Border>
