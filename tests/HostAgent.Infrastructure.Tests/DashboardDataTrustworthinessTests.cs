@@ -97,13 +97,13 @@ public sealed class DashboardDataTrustworthinessTests
     public async Task Overview_marks_missing_disk_health_unavailable_and_keeps_volume_data()
     {
         await using var fixture = await OperatingModeTests.Fixture.Create();
-        await Save(fixture, "disk", Now, 0, new
+        await Save(fixture, "disk", Now, 1, new
         {
             Volumes = new[] { new { RootPath = "C:\\", VolumeLabel = "System", FileSystem = "NTFS",
                 CapacityBytes = 100L, UsedBytes = 40L, FreeBytes = 60L, UsedPercent = 40d } },
             Health = Array.Empty<object>(),
             HealthCoverage = UnavailableDiskHealthCoverage()
-        });
+        }, "smart_health_unavailable");
 
         var view = await Read<DashboardSnapshot>(fixture, "overview", new { });
 
