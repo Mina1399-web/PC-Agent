@@ -19,6 +19,7 @@ public partial class SituationSubsystemView : UserControl
     private const double WideWidth = 760;
     private const double WideHeight = 450;
     private static readonly TimeSpan NetworkRateFreshness = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan DiskHealthFreshness = TimeSpan.FromMinutes(5);
     private static readonly (int Row, int Column)[] MapPositions =
         [(0, 1), (0, 2), (1, 2), (2, 2), (2, 1), (2, 0), (1, 0), (0, 0)];
     private readonly RadioButton[] _mapButtons;
@@ -903,21 +904,44 @@ public partial class SituationSubsystemView : UserControl
         var state = CurrentState(_snapshot?.DiskHealthState, now);
         var rows = _snapshot?.DiskHealth;
         var lines = new List<string> { DataTrustDisplay.Describe(loc, state) };
-        if (state?.HasCurrentData(now) != true || rows is null)
+        if (state?.Status is not ("available" or "partial") || state.HasCurrentData(now) != true
+            || state.AtUtc is not { } sampleAt || rows is null)
         {
             lines.Add(loc.Text("OrbitDiskHealthUnavailable"));
-        }
-        else if (rows.Count == 0)
-        {
-            lines.Add(loc.Text("OrbitDiskHealthNoKnownPredictions"));
+            lines.Add(loc.Text("OrbitDiskHealthNotPerVolume"));
         }
         else
         {
-            var predicted = rows.Count(row => row.Status == "FailurePredicted");
-            var noPrediction = rows.Count(row => row.Status == "NoFailurePredicted");
-            var unknown = rows.Count(row => row.Status is not ("FailurePredicted" or "NoFailurePredicted"));
-            lines.Add(loc.Text("OrbitDiskHealthCounts", predicted, noPrediction, unknown));
-            lines.Add(loc.Text("OrbitDiskHealthNotPerVolume"));
+            // Partial samples may still contain useful, current per-device evidence. Keep the
+            // partial banner, but count only unique physical devices with their own fresh sample.
+            // Invalid, duplicate, stale and future rows stay unknown and never imply health.
+            var currentGroups = rows.Where(row => IsCanonicalPhysicalDrive(row.DeviceId)
+                    && row.ObservedAtUtc is { } at && at <= now && at <= sampleAt
+                    && now - at <= DiskHealthFreshness)
+                .GroupBy(row => row.DeviceId, StringComparer.Ordinal)
+                .ToArray();
+            var currentRows = currentGroups.Where(group => group.Count() == 1)
+                .Select(group => group.Single()).ToArray();
+            var predictedRows = currentRows.Where(row => row.Status == "FailurePredicted"
+                && row.FailureCode == "smart_failure_predicted").ToArray();
+            var noPrediction = currentRows.Count(row => row.Status == "NoFailurePredicted" && row.FailureCode is null);
+            var unknown = currentGroups.Length - predictedRows.Length - noPrediction;
+            var predicted = predictedRows.Length;
+            if (currentGroups.Length == 0)
+            {
+                lines.Add(loc.Text("OrbitDiskHealthNoKnownPredictions"));
+                lines.Add(loc.Text("OrbitDiskHealthNotPerVolume"));
+            }
+            else
+            {
+                lines.Add(loc.Text("OrbitDiskHealthCounts", predicted, noPrediction, unknown));
+                foreach (var row in predictedRows)
+                    lines.Add(loc.Text("OrbitDiskHealthFailure", row.DeviceId,
+                        row.ObservedAtUtc!.Value.ToLocalTime().ToString("G", loc.Culture)));
+                if (predicted > 0) lines.Add(loc.Text("OrbitDiskHealthNextStep"));
+                if (noPrediction > 0) lines.Add(loc.Text("OrbitDiskHealthNoPrediction", noPrediction));
+                lines.Add(loc.Text("OrbitDiskHealthScope"));
+            }
         }
         OrbitDiskHealthText.Text = string.Join("\n", lines);
     }
@@ -926,17 +950,24 @@ public partial class SituationSubsystemView : UserControl
     {
         OrbitDiskIncidentLinks.Children.Clear();
         var incidents = _snapshot?.Incidents.Where(item => item.AtUtc <= now
-                && item.Code.StartsWith("disk_capacity:", StringComparison.Ordinal))
+                && (item.Code.StartsWith("disk_capacity:", StringComparison.Ordinal)
+                    || item.Code == "disk_failure_predicted" && IsCanonicalPhysicalDrive(item.AffectedDisk)))
             .OrderByDescending(item => item.AtUtc).ToArray() ?? [];
         var currentDrives = new HashSet<string>(_snapshot?.Disks.Select(disk => NormalizeDiskRoot(disk.Drive))
             .OfType<string>() ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
-        incidents = incidents.Where(item => currentDrives.Contains(item.Code["disk_capacity:".Length..])).ToArray();
+        incidents = incidents.Where(item => item.Code == "disk_failure_predicted"
+            ? IsCanonicalPhysicalDrive(item.AffectedDisk)
+            : currentDrives.Contains(item.Code["disk_capacity:".Length..])).ToArray();
         OrbitDiskIncidentsText.Text = _snapshot is null ? loc.Text("OrbitDiskIncidentsUnavailable")
             : loc.Text(incidents.Length == 0 ? "OrbitDiskIncidentsEmpty" : "OrbitDiskIncidentsCount", incidents.Length);
         foreach (var incident in incidents)
         {
-            var button = new Button { Content = loc.Text("OrbitDiskOpenIncidentEvidence",
-                    incident.AtUtc.ToLocalTime().ToString("G", loc.Culture), TechnicalText.Format(incident.Severity, loc.Culture)),
+            var buttonText = incident.Code == "disk_failure_predicted"
+                ? loc.Text("OrbitDiskFailureIncidentEvidence", incident.AffectedDisk!,
+                    incident.AtUtc.ToLocalTime().ToString("G", loc.Culture), TechnicalText.Format(incident.Severity, loc.Culture))
+                : loc.Text("OrbitDiskOpenIncidentEvidence",
+                    incident.AtUtc.ToLocalTime().ToString("G", loc.Culture), TechnicalText.Format(incident.Severity, loc.Culture));
+            var button = new Button { Content = buttonText,
                 Tag = incident.Id, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
             button.Click += (_, _) => IncidentEvidenceRequested?.Invoke(button.Tag as string);
             OrbitDiskIncidentLinks.Children.Add(button);
@@ -1058,6 +1089,18 @@ public partial class SituationSubsystemView : UserControl
         if (string.IsNullOrWhiteSpace(drive)) return null;
         var normalized = drive.Trim().Replace('/', '\\').TrimEnd('\\').ToUpperInvariant();
         return normalized.Length == 2 && normalized[1] == ':' ? normalized : null;
+    }
+
+    private static bool IsCanonicalPhysicalDrive(string? value)
+    {
+        const string prefix = "PhysicalDrive";
+        if (value is null || !value.StartsWith(prefix, StringComparison.Ordinal)) return false;
+        var suffix = value.AsSpan(prefix.Length);
+        return suffix.Length is 1 or 2 && suffix.IndexOfAnyExceptInRange('0', '9') < 0
+            && (suffix.Length == 1 || suffix[0] != '0')
+            && int.TryParse(suffix, System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out var index)
+            && index is >= 0 and < 64;
     }
 
     private void OpenDiskMaintenance(object sender, RoutedEventArgs e) => DiskMaintenanceRequested?.Invoke();

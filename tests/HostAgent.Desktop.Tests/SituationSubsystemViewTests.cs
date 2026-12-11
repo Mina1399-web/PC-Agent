@@ -1001,7 +1001,7 @@ public sealed class SituationSubsystemViewTests
                         new("C:\\", 50L * 1024 * 1024 * 1024, 100L * 1024 * 1024 * 1024, Now) { IsLowSpace = true },
                         new("D:\\", 80L * 1024 * 1024 * 1024, 100L * 1024 * 1024 * 1024, Now)
                     ],
-                    DiskHealth = [new("PhysicalDrive0", "FailurePredicted", null), new("PhysicalDrive1", "NoFailurePredicted", null)],
+                    DiskHealth = [new("PhysicalDrive0", "FailurePredicted", "smart_failure_predicted"), new("PhysicalDrive1", "NoFailurePredicted", null)],
                     DiskHealthState = new("smart", Now, "partial", "incomplete_sample"),
                     Incidents =
                     [
@@ -1026,7 +1026,7 @@ public sealed class SituationSubsystemViewTests
                 Assert.Contains(loc.Text("DiskHistoryWrite"), Text(view, "OrbitDiskHistoryText"));
                 Assert.DoesNotContain("C:\\", Text(view, "OrbitDiskHistoryText"));
                 Assert.Equal(3, Find<Canvas>(view, "OrbitDiskHistoryChart").Children.OfType<Polyline>().Count());
-                Assert.Contains(loc.Text("OrbitDiskHealthCounts", 1, 1, 0), Text(view, "OrbitDiskHealthText"));
+                Assert.Contains(loc.Text("OrbitDiskHealthNoKnownPredictions"), Text(view, "OrbitDiskHealthText"));
                 Assert.Contains(loc.Text("OrbitDiskHealthNotPerVolume"), Text(view, "OrbitDiskHealthText"));
                 Assert.DoesNotContain("PhysicalDrive0", Text(view, "OrbitDiskHealthText"));
                 var incidentLinks = Find<StackPanel>(view, "OrbitDiskIncidentLinks").Children.OfType<Button>().ToArray();
@@ -1042,6 +1042,75 @@ public sealed class SituationSubsystemViewTests
                 Assert.Equal(loc.Text("OrbitDiskMaintenanceHint"), Text(view, "OrbitDiskMaintenanceHint"));
                 maintenance.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 Assert.True(openedMaintenance);
+            }
+            finally { window.Close(); }
+        });
+
+    [Theory]
+    [InlineData("cs-CZ")]
+    [InlineData("en")]
+    [InlineData("de")]
+    public Task Disk_failure_warning_shows_fresh_device_evidence_and_links_incident_without_volume_mapping(string language) =>
+        StaTest.RunAsync(() =>
+        {
+            using var preferences = new DesktopLocalizationTests.PreferencesFixture();
+            var loc = new DesktopLocalization(preferences.Preferences, CultureInfo.GetCultureInfo(language));
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 760, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                window.Show();
+                const string incidentId = "disk-failure-physical-0";
+                var failure = new ViewDiskHealth("PhysicalDrive0", "FailurePredicted", "smart_failure_predicted")
+                { ObservedAtUtc = Now };
+                var noFailure = new ViewDiskHealth("PhysicalDrive1", "NoFailurePredicted", null)
+                { ObservedAtUtc = Now };
+                var snapshot = Snapshot() with
+                {
+                    DiskHealth = [failure, noFailure],
+                    DiskHealthState = new("disk.health", Now, "available", null),
+                    Incidents = [new ViewIncident(incidentId, "Detected", "disk_failure_predicted", 100,
+                        "Warning", Now, 1) { AffectedDisk = "PhysicalDrive0" }]
+                };
+                string? openedIncident = null;
+                view.IncidentEvidenceRequested = id => openedIncident = id;
+                view.Render(snapshot, loc, Now);
+                Choices(view, "SubsystemList")[3].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+                var healthText = Text(view, "OrbitDiskHealthText");
+                Assert.Contains(loc.Text("DataTrustAvailable"), healthText);
+                Assert.Contains(loc.Text("OrbitDiskHealthFailure", "PhysicalDrive0", Now.ToLocalTime().ToString("G", loc.Culture)), healthText);
+                Assert.Contains(loc.Text("OrbitDiskHealthNoPrediction", 1), healthText);
+                Assert.Contains(loc.Text("OrbitDiskHealthNextStep"), healthText);
+                Assert.Contains(loc.Text("OrbitDiskHealthScope"), healthText);
+                Assert.DoesNotContain("C:\\", healthText);
+                var links = Find<StackPanel>(view, "OrbitDiskIncidentLinks").Children.OfType<Button>().ToArray();
+                var link = Assert.Single(links);
+                Assert.Contains(loc.Text("OrbitDiskFailureIncidentEvidence", "PhysicalDrive0",
+                    Now.ToLocalTime().ToString("G", loc.Culture), TechnicalText.Format("Warning", loc.Culture)),
+                    Assert.IsType<string>(link.Content));
+                link.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Equal(incidentId, openedIncident);
+
+                view.Render(snapshot with { DiskHealthState = new("disk.health", Now, "partial", "incomplete_sample") }, loc, Now);
+                healthText = Text(view, "OrbitDiskHealthText");
+                Assert.Contains(loc.Text("DataTrustPartial"), healthText);
+                Assert.Contains(loc.Text("OrbitDiskHealthFailure", "PhysicalDrive0", Now.ToLocalTime().ToString("G", loc.Culture)), healthText);
+                Assert.Contains(loc.Text("OrbitDiskHealthNoPrediction", 1), healthText);
+                Assert.DoesNotContain("C:\\", healthText);
+
+                var stale = Now.AddMinutes(-10);
+                view.Render(snapshot with
+                {
+                    DiskHealthState = new("disk.health", stale, "available", null),
+                    DiskHealth = [failure with { ObservedAtUtc = stale }]
+                }, loc, Now);
+                healthText = Text(view, "OrbitDiskHealthText");
+                Assert.Contains(loc.Text("DataTrustStale"), healthText);
+                Assert.DoesNotContain("PhysicalDrive0", healthText);
+                Assert.DoesNotContain(loc.Text("OrbitDiskHealthFailure", "PhysicalDrive0", stale.ToLocalTime().ToString("G", loc.Culture)), healthText);
             }
             finally { window.Close(); }
         });

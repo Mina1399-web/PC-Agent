@@ -420,8 +420,8 @@ public partial class MainWindow:Window
         try
         {
             var result = await _diskHealthReader.ReadAsync(_closing.Token);
-            _smartText = () => result.Count == 0 ? T("SmartPredictionUnavailable") : string.Join(Environment.NewLine,
-                result.Select(item => T(item.Status == "FailurePredicted" ? "SmartFailurePredicted" :
+            _smartText = () => result.Devices.Count == 0 ? T("SmartPredictionUnavailable") : string.Join(Environment.NewLine,
+                result.Devices.Select(item => T(item.Status == "FailurePredicted" ? "SmartFailurePredicted" :
                     item.Status == "NoFailurePredicted" ? "SmartNoFailurePredicted" : "SmartDeviceUnavailable", item.DeviceId)));
             SmartResultText.Text = _smartText();
         }
@@ -610,14 +610,17 @@ public partial class MainWindow:Window
                 _=>T("ConfidenceIsAnEstimateOfTheLikelyCauseNotAGuaranteeOfTheCorrectRepai")
             };
             var deviceEvidence=detail.Evidence.Where(x=>x.DeviceHealth is not null).ToArray();
+            var diskHealthEvidence=detail.Evidence.Where(x=>x.DiskHealth is not null).ToArray();
             var defenderEvidence=detail.Evidence.Where(x=>x.DefenderStatus is not null).ToArray();
             var secureBootEvidence=detail.Evidence.Where(x=>x.SecureBootStatus is not null).ToArray();
-            var regularEvidence=detail.Evidence.Where(x=>x.DeviceHealth is null && x.DefenderStatus is null && x.SecureBootStatus is null).ToArray();
+            var regularEvidence=detail.Evidence.Where(x=>x.DeviceHealth is null && x.DiskHealth is null
+                && x.DefenderStatus is null && x.SecureBootStatus is null).ToArray();
             DetailText.Text=T("IncidentCodeStatusConfidence",T("IncidentSummary",TechnicalText.Format(detail.Incident.Code,Localization.Culture),detail.Incident.AtUtc.ToLocalTime().ToString("g",Localization.Culture)),TechnicalText.Format(detail.Incident.Code,Localization.Culture),TechnicalText.Format(detail.Incident.State,Localization.Culture),detail.Incident.Confidence)+
                 (detail.Incident.AffectedService is{} service?T("AffectedService",service):string.Empty)+
                 T("LimitedEvidenceSourceValueUTC",scope)+
                 string.Join("\n",regularEvidence.Select(x=>T("EvidenceValues",x.Source,x.Value?.ToString(Localization.Culture)??"—",x.AtUtc)))+
                 FormatDeviceHealthEvidence(deviceEvidence)+
+                FormatDiskHealthEvidence(diskHealthEvidence)+
                 FormatDefenderEvidence(defenderEvidence)+
                 FormatSecureBootEvidence(secureBootEvidence)+
                 (detail.Truncated?T("AdditionalEvidenceWasOmittedToLimitTheScope"):"")+
@@ -634,6 +637,8 @@ public partial class MainWindow:Window
             }
             DeviceHealthDetailsExpander.Visibility=deviceEvidence.Length>0?Visibility.Visible:Visibility.Collapsed;
             DeviceHealthDetailsText.Text=FormatDeviceHealthTechnicalDetails(deviceEvidence);
+            DiskHealthEvidenceDetailsExpander.Visibility=diskHealthEvidence.Length>0?Visibility.Visible:Visibility.Collapsed;
+            DiskHealthEvidenceDetailsText.Text=FormatDiskHealthTechnicalDetails(diskHealthEvidence);
             DefenderEvidenceDetailsExpander.Visibility=defenderEvidence.Length>0?Visibility.Visible:Visibility.Collapsed;
             DefenderEvidenceDetailsText.Text=FormatDefenderTechnicalDetails(defenderEvidence);
             SecureBootEvidenceDetailsExpander.Visibility=secureBootEvidence.Length>0?Visibility.Visible:Visibility.Collapsed;
@@ -653,10 +658,42 @@ public partial class MainWindow:Window
     {
         DeviceHealthDetailsExpander.Visibility=Visibility.Collapsed;
         DeviceHealthDetailsText.Text=string.Empty;
+        DiskHealthEvidenceDetailsExpander.Visibility=Visibility.Collapsed;
+        DiskHealthEvidenceDetailsText.Text=string.Empty;
         DefenderEvidenceDetailsExpander.Visibility=Visibility.Collapsed;
         DefenderEvidenceDetailsText.Text=string.Empty;
         SecureBootEvidenceDetailsExpander.Visibility=Visibility.Collapsed;
         SecureBootEvidenceDetailsText.Text=string.Empty;
+    }
+
+    private string FormatDiskHealthEvidence(IReadOnlyList<ViewEvidence> evidence)
+    {
+        if(evidence.Count==0)return string.Empty;
+        var lines=new List<string>{"\n\n"+T("DiskHealthEvidenceSummaryHeader")};
+        foreach(var item in evidence)
+        {
+            if(item.DiskHealth is not{} detail)continue;
+            lines.Add(T("DiskHealthEvidencePossibleFailure",detail.DeviceId,
+                detail.DeviceObservedAtUtc.ToLocalTime().ToString("g",Localization.Culture)));
+        }
+        lines.Add(T("DiskHealthEvidenceNextStep"));
+        lines.Add(T("DiskHealthEvidenceScopeLimit"));
+        return "\n"+string.Join("\n",lines);
+    }
+
+    private string FormatDiskHealthTechnicalDetails(IReadOnlyList<ViewEvidence> evidence)
+    {
+        var lines=new List<string>();
+        foreach(var item in evidence)
+        {
+            if(item.DiskHealth is not{} detail)continue;
+            lines.Add(T("DiskHealthEvidenceTechnicalValues",detail.Source,detail.DeviceId,detail.Status,detail.FailureCode,
+                detail.DeviceObservedAtUtc.ToLocalTime().ToString("g",Localization.Culture),
+                detail.RequestedAtUtc.ToLocalTime().ToString("g",Localization.Culture),
+                detail.CompletedAtUtc.ToLocalTime().ToString("g",Localization.Culture),detail.CandidateIndexesChecked,
+                detail.DevicesResponded,detail.CoverageStatus,detail.CoverageReason));
+        }
+        return string.Join("\n",lines);
     }
 
     private string FormatSecureBootEvidence(IReadOnlyList<ViewEvidence> evidence)

@@ -59,6 +59,61 @@ public sealed class DiagnosticCycleTests
     }
 
     [Fact]
+    public async Task Fresh_disk_failure_prediction_round_trips_and_later_no_prediction_does_not_auto_resolve()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "HostAgentTests", Guid.NewGuid().ToString("N"), "disk-health-roundtrip.db");
+        var sampleAt = Now;
+        DiskTelemetry Sample(bool failure, DateTimeOffset at) => new([], null,
+            [new DiskHealthTelemetry("PhysicalDrive0", failure ? "FailurePredicted" : "NoFailurePredicted",
+                failure ? "smart_failure_predicted" : null) { ObservedAtUtc = at.AddSeconds(-1) }])
+        {
+            HealthCoverage = new DiskHealthCoverage(DiskHealthCoverage.StoragePredictFailureSource,
+                at.AddSeconds(-2), at, DiskHealthCoverage.DeviceScoped, DiskHealthCoverage.BoundedIndexScan,
+                DiskHealthCoverage.CandidateIndexLimit, 1)
+        };
+        var collector = new DiskHealthCollector(sampleAt, Sample(true, sampleAt));
+        string incidentId;
+
+        await using (var store = new SqliteHostAgentStore(path))
+        {
+            var job = new TelemetryCollectionJob<DiskTelemetry>(collector, store);
+            Assert.Equal(CollectorStatus.Success, await job.CollectAndPersistAsync(CancellationToken.None));
+            using var processor = new DiagnosticCycleProcessor(store);
+            var incident = Assert.Single(await processor.ProcessAsync(sampleAt, CancellationToken.None));
+            incidentId = incident.IncidentId;
+            Assert.Equal("disk_failure_predicted:PhysicalDrive0", incident.CorrelationKey);
+            Assert.Equal("back_up_and_check_disk", incident.LatestDiagnosis.RecommendedRemediation.RecommendationCode);
+            var detail = Assert.Single(incident.LatestDiagnosis.Evidence, item => item.DiskHealth is not null).DiskHealth!;
+            Assert.Equal(DiskHealthCoverage.StoragePredictFailureSource, detail.Source);
+            Assert.Equal("PhysicalDrive0", detail.DeviceId);
+            Assert.Equal(sampleAt.AddSeconds(-1), detail.DeviceObservedAtUtc);
+            Assert.Equal(DiskHealthCoverage.BoundedIndexScan, detail.CoverageReason);
+            Assert.Equal(64, detail.CandidateIndexesChecked);
+            Assert.Equal(1, detail.DevicesResponded);
+
+            var repeated = Assert.Single(await processor.ProcessAsync(sampleAt.AddSeconds(30), CancellationToken.None));
+            Assert.Equal(incidentId, repeated.IncidentId);
+            Assert.Single(await store.ReadIncidentHeadsAsync(CancellationToken.None));
+
+            collector.SampleAt = sampleAt.AddSeconds(45);
+            collector.Value = Sample(false, collector.SampleAt);
+            Assert.Equal(CollectorStatus.Success, await job.CollectAndPersistAsync(CancellationToken.None));
+            Assert.Empty(await processor.ProcessAsync(collector.SampleAt, CancellationToken.None));
+            var remainsOpen = Assert.IsType<Incident>(await store.ReadIncidentAsync(incidentId, CancellationToken.None));
+            Assert.Equal(IncidentLifecycleState.Detected, remainsOpen.State);
+        }
+
+        await using var reopened = new SqliteHostAgentStore(path);
+        var persisted = Assert.IsType<Incident>(await reopened.ReadIncidentAsync(incidentId, CancellationToken.None));
+        Assert.Equal("disk_failure_predicted", persisted.LatestDiagnosis.ProbableRootCause.Code);
+        Assert.Equal("PhysicalDrive0", persisted.LatestDiagnosis.ProbableRootCause.Subject);
+        var saved = Assert.Single(persisted.LatestDiagnosis.Evidence, item => item.DiskHealth is not null).DiskHealth!;
+        Assert.Equal(DiskHealthCoverage.StoragePredictFailureSource, saved.Source);
+        Assert.Equal(sampleAt, saved.CompletedAtUtc);
+        Assert.Equal("smart_failure_predicted", saved.FailureCode);
+    }
+
+    [Fact]
     public async Task Stale_future_unavailable_and_incomplete_Secure_Boot_samples_do_not_start_a_diagnostic_cycle()
     {
         var invalid = new[]
@@ -369,6 +424,19 @@ public sealed class DiagnosticCycleTests
     }
 
     private static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-10-11T12:00:00Z");
+
+    private sealed class DiskHealthCollector(DateTimeOffset sampleAt, DiskTelemetry value) : ITelemetryCollector<DiskTelemetry>
+    {
+        public string CollectorId => "disk";
+        public DateTimeOffset SampleAt { get; set; } = sampleAt;
+        public DiskTelemetry Value { get; set; } = value;
+
+        public ValueTask<CollectorResult<DiskTelemetry>> CollectAsync(CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            return ValueTask.FromResult(CollectorResult<DiskTelemetry>.Success(CollectorId, SampleAt, Value));
+        }
+    }
 
     [Fact]
     public async Task Persisted_collection_feeds_baselines_diagnostics_incidents_and_restart_deduplication()

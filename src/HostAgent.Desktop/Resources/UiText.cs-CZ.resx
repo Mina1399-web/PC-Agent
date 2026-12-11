@@ -2005,7 +2005,7 @@ Složka karantény: {1}</value></data>
   <data name="OrbitNetworkOpenTools" xml:space="preserve"><value>Otevřít Nástroje pro volitelné sondy</value></data>
   <data name="NetDetailIcmpAverageRtt" xml:space="preserve"><value>Průměrná odezva úspěšných odpovědí ICMP: {0:0.##} ms</value></data>
   <data name="OrbitDiskHistoryRate" xml:space="preserve"><value>Poslední zaznamenaná rychlost: {0}</value></data>
-  <data name="OrbitDiskIncidentsHeading" xml:space="preserve"><value>Uložené incidenty kapacity</value></data>
+  <data name="OrbitDiskIncidentsHeading" xml:space="preserve"><value>Uložené incidenty disků</value></data>
   <data name="OrbitHardwareIncidentsHeading" xml:space="preserve"><value>Uložené incidenty zařízení</value></data>
   <data name="OrbitHardwareIncidentsUnavailable" xml:space="preserve"><value>Uložené incidenty zařízení nejsou dostupné.</value></data>
   <data name="OrbitHardwareIncidentsStale" xml:space="preserve"><value>Tento přehled je zastaralý. Před použitím seznamu incidentů jej obnovte.</value></data>
@@ -2015,6 +2015,13 @@ Složka karantény: {1}</value></data>
   <data name="OrbitDiskCapacityHeading" xml:space="preserve"><value>Kapacita svazků a volné místo</value></data>
   <data name="OrbitDiskMaintenanceHeading" xml:space="preserve"><value>Dočasné soubory</value></data>
   <data name="OrbitDiskHealthHeading" xml:space="preserve"><value>Predikce selhání (oddělená od kapacity)</value></data>
+  <data name="DesignDiskFailurePredicted" xml:space="preserve"><value>Možné selhání fyzického disku</value></data>
+  <data name="DiskHealthEvidenceDetails" xml:space="preserve"><value>Podrobnosti kontroly disku</value></data>
+  <data name="DiskHealthEvidenceSummaryHeader" xml:space="preserve"><value>Co zjistil systém Windows</value></data>
+  <data name="DiskHealthEvidencePossibleFailure" xml:space="preserve"><value>Systém Windows zaznamenal možný problém u {0} · měřeno {1}.</value></data>
+  <data name="DiskHealthEvidenceNextStep" xml:space="preserve"><value>Teď zálohujte důležité soubory a požádejte technika nebo výrobce disku o kontrolu tohoto fyzického disku.</value></data>
+  <data name="DiskHealthEvidenceScopeLimit" xml:space="preserve"><value>Jde o včasné upozornění z jedné kontroly Windows. Nepotvrzuje selhání disku ani neurčuje písmeno jednotky.</value></data>
+  <data name="DiskHealthEvidenceTechnicalValues" xml:space="preserve"><value>Zdroj: {0}; zařízení: {1}; stav: {2}; kód: {3}; měření zařízení: {4}; požadavek kontroly: {5}; dokončení kontroly: {6}; zkontrolované indexy: {7}; zařízení s odpovědí: {8}; pokrytí: {9}; důvod pokrytí: {10}.</value></data>
   <data name="OrbitDiskHealthNoKnownPredictions" xml:space="preserve"><value>V tomto aktuálním měření nebyla zahrnuta žádná predikce zařízení.</value></data>
   <data name="OrbitDiskRecommendationsHeading" xml:space="preserve"><value>Doporučené další kroky</value></data>
   <data name="OrbitDiskHistoryUnavailable" xml:space="preserve"><value>Uložená historie disků není dostupná nebo je neplatná.</value></data>
@@ -2030,6 +2037,11 @@ Složka karantény: {1}</value></data>
   <data name="OrbitDiskCapacityPartialEmpty" xml:space="preserve"><value>Částečné měření neobsahuje žádnou platnou kapacitu svazku.</value></data>
   <data name="OrbitDiskOpenStorageTools" xml:space="preserve"><value>Otevřít nástroje úložiště</value></data>
   <data name="OrbitDiskHealthNotPerVolume" xml:space="preserve"><value>Tento signál není přiřazen jednotlivým svazkům a nezaručuje jejich zdraví.</value></data>
+  <data name="OrbitDiskHealthFailure" xml:space="preserve"><value>Systém Windows zaznamenal možný problém u {0} · měřeno {1}.</value></data>
+  <data name="OrbitDiskHealthNoPrediction" xml:space="preserve"><value>U {0} fyzických disků, které v tomto měření odpověděly, nebylo předpovězeno selhání. Nezaručuje to jejich bezchybný stav.</value></data>
+  <data name="OrbitDiskHealthNextStep" xml:space="preserve"><value>Teď zálohujte důležité soubory a požádejte technika nebo výrobce disku o kontrolu tohoto fyzického disku.</value></data>
+  <data name="OrbitDiskHealthScope" xml:space="preserve"><value>Toto včasné upozornění se týká jen uvedeného fyzického disku a neurčuje písmeno jednotky. Disk bez odpovědi zůstává neznámý; absence upozornění nezaručuje bezchybný stav.</value></data>
+  <data name="OrbitDiskFailureIncidentEvidence" xml:space="preserve"><value>Možný problém disku · {0} · {1} · {2}</value></data>
   <data name="OrbitDiskOpenIncidentEvidence" xml:space="preserve"><value>Otevřít důkazy · {0} · {1}</value></data>
   <data name="OrbitDiskHistorySeries" xml:space="preserve"><value>{0}: {1} z {2} intervalů · {3} · {4} · {5}</value></data>
   <data name="OrbitDiskMaintenanceAction" xml:space="preserve"><value>Otevřít údržbu dočasných souborů</value></data>
@@ -2038,8 +2050,8 @@ Složka karantény: {1}</value></data>
   <data name="OrbitDiskCleanupUnsupportedVolume" xml:space="preserve"><value>Náhled úklidu je dostupný pouze pro výchozí podporovaný svazek ({0}).</value></data>
   <data name="OrbitDiskHistoryWindow" xml:space="preserve"><value>{0:g} až {1:g}</value></data>
   <data name="OrbitDiskRecommendationsEmpty" xml:space="preserve"><value>Aktuální měření nepodporují doporučení pro místo na disku.</value></data>
-  <data name="OrbitDiskIncidentsEmpty" xml:space="preserve"><value>V načteném přehledu není odpovídající incident kapacity.</value></data>
-  <data name="OrbitDiskIncidentsCount" xml:space="preserve"><value>V načteném přehledu odpovídá {0} incidentů kapacity.</value></data>
+  <data name="OrbitDiskIncidentsEmpty" xml:space="preserve"><value>V načteném přehledu není odpovídající incident disku.</value></data>
+  <data name="OrbitDiskIncidentsCount" xml:space="preserve"><value>V načteném přehledu je {0} odpovídajících incidentů disku.</value></data>
   <data name="OrbitDiskRecommendationsCount" xml:space="preserve"><value>Podle aktuálních měření je dostupných {0} doporučení pro místo na disku.</value></data>
   <data name="OrbitDiskHistoryHeading" xml:space="preserve"><value>Disková aktivita · posledních 24 hodin</value></data>
   <data name="OrbitCenterTitle" xml:space="preserve"><value>Centrum událostí a doporučení</value></data>

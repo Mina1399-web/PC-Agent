@@ -20,8 +20,16 @@ public sealed class SmartUiTests
     [InlineData("NoFailurePredicted", "SmartNoFailurePredicted")]
     public Task Smart_result_is_visible_and_translates_without_repeating_the_probe(string state, string key) => StaTest.RunAsync(() =>
     {
-        DiskHealthTelemetry[] values = state == "unavailable" ? new DiskHealthTelemetry[0] : [new DiskHealthTelemetry("PhysicalDrive0", state, null)];
-        var reader = new Reader(values);
+        var now = DateTimeOffset.UtcNow;
+        DiskHealthTelemetry[] values = state == "unavailable" ? [] :
+            [new DiskHealthTelemetry("PhysicalDrive0", state, null) { ObservedAtUtc = now }];
+        var coverage = new DiskHealthCoverage(DiskHealthCoverage.StoragePredictFailureSource,
+            now.AddSeconds(-1), state == "unavailable" ? null : now,
+            state == "unavailable" ? DiskHealthCoverage.Unavailable : DiskHealthCoverage.DeviceScoped,
+            state == "unavailable" ? DiskHealthCoverage.NoSupportedResponses : DiskHealthCoverage.BoundedIndexScan,
+            state == "unavailable" ? null : DiskHealthCoverage.CandidateIndexLimit,
+            state == "unavailable" ? null : values.Length);
+        var reader = new Reader(new DiskHealthReadResult(coverage, values));
         var language = TestLocalization.Czech();
         var controller = new DashboardController((_, _) => ValueTask.FromResult(AdminProtocol.Reply(false, "view_unavailable")));
         var window = new MainWindow(controller, language, reader);
@@ -38,10 +46,10 @@ public sealed class SmartUiTests
         finally { window.Close(); }
     });
 
-    private sealed class Reader(IReadOnlyList<DiskHealthTelemetry> values) : IDiskHealthReader
+    private sealed class Reader(DiskHealthReadResult result) : IDiskHealthReader
     {
         public int Calls { get; private set; }
-        public ValueTask<IReadOnlyList<DiskHealthTelemetry>> ReadAsync(CancellationToken cancellationToken)
-        { Calls++; return ValueTask.FromResult(values); }
+        public ValueTask<DiskHealthReadResult> ReadAsync(CancellationToken cancellationToken)
+        { Calls++; return ValueTask.FromResult(result); }
     }
 }

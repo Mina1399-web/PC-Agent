@@ -121,6 +121,12 @@ public sealed class DiagnosticCycleProcessor(
             var system = await Latest<SystemTelemetry>("system");
             var cpu = await Latest<CpuMemoryTelemetry>("cpu-memory");
             var disk = await Latest<DiskTelemetry>("disk");
+            if (disk?.HealthCoverage is { } diskCoverage
+                && diskCoverage.Source == DiskHealthCoverage.StoragePredictFailureSource
+                && diskCoverage.CompletedAtUtc is { } diskHealthAt
+                && diskHealthAt <= nowUtc
+                && nowUtc - diskHealthAt <= DiskHealthCoverage.MaximumAge)
+                timestamps.Add(diskHealthAt);
             var services = await Latest<ProcessServiceTelemetry>("process-services");
             var network = await Latest<NetworkTelemetry>("network");
             var events = await Latest<EventLogTelemetry>("event-log");

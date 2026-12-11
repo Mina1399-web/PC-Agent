@@ -28,6 +28,8 @@ public sealed record DiagnosticEvidence(
     public DefenderStatusEvidence? DefenderStatus { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SecureBootStatusEvidence? SecureBootStatus { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DiskHealthEvidenceDetail? DiskHealth { get; init; }
 }
 
 // Safe, structured PnP evidence for the incident view. The raw PnP instance ID
@@ -43,6 +45,19 @@ public sealed record DeviceHealthEvidenceDetail(
     string? DeviceReference,
     string? FindingState = null,
     string? IdentityStatus = null);
+
+public sealed record DiskHealthEvidenceDetail(
+    string Source,
+    string DeviceId,
+    string Status,
+    string FailureCode,
+    DateTimeOffset DeviceObservedAtUtc,
+    DateTimeOffset RequestedAtUtc,
+    DateTimeOffset CompletedAtUtc,
+    string CoverageStatus,
+    string CoverageReason,
+    int CandidateIndexesChecked,
+    int DevicesResponded);
 
 public sealed record ProbableRootCause(
     string Code,

@@ -74,7 +74,7 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                         && Enum.IsDefined(status) && status!=System.Net.NetworkInformation.OperationalStatus.Unknown).ToArray();
                     var diskState=ListState(disk, volumes.Length, disk.Value?.Volumes?.Count, "volumes",
                         "volume_metrics_access_denied", "volume_metrics_invalid", "volume_not_ready", "volume_metrics_unavailable");
-                    var diskHealthState=DescribeDiskHealth(disk);
+                    var diskHealthState=DescribeDiskHealth(disk,now);
                     var processState=ProcessRamState(process,ramProcesses?.Length);
                     var serviceState=ListState(process, services?.Length, process.Value?.Services?.Count, "services",
                         "service_catalog_access_denied", "service_catalog_unavailable", "service_list_truncated", "some_service_states_unavailable",
@@ -151,6 +151,7 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                             var code when IsCrash(code) => "stop_code_classification_only",
                             "defender_protection_limited" => "direct_observation",
                             "secure_boot_not_enabled" => "direct_observation",
+                            "disk_failure_predicted" => "direct_observation",
                             _ => "probable_cause_estimate"
                         },
                         incident.LatestDiagnosis.Evidence.Take(16).Select(x=>new ViewEvidence(SafeSource(x.Source),
@@ -158,7 +159,8 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                         {
                             DeviceHealth = SafeDeviceHealthEvidence(x.DeviceHealth),
                             DefenderStatus = SafeDefenderStatusEvidence(x.DefenderStatus),
-                            SecureBootStatus = SafeSecureBootStatusEvidence(x.SecureBootStatus)
+                            SecureBootStatus = SafeSecureBootStatusEvidence(x.SecureBootStatus),
+                            DiskHealth = SafeDiskHealthEvidence(x.DiskHealth,now)
                         }).ToArray(),incident.LatestDiagnosis.Evidence.Count>16));
                 case "investigate":
                     // Read stored evidence only: no checkpoint changes, probes, process launches or dump uploads.
@@ -543,11 +545,12 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                 return null;
             var value=root.GetProperty("Value");
             var volumes=value.GetProperty("Volumes").Deserialize<DiskVolumeTelemetry[]>();
-            return volumes is null ? null : new(volumes,null,ParseDiskHealth(value).Rows);
+            var health=ParseDiskHealth(value);
+            return volumes is null ? null : new DiskTelemetry(volumes,null,health.Rows) { HealthCoverage = health.Coverage };
         }
         catch(Exception error) when(error is JsonException or InvalidOperationException or KeyNotFoundException or FormatException){return null;}
     }
-    private static ViewDataState DescribeDiskHealth(SourceSample<DiskTelemetry> sample)
+    private static ViewDataState DescribeDiskHealth(SourceSample<DiskTelemetry> sample,DateTimeOffset nowUtc)
     {
         if(sample.Value is null)return new("disk.health",sample.At,sample.Status,sample.Reason);
         var invalid=HasInvalidDiskHealthPayload(sample.Raw);
@@ -555,15 +558,37 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
         if(invalid)
             return new("disk.health",sample.At,usable?"partial":"unavailable",
                 usable?"incomplete_sample":"invalid_sample");
-        if(sample.Value.Health.Count==0 || sample.HasWarning("smart_health_unavailable")
-            || sample.Value.Health.All(x=>x.Status=="DeviceUnavailable"))
-            return new("disk.health",sample.At,"unavailable","smart_health_unavailable");
-        if(sample.Value.Health.Any(x=>x.Status=="DeviceUnavailable"))
-            return new("disk.health",sample.At,"partial","incomplete_sample");
-        return new("disk.health",sample.At,"available",null);
+        var coverage=sample.Value.HealthCoverage;
+        if(coverage is null)
+            return new("disk.health",sample.At,"unavailable","coverage_metadata_unavailable");
+        if(coverage.Source!=DiskHealthCoverage.StoragePredictFailureSource
+            ||coverage.Status is not (DiskHealthCoverage.DeviceScoped or DiskHealthCoverage.Unavailable))
+            return new("disk.health",coverage.CompletedAtUtc??sample.At,"unavailable","invalid_sample");
+        if(coverage.Status==DiskHealthCoverage.Unavailable)
+            return new("disk.health",coverage.CompletedAtUtc??sample.At,"unavailable",
+                coverage.Reason is DiskHealthCoverage.ReadTimeout or DiskHealthCoverage.NoSupportedResponses
+                    ?coverage.Reason:"smart_health_unavailable");
+        if(coverage.Reason!=DiskHealthCoverage.BoundedIndexScan
+            ||coverage.CompletedAtUtc is not {} completedAtUtc
+            ||coverage.RequestedAtUtc>completedAtUtc
+            ||coverage.CandidateIndexesChecked!=DiskHealthCoverage.CandidateIndexLimit
+            ||coverage.DevicesResponded!=sample.Value.Health.Count
+            ||sample.Value.Health.Count==0)
+            return new("disk.health",coverage.CompletedAtUtc??sample.At,"partial","incomplete_sample");
+        if(completedAtUtc>nowUtc)
+            return new("disk.health",completedAtUtc,"unavailable","invalid_sample");
+        if(nowUtc-completedAtUtc>DiskHealthCoverage.MaximumAge)
+            return new("disk.health",completedAtUtc,"stale","stale_sample");
+        if(sample.Value.Health.Any(row=>row.ObservedAtUtc is not {} observedAtUtc
+            ||observedAtUtc<coverage.RequestedAtUtc
+            ||observedAtUtc>completedAtUtc
+            ||observedAtUtc>nowUtc))
+            return new("disk.health",completedAtUtc,"partial","incomplete_sample");
+        return new("disk.health",completedAtUtc,"available",null);
     }
     private static IReadOnlyList<ViewDiskHealth> ProjectDiskHealth(IReadOnlyList<DiskHealthTelemetry>? health)
-        =>health?.Where(ValidDiskHealth).Take(64).Select(x=>new ViewDiskHealth(x.DeviceId,x.Status,x.FailureCode)).ToArray()??[];
+        =>health?.Where(ValidDiskHealth).Take(64).Select(x=>new ViewDiskHealth(x.DeviceId,x.Status,x.FailureCode)
+            { ObservedAtUtc=x.ObservedAtUtc }).ToArray()??[];
     private static bool ValidDiskHealth(DiskHealthTelemetry value)
         =>value.DeviceId.StartsWith("PhysicalDrive",StringComparison.Ordinal)
             &&IsCanonicalPhysicalDrive(value.DeviceId)
@@ -579,13 +604,24 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
             &&(suffix.Length==1||suffix[0]!='0')
             &&int.TryParse(suffix,out var index)&&index is >=0 and <64;
     }
-    private sealed record DiskHealthRead(IReadOnlyList<DiskHealthTelemetry> Rows,bool Invalid);
+    private sealed record DiskHealthRead(IReadOnlyList<DiskHealthTelemetry> Rows,DiskHealthCoverage? Coverage,bool Invalid);
     private static DiskHealthRead ParseDiskHealth(JsonElement value)
     {
-        if(!value.TryGetProperty("Health",out var health))return new([],false);
-        if(health.ValueKind!=JsonValueKind.Array)return new([],true);
+        DiskHealthCoverage? coverage=null;
+        var invalid=false;
+        if(value.TryGetProperty("HealthCoverage",out var coverageElement))
+        {
+            if(coverageElement.ValueKind!=JsonValueKind.Object)invalid=true;
+            else
+            {
+                try { coverage=coverageElement.Deserialize<DiskHealthCoverage>(); }
+                catch(JsonException) { invalid=true; }
+            }
+        }
+        if(!value.TryGetProperty("Health",out var health))return new([],coverage,invalid);
+        if(health.ValueKind!=JsonValueKind.Array)return new([],coverage,true);
         var candidates=new List<DiskHealthTelemetry>(Math.Min(64,health.GetArrayLength()));
-        var invalid=health.GetArrayLength()>64;
+        invalid|=health.GetArrayLength()>64;
         foreach(var item in health.EnumerateArray())
         {
             if(item.ValueKind!=JsonValueKind.Object
@@ -602,7 +638,13 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                 continue;
             }
             var failureCode=hasFailureCode&&code.ValueKind==JsonValueKind.String?code.GetString():null;
-            var row=new DiskHealthTelemetry(device.GetString()!,status.GetString()!,failureCode);
+            DateTimeOffset? observedAtUtc=null;
+            if(item.TryGetProperty("ObservedAtUtc",out var observed))
+            {
+                if(observed.ValueKind==JsonValueKind.String&&observed.TryGetDateTimeOffset(out var parsedAt))observedAtUtc=parsedAt;
+                else if(observed.ValueKind!=JsonValueKind.Null)invalid=true;
+            }
+            var row=new DiskHealthTelemetry(device.GetString()!,status.GetString()!,failureCode) { ObservedAtUtc=observedAtUtc };
             if(!ValidDiskHealth(row))
             {
                 invalid=true;
@@ -617,7 +659,7 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
         invalid|=duplicate;
         var rows=candidates.Where(x=>!conflicts.Contains(x.DeviceId))
             .GroupBy(x=>x.DeviceId,StringComparer.Ordinal).Select(group=>group.First()).Take(64).ToArray();
-        return new(rows,invalid);
+        return new(rows,coverage,invalid);
     }
     private static bool HasInvalidDiskHealthPayload(TelemetrySnapshot? sample)
     {
@@ -676,6 +718,7 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
         x.LatestDiagnosis.Confidence,x.LatestDiagnosis.Severity.ToString(),x.LatestDiagnosis.ObservedAtUtc,x.RecurrenceCount)
         {
             AffectedService=SafeAffectedService(x.LatestDiagnosis.ProbableRootCause.Code,x.LatestDiagnosis.ProbableRootCause.Subject),
+            AffectedDisk=SafeAffectedDisk(x.LatestDiagnosis.ProbableRootCause.Code,x.LatestDiagnosis.ProbableRootCause.Subject),
             OccurrenceStartedAtUtc=x.OccurrenceStartedAtUtc,
             ResolvedAtUtc=x.ResolvedAtUtc,
             RecoveryDurationSeconds=x.RecoveryDuration is { } duration
@@ -689,7 +732,10 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
             && subject is {Length:>0 and <=128}
             && subject.All(character=>char.IsAsciiLetterOrDigit(character)||character is '.' or '_' or '-')
                 ?subject:null;
+    private static string? SafeAffectedDisk(string code,string? subject)
+        =>code=="disk_failure_predicted"&&subject is not null&&IsCanonicalPhysicalDrive(subject)?subject:null;
     private static string SafeCause(string value)=>value is "cpu_host_saturation" or "cpu_process_saturation" or "memory_pressure" or "disk_capacity"
+        or "disk_failure_predicted"
         or "service_stopped" or "service_crash" or "windows_bugcheck" or "bugcheck_irql_not_less_or_equal"
         or "device_health_problem" or "defender_protection_limited" or "secure_boot_not_enabled"
         or "gateway_failure" or "dns_failure" or "internet_connectivity_failure"
@@ -740,6 +786,26 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
             || value.ObservedAtUtc is null
             || value.Capable is not true
             || value.Enabled is not false)
+            return null;
+
+        return value with { };
+    }
+
+    private static DiskHealthEvidenceDetail? SafeDiskHealthEvidence(DiskHealthEvidenceDetail? value,DateTimeOffset nowUtc)
+    {
+        if(value is null
+            ||value.Source!=DiskHealthCoverage.StoragePredictFailureSource
+            ||!IsCanonicalPhysicalDrive(value.DeviceId)
+            ||value.Status!="FailurePredicted"
+            ||value.FailureCode!="smart_failure_predicted"
+            ||value.CoverageStatus!=DiskHealthCoverage.DeviceScoped
+            ||value.CoverageReason!=DiskHealthCoverage.BoundedIndexScan
+            ||value.CandidateIndexesChecked!=DiskHealthCoverage.CandidateIndexLimit
+            ||value.DevicesResponded is <1 or >DiskHealthCoverage.CandidateIndexLimit
+            ||value.RequestedAtUtc>value.DeviceObservedAtUtc
+            ||value.DeviceObservedAtUtc>value.CompletedAtUtc
+            ||value.CompletedAtUtc>nowUtc
+            ||value.CompletedAtUtc-value.DeviceObservedAtUtc>DiskHealthCoverage.MaximumAge)
             return null;
 
         return value with { };
