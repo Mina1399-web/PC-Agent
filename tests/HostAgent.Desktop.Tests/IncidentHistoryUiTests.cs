@@ -125,8 +125,10 @@ public sealed class IncidentHistoryUiTests
             Assert.DoesNotContain("synthetic-machine",technicalText);
             Assert.Equal(0,investigationRequests);
 
-            grid.SelectedIndex=1;
-            Drain();
+            grid.SelectedItem=grid.Items.Cast<ViewIncident>().Single(row=>row.Id==other.Id);
+            PumpUntil(()=>panel.Visibility==Visibility.Collapsed
+                && Assert.IsAssignableFrom<TextBox>(window.FindName("DetailText")).Text.Contains("eventlog.bugcheck",StringComparison.Ordinal));
+            Assert.Equal(other.Id,Assert.IsType<ViewIncident>(grid.SelectedItem).Id);
             Assert.Equal(Visibility.Collapsed,panel.Visibility);
             Assert.Equal(Visibility.Collapsed,details.Visibility);
             Assert.False(details.IsExpanded);
