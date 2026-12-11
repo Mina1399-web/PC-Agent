@@ -2142,4 +2142,11 @@ Quarantine folder: {1}</value></data>
   <data name="ProcessCpuContributorDetails" xml:space="preserve"><value>Process measurement details</value></data>
   <data name="ConcurrentCpuProcessContributor" xml:space="preserve"><value>During the computer's sustained high CPU use, {0} was measured using {1}% of total CPU capacity at {2}. This timing overlap does not prove that the process caused the high load.</value></data>
   <data name="ConcurrentCpuProcessContributorTechnical" xml:space="preserve"><value>Source: {0}; process ID: {1}; process start: {2}; CPU interval: {3}–{4}; complete process snapshot: {5}–{6}; processes enumerated: {7}; CPU intervals measured: {8}.</value></data>
+  <data name="DesignUnexpectedShutdownIndicator" xml:space="preserve"><value>Unexpected-shutdown indicator recorded</value></data>
+  <data name="ShutdownEventKernelPowerObserved" xml:space="preserve"><value>Windows recorded an unexpected-shutdown indicator at {0}.</value></data>
+  <data name="ShutdownEventLogObserved" xml:space="preserve"><value>Windows recorded that the previous shutdown was unexpected at {0}.</value></data>
+  <data name="ShutdownEventEvidenceLimits" xml:space="preserve"><value>This event does not establish the cause or how long the device was unavailable.</value></data>
+  <data name="ShutdownEventNextStep" xml:space="preserve"><value>Next step: note whether you experienced an interruption. If this happens again, review these saved details with support.</value></data>
+  <data name="ShutdownEventEvidenceDetails" xml:space="preserve"><value>Saved event details</value></data>
+  <data name="ShutdownEventTechnicalValues" xml:space="preserve"><value>Event ID: {0}; record ID: {1}; provider: {2}; log: {3}; recorded: {4}</value></data>
 </root>

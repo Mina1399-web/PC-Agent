@@ -3,6 +3,8 @@ using HostAgent.Core.Models.Inventory;
 using HostAgent.Core.Models.Incidents;
 using HostAgent.Core.Models.Telemetry;
 using HostAgent.Core.Models.Security;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json.Serialization;
 
 namespace HostAgent.Core.Models.Diagnosis;
@@ -36,6 +38,8 @@ public sealed record DiagnosticEvidence(
     public ProcessCpuContributorEvidenceDetail? ProcessCpuContributor { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public WerEventEvidenceReference? WerEvent { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SavedWindowsEventReference? SavedWindowsEvent { get; init; }
 }
 
 // A local, persisted pointer to one WER record. The fingerprint is deliberately
@@ -74,6 +78,55 @@ public sealed record WerEventEvidenceReference(
         && string.Equals(entry.Provider, Provider, StringComparison.OrdinalIgnoreCase)
         && string.Equals(entry.MachineName, MachineName, StringComparison.OrdinalIgnoreCase)
         && entry.OccurredAtUtc is { } occurredAt && occurredAt.ToUniversalTime() == OccurredAtUtc.ToUniversalTime();
+
+    private static bool IsSafeMachineName(string? value) => value is { Length: > 0 and <= 255 }
+        && !string.IsNullOrWhiteSpace(value) && !value.Any(char.IsControl);
+}
+
+// Exact persisted System-log identity for the two bounded unexpected-shutdown indicators.
+public sealed record SavedWindowsEventReference(
+    string MachineName,
+    string LogName,
+    string Provider,
+    long RecordId,
+    int EventId,
+    DateTimeOffset OccurredAtUtc)
+{
+    public static SavedWindowsEventReference? From(EventLogEntryMetadata? entry)
+    {
+        if (entry is null || entry.RecordId is not (> 0) || entry.OccurredAtUtc is not { } occurredAt
+            || occurredAt == default || !IsSafeMachineName(entry.MachineName)
+            || !string.Equals(entry.LogName, "System", StringComparison.OrdinalIgnoreCase)
+            || !IsSupportedPair(entry.Provider, entry.EventId))
+            return null;
+
+        return new(entry.MachineName, entry.LogName, entry.Provider, entry.RecordId.Value, entry.EventId,
+            occurredAt.ToUniversalTime());
+    }
+
+    public bool IsValid() => RecordId > 0 && OccurredAtUtc != default
+        && string.Equals(LogName, "System", StringComparison.OrdinalIgnoreCase)
+        && IsSafeMachineName(MachineName) && IsSupportedPair(Provider, EventId);
+
+    public bool Matches(EventLogEntryMetadata? entry) => IsValid() && entry is not null
+        && entry.RecordId == RecordId && entry.EventId == EventId
+        && string.Equals(entry.LogName, LogName, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(entry.Provider, Provider, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(entry.MachineName, MachineName, StringComparison.OrdinalIgnoreCase)
+        && entry.OccurredAtUtc is { } occurredAt
+        && occurredAt.ToUniversalTime() == OccurredAtUtc.ToUniversalTime();
+
+    public string CorrelationKey()
+    {
+        if (!IsValid()) throw new InvalidOperationException("The saved Windows event identity is invalid.");
+        var identity = string.Join('\n', MachineName.ToUpperInvariant(), LogName, Provider, EventId, RecordId,
+            OccurredAtUtc.ToUniversalTime().Ticks);
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
+    }
+
+    private static bool IsSupportedPair(string provider, int eventId) =>
+        eventId == 41 && string.Equals(provider, "Microsoft-Windows-Kernel-Power", StringComparison.Ordinal)
+        || eventId == 6008 && string.Equals(provider, "EventLog", StringComparison.Ordinal);
 
     private static bool IsSafeMachineName(string? value) => value is { Length: > 0 and <= 255 }
         && !string.IsNullOrWhiteSpace(value) && !value.Any(char.IsControl);

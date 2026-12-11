@@ -11,6 +11,7 @@ internal static class TechnicalText
     private static readonly IReadOnlyDictionary<string,string> Labels=new Dictionary<string,string>(StringComparer.Ordinal)
     {
         ["windows_bugcheck"]="DesignWindowsCrash",["bugcheck_irql_not_less_or_equal"]="DesignWindowsCrashIrql",
+        ["unexpected_shutdown_event"]="DesignUnexpectedShutdownIndicator",
         ["other_diagnosis"]="DesignOtherDiagnosis",
         ["device_health_problem"]="DesignDeviceHealthProblem",
         ["disk_failure_predicted"]="DesignDiskFailurePredicted",

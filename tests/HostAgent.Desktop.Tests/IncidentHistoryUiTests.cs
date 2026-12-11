@@ -17,6 +17,68 @@ namespace HostAgent.Desktop.Tests;
 
 public sealed class IncidentHistoryUiTests
 {
+    [Theory]
+    [InlineData(41,"Microsoft-Windows-Kernel-Power","Windows zaznamenal ukazatel neočekávaného vypnutí","Windows recorded an unexpected-shutdown indicator")]
+    [InlineData(6008,"EventLog","Windows v čase","Windows recorded that the previous shutdown was unexpected")]
+    public Task Shutdown_event_detail_uses_plain_localized_summary_and_expandable_saved_record_details(
+        int eventId,string provider,string czechSummary,string englishSummary) => StaTest.RunAsync(() =>
+    {
+        var now=DateTimeOffset.UtcNow;
+        var at=now.AddMinutes(-3);
+        var incident=new ViewIncident(Guid.NewGuid().ToString("N"),"Detected","unexpected_shutdown_event",100,"Warning",now,1)
+            {CreatedAtUtc=now,UpdatedAtUtc=now};
+        var savedEvent=new ViewSavedWindowsEvent(eventId,7123,at,"System",provider);
+        var detail=new ViewIncidentDetail(incident,"direct_observation",
+            [new ViewEvidence("eventlog",null,at){SavedWindowsEvent=savedEvent}],false);
+        var view=new DashboardSnapshot(now,"Shadow",true,false,null,null,null,[],[],[],null,
+            [incident],[],[],[]){SupportsIncidentHistory=true};
+        var localization=TestLocalization.CzechStandard();
+        var controller=new DashboardController((payload,_)=>
+        {
+            var request=ViewProtocol.Parse(payload);
+            return request.Command switch
+            {
+                "overview"=>ValueTask.FromResult(AdminProtocol.Reply(true,"overview",view)),
+                "history"=>ValueTask.FromResult(AdminProtocol.Reply(true,"history",Array.Empty<ViewMetric>())),
+                "incident-page"=>ValueTask.FromResult(AdminProtocol.Reply(true,"incident-page",new ViewIncidentPage([incident],null))),
+                "incident"=>ValueTask.FromResult(AdminProtocol.Reply(true,"incident",detail)),
+                _=>ValueTask.FromResult(AdminProtocol.Reply(false,"view_request_rejected",null))
+            };
+        });
+
+        var window=new MainWindow(controller,localization);
+        try
+        {
+            window.Show();
+            Drain();
+            var tabs=Assert.IsAssignableFrom<TabControl>(window.FindName("DashboardTabs"));
+            tabs.SelectedItem=tabs.Items.OfType<TabItem>().Single(tab=>Equals(tab.Tag,DesktopRoute.Events));
+            var grid=Assert.IsAssignableFrom<DataGrid>(window.FindName("IncidentsGrid"));
+            PumpUntil(()=>grid.Items.Count==1);
+            grid.SelectedItem=incident;
+            var summary=Assert.IsAssignableFrom<TextBox>(window.FindName("DetailText"));
+            PumpUntil(()=>summary.Text.Contains(czechSummary,StringComparison.Ordinal));
+            Assert.Contains("Tato událost neurčuje příčinu ani dobu",summary.Text);
+            Assert.Contains("Další krok: poznamenejte si",summary.Text);
+
+            var expander=Assert.IsAssignableFrom<Expander>(window.FindName("ShutdownEventEvidenceDetailsExpander"));
+            Assert.Equal(Visibility.Visible,expander.Visibility);
+            Assert.False(expander.IsExpanded);
+            var technical=Assert.IsAssignableFrom<TextBlock>(window.FindName("ShutdownEventEvidenceDetailsText"));
+            Assert.Contains($"ID události: {eventId}",technical.Text);
+            Assert.Contains("ID záznamu: 7123",technical.Text);
+            Assert.Contains(provider,technical.Text);
+
+            window.Localization.SelectLanguage("en");
+            Drain();
+            Assert.Contains(englishSummary,summary.Text);
+            Assert.Contains("This event does not establish the cause",summary.Text);
+            Assert.Contains("Next step: note whether",summary.Text);
+            Assert.Contains($"Event ID: {eventId}",technical.Text);
+        }
+        finally { window.Close(); }
+    });
+
     [Fact]
     public Task Incident_detail_opens_only_saved_WER_records_with_accessible_localized_links() => StaTest.RunAsync(() =>
     {

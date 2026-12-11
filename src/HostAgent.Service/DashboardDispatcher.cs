@@ -156,21 +156,21 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                     var id=request.Body.GetProperty("incidentId").GetString();
                     var incident=await Timed("incident_summary",()=>store.ReadIncidentSummaryAsync(id!,token));
                     if(incident is null)return Reply("serialize_incident",false,"view_incident_not_found",null);
-                    Incident? werSnapshotSource = null;
-                    if (incident.LatestDiagnosis.Evidence.Any(item => item.WerEvent is not null))
+                    Incident? savedEventSnapshotSource = null;
+                    if (incident.LatestDiagnosis.Evidence.Any(item => item.WerEvent is not null || item.SavedWindowsEvent is not null))
                     {
                         try
                         {
-                            var fullIncident = await Timed("incident_wer_snapshot", () => store.ReadIncidentAsync(id!, token));
+                            var fullIncident = await Timed("incident_saved_event_snapshot", () => store.ReadIncidentAsync(id!, token));
                             if (fullIncident?.IncidentId == incident.IncidentId
                                 && fullIncident.LatestDiagnosis.DiagnosisId == incident.LatestDiagnosis.DiagnosisId)
-                                werSnapshotSource = fullIncident;
+                                savedEventSnapshotSource = fullIncident;
                         }
                         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
                         catch
                         {
-                            // Generic incident evidence still renders; no event link is offered
-                            // when its bounded stored snapshot cannot be verified.
+                            // Generic incident evidence still renders; no saved-record detail
+                            // is offered when its bounded stored snapshot cannot be verified.
                         }
                     }
                     var serviceCondition = await ReadServiceConditionVerification(request.Body, incident, now, token);
@@ -181,6 +181,7 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                             "defender_protection_limited" => "direct_observation",
                             "secure_boot_not_enabled" => "direct_observation",
                             "firewall_profile_disabled" => "direct_observation",
+                            "unexpected_shutdown_event" => "direct_observation",
                             "disk_failure_predicted" => "direct_observation",
                             _ => "probable_cause_estimate"
                         },
@@ -195,7 +196,8 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                             DiskHealth = SafeDiskHealthEvidence(x.DiskHealth,now),
                             ProcessCpuContributor = SafeProcessCpuContributor(x.ProcessCpuContributor, x.Source,
                                 x.NumericValue, x.ObservedAtUtc, incident.LatestDiagnosis.ObservedAtUtc, now),
-                            WerEvent = werSnapshotSource is null ? null : SafeWerEventEvidence(x, werSnapshotSource)
+                            WerEvent = savedEventSnapshotSource is null ? null : SafeWerEventEvidence(x, savedEventSnapshotSource),
+                            SavedWindowsEvent = savedEventSnapshotSource is null ? null : SafeSavedWindowsEventEvidence(x, savedEventSnapshotSource)
                         }).ToArray(),incident.LatestDiagnosis.Evidence.Count>16)
                     {
                         ServiceConditionVerification = serviceCondition
@@ -1060,10 +1062,34 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
             entry.BugCheckParameters?.Take(4).ToArray() ?? []);
     }
 
+    private static ViewSavedWindowsEvent? SafeSavedWindowsEventEvidence(DiagnosticEvidence evidence, Incident incident)
+    {
+        var reference = evidence.SavedWindowsEvent;
+        if (reference is null || evidence.Source != "eventlog.unexpected-shutdown" || !reference.IsValid()
+            || evidence.ObservedAtUtc.ToUniversalTime() != reference.OccurredAtUtc.ToUniversalTime())
+            return null;
+
+        EventLogEntryMetadata? entry = null;
+        foreach (var snapshot in incident.Snapshots.Where(item => item.DiagnosticEvidence.Any(saved =>
+                     saved.EvidenceId == evidence.EvidenceId && saved.SavedWindowsEvent == reference)))
+        {
+            var matches = snapshot.EventLog?.Events?.Where(reference.Matches).Take(2).ToArray() ?? [];
+            if (matches.Length > 1) return null;
+            if (matches.Length == 0) continue;
+            if (entry is not null) return null;
+            entry = matches[0];
+        }
+        if (entry?.RecordId is not { } recordId || entry.OccurredAtUtc is not { } occurredAt)
+            return null;
+
+        return new ViewSavedWindowsEvent(entry.EventId, recordId, occurredAt, "System", entry.Provider);
+    }
+
     private static string SafeCause(string value)=>value is "cpu_host_saturation" or "cpu_process_saturation" or "memory_pressure" or "disk_capacity"
         or "disk_failure_predicted"
         or "service_stopped" or "service_crash" or "windows_bugcheck" or "bugcheck_irql_not_less_or_equal"
         or "device_health_problem" or "defender_protection_limited" or "secure_boot_not_enabled" or "firewall_profile_disabled"
+        or "unexpected_shutdown_event"
         or "gateway_failure" or "dns_failure" or "internet_connectivity_failure"
         or "gateway_unreachable" or "dns_resolution_failure" or "internet_unreachable" or "network_unavailable"?value:"other_diagnosis";
     private static string SafeSource(string value)=>value=="defender.protection"?"defender.protection":

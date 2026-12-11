@@ -14,7 +14,7 @@ public sealed class WindowsEventLogCollector : ITelemetryCollector<EventLogTelem
     public const int MaximumEvents = 200;
     public const int MaximumEventsPerLog = 100;
     private static readonly TimeSpan InitialScanWindow = TimeSpan.FromMinutes(10);
-    private static readonly TimeSpan BugCheckScanWindow = TimeSpan.FromHours(24);
+    private static readonly TimeSpan ExtendedBootstrapWindow = TimeSpan.FromHours(24);
     private const string CatchUpEventQuery = "*[System[(Level=1 or Level=2 or Level=3)]]";
     private readonly ICollectorCheckpointStore _checkpointStore;
     private readonly IEventLogReaderFactory _readerFactory;
@@ -253,16 +253,21 @@ public sealed class WindowsEventLogCollector : ITelemetryCollector<EventLogTelem
         var upper = FormatTimestamp(scannedAtUtc);
         var condition = $"TimeCreated[@SystemTime >= '{recent}']";
         if (logName == "System")
-            condition += $" or (Provider[@Name='Microsoft-Windows-WER-SystemErrorReporting'] and EventID=1001 and TimeCreated[@SystemTime >= '{FormatTimestamp(initialScanAtUtc - BugCheckScanWindow)}'])";
+        {
+            var extendedStart = FormatTimestamp(initialScanAtUtc - ExtendedBootstrapWindow);
+            condition += $" or (Provider[@Name='Microsoft-Windows-WER-SystemErrorReporting'] and EventID=1001 and TimeCreated[@SystemTime >= '{extendedStart}'])";
+            condition += $" or (Provider[@Name='Microsoft-Windows-Kernel-Power'] and EventID=41 and TimeCreated[@SystemTime >= '{extendedStart}'])";
+            condition += $" or (Provider[@Name='EventLog'] and EventID=6008 and TimeCreated[@SystemTime >= '{extendedStart}'])";
+        }
         var cursor = checkpoint?.LastRecordId is { } id ? $" and EventRecordID > {id.ToString(CultureInfo.InvariantCulture)}" : string.Empty;
         var query = $"*[System[(Level=1 or Level=2 or Level=3) and TimeCreated[@SystemTime <= '{upper}'] and ({condition}){cursor}]]";
         var read = ReadFromReader(logName, null, query, events, warnings, cancellationToken,
             checkpoint?.LastRecordId, checkpoint?.LastRecordFingerprint);
         // Keep the selective bootstrap filter across bounded pages/restarts. Once
-        // complete, resume from the scan time rather than an old WER bookmark:
+        // complete, resume from the scan time rather than the old bookmark:
         // that bookmark would otherwise backfill unrelated historical log entries.
         return SerializeCheckpoint(new EventLogCheckpoint(EventLogCheckpoint.CurrentVersion, null,
-            read.Truncated ? initialScanAtUtc - (logName == "System" ? BugCheckScanWindow : InitialScanWindow) : scannedAtUtc,
+            read.Truncated ? initialScanAtUtc - (logName == "System" ? ExtendedBootstrapWindow : InitialScanWindow) : scannedAtUtc,
             read.LastRecordId, read.LastRecordFingerprint,
             read.Truncated ? initialScanAtUtc : null, ResumeFromTime: !read.Truncated,
             CoverageStartAtUtc: checkpoint?.CoverageStartAtUtc ?? initialScanAtUtc - InitialScanWindow));

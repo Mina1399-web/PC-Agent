@@ -194,6 +194,9 @@
         </Expander>
        </StackPanel>
       </Expander>
+      <Expander x:Name="ShutdownEventEvidenceDetailsExpander" Header="{DynamicResource Loc.ShutdownEventEvidenceDetails}" Margin="0,4,0,0" Visibility="Collapsed">
+       <TextBlock x:Name="ShutdownEventEvidenceDetailsText" TextWrapping="Wrap" Margin="12" AutomationProperties.Name="{DynamicResource Loc.ShutdownEventEvidenceDetails}"/>
+      </Expander>
       <Expander x:Name="DeviceHealthDetailsExpander" Header="{DynamicResource Loc.DeviceHealthEvidenceDetails}" Visibility="Collapsed">
        <TextBlock x:Name="DeviceHealthDetailsText" TextWrapping="Wrap" Margin="12" AutomationProperties.Name="{DynamicResource Loc.DeviceHealthEvidenceDetails}"/>
       </Expander>

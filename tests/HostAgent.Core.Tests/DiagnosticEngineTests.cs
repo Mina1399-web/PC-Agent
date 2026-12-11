@@ -830,6 +830,65 @@ public sealed class DiagnosticEngineTests
         Assert.Null(ReadProperty(evidence, "WerEvent"));
     }
 
+    [Fact]
+    public async Task Unexpected_shutdown_diagnoses_only_exact_timestamped_saved_event_pairs()
+    {
+        var records = new[]
+        {
+            new EventLogEntryMetadata("System", "Microsoft-Windows-Kernel-Power", 4101, 41, "Critical", Now.AddHours(-24), "host"),
+            new EventLogEntryMetadata("System", "EventLog", 6008, 6008, "Error", Now, "host"),
+            new EventLogEntryMetadata("System", "OtherProvider", 4102, 41, "Critical", Now, "host"),
+            new EventLogEntryMetadata("System", "Microsoft-Windows-Kernel-Power", 4103, 6008, "Error", Now, "host"),
+            new EventLogEntryMetadata("System", "EventLog", 4104, 41, "Error", Now, "host"),
+            new EventLogEntryMetadata("Application", "EventLog", 4105, 6008, "Error", Now, "host"),
+            new EventLogEntryMetadata("System", "Microsoft-Windows-Kernel-Power", null, 41, "Critical", Now, "host"),
+            new EventLogEntryMetadata("System", "EventLog", 4107, 6008, "Error", null, "host"),
+            new EventLogEntryMetadata("System", "Microsoft-Windows-Kernel-Power", 4108, 41, "Critical", Now.AddTicks(1), "host"),
+            new EventLogEntryMetadata("System", "EventLog", 4109, 6008, "Error", Now.AddHours(-24).AddTicks(-1), "host")
+        };
+
+        var partialEventLog = new EventLogTelemetry(Now, records, [])
+        {
+            SystemServiceCoverage = new(SystemServiceEventCoverage.SystemSource,
+                SystemServiceEventCoverage.Incomplete, null, Now, "event_log_system_truncated")
+        };
+        var diagnoses = await EvaluateAsync(CreateEvidence(eventLog: partialEventLog));
+
+        Assert.Equal(2, diagnoses.Count);
+        Assert.All(diagnoses, diagnosis =>
+        {
+            Assert.Equal("unexpected_shutdown_event", ReadProperty(ReadProperty(diagnosis, "ProbableRootCause")!, "Code"));
+            Assert.Equal("review_saved_shutdown_event", ReadProperty(ReadProperty(diagnosis, "RecommendedRemediation")!, "RecommendationCode"));
+            Assert.Contains("cause", (string)ReadProperty(ReadProperty(diagnosis, "ProbableRootCause")!, "Summary")!);
+            Assert.Contains("how long", (string)ReadProperty(ReadProperty(diagnosis, "RecommendedRemediation")!, "Summary")!);
+        });
+        var references = diagnoses.Select(diagnosis =>
+            ReadProperty(Assert.Single(Assert.IsAssignableFrom<IEnumerable>(ReadProperty(diagnosis, "Evidence"))!.Cast<object>()), "SavedWindowsEvent")!).ToArray();
+        Assert.Equal(new[] { 41, 6008 }, references.Select(reference => ReadInt32(reference, "EventId")).OrderBy(id => id));
+        Assert.Equal(4101L, ReadInt64(references.Single(reference => ReadInt32(reference, "EventId") == 41), "RecordId"));
+        Assert.Equal(6008L, ReadInt64(references.Single(reference => ReadInt32(reference, "EventId") == 6008), "RecordId"));
+    }
+
+    [Fact]
+    public async Task Nearby_event_41_and_6008_remain_separate_saved_observations_with_stable_identity()
+    {
+        var kernelPower = new EventLogEntryMetadata("System", "Microsoft-Windows-Kernel-Power", 501, 41,
+            "Critical", Now.AddMinutes(-1), "host");
+        var eventLog = new EventLogEntryMetadata("System", "EventLog", 502, 6008,
+            "Error", Now, "host");
+
+        var first = await EvaluateAsync(CreateEvidence(eventLog: new EventLogTelemetry(Now, [kernelPower, eventLog], [])));
+        var repeated = await EvaluateAsync(CreateEvidence(eventLog: new EventLogTelemetry(Now, [eventLog, kernelPower], [])));
+
+        Assert.Equal(2, first.Count);
+        Assert.Equal(first.Select(item => ReadProperty(item, "CorrelationKey")).OrderBy(value => value),
+            repeated.Select(item => ReadProperty(item, "CorrelationKey")).OrderBy(value => value));
+        Assert.Equal(2, first.Select(item => ReadProperty(item, "CorrelationKey")).Distinct().Count());
+    }
+
+    private static long ReadInt64(object instance, string name) =>
+        Convert.ToInt64(ReadProperty(instance, name), System.Globalization.CultureInfo.InvariantCulture);
+
     [Theory]
     [InlineData(7, 25, "Information")]
     [InlineData(8, 56, "Warning")]
