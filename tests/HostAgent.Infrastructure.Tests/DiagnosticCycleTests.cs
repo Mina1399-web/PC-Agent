@@ -106,6 +106,75 @@ public sealed class DiagnosticCycleTests
         Assert.Equal(warningCode, telemetryPayload.RootElement.GetProperty("Warnings")[0].GetString());
     }
 
+    [Theory]
+    [InlineData(7031)]
+    [InlineData(7034)]
+    public async Task Partial_scm_service_crash_event_round_trips_into_incident_evidence(int eventId)
+    {
+        var path = Path.Combine(Path.GetTempPath(), "HostAgentTests", Guid.NewGuid().ToString("N"), "scm-roundtrip.db");
+        var sampledAt = DateTimeOffset.Parse("2026-10-11T12:00:00Z");
+        var occurredAt = sampledAt.AddMinutes(-4);
+        const string warningCode = "event_log_application_unavailable";
+        var recordId = 20731 + eventId;
+        const string serviceName = "Print Spooler";
+        var eventFingerprint = $"scm-record-{eventId}";
+        var scmEvent = new EventLogEntryMetadata("System", "Service Control Manager", recordId, eventId,
+            "Error", occurredAt, "synthetic-host")
+        {
+            AffectedServiceName = serviceName,
+            EventFingerprint = eventFingerprint
+        };
+        var result = CollectorResult<EventLogTelemetry>.Partial("event-log", sampledAt,
+            new EventLogTelemetry(sampledAt, [scmEvent], []), [warningCode]);
+
+        string incidentId;
+        await using (var store = new SqliteHostAgentStore(path))
+        {
+            var job = new TelemetryCollectionJob<EventLogTelemetry>(new EventLogCollector(result), store,
+                new EventLogMetricProjector());
+            Assert.Equal(CollectorStatus.Partial, await job.CollectAndPersistAsync(CancellationToken.None));
+
+            using var processor = new DiagnosticCycleProcessor(store);
+            var incident = Assert.Single(await processor.ProcessAsync(sampledAt, CancellationToken.None));
+            incidentId = incident.IncidentId;
+        }
+
+        await using var reopened = new SqliteHostAgentStore(path);
+        var persisted = Assert.IsType<Incident>(await reopened.ReadIncidentAsync(incidentId, CancellationToken.None));
+        var snapshot = Assert.Single(persisted.Snapshots);
+        Assert.Equal(incidentId, snapshot.IncidentId);
+        Assert.Equal(sampledAt, snapshot.CapturedAtUtc);
+
+        var persistedEvent = Assert.Single(Assert.IsType<EventLogTelemetry>(snapshot.EventLog).Events);
+        Assert.Equal("System", persistedEvent.LogName);
+        Assert.Equal("Service Control Manager", persistedEvent.Provider);
+        Assert.Equal(recordId, persistedEvent.RecordId);
+        Assert.Equal(eventId, persistedEvent.EventId);
+        Assert.Equal(occurredAt, persistedEvent.OccurredAtUtc);
+        Assert.Equal("synthetic-host", persistedEvent.MachineName);
+        Assert.Equal(serviceName, persistedEvent.AffectedServiceName);
+        Assert.Equal(eventFingerprint, persistedEvent.EventFingerprint);
+
+        Assert.Equal("service_crash", persisted.LatestDiagnosis.ProbableRootCause.Code);
+        Assert.Equal(serviceName, persisted.LatestDiagnosis.ProbableRootCause.Subject);
+        Assert.Equal("inspect_service_failure", persisted.LatestDiagnosis.RecommendedRemediation.RecommendationCode);
+        Assert.Contains(persisted.LatestDiagnosis.Evidence, evidence =>
+            evidence.Source == "eventlog.service-crash" && evidence.ObservedAtUtc == occurredAt);
+
+        var health = Assert.IsType<ServiceHealthSnapshot>(
+            await reopened.ReadLatestServiceHealthAsync("event-log", sampledAt, CancellationToken.None));
+        Assert.Equal("Partial", health.Status);
+        using var healthPayload = JsonDocument.Parse(health.PayloadJson);
+        Assert.Equal(warningCode, healthPayload.RootElement.GetProperty("Warnings")[0].GetString());
+
+        var telemetry = Assert.Single(await reopened.ReadTelemetrySnapshotsAsync("event-log", sampledAt.AddSeconds(-1),
+            sampledAt.AddSeconds(1), 5, CancellationToken.None));
+        using var telemetryPayload = JsonDocument.Parse(telemetry.PayloadJson);
+        Assert.Equal("event-log", telemetryPayload.RootElement.GetProperty("CollectorId").GetString());
+        Assert.Equal((int)CollectorStatus.Partial, telemetryPayload.RootElement.GetProperty("Status").GetInt32());
+        Assert.Equal(warningCode, telemetryPayload.RootElement.GetProperty("Warnings")[0].GetString());
+    }
+
     private static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-10-11T12:00:00Z");
 
     [Fact]
