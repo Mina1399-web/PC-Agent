@@ -21,14 +21,14 @@ public sealed class IncidentHistoryUiTests
     public Task Incident_detail_opens_only_saved_WER_records_with_accessible_localized_links() => StaTest.RunAsync(() =>
     {
         var now=DateTimeOffset.UtcNow;
-        var at=now.AddMinutes(-7);
+        var at=new DateTimeOffset(now.Year,now.Month,now.Day,now.Hour,now.Minute,0,now.Offset).AddMinutes(-7);
         var incident=new ViewIncident(Guid.NewGuid().ToString("N"),"Detected","windows_bugcheck",80,"Warning",at,2)
             {CreatedAtUtc=at,UpdatedAtUtc=now};
         var other=new ViewIncident(Guid.NewGuid().ToString("N"),"Detected","memory_pressure",70,"Warning",at,1)
             {CreatedAtUtc=at,UpdatedAtUtc=now};
         var first=new ViewWerEvent(1001,4201,at,0xA,"101226-1200-01.dmp","System",
             "Microsoft-Windows-WER-SystemErrorReporting",[0x1234,0x5678]);
-        var second=first with{RecordId=4202,AtUtc=at.AddMinutes(2),DumpFileName=null};
+        var second=first with{RecordId=4202,AtUtc=at.AddSeconds(25),DumpFileName=null};
         ViewIncidentDetail Detail(ViewIncident row,IReadOnlyList<ViewEvidence> evidence)
             =>new(row,"stop_code_classification_only",evidence,false);
         var firstDetail=Detail(incident,
@@ -42,6 +42,7 @@ public sealed class IncidentHistoryUiTests
             [incident,other],[],[],[]){SupportsIncidentHistory=true};
         var loc=TestLocalization.CzechStandard();
         var investigationRequests=0;
+        var incidentPageRequests=0;
         var controller=new DashboardController((payload,_)=>
         {
             var request=ViewProtocol.Parse(payload);
@@ -49,7 +50,7 @@ public sealed class IncidentHistoryUiTests
             {
                 "overview"=>ValueTask.FromResult(AdminProtocol.Reply(true,"overview",view)),
                 "history"=>ValueTask.FromResult(AdminProtocol.Reply(true,"history",Array.Empty<ViewMetric>())),
-                "incident-page"=>ValueTask.FromResult(AdminProtocol.Reply(true,"incident-page",new ViewIncidentPage([incident,other],null))),
+                "incident-page"=>ReadIncidentPage(),
                 "incident"=>ValueTask.FromResult(AdminProtocol.Reply(true,"incident",
                     request.Body.GetProperty("incidentId").GetString()==incident.Id?firstDetail:otherDetail)),
                 "investigate"=>CountInvestigation(),
@@ -61,6 +62,11 @@ public sealed class IncidentHistoryUiTests
             investigationRequests++;
             return ValueTask.FromResult(AdminProtocol.Reply(false,"view_request_rejected",null));
         }
+        ValueTask<byte[]> ReadIncidentPage()
+        {
+            incidentPageRequests++;
+            return ValueTask.FromResult(AdminProtocol.Reply(true,"incident-page",new ViewIncidentPage([incident,other],null)));
+        }
 
         var window=new MainWindow(controller,loc);
         try
@@ -70,8 +76,8 @@ public sealed class IncidentHistoryUiTests
             var tabs=Assert.IsAssignableFrom<TabControl>(window.FindName("DashboardTabs"));
             tabs.SelectedItem=tabs.Items.OfType<TabItem>().Single(tab=>Equals(tab.Tag,DesktopRoute.Events));
             var grid=Assert.IsAssignableFrom<DataGrid>(window.FindName("IncidentsGrid"));
-            PumpUntil(()=>grid.Items.Count==2);
-            grid.SelectedIndex=0;
+            PumpUntil(()=>grid.Items.Count==2,()=> $"pageRequests={incidentPageRequests}, selectedTab={tabs.SelectedItem}, items={grid.Items.Count}");
+            grid.SelectedItem=grid.Items.Cast<ViewIncident>().Single(row=>row.Id==incident.Id);
 
             var panel=Assert.IsAssignableFrom<StackPanel>(window.FindName("WerEventLinksPanel"));
             PumpUntil(()=>panel.Visibility==Visibility.Visible);
@@ -81,7 +87,12 @@ public sealed class IncidentHistoryUiTests
                 .Children.OfType<Button>().ToArray();
             Assert.Equal(2,buttons.Length);
             Assert.Contains("Zobrazit uložený záznam",buttons[0].Content.ToString());
+            Assert.NotEqual(buttons[0].Content.ToString(),buttons[1].Content.ToString());
+            Assert.Contains("4201",buttons[0].Content.ToString());
+            Assert.Contains("4202",buttons[1].Content.ToString());
             Assert.Contains("Otevřít jeden uložený záznam",System.Windows.Automation.AutomationProperties.GetName(buttons[0]));
+            Assert.Contains("4201",System.Windows.Automation.AutomationProperties.GetName(buttons[0]));
+            Assert.Contains("4202",System.Windows.Automation.AutomationProperties.GetName(buttons[1]));
             buttons[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Drain();
 
@@ -834,12 +845,12 @@ public sealed class IncidentHistoryUiTests
 
     private static void Drain() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
 
-    private static void PumpUntil(Func<bool> condition)
+    private static void PumpUntil(Func<bool> condition,Func<string>? diagnostics=null)
     {
         var deadline=DateTime.UtcNow.AddSeconds(5);
         while(!condition())
         {
-            if(DateTime.UtcNow>=deadline)throw new TimeoutException("The expected incident evidence UI did not appear.");
+            if(DateTime.UtcNow>=deadline)throw new TimeoutException($"The expected incident evidence UI did not appear. {diagnostics?.Invoke()}");
             var frame=new DispatcherFrame();
             Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background,new Action(()=>frame.Continue=false));
             Dispatcher.PushFrame(frame);

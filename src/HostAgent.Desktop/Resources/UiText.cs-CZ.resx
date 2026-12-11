@@ -1794,8 +1794,8 @@ Složka karantény: {1}</value></data>
   <data name="ProcessRankingCoverage" xml:space="preserve"><value>Nejvýše 10 procesů · měření je k dispozici u {0} z {1} řádků vzorku</value></data>
   <data name="IncidentHistoryIntro" xml:space="preserve"><value>Výběrem uloženého incidentu zobrazíte jeho důkazy.</value></data>
   <data name="WerEventLinksIntro" xml:space="preserve"><value>Uložené záznamy o pádu Windows propojené s tímto incidentem. Při částečném čtení protokolu mohou být dostupné jen některé záznamy.</value></data>
-  <data name="ViewSavedWerEvent" xml:space="preserve"><value>Zobrazit uložený záznam z {0}</value></data>
-  <data name="ViewSavedWerEventAutomation" xml:space="preserve"><value>Otevřít jeden uložený záznam o pádu Windows z {0}</value></data>
+  <data name="ViewSavedWerEvent" xml:space="preserve"><value>Zobrazit uložený záznam z {0} (záznam {1})</value></data>
+  <data name="ViewSavedWerEventAutomation" xml:space="preserve"><value>Otevřít jeden uložený záznam o pádu Windows z {0} (záznam {1})</value></data>
   <data name="WerEventDetails" xml:space="preserve"><value>Uložený záznam o pádu</value></data>
   <data name="WerEventSavedRecordSummary" xml:space="preserve"><value>Jde o jeden uložený záznam o pádu Windows. Neříká, zda byly zachyceny všechny záznamy, a neurčuje vadný ovladač.</value></data>
   <data name="WerEventTechnicalDetails" xml:space="preserve"><value>Technické údaje události</value></data>

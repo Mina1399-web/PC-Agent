@@ -756,14 +756,14 @@ public partial class MainWindow:Window
         {
             var button=new Button
             {
-                Content=T("ViewSavedWerEvent",item.AtUtc.ToLocalTime().ToString("g",Localization.Culture)),
+                Content=T("ViewSavedWerEvent",item.AtUtc.ToLocalTime().ToString("g",Localization.Culture),item.RecordId),
                 Tag=item,
                 HorizontalAlignment=HorizontalAlignment.Left,
                 Margin=new Thickness(4,2,4,2),
                 Padding=new Thickness(10,6,10,6)
             };
             System.Windows.Automation.AutomationProperties.SetName(button,
-                T("ViewSavedWerEventAutomation",item.AtUtc.ToLocalTime().ToString("g",Localization.Culture)));
+                T("ViewSavedWerEventAutomation",item.AtUtc.ToLocalTime().ToString("g",Localization.Culture),item.RecordId));
             button.Click+=WerEventLinkClick;
             WerEventLinksButtons.Children.Add(button);
         }
