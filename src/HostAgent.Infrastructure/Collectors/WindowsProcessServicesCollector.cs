@@ -90,9 +90,17 @@ public sealed class WindowsProcessServicesCollector : ITelemetryCollector<Proces
                     var id = process.Id;
                     knownProcessId = id;
                     if (id <= 0) continue;
+                    stage=ProcessMetricReadStage.Identity;
+                    var startBeforeNameReadUtc=new DateTimeOffset(process.StartTime.ToUniversalTime());
                     stage=ProcessMetricReadStage.Name;
                     var name = process.ProcessName;
                     var sample = WindowsProcessCpuSample.Read(id, warnings);
+                    stage=ProcessMetricReadStage.Identity;
+                    var startAfterCpuReadUtc=new DateTimeOffset(process.StartTime.ToUniversalTime());
+                    var identityMatched=WindowsProcessCpuSample.VerifyEnumeratedIdentity(
+                        sample,startBeforeNameReadUtc,startAfterCpuReadUtc,warnings);
+                    if(identityMatched is null)sample=default;
+                    else sample=identityMatched.Value;
                     var now = DateTimeOffset.UtcNow;
                     var cpuMeasurement = _processCpu.Record(id, sample, now, Environment.ProcessorCount);
                     if (cpuMeasurement.HasInterval) cpuIntervalsMeasured++;

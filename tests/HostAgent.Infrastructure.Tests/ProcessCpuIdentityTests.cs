@@ -65,4 +65,26 @@ public sealed class ProcessCpuIdentityTests
         Assert.Equal(1234, WindowsProcessCpuSample.WithWorkingSet(identified, 1234).WorkingSetBytes);
         Assert.Null(WindowsProcessCpuSample.WithWorkingSet(unknown, 1234).WorkingSetBytes);
     }
+
+    [Fact]
+    public void Recycled_pid_cannot_pair_an_enumerated_name_with_a_different_cpu_identity()
+    {
+        var oldStart=new DateTimeOffset(2026,11,21,12,0,0,TimeSpan.Zero);
+        var newStart=oldStart.AddSeconds(1);
+        var replacement=new ProcessTimeSample(newStart,TimeSpan.FromSeconds(30),false);
+        var warnings=new List<string>();
+
+        Assert.Null(WindowsProcessCpuSample.VerifyEnumeratedIdentity(
+            replacement,oldStart,oldStart,warnings));
+        Assert.Contains("some_process_start_times_unavailable",warnings);
+
+        warnings.Clear();
+        Assert.Null(WindowsProcessCpuSample.VerifyEnumeratedIdentity(
+            replacement,oldStart,newStart,warnings));
+        Assert.Contains("some_process_start_times_unavailable",warnings);
+
+        var matching=WindowsProcessCpuSample.VerifyEnumeratedIdentity(
+            replacement,newStart,newStart,warnings);
+        Assert.Equal(replacement,matching);
+    }
 }

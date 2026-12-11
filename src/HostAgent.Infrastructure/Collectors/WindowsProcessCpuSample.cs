@@ -36,6 +36,25 @@ internal static class WindowsProcessCpuSample
         return sample with { WorkingSetBytes = workingSetBytes };
     }
 
+    internal static ProcessTimeSample? VerifyEnumeratedIdentity(
+        ProcessTimeSample sample,
+        DateTimeOffset? startBeforeNameReadUtc,
+        DateTimeOffset? startAfterCpuReadUtc,
+        ICollection<string> warnings)
+    {
+        if (sample.StartedAt is not { } sampledStart
+            || startBeforeNameReadUtc is not { } startBeforeName
+            || startAfterCpuReadUtc is not { } startAfterCpuRead
+            || startBeforeName != startAfterCpuRead
+            || sampledStart != startBeforeName)
+        {
+            warnings.Add("some_process_start_times_unavailable");
+            return null;
+        }
+
+        return sample;
+    }
+
     private static ProcessTimeSample Unavailable(int pid, int nativeError, ICollection<string> warnings)
     {
         var error = new Win32Exception(nativeError);

@@ -983,7 +983,7 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
             || value.ProcessSnapshotStartedAtUtc > value.ProcessSnapshotCompletedAtUtc
             || value.ProcessSnapshotCompletedAtUtc > diagnosisAtUtc
             || value.ProcessSnapshotCompletedAtUtc > nowUtc
-            || nowUtc - value.ProcessSnapshotCompletedAtUtc > ProcessCpuCoverage.MaximumAge
+            || diagnosisAtUtc - value.ProcessSnapshotCompletedAtUtc > ProcessCpuCoverage.MaximumAge
             || value.ProcessesEnumerated is < 1 or > 4096
             || value.CpuIntervalsMeasured is < 1 or > 4096
             || value.CpuIntervalsMeasured > value.ProcessesEnumerated
