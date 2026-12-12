@@ -1575,6 +1575,8 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="InAppWindowsManagementIntro" xml:space="preserve"><value>Read Windows state here. Supported service recovery, process actions and file cleanup stay in Host Agent and require individual approval. Installed applications and startup items are currently read-only.</value></data>
   <data name="WinInventoryApplications" xml:space="preserve"><value>Installed applications</value></data>
   <data name="WinInventoryStartup" xml:space="preserve"><value>Startup items</value></data>
+  <data name="WindowsApplicationsReadOnly" xml:space="preserve"><value>Read-only</value></data>
+  <data name="WindowsStartupReadOnly" xml:space="preserve"><value>Read-only</value></data>
   <data name="WinInventoryApplicationsReadOnly" xml:space="preserve"><value>Read-only: install and uninstall actions are not yet available in Host Agent.</value></data>
   <data name="WinInventoryStartupReadOnly" xml:space="preserve"><value>Read-only: enabling and disabling startup items are not yet available in Host Agent.</value></data>
   <data name="WinInventoryProcessesCapability" xml:space="preserve"><value>Read-only inventory. Select a process to fill its identity for a typed action; a selected incident and registered target are still required.</value></data>

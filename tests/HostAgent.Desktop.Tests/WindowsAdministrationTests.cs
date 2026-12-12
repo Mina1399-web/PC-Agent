@@ -21,6 +21,8 @@ public sealed class WindowsAdministrationTests
         {
             WindowsArea.Processes => new([new("Example", "42", "", "30 MiB"), new("Other", "57", "", "50 MiB")]),
             WindowsArea.Services => new([new("HostAgent", "Monitor", "Running", "")]),
+            WindowsArea.Applications => new([new("Example app", "Publisher", "", "1.0", "WindowsApplicationsReadOnly")]),
+            WindowsArea.Startup => new([new("Example startup", "Current user", "Enabled", "Run entry", "WindowsStartupReadOnly")]),
             _ => new([])
         });
         try
@@ -43,9 +45,13 @@ public sealed class WindowsAdministrationTests
             area.SelectedIndex=5;
             PumpUntil(()=>((TextBlock)window.FindName("WindowsAreaCapabilityText")).Text.Contains("Installation",StringComparison.OrdinalIgnoreCase));
             Assert.Contains("Installation",((TextBlock)window.FindName("WindowsAreaCapabilityText")).Text);
+            Assert.Equal("Example app", Assert.Single(grid.Items.OfType<WindowsInventoryRow>()).Name);
+            Assert.Equal("Schreibgeschützt", Assert.Single(grid.Items.OfType<WindowsInventoryRow>()).State);
             area.SelectedIndex=6;
             PumpUntil(()=>((TextBlock)window.FindName("WindowsAreaCapabilityText")).Text.Contains("Autostarteinträge",StringComparison.OrdinalIgnoreCase));
             Assert.Contains("Autostarteinträge",((TextBlock)window.FindName("WindowsAreaCapabilityText")).Text);
+            Assert.Equal("Example startup", Assert.Single(grid.Items.OfType<WindowsInventoryRow>()).Name);
+            Assert.Equal("Schreibgeschützt", Assert.Single(grid.Items.OfType<WindowsInventoryRow>()).State);
             area.SelectedIndex=1;
             PumpUntil(()=>grid.Items.Count==1&&grid.Items[0] is WindowsInventoryRow {Name:"HostAgent"});
             grid.SelectedIndex=0;
