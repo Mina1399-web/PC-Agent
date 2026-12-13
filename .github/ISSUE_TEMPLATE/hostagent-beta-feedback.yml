@@ -1,0 +1,85 @@
+name: HostAgent beta feedback
+description: Report a reproducible HostAgent 1.2.20 beta problem or usability observation.
+title: "[Beta feedback]: "
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        This is a public issue. Do not report security vulnerabilities here. Use GitHub private vulnerability reporting only if the repository shows that feature enabled; otherwise wait for the official release page to provide a verified private contact route. Never include passwords, tokens, private keys, recovery keys, personal documents, or unredacted user/machine names. Do not upload full logs. If Windows blocked the app, do not disable or bypass the protection.
+  - type: input
+    id: version
+    attributes:
+      label: HostAgent version and beta label
+      description: Copy the version shown in the app, including the beta suffix.
+      placeholder: "1.2.20-beta.N"
+    validations:
+      required: true
+  - type: input
+    id: source_commit
+    attributes:
+      label: Release source commit
+      description: Copy the short commit from the official release page, if available.
+    validations:
+      required: false
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: "Example: Windows 11 24H2. Do not include your device name."
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What are you reporting?
+      options:
+        - Crash or hang
+        - Incorrect or confusing diagnosis
+        - Action or result did not match the explanation
+        - Slow response or high resource use
+        - Translation or accessibility issue
+        - Installation, update or rollback issue
+        - Other usability feedback
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do?
+      description: List the shortest steps that reproduce the observation. Say if it happened once or repeatedly.
+      placeholder: "1. Opened …\n2. Selected …\n3. Saw …"
+    validations:
+      required: true
+  - type: textarea
+    id: expected_actual
+    attributes:
+      label: What did you expect, and what happened?
+      description: Include the exact visible message if useful. Redact personal or sensitive details.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Helpful context (optional)
+      description: Time and approximate duration, screen/area, and whether the app showed the data as current, old or unavailable. Do not attach full diagnostic or event logs.
+    validations:
+      required: false
+  - type: dropdown
+    id: follow_up
+    attributes:
+      label: May maintainers follow up on this public report?
+      description: Choose no if you prefer no follow-up. Do not add contact details here.
+      options:
+        - Yes, a public follow-up is okay
+        - No follow-up
+    validations:
+      required: true
+  - type: checkboxes
+    id: safe
+    attributes:
+      label: Safety and privacy check
+      options:
+        - label: I have not disabled Windows protection or bypassed a warning to perform this test.
+          required: true
+        - label: I have removed secrets and unnecessary personal/device identifiers from this report.
+          required: true

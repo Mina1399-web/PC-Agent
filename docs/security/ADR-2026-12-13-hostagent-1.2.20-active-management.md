@@ -17,6 +17,14 @@ Expose an existing operation only after mapping its actual handler and permissio
 ## Review questions
 Architecture and Critical must map each requested area to implemented or missing typed capabilities; confirm least privilege, service/helper trust, ACL and identity; define approval/receipt/readback contracts; close 6hb.13 technical gates; review opt-in automation risk and recovery. Material security-model changes or new risky system actions still require specific owner authorization.
 
+## Owner release-channel amendment — 2026-12-13
+
+SignPath Foundation denied the application on 2026-10-27 because the project did not yet have sufficient public awareness, community use and trust. Per the owner's updated decision, signing is not a prerequisite for HostAgent 1.2.20 development, internal testing or a clearly labeled unsigned beta; signing is a separate stage before stable public release. This amendment supersedes any earlier plan status that made SignPath admission a blocker to the beta.
+
+An unsigned beta does not relax the security model in this ADR. Preserve actual Windows permissions, UAC, Smart App Control, Defender, Code Integrity, existing policy and service/Helper boundaries. Never silently elevate or tell testers to bypass a warning or denial. Before any beta candidate is published, it must pass exact source/version QA, Critical, Windows CI, CodeQL, package and payload integrity checks, and DEV-VM risk tests; installation remains a separate approved action. Include exact provenance, hashes, pre-release/unsigned status, limitations, tester instructions and bounded feedback intake. These documentation requirements do not claim a package exists or grant release/install approval.
+
+The 6hb.13 rev24 phase-A allowance is limited to pure bounded model/codec/validator or read-only projection using in-memory/fake storage and synthetic inputs, with exact-source reviews and tests. It does not authorize persistent policy reads/writes, a new writer, Helper endpoint, ACL/MSI change, mode activation or runtime/system action. The existing journal, Service coordinator, Windows authorization, audit, recovery, MSI/rollback and DEV-VM fault gates remain mandatory before writer activation.
+
 ## Clarifications required by Critical review
 
 - Opt-in automation means per-rule explicit user configuration naming the condition, exact target, typed operation, excluded states, maximum attempts and recovery path. Preview/approval is required according to risk. This ADR does not make Confirmation the default or silently change persisted modes.
