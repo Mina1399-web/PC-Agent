@@ -1937,6 +1937,9 @@ Quarantine folder: {1}</value></data>
   <data name="HardwareInventoryTitle" xml:space="preserve"><value>Hardware inventory</value></data>
   <data name="HardwareInventoryRead" xml:space="preserve"><value>Load hardware inventory</value></data>
   <data name="HardwareInventoryPrompt" xml:space="preserve"><value>Load the hardware inventory reported by Windows.</value></data>
+  <data name="HardwareInventoryCurrentSnapshot" xml:space="preserve"><value>Current snapshot</value></data>
+  <data name="HardwareInventoryHistoryHeader" xml:space="preserve"><value>Earlier hardware records ({0})</value></data>
+  <data name="HardwareInventoryHistoryDetails" xml:space="preserve"><value>Earlier hardware records, with source and measurement times</value></data>
   <data name="HardwareInventoryLoading" xml:space="preserve"><value>Loading hardware inventory…</value></data>
   <data name="HardwareInventoryTopology" xml:space="preserve"><value>CPU topology</value></data>
   <data name="HardwareInventoryBoard" xml:space="preserve"><value>Motherboard</value></data>

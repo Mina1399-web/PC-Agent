@@ -69,40 +69,58 @@ public partial class MainWindow
     {
         if (HardwareInventoryText is null) return;
         var now = DateTimeOffset.UtcNow;
-        var lines = new List<string>();
-        if (_hardwareInventoryLoading) lines.Add(T("HardwareInventoryLoading"));
-        else if (_hardwareInventory.Count == 0) lines.Add(T("HardwareInventoryPrompt"));
+        var currentLines = new List<string>();
+        var historyLines = new List<string>();
+        var historyCount = 0;
+        if (_hardwareInventoryLoading) currentLines.Add(T("HardwareInventoryLoading"));
+        else if (_hardwareInventory.Count == 0) currentLines.Add(T("HardwareInventoryPrompt"));
         else
         {
             foreach (var (category, label) in InventoryCategories)
             {
-                if (lines.Count > 0) lines.Add("");
-                lines.Add(T(label));
+                if (currentLines.Count > 0) currentLines.Add("");
+                currentLines.Add(T(label));
                 if (_hardwareInventory[category] is not { } report)
                 {
-                    lines.Add(T("DataTrustUnavailable"));
+                    currentLines.Add(T("DataTrustUnavailable"));
                     continue;
                 }
 
                 var evidence = CurrentInventoryEvidence(report.Evidence, now);
-                lines.Add(DescribeInventoryEvidence(evidence));
+                currentLines.Add(DescribeInventoryEvidence(evidence));
                 if (category == "gpu" && (report.Current.Count > 0 || report.Prior.Count > 0))
-                    lines.Add(T("HardwareInventoryGpuPhysicalUnknown"));
+                    currentLines.Add(T("HardwareInventoryGpuPhysicalUnknown"));
                 if (evidence.Status is "available" or "partial")
-                    AppendInventoryItems(lines, category, report.Current, report.Evidence, now, historical: false);
+                    AppendInventoryItems(currentLines, category, report.Current, report.Evidence, now, historical: false);
                 if (report.Prior.Count > 0 || evidence.Status == "stale" && report.Current.Count > 0
                     || report.PriorOmitted > 0)
                 {
-                    lines.Add(T("HardwareInventoryPrior"));
+                    if (historyLines.Count > 0) historyLines.Add("");
+                    historyLines.Add(T(label));
+                    historyLines.Add(T("HardwareInventoryPrior"));
                     if (evidence.Status == "stale")
-                        AppendInventoryItems(lines, category, report.Current, report.Evidence, now, historical: true);
-                    AppendInventoryItems(lines, category, report.Prior, report.Evidence, now, historical: true);
-                    if (report.PriorOmitted > 0) lines.Add(T("HardwareInventoryPriorOmitted", report.PriorOmitted));
+                    {
+                        AppendInventoryItems(historyLines, category, report.Current, report.Evidence, now, historical: true);
+                        historyCount += report.Current.Count;
+                    }
+                    AppendInventoryItems(historyLines, category, report.Prior, report.Evidence, now, historical: true);
+                    if (report.PriorOmitted > 0) historyLines.Add(T("HardwareInventoryPriorOmitted", report.PriorOmitted));
+                    historyCount += report.Prior.Count + report.PriorOmitted;
                 }
             }
         }
-        var text = string.Join(Environment.NewLine, lines);
-        if (HardwareInventoryText.Text != text) HardwareInventoryText.Text = text;
+        var currentText = string.Join(Environment.NewLine, currentLines);
+        if (HardwareInventoryText.Text != currentText) HardwareInventoryText.Text = currentText;
+        var historyText = string.Join(Environment.NewLine, historyLines);
+        if (HardwareInventoryHistoryText.Text != historyText) HardwareInventoryHistoryText.Text = historyText;
+        var hasHistory = historyCount > 0;
+        HardwareInventoryHistoryExpander.Visibility = hasHistory ? Visibility.Visible : Visibility.Collapsed;
+        if (hasHistory)
+        {
+            var historyHeader = T("HardwareInventoryHistoryHeader", historyCount);
+            HardwareInventoryHistoryExpander.Header = historyHeader;
+            System.Windows.Automation.AutomationProperties.SetName(HardwareInventoryHistoryExpander, historyHeader);
+        }
     }
 
     // Match the inventory cache window, which is longer than live telemetry freshness.
