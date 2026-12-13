@@ -185,6 +185,11 @@ public static class PolicyGenerationJournalCodec
     public static PolicyGenerationJournalChain DecodeChain(IReadOnlyList<byte[]> frames)
     {
         ArgumentNullException.ThrowIfNull(frames);
+        return DecodeFrames(frames);
+    }
+
+    internal static PolicyGenerationJournalChain DecodeFrames(IEnumerable<byte[]> frames)
+    {
         var totalBytes = 0;
         // Do not allocate based on the caller's Count before the encoded-byte limit is checked.
         var records = new List<PolicyGenerationJournalRecord>();
