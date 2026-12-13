@@ -1,4 +1,6 @@
 using System.Net.NetworkInformation;
+using System.Globalization;
+using System.Text;
 
 namespace HostAgent.Infrastructure.Collectors;
 
@@ -14,19 +16,22 @@ internal sealed record NetworkInterfaceRateReport(
 {
     public const string Source = "NetworkInterface.GetIPStatistics";
     public const string IdentityScope = "managed_windows_adapter_guid_and_ipv4_index";
+    public int OmittedInterfaces { get; init; }
 }
 
 // Reports local interface octets independently. Bridge/VPN/interface results can
 // describe overlapping traffic and must not be added together.
 internal sealed class WindowsNetworkInterfaceRateReader
 {
-    internal const int MaximumInterfaces = 16;
+    internal const int MaximumInterfaces = 64;
+    internal const int MaximumNameUtf8Bytes = 48;
     internal static readonly TimeSpan MinimumInterval = TimeSpan.FromSeconds(1);
     internal static readonly TimeSpan MaximumInterval = TimeSpan.FromMinutes(2);
 
     private readonly object _gate = new();
     private readonly TimeProvider _clock;
     private readonly Func<IReadOnlyList<Adapter>> _enumerate;
+    private readonly int _maximumInterfaces;
     private Dictionary<Guid, Previous> _previous = [];
 
     internal sealed record Adapter(string Id, int? Index, OperationalStatus Status, Func<Counters> ReadCounters)
@@ -44,9 +49,22 @@ internal sealed class WindowsNetworkInterfaceRateReader
     }
 
     internal WindowsNetworkInterfaceRateReader(TimeProvider clock, Func<IReadOnlyList<Adapter>> enumerate)
+        : this(clock, enumerate, MaximumInterfaces)
     {
+    }
+
+    internal WindowsNetworkInterfaceRateReader(TimeProvider clock, int maximumInterfaces)
+        : this(clock, EnumerateAdapters, maximumInterfaces)
+    {
+    }
+
+    private WindowsNetworkInterfaceRateReader(TimeProvider clock, Func<IReadOnlyList<Adapter>> enumerate,
+        int maximumInterfaces)
+    {
+        if (maximumInterfaces is < 1 or > MaximumInterfaces) throw new ArgumentOutOfRangeException(nameof(maximumInterfaces));
         _clock = clock;
         _enumerate = enumerate;
+        _maximumInterfaces = maximumInterfaces;
     }
 
     public NetworkInterfaceRateReport Read()
@@ -73,15 +91,17 @@ internal sealed class WindowsNetworkInterfaceRateReader
                 .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet();
             var seen = new HashSet<Guid>();
             var current = new Dictionary<Guid, Previous>();
-            var rates = new List<NetworkInterfaceRate>(MaximumInterfaces);
+            var rates = new List<NetworkInterfaceRate>(_maximumInterfaces);
             var limited = false;
+            var omitted = 0;
 
             foreach (var (adapter, id) in identified.OrderBy(row => row.Id is null).ThenBy(row => row.Id))
             {
                 if (id is { } known && !seen.Add(known)) continue;
-                if (rates.Count == MaximumInterfaces)
+                if (rates.Count == _maximumInterfaces)
                 {
                     limited = true;
+                    omitted++;
                     continue;
                 }
 
@@ -94,11 +114,14 @@ internal sealed class WindowsNetworkInterfaceRateReader
             }
 
             var now = _clock.GetUtcNow();
-            foreach (var (id, prior) in _previous.Where(row => !seen.Contains(row.Key)))
+            var missing = _previous.Where(row => !seen.Contains(row.Key)).ToArray();
+            for (var index = 0; index < missing.Length; index++)
             {
-                if (rates.Count == MaximumInterfaces)
+                var (id, prior) = missing[index];
+                if (rates.Count == _maximumInterfaces)
                 {
                     limited = true;
+                    omitted += missing.Length - index;
                     break;
                 }
                 rates.Add(new NetworkInterfaceRate(id, prior.Index, OperationalStatus.Unknown, now,
@@ -108,7 +131,7 @@ internal sealed class WindowsNetworkInterfaceRateReader
             var status = rates.Count == 0 ? "unknown"
                 : limited || rates.Any(rate => rate.Reason is not null) ? "partial" : "available";
             return new(status, limited ? "interface_limit" : rates.Count == 0 ? "no_interfaces" : null,
-                now, Array.AsReadOnly(rates.ToArray()));
+                now, Array.AsReadOnly(rates.ToArray())) { OmittedInterfaces = omitted };
         }
     }
 
@@ -180,7 +203,27 @@ internal sealed class WindowsNetworkInterfaceRateReader
         {
             var statistics = adapter.GetIPStatistics();
             return new(statistics.BytesReceived, statistics.BytesSent);
-        }) { Name = adapter.Name };
+        }) { Name = SanitizeName(adapter.Name) };
+    }
+
+    internal static string? SanitizeName(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return null;
+        var result = new StringBuilder();
+        var bytes = 0;
+        foreach (var rune in value.EnumerateRunes())
+        {
+            var category = Rune.GetUnicodeCategory(rune);
+            if (category is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.Surrogate)
+                continue;
+            var text = rune.ToString();
+            var count = Encoding.UTF8.GetByteCount(text);
+            if (bytes + count > MaximumNameUtf8Bytes) break;
+            result.Append(text);
+            bytes += count;
+        }
+        var sanitized = result.ToString().Trim();
+        return sanitized.Length == 0 ? null : sanitized;
     }
 
     private static bool IsReadFailure(Exception error) =>

@@ -510,6 +510,38 @@ public sealed class SituationSubsystemViewTests
             finally { window.Close(); }
         });
 
+    [Fact]
+    public Task Network_rates_explain_when_response_limit_omits_adapters() =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = TestLocalization.CzechStandard();
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                view.LoadNetworkDiagnosticsAsync = _ => Task.FromResult<ViewNetworkDiagnostics?>(new(
+                    Available with { Source = "network" }, [], false, [])
+                {
+                    RateState = new("NetworkInterface.GetIPStatistics", Now, "partial", "response_limit"),
+                    RateIdentityScope = "managed_windows_adapter_guid_and_ipv4_index",
+                    Rates = [new("Wi-Fi", "Up", Now, TimeSpan.FromSeconds(2), null, null, "waiting_for_second_sample")
+                    { AdapterId = "private-guid", InterfaceIndex = 7 }],
+                    RateTruncated = true,
+                    RateOmittedCount = 3
+                });
+                view.Render(Snapshot(), loc, Now);
+                window.Show();
+                Choices(view, "SubsystemList")[4].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+
+                Assert.Contains(loc.Text("OrbitNetworkRatePartialOmitted", 3), Text(view, "NetworkRateStateText"));
+                Assert.DoesNotContain("private-guid", Text(view, "NetworkRatesText"));
+            }
+            finally { window.Close(); }
+        });
+
     [Theory]
     [InlineData(-20, "stale")]
     [InlineData(20, "future")]

@@ -53,13 +53,17 @@ public partial class MainWindow
     {
         if (_closing.IsCancellationRequested || expectedSnapshot is not null
             && !ReferenceEquals(expectedSnapshot, _controller.Snapshot)) return null;
-        var response = await _controller.ReadAsync<ViewNetworkDiagnostics>("network-diagnostics", new { }, _closing.Token);
+        var response = await _controller.ReadAsync<ViewNetworkDiagnostics>("network-diagnostics", new { includeRates = false }, _closing.Token);
+        if (_closing.IsCancellationRequested || expectedSnapshot is not null
+            && !ReferenceEquals(expectedSnapshot, _controller.Snapshot)) return null;
+        if (response is not { Configuration: not null, Adapters.Count: <= ViewNetworkDiagnostics.MaximumAdapterCount, Probes.Count: 3 }
+            || response.Adapters.Any(row => row is null)
+            || response.Probes.Any(probe => probe is not { State: not null })) return null;
+
+        var batch = await _controller.ReadAsync<ViewNetworkRatesReport>("network-rates", new { }, _closing.Token);
         return !_closing.IsCancellationRequested && (expectedSnapshot is null
             || ReferenceEquals(expectedSnapshot, _controller.Snapshot))
-            && response is { Configuration: not null, Adapters.Count: <= ViewNetworkDiagnostics.MaximumAdapterCount, Probes.Count: 3 }
-            && response.Adapters.All(row => row is not null)
-            && response.Probes.All(probe => probe is { State: not null })
-                ? response : null;
+                ? NetworkRateProjection.Attach(response, batch, DateTimeOffset.UtcNow) : null;
     }
 
     private void ClearNetworkDiagnostics()

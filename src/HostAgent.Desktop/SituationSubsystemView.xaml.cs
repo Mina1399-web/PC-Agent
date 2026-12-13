@@ -745,6 +745,12 @@ public partial class SituationSubsystemView : UserControl
                 return localization.Text("OrbitNetworkRateStale", FormatRateAge(staleAge, localization));
             if (items.Any(item => currentTime < item.AtUtc))
                 return localization.Text("OrbitNetworkRateUnknown");
+            if (value.Status == "unavailable")
+                return localization.Text("OrbitNetworkRateUnavailable");
+            if (value.Status == "unknown")
+                return localization.Text("OrbitNetworkRateUnknown");
+            if (report?.RateTruncated == true)
+                return localization.Text("OrbitNetworkRatePartialOmitted", report.RateOmittedCount);
             if (items.All(item => item.Reason is "waiting_for_second_sample" or "invalid_interval"))
                 return localization.Text("OrbitNetworkRateWaiting");
             if (items.Any(item => item.Reason == "access_denied"))

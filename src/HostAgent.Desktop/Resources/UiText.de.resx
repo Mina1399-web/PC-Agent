@@ -2029,6 +2029,7 @@ Quarantäneordner: {1}</value></data>
   <data name="OrbitNetworkRateUnavailable" xml:space="preserve"><value>Die Geschwindigkeitsmessung ist nicht verfügbar.</value></data>
   <data name="OrbitNetworkRateEmpty" xml:space="preserve"><value>Es wurden keine zu messenden Adapter gefunden.</value></data>
   <data name="OrbitNetworkRatePartial" xml:space="preserve"><value>Für einige Adapter gibt es keine gültige Messung. Der Grund wird jeweils angezeigt.</value></data>
+  <data name="OrbitNetworkRatePartialOmitted" xml:space="preserve"><value>Die Messung deckt nur einen Teil der Adapter ab. Wegen der Begrenzung fehlen {0} Messwerte.</value></data>
   <data name="OrbitNetworkRateUnknown" xml:space="preserve"><value>Der Messstatus ist noch nicht bekannt.</value></data>
   <data name="OrbitNetworkRateNotConnected" xml:space="preserve"><value>Der Adapter ist nicht verbunden.</value></data>
   <data name="OrbitNetworkRateReset" xml:space="preserve"><value>Der Zähler wurde zurückgesetzt; es wird auf eine neue Messung gewartet.</value></data>

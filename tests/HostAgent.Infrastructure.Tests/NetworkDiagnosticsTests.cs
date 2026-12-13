@@ -23,7 +23,7 @@ public sealed class NetworkDiagnosticsTests
     private static readonly DateTimeOffset Now = DateTimeOffset.UtcNow;
     private static readonly NetworkAdapterTelemetry Adapter =
         new(AdapterIdValue, PrivateName, PrivateDescription, "Up", [PrivateValue],
-            [PrivateIpv4, PrivateIpv6], [PrivateIpv6, PrivateIpv4]);
+            [PrivateIpv4, PrivateIpv6], [PrivateIpv6, PrivateIpv4]) { Ipv4InterfaceIndex = 7 };
 
     [Fact]
     public async Task Network_diagnostics_exposes_passive_interface_rate_report()
@@ -73,6 +73,121 @@ public sealed class NetworkDiagnosticsTests
                 Assert.Equal(TimeSpan.FromSeconds(2), second.Interval);
                 Assert.Equal(SecondRateAdapter.ToString("D"), second.AdapterId);
             });
+    }
+
+    [Fact]
+    public async Task Network_rates_endpoint_trims_only_rows_to_keep_the_full_admin_frame_bounded()
+    {
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        var clock = new TestClock();
+        var adapters = Enumerable.Range(1, 64).Reverse().Select(index => new WindowsNetworkInterfaceRateReader.Adapter(
+            new Guid(index, 0, 0, new byte[8]).ToString("D"), index, OperationalStatus.Up,
+            () => new(0, 0)) { Name = new string('"', 48) }).ToArray();
+        var dispatcher = new DashboardDispatcher(fixture.Store, new(), new(), clock,
+            new WindowsNetworkInterfaceRateReader(clock, () => adapters));
+
+        var bytes = await dispatcher.DispatchAsync(ViewProtocol.Request("network-rates", new { }), default);
+
+        Assert.InRange(bytes.Length, 1, 15_360);
+        using var frame = System.Text.Json.JsonDocument.Parse(bytes);
+        var root = frame.RootElement;
+        Assert.True(root.GetProperty("ok").GetBoolean());
+        Assert.Equal("network-rates", root.GetProperty("code").GetString());
+        var data = root.GetProperty("data");
+        Assert.Equal("partial", data.GetProperty("status").GetString());
+        Assert.Equal("response_limit", data.GetProperty("reason").GetString());
+        Assert.True(data.GetProperty("truncated").GetBoolean());
+        Assert.True(data.GetProperty("omitted").GetInt32() > 0);
+        Assert.Equal(64, data.GetProperty("rows").GetArrayLength() + data.GetProperty("omitted").GetInt32());
+        var typed = JsonSerializer.Deserialize<ViewNetworkRatesReport>(data.GetRawText());
+        Assert.NotNull(typed);
+        Assert.Equal(data.GetProperty("rows").GetArrayLength(), typed.Rows.Count);
+        Assert.Equal(data.GetProperty("omitted").GetInt32(), typed.OmittedCount);
+        Assert.Equal(Enumerable.Range(1, typed.Rows.Count), typed.Rows.Select(row => row.InterfaceIndex!.Value));
+        Assert.All(data.GetProperty("rows").EnumerateArray(), row =>
+        {
+            Assert.True(row.TryGetProperty("id", out _));
+            Assert.True(row.TryGetProperty("if", out _));
+        });
+    }
+
+    [Fact]
+    public async Task Legacy_combined_overflow_preserves_configuration_and_probes_and_omits_only_rate_rows()
+    {
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        var clock = new FixedClock();
+        var adapterIds = Enumerable.Range(1, ViewNetworkDiagnostics.MaximumAdapterCount)
+            .Select(index => new Guid(index, 0, 0, new byte[8]).ToString("D")).ToArray();
+        var inventory = adapterIds.Select((id, index) => Adapter with { AdapterId = id, Ipv4InterfaceIndex = index + 1 }).ToArray();
+        await Save(fixture, Now, new NetworkTelemetry(inventory,
+        [
+            new(NetworkProbeKind.Gateway, PrivateValue, NetworkProbeStatus.Succeeded, TimeSpan.Zero, 0, 0, null),
+            new(NetworkProbeKind.InternetIp, PrivateValue, NetworkProbeStatus.Unavailable, TimeSpan.Zero, null, null, "network_probes_disabled"),
+            new(NetworkProbeKind.DnsResolution, PrivateValue, NetworkProbeStatus.TimedOut, TimeSpan.Zero, null, null, "dns_timed_out")
+        ]));
+        var reader = new WindowsNetworkInterfaceRateReader(clock, () => adapterIds.Select((id, index) =>
+            new WindowsNetworkInterfaceRateReader.Adapter(id, index + 1, OperationalStatus.Up, () => new(0, 0))
+                { Name = new string('"', 48) }).ToArray());
+        var dispatcher = new DashboardDispatcher(fixture.Store, new(), new(), clock, reader);
+
+        var bytes = await dispatcher.DispatchAsync(ViewProtocol.Request("network-diagnostics", new { }), default);
+        Assert.InRange(bytes.Length, 1, HelperProtocol.MaximumFrameBytes);
+        using var frame = JsonDocument.Parse(bytes);
+        Assert.True(frame.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal("network-diagnostics", frame.RootElement.GetProperty("code").GetString());
+        var report = Assert.IsType<ViewNetworkDiagnostics>(frame.RootElement.GetProperty("data").Deserialize<ViewNetworkDiagnostics>());
+        Assert.Equal(new ViewDataState("network", Now, "available", null), report.Configuration);
+        Assert.False(report.AdapterLimitReached);
+        Assert.Equal(adapterIds, report.Adapters.Select(adapter => adapter.AdapterId));
+        Assert.All(report.Adapters, adapter =>
+        {
+            Assert.Equal(2, adapter.GatewayCount);
+            Assert.Equal(2, adapter.DnsCount);
+        });
+        Assert.Collection(report.Probes,
+            gateway => { Assert.Equal("available", gateway.State.Status); Assert.Equal(0d, gateway.Milliseconds); },
+            internet => Assert.Equal("probe_disabled", internet.State.Reason),
+            dns => Assert.Equal("read_timeout", dns.State.Reason));
+        Assert.Equal("partial", report.RateState?.Status);
+        Assert.Equal("response_limit", report.RateState?.Reason);
+        Assert.True(report.RateTruncated);
+        Assert.True(report.RateOmittedCount > 0);
+        Assert.NotEmpty(report.Rates!);
+        Assert.Equal(adapterIds.Length, report.Rates!.Count + report.RateOmittedCount);
+        Assert.Equal(adapterIds.Take(report.Rates.Count), report.Rates.Select(row => row.AdapterId));
+    }
+
+    [Fact]
+    public async Task Split_network_diagnostics_skips_rate_reader_until_one_rates_request()
+    {
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        var clock = new TestClock();
+        await Save(fixture, Now, new NetworkTelemetry(
+            [Adapter with { AdapterId = FirstRateAdapter.ToString("B") }, Adapter], []));
+        var enumerations = 0;
+        var reader = new WindowsNetworkInterfaceRateReader(clock, () =>
+        {
+            enumerations++;
+            return [new(FirstRateAdapter.ToString("D"), 7, OperationalStatus.Up, () => new(0, 0))];
+        });
+        var dispatcher = new DashboardDispatcher(fixture.Store, new(), new(), clock, reader);
+
+        using var diagnostics = System.Text.Json.JsonDocument.Parse(await dispatcher.DispatchAsync(
+            ViewProtocol.Request("network-diagnostics", new { includeRates = false }), default));
+        Assert.Equal(0, enumerations);
+        var data = diagnostics.RootElement.GetProperty("data");
+        Assert.False(data.TryGetProperty(nameof(ViewNetworkDiagnostics.Rates), out _));
+        Assert.False(data.TryGetProperty(nameof(ViewNetworkDiagnostics.RateState), out _));
+        Assert.False(data.TryGetProperty(nameof(ViewNetworkDiagnostics.RateIdentityScope), out _));
+        var report = Assert.IsType<ViewNetworkDiagnostics>(data.Deserialize<ViewNetworkDiagnostics>());
+        Assert.Collection(report.Adapters,
+            adapter => { Assert.Equal(FirstRateAdapter.ToString("D"), adapter.AdapterId); Assert.Equal(7, adapter.InterfaceIndex); },
+            adapter => Assert.Null(adapter.AdapterId));
+
+        using var rates = System.Text.Json.JsonDocument.Parse(await dispatcher.DispatchAsync(
+            ViewProtocol.Request("network-rates", new { }), default));
+        Assert.Equal(1, enumerations);
+        Assert.True(rates.RootElement.GetProperty("data").TryGetProperty("rows", out _));
     }
 
     [Fact]

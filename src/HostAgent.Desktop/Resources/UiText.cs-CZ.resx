@@ -2029,6 +2029,7 @@ Složka karantény: {1}</value></data>
   <data name="OrbitNetworkRateUnavailable" xml:space="preserve"><value>Měření rychlosti není dostupné.</value></data>
   <data name="OrbitNetworkRateEmpty" xml:space="preserve"><value>Nebyly nalezeny žádné adaptéry k měření.</value></data>
   <data name="OrbitNetworkRatePartial" xml:space="preserve"><value>Některé adaptéry nemají platné měření. Důvod je uveden u každého.</value></data>
+  <data name="OrbitNetworkRatePartialOmitted" xml:space="preserve"><value>Měření pokrývá jen část adaptérů. Kvůli limitům bylo vynecháno {0} měření.</value></data>
   <data name="OrbitNetworkRateUnknown" xml:space="preserve"><value>Stav měření zatím není znám.</value></data>
   <data name="OrbitNetworkRateNotConnected" xml:space="preserve"><value>Adaptér není připojen.</value></data>
   <data name="OrbitNetworkRateReset" xml:space="preserve"><value>Čítač se resetoval; čeká se na nové měření.</value></data>
