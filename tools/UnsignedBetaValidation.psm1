@@ -51,6 +51,52 @@ function Get-UnsignedBetaArchiveEntryCount {
     }
 }
 
+function Assert-UnsignedBetaCentralDirectoryBounded {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][IO.Stream]$Stream,
+        [Parameter(Mandatory)][long]$Offset,
+        [Parameter(Mandatory)][long]$Size,
+        [Parameter(Mandatory)][long]$EntryCount,
+        [Parameter(Mandatory)][long]$EndOffset
+    )
+    $centralEnd = $Offset + $Size
+    if ($Offset -lt 0 -or $Size -lt 0 -or $centralEnd -ne $EndOffset) { throw 'beta_archive_invalid' }
+    $header = [byte[]]::new(46)
+    $nameBytes = [byte[]]::new($script:UnsignedBetaMaximumPathLength)
+    $Stream.Position = $Offset
+    for ($entryIndex = 0; $entryIndex -lt $EntryCount; $entryIndex++) {
+        if (($Stream.Position + $header.Length) -gt $centralEnd) { throw 'beta_archive_invalid' }
+        $readTotal = 0
+        while ($readTotal -lt $header.Length) {
+            $read = $Stream.Read($header, $readTotal, $header.Length - $readTotal)
+            if ($read -le 0) { throw 'beta_archive_invalid' }
+            $readTotal += $read
+        }
+        if ([BitConverter]::ToUInt32($header, 0) -ne 0x02014B50) { throw 'beta_archive_invalid' }
+        $nameLength = [int][BitConverter]::ToUInt16($header, 28)
+        $extraLength = [int][BitConverter]::ToUInt16($header, 30)
+        $commentLength = [int][BitConverter]::ToUInt16($header, 32)
+        if ($nameLength -lt 1 -or $nameLength -gt $script:UnsignedBetaMaximumPathLength) { throw 'beta_archive_path_invalid' }
+        if (($nameLength + $extraLength + $commentLength) -gt 4096) { throw 'beta_archive_metadata_limit' }
+        if ([BitConverter]::ToUInt16($header, 34) -ne 0 -or [BitConverter]::ToUInt32($header, 20) -eq [uint32]::MaxValue -or
+            [BitConverter]::ToUInt32($header, 24) -eq [uint32]::MaxValue -or [BitConverter]::ToUInt32($header, 42) -eq [uint32]::MaxValue) { throw 'beta_archive_invalid' }
+        $variableLength = $nameLength + $extraLength + $commentLength
+        if (($Stream.Position + $variableLength) -gt $centralEnd) { throw 'beta_archive_invalid' }
+        $nameRead = 0
+        while ($nameRead -lt $nameLength) {
+            $read = $Stream.Read($nameBytes, $nameRead, $nameLength - $nameRead)
+            if ($read -le 0) { throw 'beta_archive_invalid' }
+            $nameRead += $read
+        }
+        for ($byteIndex = 0; $byteIndex -lt $nameLength; $byteIndex++) {
+            if ($nameBytes[$byteIndex] -gt 0x7F) { throw 'beta_archive_path_invalid' }
+        }
+        $Stream.Position += $extraLength + $commentLength
+    }
+    if ($Stream.Position -ne $centralEnd) { throw 'beta_archive_invalid' }
+}
+
 function Read-UnsignedBetaArchiveEntryCountFromStream {
     [CmdletBinding()]
     param([Parameter(Mandatory)][IO.Stream]$Stream)
@@ -83,7 +129,7 @@ function Read-UnsignedBetaArchiveEntryCountFromStream {
         $centralSize = [long][BitConverter]::ToUInt32($tail, $eocdIndex + 12)
         $centralOffset = [long][BitConverter]::ToUInt32($tail, $eocdIndex + 16)
         $eocdAbsolute = $Stream.Length - $tailLength + $eocdIndex
-        if (($centralOffset + $centralSize) -gt $eocdAbsolute) { throw 'beta_archive_invalid' }
+        Assert-UnsignedBetaCentralDirectoryBounded -Stream $Stream -Offset $centralOffset -Size $centralSize -EntryCount $entryCount -EndOffset $eocdAbsolute
         return $entryCount
     } catch {
         if ($_.Exception.Message -match '^beta_archive_[a-z_]+$') { throw }
@@ -149,4 +195,4 @@ function Assert-UnsignedBetaDependencyInventory {
     return $names[0]
 }
 
-Export-ModuleMember -Function Read-UnsignedBetaManifestBytes, Assert-UnsignedBetaManifestPath, Assert-UnsignedBetaArchiveSize, Get-UnsignedBetaArchiveEntryCount, Read-UnsignedBetaArchiveEntryCountFromStream, Get-UnsignedBetaArchiveLimits, Assert-UnsignedBetaArchiveEntry, Assert-UnsignedBetaDependencyInventory
+Export-ModuleMember -Function Read-UnsignedBetaManifestBytes, Assert-UnsignedBetaManifestPath, Assert-UnsignedBetaArchiveSize, Assert-UnsignedBetaCentralDirectoryBounded, Get-UnsignedBetaArchiveEntryCount, Read-UnsignedBetaArchiveEntryCountFromStream, Get-UnsignedBetaArchiveLimits, Assert-UnsignedBetaArchiveEntry, Assert-UnsignedBetaDependencyInventory

@@ -50,6 +50,15 @@ try {
     Assert-Validation ((Get-UnsignedBetaArchiveEntryCount -LiteralPath $validArchivePath) -eq 1) 'valid_archive_count'
     Pass 'Reads the entry count from a valid ZIP end-of-central-directory record'
 
+    $longNameArchivePath = Join-Path $temp 'long-name.zip'
+    $longNameArchiveStream = [IO.File]::Open($longNameArchivePath, [IO.FileMode]::CreateNew, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+    try {
+        $longNameArchive = [IO.Compression.ZipArchive]::new($longNameArchiveStream, [IO.Compression.ZipArchiveMode]::Create, $true)
+        try { $null = $longNameArchive.CreateEntry(('a' * ($limits.MaximumPathLength + 1))) } finally { $longNameArchive.Dispose() }
+    } finally { $longNameArchiveStream.Dispose() }
+    Assert-ValidationFailure { Get-UnsignedBetaArchiveEntryCount -LiteralPath $longNameArchivePath } 'beta_archive_path_invalid'
+    Pass 'Rejects an overlong ZIP filename during central-directory preflight'
+
     $expected = [string[]]@('manifest.json','docs/legal/dependencies.md','Desktop/HostAgent.Desktop.exe')
     $valid = Assert-UnsignedBetaArchiveEntry -Name 'docs/' -ExpectedPaths $expected
     Assert-Validation ($valid.IsDirectory -and $valid.Path -ceq 'docs') 'valid_directory'
