@@ -47,15 +47,27 @@
                               HorizontalAlignment="Left" Padding="8,4" Visibility="Collapsed"/>
                     <TextBlock x:Name="MapHeading" Text="{DynamicResource Loc.SubsystemMap}"
                                FontWeight="SemiBold" Margin="0,6,0,6" Visibility="Collapsed"/>
-                    <Grid>
-                        <Grid x:Name="Map" Height="360" KeyboardNavigation.TabNavigation="Once" Visibility="Collapsed">
-                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                    <Grid x:Name="OrbitLayout">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/><ColumnDefinition Width="1.4*"/><ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*"/><RowDefinition Height="1.5*"/><RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <Grid x:Name="Map" Grid.RowSpan="3" Grid.ColumnSpan="3" Height="360"
+                              KeyboardNavigation.TabNavigation="Once" Visibility="Collapsed">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/><ColumnDefinition Width="1.4*"/><ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*"/><RowDefinition Height="1.5*"/><RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
                             <Ellipse Grid.RowSpan="3" Grid.ColumnSpan="3" Margin="52,22"
                                      Stroke="{DynamicResource LineBrush}" StrokeDashArray="3 5" IsHitTestVisible="False"/>
                         </Grid>
-                        <Border x:Name="Center" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="12"
-                                Background="{DynamicResource CardBrush}" Padding="8" Margin="0,4"
+                        <Border x:Name="Center" Grid.Row="1" Grid.Column="1"
+                                BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="12"
+                                Background="{DynamicResource CardBrush}" Padding="8" Margin="8,4"
                                 VerticalAlignment="Center" HorizontalAlignment="Stretch">
                             <StackPanel>
                                 <TextBlock Text="{DynamicResource Loc.System}" FontWeight="SemiBold" TextWrapping="Wrap"/>

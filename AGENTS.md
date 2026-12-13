@@ -59,3 +59,7 @@ Treat current code and fresh evidence as authoritative over historical notes. Ta
 - Task 4 is explicitly authorized by the user on 2026-10-11; keep implementation/verification in the approved VM. No dashboard or other out-of-scope feature. Do not transfer unless an existing verified safe path is available and the host is clean at the exact declared source base.
 - Update verification records only with test runs actually performed in the current environment. Keep historical results clearly identified as historical.
 - Do not commit credentials, chat attachments, VM configuration, SDK caches, or build outputs.
+
+## Owner environment decision — 2026-12-13
+
+This decision supersedes the earlier routine-VM-only instructions above for HostAgent 1.2.20: routine development, ordinary builds/tests, and non-risky practical acceptance run on the physical MINAPC. Use DEV VM only for risky/destructive/fault-injection/rollback scenarios. Verify `hostname` and user identity before any build or test; never bypass UAC, Smart App Control, Code Integrity or actual Windows access controls. Exact-head hosted CI and existing QA/security review gates remain. System mutations still require specific authorization.

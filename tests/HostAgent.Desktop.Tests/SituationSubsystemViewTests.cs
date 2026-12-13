@@ -831,6 +831,53 @@ public sealed class SituationSubsystemViewTests
             finally { window.Close(); }
         });
 
+    [Fact]
+    public Task Compact_orbit_map_reserves_a_readable_center_cell_without_covering_areas() =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = TestLocalization.CzechStandard();
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 1268, Height = 874, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                view.Render(Snapshot(), loc, Now);
+                window.Show();
+                window.UpdateLayout();
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+
+                var map = Find<Grid>(view, "Map");
+                var listToggle = Find<ToggleButton>(view, "UseList");
+                var center = Find<Border>(view, "Center");
+                var mapChoices = Choices(view, "Map");
+                Assert.Equal(Visibility.Visible, map.Visibility);
+                Assert.Equal(Visibility.Visible, mapChoices[0].Visibility);
+                AssertEightIdentities(mapChoices, Choices(view, "SubsystemList"));
+                Assert.All(mapChoices, choice =>
+                {
+                    var choiceBounds = Bounds(choice, view);
+                    var centerBounds = Bounds(center, view);
+                    Assert.True(choice.IsVisible);
+                    Assert.False(string.IsNullOrWhiteSpace(System.Windows.Automation.AutomationProperties.GetName(choice)));
+                    Assert.False(choiceBounds.IntersectsWith(centerBounds),
+                        $"Orbit area {System.Windows.Automation.AutomationProperties.GetAutomationId(choice)} bounds {choiceBounds} overlap center {centerBounds}.");
+                });
+                Assert.True(center.ActualWidth >= 300, $"Center width was only {center.ActualWidth:0}px.");
+                Assert.True(Find<TextBlock>(view, "CenterAgent").ActualWidth >= 280);
+                Assert.True(Find<TextBlock>(view, "CenterCollection").ActualWidth >= 280);
+
+                Assert.True(mapChoices[0].Focus());
+                listToggle.IsChecked = true;
+                window.UpdateLayout();
+                Assert.Equal(Visibility.Collapsed, map.Visibility);
+                Assert.Equal(Visibility.Visible, Choices(view, "SubsystemList")[0].Visibility);
+                Assert.Same(Choices(view, "SubsystemList")[0], Keyboard.FocusedElement);
+                Assert.True(center.ActualWidth >= 900, $"List center did not use the available width: {center.ActualWidth:0}px.");
+            }
+            finally { window.Close(); }
+        });
+
     [Theory]
     [InlineData("cs-CZ", false)]
     [InlineData("cs-CZ", true)]
@@ -1405,6 +1452,9 @@ public sealed class SituationSubsystemViewTests
 
     private static T Find<T>(SituationSubsystemView view, string name) => Assert.IsAssignableFrom<T>(view.FindName(name));
     private static string Text(SituationSubsystemView view, string name) => Find<TextBlock>(view, name).Text;
+
+    private static Rect Bounds(FrameworkElement element, Visual ancestor) =>
+        element.TransformToAncestor(ancestor).TransformBounds(new Rect(new Point(), element.RenderSize));
 
     private sealed class TranslationPreferences(string language) : IDesktopPreferences
     {
