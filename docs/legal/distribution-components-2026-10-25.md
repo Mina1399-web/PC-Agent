@@ -1,5 +1,11 @@
 # Distribution components checkpoint — 2026-10-25
 
+> Historical snapshot only. The package versions and restored project graph below
+> describe the 2026-10-25 source checkpoint, not the current 1.2.20 beta source.
+> For each beta, use the generated `dependency-inventory-<source-commit-prefix>.json`
+> included in that exact package; it is bound to the source commit and published
+> payload. Do not use this historical table to infer current package versions.
+
 This supplements the preserved [2026-10-11 inventory](dependency-inventory.json)
 and [historical license review](dependencies.md). It records a read-only
 inspection of source commit `c1653468531e3cfd4f1ce5a636d277a8f75180fa` and

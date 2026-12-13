@@ -1,7 +1,9 @@
-param([Parameter(Mandatory)][string]$PackagePath,[switch]$DevVm,[switch]$ArtifactOnly,[switch]$SubmissionPreview)
+param([Parameter(Mandatory)][string]$PackagePath,[switch]$DevVm,[switch]$ArtifactOnly,[switch]$SubmissionPreview,[switch]$UnsignedBeta)
 $ErrorActionPreference='Stop'
 if($ArtifactOnly -and $DevVm){throw 'release_installer_artifact_only_dev_identity'}
 if($SubmissionPreview -and -not $ArtifactOnly){throw 'release_installer_submission_requires_artifact_only'}
+if($UnsignedBeta -and -not $ArtifactOnly){throw 'release_installer_beta_requires_artifact_only'}
+if($UnsignedBeta -and $SubmissionPreview){throw 'release_installer_channel_conflict'}
 function Assert-HostAgentSubmissionPreviewTables([object[]]$Conditions,[object[]]$Properties){
     if(@($Conditions|Where-Object {$_[0] -like '*DEV_MACHINE_GUID*'}).Count -ne 0){throw 'release_installer_submission_identity'}
     $ackCondition=@($Conditions | Where-Object {$_[0] -ceq 'REMOVE~="ALL" OR HOSTAGENT_INSTALL_ACK="YES"'})
@@ -129,7 +131,7 @@ $devGuard=@($conditions | Where-Object { $_[0] -like '*DEV_MACHINE_GUID*' }).Cou
 if ($DevVm -and -not $devGuard) { throw 'release_installer_dev_vm_guard' }
 $devMatches=$false
 if($ArtifactOnly){$devMatches=$null}
-if($SubmissionPreview){
+if($SubmissionPreview -or $UnsignedBeta){
     $properties=@(Rows 'SELECT `Property`,`Value` FROM `Property`' 2)
     Assert-HostAgentSubmissionPreviewTables $conditions $properties
 }
@@ -146,4 +148,4 @@ $devIdentityStatus=if($ArtifactOnly){'NOTRUN'}elseif($devGuard -and $devMatches)
 $shortcuts=@(Rows 'SELECT `Name`,`Directory_` FROM `Shortcut`' 2)
 $desktopShortcuts=@($shortcuts | Where-Object { $_[0].Split('|')[-1] -eq 'Host Agent' -and $_[1] -eq 'ProgramMenuFolder' })
 if($installedPaths -contains 'Desktop/HostAgent.Desktop.exe' -and ($desktopShortcuts.Count -ne 1 -or @($shortcuts|Where-Object {$_[1] -match 'Startup'}).Count -ne 0)){throw 'release_installer_desktop_shortcut'}
-@{valid=$true;monitorAccount=$monitor[0][1];helperAccount=$helper[0][1];serviceCount=2;bootstrapIsSystemDeferred=$true;precopyValidationIsSystemDeferred=$true;counterReadTransactionGuarded=$true;uninstallPreservesData=$true;recoveryServiceCount=$recovery.Count;fileCount=$files.Count;installedPaths=$installedPaths;existingServicesGuarded=$guarded;devVmGuard=$devGuard;devVmIdentityMatches=$devMatches;devVmIdentityStatus=$devIdentityStatus;artifactOnly=[bool]$ArtifactOnly;submissionPreview=[bool]$SubmissionPreview;desktopShortcutCount=$desktopShortcuts.Count;perUserAutostart=$true} | ConvertTo-Json -Compress
+@{valid=$true;monitorAccount=$monitor[0][1];helperAccount=$helper[0][1];serviceCount=2;bootstrapIsSystemDeferred=$true;precopyValidationIsSystemDeferred=$true;counterReadTransactionGuarded=$true;uninstallPreservesData=$true;recoveryServiceCount=$recovery.Count;fileCount=$files.Count;installedPaths=$installedPaths;existingServicesGuarded=$guarded;devVmGuard=$devGuard;devVmIdentityMatches=$devMatches;devVmIdentityStatus=$devIdentityStatus;artifactOnly=[bool]$ArtifactOnly;submissionPreview=[bool]$SubmissionPreview;unsignedBeta=[bool]$UnsignedBeta;desktopShortcutCount=$desktopShortcuts.Count;perUserAutostart=$true} | ConvertTo-Json -Compress

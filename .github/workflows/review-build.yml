@@ -19,7 +19,6 @@ jobs:
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       DOTNET_NOLOGO: '1'
-      SUBMISSION_VERSION: '1.2.19'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,10 +26,10 @@ jobs:
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
           dotnet-version: '10.0.401'
-      - name: Submission preparation regression checks
+      - name: Submission and release-channel regression checks
         shell: pwsh
         run: |
-          foreach ($test in @('Test-SigningDependencyInventory.ps1','Test-SubmissionManifest.ps1','Test-SubmissionSigningScope.ps1','Test-InstallerSource.ps1','Test-HostedSubmissionGuards.ps1')) {
+          foreach ($test in @('Test-SigningDependencyInventory.ps1','Test-SubmissionManifest.ps1','Test-SubmissionSigningScope.ps1','Test-InstallerSource.ps1','Test-HostedSubmissionGuards.ps1','Test-UnsignedBetaValidation.ps1','Test-UnsignedBetaGuards.ps1')) {
             & (Join-Path $PSHOME 'pwsh.exe') -NoProfile -NonInteractive -File (Join-Path './tools/tests' $test)
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
@@ -59,24 +58,6 @@ jobs:
           # non-admin token; retain them in the complete DEV VM suite.
           dotnet test tests/HostAgent.Desktop.Tests/HostAgent.Desktop.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName!~MaintenanceUiTests' --logger trx --results-directory "$env:RUNNER_TEMP/test-results"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Restore pinned submission build inputs
-        if: github.event_name != 'pull_request'
-        shell: pwsh
-        run: ./tools/Restore-SubmissionTools.ps1 -OutputPath "$env:RUNNER_TEMP/submission-tools"
-      - name: Unsigned MSI submission candidate and artifact checks
-        if: github.event_name != 'pull_request'
-        shell: pwsh
-        run: |
-          $tools = "$env:RUNNER_TEMP/submission-tools"
-          ./tools/Build-SubmissionPreview.ps1 -PackagePath "$env:RUNNER_TEMP/HostAgent-$env:SUBMISSION_VERSION-submission-preview" -Version $env:SUBMISSION_VERSION -WixPath "$tools/wix/wix.exe" -DtfRoot $tools -WixSourceArchive "$tools/wix-source-aa65968c419420d32e3e1b647aea0082f5ca5b78.zip"
-      - name: Preserve unsigned submission candidate
-        if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          path: ${{ runner.temp }}/HostAgent-${{ env.SUBMISSION_VERSION }}-submission-preview.zip
-          archive: false
-          if-no-files-found: error
-          retention-days: 14
       - name: Preserve test results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -10,7 +10,7 @@ function New-HostAgentInstallerSource {
     $ErrorActionPreference='Stop'
     Set-StrictMode -Version Latest
     if($Version -cnotmatch '^\d+\.\d+\.\d+$'){throw 'release_version_invalid'}
-    if($Channel -cnotin @('DevVm','SignedRelease','SubmissionPreview')){throw 'release_channel_invalid'}
+    if($Channel -cnotin @('DevVm','SignedRelease','SubmissionPreview','UnsignedBeta')){throw 'release_channel_invalid'}
     if($Channel -ceq 'DevVm' -and $DevMachineGuid -notmatch '^[A-Fa-f0-9-]{36}$'){throw 'release_dev_vm_required'}
     function Resolve-SourcePath([string]$Path,[bool]$Directory){
         if(-not [IO.Path]::IsPathFullyQualified($Path)){throw 'release_path_invalid'}
@@ -82,13 +82,15 @@ if ($DevVm) {
     $devCondition='<Property Id="DEV_MACHINE_GUID"><RegistrySearch Id="FindDevMachine" Root="HKLM" Key="SOFTWARE\Microsoft\Cryptography" Name="MachineGuid" Type="raw" /></Property><Launch Condition="ComputerName~=&quot;AgentPC&quot; AND DEV_MACHINE_GUID=&quot;'+$machineGuid+'&quot;" Message="This unsigned DEV build is restricted to the approved development VM." />'
 }
 $previewCondition=''
-if ($Channel -ceq 'SubmissionPreview') {
+$packageName=if($Channel -ceq 'UnsignedBeta'){'Host Agent V1 '+$Version+' Beta (Unsigned)'}else{'Host Agent V1'}
+if ($Channel -cin @('SubmissionPreview','UnsignedBeta')) {
     $disclosure='Read the bundled docs/operations/privacy.md before installation. Host Agent installs HostAgent (NT SERVICE\HostAgent) and HostAgent.Helper (LocalSystem), writes Program Files and protected ProgramData, adds read-only Performance Monitor Users membership for HostAgent, and retains local data/configuration on uninstall. Initial defaults are Shadow/read-only and outbound features off; existing configuration is preserved. To acknowledge these changes, pass HOSTAGENT_INSTALL_ACK=YES. Uninstall remains available without acknowledgement.'
+    if($Channel -ceq 'UnsignedBeta'){$disclosure='UNSIGNED PRE-RELEASE BETA. Read docs/operations/unsigned-beta.md and docs/operations/privacy.md before installation. '+$disclosure+' Windows may show an unknown-publisher warning or block this build; never bypass Windows protection or policy.'}
     $previewCondition='<Property Id="HOSTAGENT_INSTALL_ACK" Secure="yes" /><Launch Condition="REMOVE~=&quot;ALL&quot; OR HOSTAGENT_INSTALL_ACK=&quot;YES&quot;" Message="'+(Escape $disclosure)+'" />'
 }
 $xml=@"
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
-<Package Name="Host Agent V1" Manufacturer="Host Agent" Version="$Version" UpgradeCode="E839C131-FD8D-45AA-927E-A2364BD39AE2" Scope="perMachine" InstallerVersion="500">
+<Package Name="$(Escape $packageName)" Manufacturer="Host Agent" Version="$Version" UpgradeCode="E839C131-FD8D-45AA-927E-A2364BD39AE2" Scope="perMachine" InstallerVersion="500">
 <MajorUpgrade DowngradeErrorMessage="A newer Host Agent version is installed." Schedule="afterInstallInitialize" />
 <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 <Launch Condition="NOT DISABLEROLLBACK AND NOT RollbackDisabled" Message="Host Agent requires Windows Installer rollback to safely configure read-only performance counters." />

@@ -1,15 +1,14 @@
-# Dependency and license review for SignPath
+# Dependency and license review history
 
-**Current-state limit:** the inventories below are dated historical reviews,
-not a complete audit of the current 1.2.7 distributable. Refresh the full
-restored and published dependency graph, embedded binaries, notices, and
-source obligations before creating a public signed-release candidate. The
-open WiX DTF custom-action question is tracked in the
-[current SignPath readiness record](../verification/signpath-readiness-2026-10-25.md).
-The new [dated component/source mapping](distribution-components-2026-10-25.md)
-and candidate-generated inventory supplement this history. The immutable WiX
-input-to-source mapping is established there; provider treatment of the
-composite action remains separate.
+**Current-state limit:** the inventories and component mapping below are dated
+historical reviews, not a complete audit of a current 1.2.20 distributable.
+Each unsigned beta package carries a generated dependency inventory whose
+filename contains its exact source-commit prefix; use that inventory for the
+package's NuGet and published dependency graph. This document and the linked
+WiX DTF/SignPath records are retained as history. Refresh the full dependency
+graph, embedded binaries, notices and source obligations before a stable
+public signed release. The [historical SignPath readiness record](../verification/signpath-readiness-2026-10-25.md)
+is not a 1.2.20 beta gate.
 
 Dashboard increment, 2026-10-12: the new self-contained WPF/Windows Forms
 desktop also redistributes Microsoft.WindowsDesktop.App.Runtime.win-x64
@@ -18,8 +17,9 @@ to [WindowsDesktop LICENSE](windowsdesktop-runtime-10.0.12-LICENSE.txt),
 SHA-256 A89886665765362EB77E0F8E26602C924520041D1711B2EEDC136434FE4D01AB.
 This supplements the historical graph inventory below; it does not relabel
 that eight-project inventory as current. The Desktop uses the existing
-Infrastructure package graph plus SDK desktop framework references. Final
-production licensing/signing gates remain as documented below.
+Infrastructure package graph plus SDK desktop framework references. Stable
+release licensing and signing checks remain separate from unsigned beta
+development and testing.
 
 Reviewed 2026-10-11 against source base
 3024c16dfdcadb5f35405aa6d9ebf9640b3090eb, SDK 10.0.401 and runtime 10.0.12.
@@ -82,10 +82,11 @@ that composite action. Their inspected nuspecs declare **MS-RL**, which is
 components, not Host Agent-owned code. Preserve their license/notices and
 provide the corresponding source as required by MS-RL:
 [WiX source v5.0.2](https://github.com/wixtoolset/wix/tree/v5.0.2).
-The exact redistributable/source mapping and SignPath's treatment of the
-composite action remain release gates, not a completed compliance claim.
+The exact redistributable/source mapping and provider treatment of the
+composite action are historical stable-signing gates, not a beta dependency
+or a completed compliance claim.
 
-## Distribution gaps to close before production signing
+## Historical distribution gaps for stable signing
 
 2026-10-12 continuation: new MSI packaging now requires and includes the root
 MIT license, privacy disclosure and runtime notices. The actual candidate
@@ -95,8 +96,8 @@ ZIP/MSI verification is recorded separately in
 [EF Core 10.0.12](efcore-10.0.12-LICENSE.txt),
 [SQLitePCLRaw 2.1.12 Apache license](sqlitepclraw-2.1.12-LICENSE.txt), and
 [WiX 5.0.2 MS-RL license](wix-5.0.2-LICENSE.txt). The new hosted review payload
-does not include the DTF/MSI action; its source/license treatment remains an
-explicit production signing gate.
+does not include the DTF/MSI action; its source/license treatment remains a
+separate stable-release signing gate.
 
 The existing unsigned 1.0.2 ZIP had no LICENSE/NOTICE files in its enumerated
 payload. Its builder copies docs but not the root LICENSE, and its MSI
@@ -110,4 +111,6 @@ Do not bulk-sign Microsoft, SQLite, WiX or other upstream binaries using the
 Foundation certificate. Confirm third-party signature/chain acceptance by
 the target's active policy. Dependency metadata and successful NuGet
 vulnerability checks do not prove that every redistributed file is licensed,
-signed, vulnerability-free or accepted on the production host.
+signed, vulnerability-free or accepted on the production host. These
+historical signing checks do not block preparation of the clearly labeled
+unsigned beta.
