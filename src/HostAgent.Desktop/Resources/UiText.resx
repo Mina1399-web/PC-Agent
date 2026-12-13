@@ -1498,6 +1498,10 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="NetworkSettingUnverified" xml:space="preserve"><value>The new setting could not be verified. Refresh and check the reported state.</value></data>
   <data name="WinActionUnverified" xml:space="preserve"><value>The operation was not verified.</value></data>
   <data name="NetworkProbeSummary" xml:space="preserve"><value>Gateway: {0} · External IP: {1} · DNS: {2}</value></data>
+  <data name="NetworkCheckSavedSampleFresh" xml:space="preserve"><value>Previously saved network checks · measured {0} ({1} minutes ago)</value></data>
+  <data name="NetworkCheckSavedSampleStale" xml:space="preserve"><value>Previously saved network checks · last measured {0}, {1} minutes ago. This result is stale, not current.</value></data>
+  <data name="NetworkCheckSavedSampleUnknown" xml:space="preserve"><value>Previously saved network checks have a future timestamp ({0}); they are not shown as current.</value></data>
+  <data name="NetworkCheckNoSavedResult" xml:space="preserve"><value>No saved network-check result is available. This does not indicate whether the connection is working. Load saved diagnostics below to inspect stored results; this does not start a network check.</value></data>
   <data name="NetworkProbePassed" xml:space="preserve"><value>responded</value></data>
   <data name="NetworkProbeFailed" xml:space="preserve"><value>failed</value></data>
   <data name="NetworkProbeTimeout" xml:space="preserve"><value>timed out</value></data>
@@ -1910,7 +1914,7 @@ Quarantine folder: {1}</value></data>
   <data name="NetDetailDormant" xml:space="preserve"><value>Dormant</value></data>
   <data name="NetDetailTesting" xml:space="preserve"><value>Testing</value></data>
   <data name="NetDetailAbsent" xml:space="preserve"><value>Not present</value></data>
-  <data name="NetDetailProbes" xml:space="preserve"><value>Collected host probes</value></data>
+  <data name="NetDetailProbes" xml:space="preserve"><value>Previously collected host probe results</value></data>
   <data name="NetDetailGatewayScope" xml:space="preserve"><value>The gateway probe uses the first gateway of the first active adapter with a gateway. The other probes apply to the computer as a whole.</value></data>
   <data name="NetDetailGateway" xml:space="preserve"><value>Gateway (ICMP)</value></data>
   <data name="NetDetailInternet" xml:space="preserve"><value>External address (ICMP)</value></data>
@@ -2170,4 +2174,34 @@ Quarantine folder: {1}</value></data>
   <data name="OrbitSecuritySampledAt" xml:space="preserve"><value>Measured {0}</value></data>
   <data name="OrbitSecuritySourceLimits" xml:space="preserve"><value>Shows Defender and local firewall settings as separate sources; it does not rate overall security or effective firewall policy.</value></data>
   <data name="OrbitSecurityUnknown" xml:space="preserve"><value>Status is not known</value></data>
+  <data name="NetDetailQueryCompleted" xml:space="preserve"><value>Saved data read at {0} (local time).</value></data>
+  <data name="NetDetailSampleTime" xml:space="preserve"><value>Source sample: {0} · {1}.</value></data>
+  <data name="NetDetailSampleTimeUnknown" xml:space="preserve"><value>Source sample time is unknown; do not treat these values as current.</value></data>
+  <data name="NetDetailSampleAge" xml:space="preserve"><value>{0} min ago</value></data>
+  <data name="NetDetailFailed" xml:space="preserve"><value>The saved network data could not be read because the request failed. Try refreshing the dashboard; no network test was started.</value></data>
+  <data name="InvestigationDetails" xml:space="preserve"><value>Saved evidence details</value></data>
+  <data name="InvestigationLoading" xml:space="preserve"><value>Reading saved Windows event metadata…</value></data>
+  <data name="InvestigationFailed" xml:space="preserve"><value>The saved evidence check failed. Try again later; no live Event Log query was made.</value></data>
+  <data name="InvestigationUnavailable" xml:space="preserve"><value>Saved Windows event evidence is unavailable.</value></data>
+  <data name="InvestigationUnavailableNextStep" xml:space="preserve"><value>Refresh the dashboard and try again. This check reads saved metadata only.</value></data>
+  <data name="InvestigationRecordsFound" xml:space="preserve"><value>Found {0} saved event record(s). Check recorded at {1} (local time).</value></data>
+  <data name="InvestigationRecordsFoundPartial" xml:space="preserve"><value>Found {0} saved event record(s), but event log coverage is partial. Check recorded at {1} (local time).</value></data>
+  <data name="InvestigationRecordsFoundCoverageUnknown" xml:space="preserve"><value>Found {0} saved event record(s); coverage status is unknown. Check recorded at {1} (local time).</value></data>
+  <data name="InvestigationNoMatchesComplete" xml:space="preserve"><value>No matching record was found in the complete saved sample. This does not prove that no event exists in Windows Event Log. Check recorded at {0} (local time).</value></data>
+  <data name="InvestigationNoMatchesPartial" xml:space="preserve"><value>No matching saved record was found, but coverage is partial, so the result is inconclusive. Check recorded at {0} (local time).</value></data>
+  <data name="InvestigationNoMatchesStale" xml:space="preserve"><value>No matching saved record was found; saved event data are stale, so the result is unknown.</value></data>
+  <data name="InvestigationNoMatchesUnavailable" xml:space="preserve"><value>No matching saved record was found; event data are unavailable, so the result is unknown.</value></data>
+  <data name="InvestigationNoMatchesUnknown" xml:space="preserve"><value>No matching saved record was found, but event coverage is unknown. This does not establish that no event occurred.</value></data>
+  <data name="InvestigationQueryTime" xml:space="preserve"><value>Saved-evidence check recorded at {0} (local time).</value></data>
+  <data name="InvestigationEventCoverage" xml:space="preserve"><value>Saved event coverage: {0}</value></data>
+  <data name="InvestigationEventSampleTime" xml:space="preserve"><value>Event-data sample: {0} · {1}</value></data>
+  <data name="InvestigationEventSampleTimeUnknown" xml:space="preserve"><value>Event-data sample time is unknown.</value></data>
+  <data name="InvestigationSystemEvidence" xml:space="preserve"><value>System evidence: {0}</value></data>
+  <data name="InvestigationSystemEvidenceUnknown" xml:space="preserve"><value>System evidence status is unknown.</value></data>
+  <data name="InvestigationSavedEvent" xml:space="preserve"><value>Event ID {0} · record {1} · occurred {2} (local time) · stop code {3}</value></data>
+  <data name="InvestigationNoSavedEventRows" xml:space="preserve"><value>No matching event rows were included in the saved result.</value></data>
+  <data name="InvestigationLastLifecycleEvent" xml:space="preserve"><value>Last recorded system lifecycle event: {0}</value></data>
+  <data name="InvestigationLifecycleAvailable" xml:space="preserve"><value>Event ID {0} · provider {1} · occurred {2} (local time)</value></data>
+  <data name="InvestigationLifecycleUnavailable" xml:space="preserve"><value>Unavailable · {0}</value></data>
+  <data name="InvestigationLimitations" xml:space="preserve"><value>These saved records do not identify a faulty driver or prove what caused a crash. No dump is sent.</value></data>
 </root>

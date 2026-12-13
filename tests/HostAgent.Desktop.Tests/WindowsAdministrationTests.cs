@@ -80,6 +80,7 @@ public sealed class WindowsAdministrationTests
     public Task Findings_offer_cleanup_for_the_temp_volume_and_explain_dns_failure() => StaTest.RunAsync(() =>
     {
         var now=DateTimeOffset.UtcNow;
+        var language=TestLocalization.Czech();
         var drive=Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData))!.TrimEnd('\\');
         var view=new DashboardSnapshot(now,"Confirmation",false,false,null,null,null,
             [new(drive,5,100,now)],[],[],1,
@@ -88,17 +89,78 @@ public sealed class WindowsAdministrationTests
             NetworkChecks=new(now,true,[new("Gateway","Succeeded"),new("InternetIp","Succeeded"),new("DnsResolution","TimedOut")])
         };
         var dashboard=new DashboardController((_,_)=>ValueTask.FromResult(AdminProtocol.Reply(true,"overview",view)));
-        var window=new MainWindow(dashboard,TestLocalization.Czech(),null,_=>new([]));
+        var window=new MainWindow(dashboard,language,null,_=>new([]));
         try
         {
             window.Show();
+            ((TabItem)window.FindName("WindowsAdministrationTab")).IsSelected=true;
             var finding=(TextBlock)window.FindName("WindowsDiagnosis");
             PumpUntil(()=>finding.Text.Contains("překlad názvů selhal",StringComparison.Ordinal));
             Assert.Contains("Samotné zastavení neprokazuje pád",finding.Text);
+            Assert.Contains(language.Text("NetworkCheckSavedSampleFresh",now.ToLocalTime().ToString("G zzz",language.Culture),"0"),finding.Text);
             Assert.Equal(Visibility.Visible,((Button)window.FindName("DiskCleanupAction")).Visibility);
             Assert.Equal(Visibility.Collapsed,((Button)window.FindName("ServiceRecoveryAction")).Visibility);
             Assert.Equal("Vypnout kontroly sítě",((Button)window.FindName("NetworkProbesAction")).Content);
         }
         finally{window.Close();}
     });
+
+    [Theory]
+    [InlineData(-30,"cs-CZ")]
+    [InlineData(-30,"en")]
+    [InlineData(-30,"de")]
+    [InlineData(5,"cs-CZ")]
+    public Task Cached_network_summary_labels_stale_or_future_measurements_without_showing_probe_results(int offsetMinutes,string culture) => StaTest.RunAsync(() =>
+    {
+        var now=DateTimeOffset.UtcNow;
+        var checks=new ViewNetworkChecks(now.AddMinutes(offsetMinutes),true,
+            [new("Gateway","Failed"),new("InternetIp","Failed"),new("DnsResolution","Failed")]);
+        var view=Snapshot(now) with {NetworkChecks=checks};
+        var dashboard=new DashboardController((_,_)=>ValueTask.FromResult(AdminProtocol.Reply(true,"overview",view)));
+        var language=TestLocalization.Czech();
+        language.SelectLanguage(culture);
+        var window=new MainWindow(dashboard,language,null,_=>new([]));
+        try
+        {
+            window.Show();
+            ((TabItem)window.FindName("WindowsAdministrationTab")).IsSelected=true;
+            var finding=(TextBlock)window.FindName("WindowsDiagnosis");
+            var sampleTime=checks.AtUtc.ToLocalTime().ToString("G zzz",language.Culture);
+            var expectedKey=offsetMinutes<0?"NetworkCheckSavedSampleStale":"NetworkCheckSavedSampleUnknown";
+            var expected=offsetMinutes<0
+                ?language.Text(expectedKey,sampleTime,"AGE").Split("AGE",StringSplitOptions.None)[0]
+                :language.Text(expectedKey,sampleTime);
+            PumpUntil(()=>finding.Text.Contains(expected,StringComparison.Ordinal));
+            Assert.Contains(expected,finding.Text);
+            Assert.DoesNotContain(window.Localization.Text("NetworkProbeSummary",
+                window.Localization.Text("NetworkProbeFailed"),window.Localization.Text("NetworkProbeFailed"),
+                window.Localization.Text("NetworkProbeFailed")),finding.Text);
+            Assert.DoesNotContain(window.Localization.Text("NetworkFindingGateway"),finding.Text);
+        }
+        finally{window.Close();}
+    });
+
+    [Fact]
+    public Task Missing_saved_network_checks_are_not_described_as_a_healthy_connection() => StaTest.RunAsync(() =>
+    {
+        var now=DateTimeOffset.UtcNow;
+        var view=Snapshot(now);
+        var dashboard=new DashboardController((_,_)=>ValueTask.FromResult(AdminProtocol.Reply(true,"overview",view)));
+        var window=new MainWindow(dashboard,TestLocalization.Czech(),null,_=>new([]));
+        try
+        {
+            window.Show();
+            ((TabItem)window.FindName("WindowsAdministrationTab")).IsSelected=true;
+            var finding=(TextBlock)window.FindName("WindowsDiagnosis");
+            PumpUntil(()=>finding.Text.Contains(window.Localization.Text("NetworkCheckNoSavedResult"),StringComparison.Ordinal));
+            Assert.DoesNotContain(window.Localization.Text("NetworkFindingHealthy"),finding.Text);
+            Assert.DoesNotContain(window.Localization.Text("NetworkProbeSummary",
+                window.Localization.Text("NetworkProbePassed"),window.Localization.Text("NetworkProbePassed"),
+                window.Localization.Text("NetworkProbePassed")),finding.Text);
+        }
+        finally{window.Close();}
+    });
+
+    private static DashboardSnapshot Snapshot(DateTimeOffset now) => new(now,"Confirmation",true,false,null,null,null,
+        [],[],[],0,[],[],[],[]);
 }

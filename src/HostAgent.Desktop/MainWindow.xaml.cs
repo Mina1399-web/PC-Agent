@@ -1173,25 +1173,7 @@ public partial class MainWindow:Window
         UpdateOperationReadiness();
     }
     private async Task Investigate()
-    {
-        try
-        {
-            var result=await _controller.ReadAsync<ViewInvestigation>("investigate",new{},_closing.Token);
-            if(result is null){Messages.Show(this,T("EvidenceIsUnavailable"),T("InvestigateProblem"));return;}
-            var text=T("ReadingSavedMetadataFromTheLast24HoursUpToThe256LatestSamplesEventLo")+
-                string.Join("\n",result.Events.Select(x=>T("EventRecordIDStop0x",x.AtUtc,x.EventId,x.RecordId,x.BugCheckCode,x.DumpFileName??T("NoDumpReference"))));
-            text+="\n"+T("DataTrustEventCoverage",DescribeData(result.EventData,DateTimeOffset.UtcNow));
-            text+="\n"+(result.LastSystemLifecycleEvent is { } lifecycle
-                ? T("LastSystemLifecycleEvent",FormatOptionalUtcTime(lifecycle.OccurredAtUtc),
-                    lifecycle.EventId,lifecycle.Provider)
-                : T("LastSystemLifecycleEventUnavailable",DescribeData(result.SystemData,DateTimeOffset.UtcNow)));
-            if(result.Events.Count==0 && result.EventData is {Status:"available"})
-                text+=T("NoMatchingSavedEventsWereFoundThisDoesNotProveThereAreNoneInEventLog");
-            text+=T("TheseMetadataCannotIdentifyASpecificFaultyDriverDumpsAreNotSentAnywh");
-            Messages.Show(this,text,T("InvestigateProblemReadOnly"));
-        }
-        catch(OperationCanceledException) when(_closing.IsCancellationRequested){}
-    }
+        => await LoadWindowsInvestigation();
     private void ExportClick(object sender,RoutedEventArgs e)
     {
         if(_selectedDetail is not {} detail){Messages.Show(this,T("FirstSelectAnIncidentWithAvailableDetails"));return;}
@@ -1566,14 +1548,24 @@ public partial class MainWindow:Window
         var service=_recoveryIncident??view.Incidents.FirstOrDefault(i=>i.Code is ("service_crash" or "service_stopped")
             &&i.State is ("Detected" or "Active" or "Acknowledged")&&ViewFreshness.IsFresh(i.AtUtc,now));
         if(service is not null) findings.Add(T(service.Code=="service_crash"?"ServiceCrashFinding":"ServiceStopFinding",service.AffectedService??"—"));
-        if(view.NetworkChecks is {} checks && ViewFreshness.IsFresh(checks.AtUtc,now))
-            findings.Add(DescribeNetwork(checks,view.DataState?.Network.Status is "available" or null?view.ConnectedAdapters:null));
+        if(view.NetworkChecks is {} checks)
+            findings.Add(DescribeNetwork(checks,view.DataState?.Network.Status is "available" or null?view.ConnectedAdapters:null,now));
+        else
+            findings.Add(T("NetworkCheckNoSavedResult"));
         WindowsDiagnosis.Text=findings.Count==0?T("WinDiagnosisNone"):string.Join("\n\n",findings);
     }
 
-    private string DescribeNetwork(ViewNetworkChecks checks,int? adapters)
+    private string DescribeNetwork(ViewNetworkChecks checks,int? adapters,DateTimeOffset now)
     {
-        if(!checks.Enabled)return T("NetworkChecksDisabled");
+        if (checks.AtUtc > now)
+            return T("NetworkCheckSavedSampleUnknown",checks.AtUtc.ToLocalTime().ToString("G zzz",Localization.Culture));
+        var age=now-checks.AtUtc;
+        if (!ViewFreshness.IsFresh(checks.AtUtc,now))
+            return T("NetworkCheckSavedSampleStale",checks.AtUtc.ToLocalTime().ToString("G zzz",Localization.Culture),
+                age.TotalMinutes.ToString("0.#",Localization.Culture));
+        var sample=T("NetworkCheckSavedSampleFresh",checks.AtUtc.ToLocalTime().ToString("G zzz",Localization.Culture),
+            age.TotalMinutes.ToString("0.#",Localization.Culture));
+        if(!checks.Enabled)return sample+"\n"+T("NetworkChecksDisabled");
         string Status(string kind)=>checks.Probes.FirstOrDefault(p=>p.Kind==kind)?.Status??"Unavailable";
         string Display(string status)=>T(status switch
         {
@@ -1590,7 +1582,7 @@ public partial class MainWindow:Window
             gateway=="Succeeded"&&external=="Succeeded"&&Failed(dns)?"NetworkFindingDns":
             gateway=="Succeeded"&&Failed(external)?"NetworkFindingExternal":
             gateway=="Succeeded"&&external=="Succeeded"&&dns=="Succeeded"?"NetworkFindingHealthy":"NetworkFindingUnknown";
-        return T("NetworkProbeSummary",Display(gateway),Display(external),Display(dns))+"\n"+T(finding);
+        return sample+"\n"+T("NetworkProbeSummary",Display(gateway),Display(external),Display(dns))+"\n"+T(finding);
     }
 
     private async void DiskCleanupClick(object sender,RoutedEventArgs e)

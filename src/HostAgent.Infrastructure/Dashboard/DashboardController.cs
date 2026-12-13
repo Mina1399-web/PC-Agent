@@ -33,19 +33,26 @@ public sealed class DashboardController(Func<byte[],CancellationToken,ValueTask<
     }
     public async ValueTask<T?> ReadAsync<T>(string command,object body,CancellationToken token) where T:class
     {
+        var outcome = await ReadOutcomeAsync<T>(command, body, token);
+        return outcome.Value;
+    }
+    public async ValueTask<(T? Value, bool Failed)> ReadOutcomeAsync<T>(string command, object body, CancellationToken token) where T:class
+    {
         try
         {
             var bytes=await send(ViewProtocol.Request(command,body),token);
             var maxBytes = command == "incident-page" ? ViewProtocol.MaximumIncidentPageBytes : HelperProtocol.MaximumFrameBytes;
-            if(bytes.Length>maxBytes)return null;
+            if(bytes.Length>maxBytes)return (null,true);
             using var doc=JsonDocument.Parse(bytes,new JsonDocumentOptions{MaxDepth=16});
             var root=doc.RootElement;HelperProtocol.Exact(root,"version","ok","code","data");
-            if(root.GetProperty("version").GetInt32()!=1 || !root.GetProperty("ok").GetBoolean()
-                || root.GetProperty("code").GetString()!=command)return null;
-            return root.GetProperty("data").Deserialize<T>();
+            if(root.GetProperty("version").GetInt32()!=1)return (null,true);
+            if(!root.GetProperty("ok").GetBoolean() || root.GetProperty("code").GetString()!=command)
+                return (null,false);
+            var value=root.GetProperty("data").Deserialize<T>();
+            return (value,value is null);
         }
         catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
-        catch{return null;}
+        catch{return (null,true);}
     }
 
     public async ValueTask<ViewIncidentPage?> ReadIncidentPageAsync(IncidentHistoryCursor? before, CancellationToken token)
