@@ -1495,6 +1495,10 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="NetworkSettingUnverified" xml:space="preserve"><value>Die neue Einstellung konnte nicht bestätigt werden. Aktualisieren Sie die Ansicht und prüfen Sie den gemeldeten Zustand.</value></data>
   <data name="WinActionUnverified" xml:space="preserve"><value>Das Ergebnis des Vorgangs konnte nicht bestätigt werden.</value></data>
   <data name="NetworkProbeSummary" xml:space="preserve"><value>Gateway: {0} · Externe IP: {1} · DNS: {2}</value></data>
+  <data name="NetworkCheckSavedSampleFresh" xml:space="preserve"><value>Zuvor gespeicherte Netzwerkprüfungen · gemessen {0} (vor {1} Min.)</value></data>
+  <data name="NetworkCheckSavedSampleStale" xml:space="preserve"><value>Zuvor gespeicherte Netzwerkprüfungen · zuletzt gemessen {0}, vor {1} Min. Dieses Ergebnis ist veraltet und nicht aktuell.</value></data>
+  <data name="NetworkCheckSavedSampleUnknown" xml:space="preserve"><value>Zuvor gespeicherte Netzwerkprüfungen haben einen Zeitstempel in der Zukunft ({0}) und werden nicht als aktuell angezeigt.</value></data>
+  <data name="NetworkCheckNoSavedResult" xml:space="preserve"><value>Es ist kein gespeichertes Ergebnis einer Netzwerkprüfung verfügbar. Daraus geht nicht hervor, ob die Verbindung funktioniert. Gespeicherte Ergebnisse können Sie unten laden; dadurch wird keine Netzwerkprüfung gestartet.</value></data>
   <data name="NetworkProbePassed" xml:space="preserve"><value>antwortet</value></data>
   <data name="NetworkProbeFailed" xml:space="preserve"><value>fehlgeschlagen</value></data>
   <data name="NetworkProbeTimeout" xml:space="preserve"><value>Zeitüberschreitung</value></data>

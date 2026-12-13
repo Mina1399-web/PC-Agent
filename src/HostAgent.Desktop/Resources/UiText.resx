@@ -1498,6 +1498,10 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="NetworkSettingUnverified" xml:space="preserve"><value>The new setting could not be verified. Refresh and check the reported state.</value></data>
   <data name="WinActionUnverified" xml:space="preserve"><value>The operation was not verified.</value></data>
   <data name="NetworkProbeSummary" xml:space="preserve"><value>Gateway: {0} · External IP: {1} · DNS: {2}</value></data>
+  <data name="NetworkCheckSavedSampleFresh" xml:space="preserve"><value>Previously saved network checks · measured {0} ({1} minutes ago)</value></data>
+  <data name="NetworkCheckSavedSampleStale" xml:space="preserve"><value>Previously saved network checks · last measured {0}, {1} minutes ago. This result is stale, not current.</value></data>
+  <data name="NetworkCheckSavedSampleUnknown" xml:space="preserve"><value>Previously saved network checks have a future timestamp ({0}); they are not shown as current.</value></data>
+  <data name="NetworkCheckNoSavedResult" xml:space="preserve"><value>No saved network-check result is available. This does not indicate whether the connection is working. Load saved diagnostics below to inspect stored results; this does not start a network check.</value></data>
   <data name="NetworkProbePassed" xml:space="preserve"><value>responded</value></data>
   <data name="NetworkProbeFailed" xml:space="preserve"><value>failed</value></data>
   <data name="NetworkProbeTimeout" xml:space="preserve"><value>timed out</value></data>

@@ -1548,14 +1548,24 @@ public partial class MainWindow:Window
         var service=_recoveryIncident??view.Incidents.FirstOrDefault(i=>i.Code is ("service_crash" or "service_stopped")
             &&i.State is ("Detected" or "Active" or "Acknowledged")&&ViewFreshness.IsFresh(i.AtUtc,now));
         if(service is not null) findings.Add(T(service.Code=="service_crash"?"ServiceCrashFinding":"ServiceStopFinding",service.AffectedService??"—"));
-        if(view.NetworkChecks is {} checks && ViewFreshness.IsFresh(checks.AtUtc,now))
-            findings.Add(DescribeNetwork(checks,view.DataState?.Network.Status is "available" or null?view.ConnectedAdapters:null));
+        if(view.NetworkChecks is {} checks)
+            findings.Add(DescribeNetwork(checks,view.DataState?.Network.Status is "available" or null?view.ConnectedAdapters:null,now));
+        else
+            findings.Add(T("NetworkCheckNoSavedResult"));
         WindowsDiagnosis.Text=findings.Count==0?T("WinDiagnosisNone"):string.Join("\n\n",findings);
     }
 
-    private string DescribeNetwork(ViewNetworkChecks checks,int? adapters)
+    private string DescribeNetwork(ViewNetworkChecks checks,int? adapters,DateTimeOffset now)
     {
-        if(!checks.Enabled)return T("NetworkChecksDisabled");
+        if (checks.AtUtc > now)
+            return T("NetworkCheckSavedSampleUnknown",checks.AtUtc.ToLocalTime().ToString("G zzz",Localization.Culture));
+        var age=now-checks.AtUtc;
+        if (!ViewFreshness.IsFresh(checks.AtUtc,now))
+            return T("NetworkCheckSavedSampleStale",checks.AtUtc.ToLocalTime().ToString("G zzz",Localization.Culture),
+                age.TotalMinutes.ToString("0.#",Localization.Culture));
+        var sample=T("NetworkCheckSavedSampleFresh",checks.AtUtc.ToLocalTime().ToString("G zzz",Localization.Culture),
+            age.TotalMinutes.ToString("0.#",Localization.Culture));
+        if(!checks.Enabled)return sample+"\n"+T("NetworkChecksDisabled");
         string Status(string kind)=>checks.Probes.FirstOrDefault(p=>p.Kind==kind)?.Status??"Unavailable";
         string Display(string status)=>T(status switch
         {
@@ -1572,7 +1582,7 @@ public partial class MainWindow:Window
             gateway=="Succeeded"&&external=="Succeeded"&&Failed(dns)?"NetworkFindingDns":
             gateway=="Succeeded"&&Failed(external)?"NetworkFindingExternal":
             gateway=="Succeeded"&&external=="Succeeded"&&dns=="Succeeded"?"NetworkFindingHealthy":"NetworkFindingUnknown";
-        return T("NetworkProbeSummary",Display(gateway),Display(external),Display(dns))+"\n"+T(finding);
+        return sample+"\n"+T("NetworkProbeSummary",Display(gateway),Display(external),Display(dns))+"\n"+T(finding);
     }
 
     private async void DiskCleanupClick(object sender,RoutedEventArgs e)

@@ -1495,6 +1495,10 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="NetworkSettingUnverified" xml:space="preserve"><value>Změnu nastavení se nepodařilo ověřit. Obnovte přehled a zkontrolujte hlášený stav.</value></data>
   <data name="WinActionUnverified" xml:space="preserve"><value>Výsledek zásahu se nepodařilo ověřit.</value></data>
   <data name="NetworkProbeSummary" xml:space="preserve"><value>Brána: {0} · Vnější IP: {1} · DNS: {2}</value></data>
+  <data name="NetworkCheckSavedSampleFresh" xml:space="preserve"><value>Dříve uložené kontroly sítě · měřeno {0} (před {1} min)</value></data>
+  <data name="NetworkCheckSavedSampleStale" xml:space="preserve"><value>Dříve uložené kontroly sítě · naposledy měřeno {0}, před {1} min. Výsledek je zastaralý, ne aktuální.</value></data>
+  <data name="NetworkCheckSavedSampleUnknown" xml:space="preserve"><value>Dříve uložené kontroly sítě mají budoucí čas {0}; nezobrazují se jako aktuální.</value></data>
+  <data name="NetworkCheckNoSavedResult" xml:space="preserve"><value>Není dostupný žádný uložený výsledek kontrol sítě. Neříká to, zda připojení funguje. Uložené výsledky zobrazíte níže tlačítkem načtení; novou kontrolu sítě to nespustí.</value></data>
   <data name="NetworkProbePassed" xml:space="preserve"><value>odpověď</value></data>
   <data name="NetworkProbeFailed" xml:space="preserve"><value>selhání</value></data>
   <data name="NetworkProbeTimeout" xml:space="preserve"><value>bez odpovědi v limitu</value></data>
