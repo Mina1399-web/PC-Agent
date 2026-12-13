@@ -63,7 +63,8 @@ public static class AdminProtocol
     {
         var operationText=body.GetProperty("operation").GetString();
         var requestId=body.TryGetProperty("requestId",out var idElement)?idElement.GetGuid():Guid.NewGuid();
-        if(requestId==Guid.Empty || (body.TryGetProperty("requestId",out _) && operationText!="TerminateProcess"))
+        if(requestId==Guid.Empty || (body.TryGetProperty("requestId",out _)
+            && operationText is not ("TerminateProcess" or "StartService")))
             throw new InvalidDataException("invalid_request_correlation");
         return HelperProtocol.ParseRequest(JsonSerializer.SerializeToUtf8Bytes(new{version=1,requestId,
             incidentId=body.GetProperty("incidentId"),diagnosisId=diagnosis,confidence,evidenceReferences=evidence,

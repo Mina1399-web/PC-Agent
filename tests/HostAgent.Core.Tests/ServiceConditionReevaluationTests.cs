@@ -215,7 +215,8 @@ public sealed class ServiceConditionReevaluationTests
             })];
 
         return new ServiceConditionReevaluationInput(incident,
-            new ServiceRecoveryReadback(incidentId, "Spooler", actionCompleted, readbackAt, true, true,
+            new ServiceRecoveryReadback(Guid.NewGuid(), HostAgent.Core.Models.Remediation.HelperOperation.StartService,
+                incidentId, "Spooler", actionCompleted, readbackAt, true, true,
                 ServiceRecoveryReadback.ServiceControllerSource),
             Now,
             [serviceBefore, serviceAfter],

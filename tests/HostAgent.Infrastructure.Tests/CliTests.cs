@@ -12,6 +12,37 @@ namespace HostAgent.Infrastructure.Tests;
 public sealed class CliTests
 {
     [Fact]
+    public async Task Service_proposal_preserves_the_desktop_request_correlation_id()
+    {
+        await using var fixture = new OperatorFixture();
+        var generatedId = Guid.Parse("d12f46a7-b934-4aa1-813f-40bbff445a68");
+        var request = Task3Fixture.Request() with
+        {
+            RequestId = generatedId,
+            Operation = HelperOperation.StartService,
+            Parameters = new ServiceParameters("test-service")
+        };
+        string? command = null;
+        Guid? receivedId = null;
+        var app = new CliApplication((bytes, _) =>
+        {
+            var message = AdminProtocol.Parse(bytes);
+            command = message.Command;
+            receivedId = message.Body.GetProperty("requestId").GetGuid();
+            return ValueTask.FromResult(AdminProtocol.Reply(true, "confirmation_required",
+                JsonSerializer.Deserialize<JsonElement>(HelperProtocol.SerializeRequest(request))));
+        }, _ => ValueTask.FromResult<string?>(null), (_, _) => ValueTask.FromResult<string?>(null),
+            (_, _) => throw new InvalidOperationException(), fixture.Output, fixture.Directory,
+            WindowsIdentity.GetCurrent().User!);
+
+        var exitCode = await app.RunAsync(["propose", request.IncidentId, "StartService", "test-service", generatedId.ToString("D")], default);
+        Assert.True(exitCode == 0, fixture.Output.ToString());
+        Assert.Equal("propose", command);
+        Assert.Equal(generatedId, receivedId);
+        Assert.Contains(generatedId.ToString("D"), fixture.Output.ToString());
+    }
+
+    [Fact]
     public async Task Desktop_session_shows_exact_target_and_requires_guid_without_auto_approval()
     {
         await using var fixture=new OperatorFixture();var request=Task3Fixture.Request();var calls=0;var approvals=0;

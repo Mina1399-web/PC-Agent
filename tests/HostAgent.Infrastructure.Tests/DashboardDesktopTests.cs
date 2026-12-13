@@ -1,5 +1,7 @@
 using System.Text.Json;
 using HostAgent.Core.Dashboard;
+using HostAgent.Core.Models.Incidents;
+using HostAgent.Core.Models.Remediation;
 using HostAgent.Infrastructure.Administration;
 using HostAgent.Infrastructure.Dashboard;
 using HostAgent.Infrastructure.Pipes;
@@ -16,12 +18,32 @@ public sealed class DashboardDesktopTests
         Assert.Equal(new[]{"propose-and-review",id,"RestartService","registered"},DashboardCommands.ProposalArguments(view,id,HostAgent.Core.Models.Remediation.HelperOperation.RestartService,"registered"));
         Assert.Equal(new[]{"propose-and-review",id,"TerminateProcess","registered","42","100"},DashboardCommands.ProposalArguments(view,id,HostAgent.Core.Models.Remediation.HelperOperation.TerminateProcess,"registered",42,100));
         Assert.Equal(new[]{"propose-and-review",id,"TerminateProcess","registered","42","100",requestId.ToString("D")},DashboardCommands.ProposalArguments(view,id,HostAgent.Core.Models.Remediation.HelperOperation.TerminateProcess,"registered",42,100,requestId));
+        Assert.Equal(new[]{"review-service-crash",id,"HostAgent",requestId.ToString("D")},DashboardCommands.ServiceRecoveryArguments(id,"HostAgent",requestId));
+        Assert.ThrowsAny<Exception>(()=>DashboardCommands.ServiceRecoveryArguments(id,"HostAgent",Guid.Empty));
         Assert.ThrowsAny<Exception>(()=>DashboardCommands.ProposalArguments(Sample,id,HostAgent.Core.Models.Remediation.HelperOperation.RestartService,"registered"));
         foreach(var alias in new[]{"bad alias","x;calc","..\\other",""})Assert.ThrowsAny<Exception>(()=>DashboardCommands.ProposalArguments(view,id,HostAgent.Core.Models.Remediation.HelperOperation.RestartService,alias));
         Assert.ThrowsAny<Exception>(()=>DashboardCommands.ProposalArguments(view,"invalid",HostAgent.Core.Models.Remediation.HelperOperation.RestartService,"registered"));
         Assert.ThrowsAny<Exception>(()=>DashboardCommands.ProposalArguments(view,id,HostAgent.Core.Models.Remediation.HelperOperation.TerminateProcess,"registered",42,null));
         Assert.ThrowsAny<Exception>(()=>DashboardCommands.ProposalArguments(view,id,HostAgent.Core.Models.Remediation.HelperOperation.TerminateProcess,"registered",42,100,Guid.Empty));
         Assert.ThrowsAny<Exception>(()=>DashboardCommands.ProposalArguments(view,id,HostAgent.Core.Models.Remediation.HelperOperation.RestartService,"registered",requestId:requestId));
+    }
+
+    [Fact]
+    public void Incident_readback_protocol_requires_a_correlated_start_service_action()
+    {
+        var id = Guid.NewGuid().ToString("N");
+        var now = DateTimeOffset.UtcNow;
+        ServiceRecoveryReadback Readback(Guid requestId, HelperOperation operation) => new(
+            requestId, operation, id, "HostAgent", now.AddSeconds(-2), now.AddSeconds(-1), true, true,
+            ServiceRecoveryReadback.ServiceControllerSource);
+
+        var valid = ViewProtocol.Request("incident", new { incidentId = id,
+            serviceRecoveryReadback = Readback(Guid.NewGuid(), HelperOperation.StartService) });
+        Assert.Equal("incident", ViewProtocol.Parse(valid).Command);
+        Assert.Throws<InvalidDataException>(() => ViewProtocol.Request("incident", new { incidentId = id,
+            serviceRecoveryReadback = Readback(Guid.Empty, HelperOperation.StartService) }));
+        Assert.Throws<InvalidDataException>(() => ViewProtocol.Request("incident", new { incidentId = id,
+            serviceRecoveryReadback = Readback(Guid.NewGuid(), HelperOperation.RestartService) }));
     }
     private static DashboardSnapshot Sample=>new(DateTimeOffset.UtcNow,"Shadow",true,false,null,null,null,[],[],[],null,[],[],[],[]);
     [Fact]

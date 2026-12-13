@@ -31,6 +31,7 @@ public partial class MainWindow:Window
     private string? _cleanupDrive;
     private ViewIncident? _recoveryIncident;
     private ServiceRecoveryReadback? _serviceRecoveryReadback;
+    private Guid? _serviceRecoveryExpectedRequestId;
     private bool _guidedActionRunning;
     private Func<string>? _windowsActionText;
     private Func<string>? _smartText;
@@ -606,7 +607,8 @@ public partial class MainWindow:Window
             var readback = _serviceRecoveryReadback is { } recovery
                 && recovery.IncidentId == incident.Id
                 && incident.AffectedService is { } affectedService
-                && recovery.IsValidFor(incident.Id, affectedService, DateTimeOffset.UtcNow)
+                && _serviceRecoveryExpectedRequestId is { } expectedRequestId
+                && recovery.IsValidFor(expectedRequestId, HelperOperation.StartService, incident.Id, affectedService, DateTimeOffset.UtcNow)
                     ? recovery : null;
             object request = readback is null
                 ? new { incidentId = incident.Id }
@@ -667,8 +669,10 @@ public partial class MainWindow:Window
                 && string.Equals(recovery.ServiceName, affectedService, StringComparison.OrdinalIgnoreCase);
             if (recoveryMatchesIncident)
             {
-                var current = recovery!.IsValidFor(detail.Incident.Id, detail.Incident.AffectedService!, DateTimeOffset.UtcNow);
-                DetailText.Text += "\n" + T(current ? "ServiceRecoveryObserved" : "ServiceRecoveryObservedStale", recovery.ServiceName);
+                var current = _serviceRecoveryExpectedRequestId is { } expectedRequestId
+                    && recovery!.IsValidFor(expectedRequestId, HelperOperation.StartService, detail.Incident.Id,
+                        detail.Incident.AffectedService!, DateTimeOffset.UtcNow);
+                DetailText.Text += "\n" + T(current ? "ServiceRecoveryObserved" : "ServiceRecoveryObservedStale", recovery!.ServiceName);
             }
             var serviceCondition = detail.ServiceConditionVerification;
             var serviceConditionMatchesIncident = serviceCondition is not null
@@ -1630,11 +1634,13 @@ public partial class MainWindow:Window
         if(_guidedActionRunning||_controller.Snapshot is not {} view||_recoveryIncident is not {} incident)return;
         await RunGuidedAction(async ()=>
         {
+            var requestId = Guid.NewGuid();
+            _serviceRecoveryExpectedRequestId = requestId;
             _serviceRecoveryReadback=null;
             RenderDetail();
-            using var child=DashboardCommands.ReviewServiceRecovery(view,incident)??throw new InvalidOperationException();
+            using var child=DashboardCommands.ReviewServiceRecovery(view,incident,requestId)??throw new InvalidOperationException();
             await child.WaitForExitAsync(_closing.Token);
-            if(child.ExitCode!=0){SetWindowsActionStatus("ServiceRecoveryUnverified");return;}
+            if(child.ExitCode!=0){_serviceRecoveryExpectedRequestId=null;SetWindowsActionStatus("ServiceRecoveryUnverified");return;}
             var actionCompletedAtUtc=DateTimeOffset.UtcNow;
             using var service=new System.ServiceProcess.ServiceController(incident.AffectedService!);
             for(var second=0;second<=10;second++)
@@ -1649,10 +1655,12 @@ public partial class MainWindow:Window
                 }
                 if(second==10)
                 {
-                    var readback=new ServiceRecoveryReadback(incident.Id,service.ServiceName,actionCompletedAtUtc,sampledAtUtc,
-                        IsRunning:true,IsComplete:true,ServiceRecoveryReadback.ServiceControllerSource);
-                    if(!readback.IsValidFor(incident.Id,incident.AffectedService!,DateTimeOffset.UtcNow))
+                    var readback=new ServiceRecoveryReadback(requestId,HelperOperation.StartService,incident.Id,
+                        service.ServiceName,actionCompletedAtUtc,sampledAtUtc,IsRunning:true,IsComplete:true,
+                        ServiceRecoveryReadback.ServiceControllerSource);
+                    if(!readback.IsValidFor(requestId,HelperOperation.StartService,incident.Id,incident.AffectedService!,DateTimeOffset.UtcNow))
                     {
+                        _serviceRecoveryExpectedRequestId=null;
                         SetWindowsActionStatus("ServiceRecoveryUnverified");
                         return;
                     }

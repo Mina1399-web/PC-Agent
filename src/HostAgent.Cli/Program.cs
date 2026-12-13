@@ -46,6 +46,7 @@ try
     }
     string? recoveryService=null;
     string? recoveryDiagnosis=null;
+    Guid? recoveryRequestId=null;
     async ValueTask<string> CheckGuidedRecovery(string incidentId,string serviceName,CancellationToken token)
     {
         using var reply=JsonDocument.Parse(await client.SendAsync(AdminProtocol.Request("incident",new{incidentId}),token));
@@ -71,8 +72,15 @@ try
         return data.GetProperty("diagnosisId").GetString()!;
     }
 
-    if(args is ["review-service-crash",var incidentId,var serviceName])
+    if(args[0]=="review-service-crash" && args.Length is 3 or 4)
     {
+        var incidentId=args[1];
+        var serviceName=args[2];
+        if(args.Length==4)
+        {
+            if(!Guid.TryParseExact(args[3],"D",out var parsedRequestId)||parsedRequestId==Guid.Empty)return 2;
+            recoveryRequestId=parsedRequestId;
+        }
         if(!Guid.TryParseExact(incidentId,"N",out var id)||id==Guid.Empty||
             serviceName.Length is <1 or >128||
             !serviceName.All(c=>char.IsAsciiLetterOrDigit(c)||c is '.' or '-' or '_'))
@@ -89,13 +97,16 @@ try
             item.EnabledOperations.Contains(HelperOperation.StartService));
         if(registration is null){Console.Error.WriteLine("service_start_not_registered");return 1;}
         recoveryService=serviceName;
-        args=["propose-and-review",incidentId,nameof(HelperOperation.StartService),registration.Id];
+        args=recoveryRequestId is { } requestId
+            ? ["propose-and-review",incidentId,nameof(HelperOperation.StartService),registration.Id,requestId.ToString("D")]
+            : ["propose-and-review",incidentId,nameof(HelperOperation.StartService),registration.Id];
     }
 
     void CheckRecoveryBinding(HelperOperationRequest request,OperationBinding binding)
     {
         if(recoveryService is not null && (request.Operation!=HelperOperation.StartService||
             request.DiagnosisId!=recoveryDiagnosis||
+            (recoveryRequestId is { } expectedRequestId && request.RequestId!=expectedRequestId)||
             !string.Equals(binding.ServiceName,recoveryService,StringComparison.OrdinalIgnoreCase)))
             throw new UnauthorizedAccessException("service_recovery_target_changed");
     }

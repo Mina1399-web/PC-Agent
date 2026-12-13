@@ -42,11 +42,20 @@ public static class DashboardCommands
             &&incident.AffectedService is {Length:>0 and <=128} service
             &&service.All(c=>char.IsAsciiLetterOrDigit(c)||c is '.' or '-' or '_');
 
-    public static Process? ReviewServiceRecovery(DashboardSnapshot snapshot,ViewIncident incident)
+    public static string[] ServiceRecoveryArguments(string incidentId, string serviceName, Guid requestId)
+    {
+        if (!Guid.TryParseExact(incidentId, "N", out var incident) || incident == Guid.Empty
+            || requestId == Guid.Empty || serviceName.Length is < 1 or > 128
+            || !serviceName.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_'))
+            throw new InvalidDataException("desktop_service_recovery_invalid");
+        return ["review-service-crash", incidentId, serviceName, requestId.ToString("D")];
+    }
+
+    public static Process? ReviewServiceRecovery(DashboardSnapshot snapshot,ViewIncident incident, Guid requestId)
     {
         if(!CanReviewServiceRecovery(snapshot,incident,DateTimeOffset.UtcNow))
             throw new UnauthorizedAccessException("desktop_service_recovery_disabled");
-        return LaunchCli(["review-service-crash",incident.Id,incident.AffectedService!]);
+        return LaunchCli(ServiceRecoveryArguments(incident.Id,incident.AffectedService!,requestId));
     }
 
     public static Process? ConfigureNetworkProbes(bool enabled)=>LaunchCli(["network-probes",enabled?"on":"off"]);
