@@ -46,6 +46,12 @@ try {
 
     $work = Join-Path ([IO.Path]::GetDirectoryName($output)) ('unsigned-beta-work-' + [guid]::NewGuid().ToString('N'))
     $null = New-Item -ItemType Directory -Path $work
+    # The dependency inventory intentionally covers both product and test projects.
+    # Build-Review publishes only product projects, so populate test project assets on
+    # clean hosted runners before inventory reads obj/project.assets.json.
+    $stage = 'solution_restore'
+    & dotnet restore (Join-Path $source 'HostAgent.sln') --nologo --verbosity minimal
+    if ($LASTEXITCODE -ne 0) { throw 'beta_solution_restore_failed' }
     $stage = 'publish'
     $payload = Join-Path $work 'release-payload'
     & (Join-Path $PSScriptRoot 'Build-Review.ps1') -PackagePath $payload -Version $Version

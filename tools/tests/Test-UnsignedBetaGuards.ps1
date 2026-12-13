@@ -42,6 +42,10 @@ try {
     $checks = Get-Content -LiteralPath (Join-Path $root 'tools/Test-UnsignedBetaChecks.ps1') -Raw
     foreach ($term in @('workflow_dispatch','refs/heads/main','windows-review','Analyze (actions)','Analyze (csharp)','Analyze (python)','ls-remote','unsigned-beta-artifact','can_admins_bypass','deployment-branch-policies','head_branch','main','Mina1399-web')) { Assert-Beta ($checks.Contains($term,[StringComparison]::Ordinal)) ('required_exact_main_check_' + $term) }
     $builder = Get-Content -LiteralPath $builderPath -Raw
+    $restoreIndex = $builder.IndexOf("& dotnet restore (Join-Path `$source 'HostAgent.sln')", [StringComparison]::Ordinal)
+    $publishIndex = $builder.IndexOf("Build-Review.ps1", [StringComparison]::Ordinal)
+    $inventoryIndex = $builder.IndexOf("New-SigningDependencyInventory.ps1", [StringComparison]::Ordinal)
+    Assert-Beta ($restoreIndex -ge 0 -and $publishIndex -gt $restoreIndex -and $inventoryIndex -gt $publishIndex) 'builder_restores_all_projects_before_dependency_inventory'
     foreach ($term in @("'1.2.20'",'refs/heads/main','GITHUB_SHA','HEAD^{tree}','UnsignedBeta','channel = ''unsigned-beta''','signed = $false','prerelease = $true','zipSha256','installerExecuted = $false')) { Assert-Beta ($builder.Contains($term,[StringComparison]::Ordinal)) ('builder_' + $term) }
     Assert-Beta ($builder -notmatch '(?i)signpath|authenticode-sign|signing-input|Get-AuthenticodeSignature|Start-Process|msiexec') 'builder_has_no_signing_or_install'
     Assert-Beta ($builder -match "'privacy.md', 'unsigned-beta.md'" -and $builder -match 'docs/legal' -and $builder -match '\$legalFiles = @\(' -and $builder -match 'dependency-inventory-') 'builder_uses_bounded_user_and_legal_docs'
