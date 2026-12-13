@@ -33,3 +33,11 @@ Current main is `c8be3920e79bf8feabfa88f013fa487e65007c2`, tree `f659f03cf33255c
 The Helper operation set and permission boundary remain unchanged: StartService, StopService, RestartService and TerminateProcess only. Exact approval, policy, identity, allowlist and Windows access checks remain authoritative. Other process/application/startup/file/network/system-component mutations are not thereby implemented. Mode/policy authority remains subject to 6hb.13 implementation gates; rev7 remains the technical proposal and later revisions only adjust source binding/status.
 
 PR #97 passed exact-head Windows and CodeQL and was merged; post-merge runs were still in progress at the recorded checkpoint. No 1.2.20 package, install or physical acceptance is claimed here.
+
+## Current architecture snapshot — exact main 21bd6c40 (2026-12-13)
+
+GitHub main is `21bd6c40c48a51b9f60204cd46d48058a957e102`, tree `73da30cae654c6ed08501b55a50ec0736a27b183`; this supersedes older main pointers in dated snapshots above. PR #99 adds only an explicit Startup inventory handoff to the fixed Windows Startup Apps Settings page. It does not create an app-owned startup mutation capability and does not change Windows state on navigation, refresh, or selection. Existing applications/startup inventory stays read-only.
+
+The privileged Helper allowlist remains exactly `StartService`, `StopService`, `RestartService`, and `TerminateProcess`. The current `hostagent-6hb.13` writer map is: CLI configuration workflow → `OperatorConfiguration.Apply` → sequential Helper JSON then Service JSON replacement; SYSTEM-only `InstallationBootstrap.CreateOnce` creates missing defaults; Helper loads the fixed helper configuration and has no policy-write endpoint. This confirms why mode/policy migration remains blocked until one authenticated typed Service coordinator replaces the CLI direct writer. ADR rev22 only rebinds unchanged source blobs; rev7 remains the controlling technical proposal and no implementation GO exists.
+
+No new source privilege was granted by PR #99. No signed 1.2.20 package or physical runtime acceptance exists; ordinary Windows access controls remain authoritative, risky fault/rollback testing stays in DEV VM, and MinaPC installation requires the separate approved source-bound package gate.
