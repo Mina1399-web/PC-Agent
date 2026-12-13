@@ -36,10 +36,11 @@ try {
     $builder = Get-Content -LiteralPath $builderPath -Raw
     foreach ($term in @("'1.2.20'",'refs/heads/main','GITHUB_SHA','HEAD^{tree}','UnsignedBeta','channel = ''unsigned-beta''','signed = $false','prerelease = $true','zipSha256','installerExecuted = $false')) { Assert-Beta ($builder.Contains($term,[StringComparison]::Ordinal)) ('builder_' + $term) }
     Assert-Beta ($builder -notmatch '(?i)signpath|authenticode-sign|signing-input|Get-AuthenticodeSignature|Start-Process|msiexec') 'builder_has_no_signing_or_install'
+    Assert-Beta ($builder -match "'privacy.md', 'unsigned-beta.md'" -and $builder -match 'docs/legal') 'builder_uses_bounded_user_and_legal_docs'
     Pass-Beta 'Builder binds exact source/tree and emits a separate unsigned-beta receipt without running installer'
 
     $validator = Get-Content -LiteralPath $validatorPath -Raw
-    foreach ($term in @("'unsigned-beta'",'ExpectedSourceCommit','ExpectedSourceTree','ExpectedManifestSha256','Get-AuthenticodeSignature','-UnsignedBeta','archive_membership','installerExecuted=$false')) { Assert-Beta ($validator.Contains($term,[StringComparison]::Ordinal)) ('validator_' + $term) }
+    foreach ($term in @("'unsigned-beta'",'ExpectedSourceCommit','ExpectedSourceTree','ExpectedManifestSha256','Get-AuthenticodeSignature','-UnsignedBeta','archive_membership','docs/(signing|verification|plans|specs|security)','installerExecuted=$false')) { Assert-Beta ($validator.Contains($term,[StringComparison]::Ordinal)) ('validator_' + $term) }
     Assert-Beta ($validator -notmatch '(?i)Start-Process|msiexec|signpath|authenticode-sign') 'validator_has_no_install_or_signing'
     Pass-Beta 'Validator rejects channel/source/hash/install-table mismatch and only inspects MSI'
 

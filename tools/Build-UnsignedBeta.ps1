@@ -51,9 +51,21 @@ try {
     & (Join-Path $PSScriptRoot 'Build-Review.ps1') -PackagePath $payload -Version $Version
     if ($LASTEXITCODE -ne 0) { throw 'beta_publish_failed' }
     $null = New-Item -ItemType Directory -Path $output
-    foreach ($name in @('Service', 'Helper', 'Cli', 'Desktop', 'docs', 'LICENSE')) {
+    foreach ($name in @('Service', 'Helper', 'Cli', 'Desktop', 'LICENSE')) {
         Copy-Item -LiteralPath (Join-Path $payload $name) -Destination $output -Recurse
     }
+    $betaDocs = Join-Path $output 'docs'
+    $null = New-Item -ItemType Directory -Path (Join-Path $betaDocs 'operations')
+    $null = New-Item -ItemType Directory -Path (Join-Path $betaDocs 'legal')
+    foreach ($name in @('privacy.md', 'unsigned-beta.md')) {
+        Copy-Item -LiteralPath (Join-Path $source ('docs/operations/' + $name)) -Destination (Join-Path $betaDocs 'operations')
+    }
+    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $source 'docs/legal') -File | Sort-Object Name) {
+        if ($file.Name -match '^(dependency-inventory-.*\.json|wix-source-.*\.zip)$') { continue }
+        Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $betaDocs 'legal')
+    }
+    $sourceArchiveName = 'wix-source-' + $pins.WixSourceCommit + '.zip'
+    Copy-Item -LiteralPath $WixSourceArchive -Destination (Join-Path $betaDocs ('legal/' + $sourceArchiveName))
 
     $stage = 'dependency_inventory'
     $inventory = & (Join-Path $PSScriptRoot 'New-SigningDependencyInventory.ps1') -SourcePath $source -SourceCommit $commit -PackagePath $output -OutputPath (Join-Path $output 'docs/legal/dependency-inventory-2026-10-25.json')

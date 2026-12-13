@@ -53,12 +53,13 @@ try {
         $relative = [IO.Path]::GetRelativePath($root, $file.FullName).Replace('\', '/')
         if ($relative -ceq 'manifest.json') { continue }
         if (-not $expected.ContainsKey($relative) -or $file.Length -ne $expected[$relative].length -or (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash -cne $expected[$relative].sha256.ToUpperInvariant()) { throw 'beta_payload_hash_mismatch' }
-        if ($relative -match '(^|/)(signing-input|\.git|bin|obj|secrets)(/|$)' -or $file.Extension -match '^\.(pfx|key|pem|evtx|etl|trx|pdb)$') { throw 'beta_forbidden_payload' }
+        if ($relative -match '(^|/)(signing-input|\.git|bin|obj|secrets|docs/(signing|verification|plans|specs|security)|docs/releases)(/|$)' -or $file.Extension -match '^\.(pfx|key|pem|evtx|etl|trx|pdb)$') { throw 'beta_forbidden_payload' }
     }
-    foreach ($required in @('HostAgent.msi','README-FIRST.txt','LICENSE','manifest.json','docs/operations/unsigned-beta.md','docs/operations/privacy.md','Service/HostAgent.Service.exe','Helper/HostAgent.Helper.exe','Cli/HostAgent.Cli.exe','Desktop/HostAgent.Desktop.exe')) {
+    foreach ($required in @('HostAgent.msi','README-FIRST.txt','LICENSE','manifest.json','docs/operations/unsigned-beta.md','docs/operations/privacy.md','docs/legal/distribution-components-2026-10-25.md','docs/legal/dependencies.md','Service/HostAgent.Service.exe','Helper/HostAgent.Helper.exe','Cli/HostAgent.Cli.exe','Desktop/HostAgent.Desktop.exe')) {
         if ($required -ceq 'manifest.json') { continue }
         if (-not $expected.ContainsKey($required)) { throw 'beta_required_file_missing' }
     }
+    if (@($expected.Keys | Where-Object { $_ -match '^docs/legal/wix-source-[a-f0-9]{40}\.zip$' }).Count -ne 1) { throw 'beta_wix_source_missing' }
     $readme = Get-Content -LiteralPath (Join-Path $root 'README-FIRST.txt') -Raw
     if ($readme -notmatch '1\.2\.20 beta' -or $readme -notmatch 'UNSIGNED PRE-RELEASE' -or $readme -notmatch 'Do not disable or bypass Windows protections' -or $readme -notmatch 'HOSTAGENT_INSTALL_ACK=YES') { throw 'beta_disclosure_invalid' }
     if ((Get-AuthenticodeSignature -LiteralPath (Join-Path $root 'HostAgent.msi')).Status -ne 'NotSigned') { throw 'beta_unsigned_state_invalid' }
