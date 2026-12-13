@@ -283,7 +283,7 @@ public partial class MainWindow:Window
                 _defenderStatus=null; RenderDefenderStatus();
                 _firewallPosture=null; RenderFirewallPosture();
                 DisksGrid.ItemsSource=ProcessGrid.ItemsSource=HealthGrid.ItemsSource=ServicesGrid.ItemsSource=null;
-                DiskHealthText.Text=DiskIoEvidenceText.Text="";
+                DiskHealthText.Text=DiskIoEvidenceText.Text=DiskIoEvidenceTechnicalText.Text="";
                 RenderIncidentOverview(null, replaceRows);
                 SetEmptyStates(null);
                 _diskHistoryVersion++;
@@ -322,7 +322,8 @@ public partial class MainWindow:Window
             SetEmptyStates(view);
             }
             DiskHealthText.Text=DescribeDiskHealth(view.DiskHealth??[],view.DiskHealthState);
-            DiskIoEvidenceText.Text=DescribeDiskIo(view.DiskIoDiagnostics);
+            DiskIoEvidenceText.Text=DescribeDiskIoSummary(view.DiskIoDiagnostics);
+            DiskIoEvidenceTechnicalText.Text=DescribeDiskIoDetails(view.DiskIoDiagnostics);
             RenderIncidentOverview(view, replaceRows);
             SetEmptyStates(view);
             UpdateOperationReadiness();
@@ -448,19 +449,30 @@ public partial class MainWindow:Window
         return state.Status=="partial" ? T("SmartPredictionPartial")+"\n"+text : text;
     }
 
-    private string DescribeDiskIo(ViewDiskIoDiagnostics? evidence)
+    private string DescribeDiskIoSummary(ViewDiskIoDiagnostics? evidence)
     {
-        if(evidence is null)return T("DiskIoEvidenceUnavailable");
-        if(evidence.AtUtc is not { } at)return T("DiskIoEvidenceUnavailable");
-        if(!ViewFreshness.IsFresh(at,DateTimeOffset.UtcNow))return T("DiskIoEvidenceStale");
+        var source=T("DiskIoEvidenceSource");
+        if(evidence is null)return T("DiskIoEvidenceUnavailable",source);
+        if(evidence.AtUtc is not { } at)return T("DiskIoEvidenceTimestampUnknown",source);
+        var now=DateTimeOffset.UtcNow;
+        var sampledAt=at.ToLocalTime().ToString("g",Localization.Culture);
+        if(at>now)return T("DiskIoEvidenceTimestampFuture",source,sampledAt);
+        if(now-at>TimeSpan.FromMinutes(3))return T("DiskIoEvidenceStale",source,sampledAt);
         return evidence.Status switch
         {
-            "available" => T("DiskIoEvidenceAvailable", evidence.Records.Count,
-                string.Join(", ", evidence.Records.Select(DescribeDiskIoRecord))),
-            "not_recorded" => T("DiskIoEvidenceNotRecorded"),
-            "invalid" => T("DiskIoEvidenceInvalid"),
-            _ => T("DiskIoEvidenceUnavailable")
+            "available" => T("DiskIoEvidenceAvailable",source,sampledAt),
+            "not_recorded" => T("DiskIoEvidenceNotRecorded",source,sampledAt),
+            "invalid" => T("DiskIoEvidenceInvalid",source,sampledAt),
+            _ => T("DiskIoEvidenceSampleUnavailable",source,sampledAt)
         };
+    }
+
+    private string DescribeDiskIoDetails(ViewDiskIoDiagnostics? evidence)
+    {
+        if(evidence is null)return T("DiskIoEvidenceNoTechnicalDetails");
+        var source=T("DiskIoEvidenceNativeSource");
+        if(evidence.Records.Count==0)return source+Environment.NewLine+T("DiskIoEvidenceNoNativeRecords");
+        return source+Environment.NewLine+string.Join(Environment.NewLine,evidence.Records.Select(DescribeDiskIoRecord));
     }
 
     private string DescribeDiskIoRecord(ViewDiskIoDiagnostic record)

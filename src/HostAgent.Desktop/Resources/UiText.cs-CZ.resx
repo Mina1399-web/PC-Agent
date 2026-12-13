@@ -1437,11 +1437,19 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data xml:space="preserve" name="SmartPredictionStale"><value>Data SMART predikce jsou zastaralá a nejsou zobrazena jako aktuální důkaz.</value></data>
   <data xml:space="preserve" name="SmartPredictionInvalid"><value>Data SMART predikce byla neplatná. Důkaz o kapacitě disku zůstává oddělený.</value></data>
   <data xml:space="preserve" name="SmartPredictionPartial"><value>Pokrytí SMART predikce je částečné; nedostupná zařízení nejsou zobrazena jako bez závad.</value></data>
-  <data xml:space="preserve" name="DiskIoEvidenceAvailable"><value>Diagnostika I/O disku je dostupná ({0} záznamů): {1}. Jde o diagnostiku kolektoru, nikoli o verdikt zdraví disku.</value></data>
-  <data xml:space="preserve" name="DiskIoEvidenceNotRecorded"><value>Diagnostika I/O disku nebyla pro tento vzorek zaznamenána.</value></data>
-  <data xml:space="preserve" name="DiskIoEvidenceInvalid"><value>Diagnostika I/O disku byla neplatná a není zobrazena jako aktuální důkaz.</value></data>
-  <data xml:space="preserve" name="DiskIoEvidenceUnavailable"><value>Diagnostika I/O disku není dostupná; tím není potvrzeno zdraví disku.</value></data>
-  <data xml:space="preserve" name="DiskIoEvidenceStale"><value>Diagnostika I/O disku je zastaralá a není zobrazena jako aktuální důkaz.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceSource"><value>Zdroj: čítače výkonu Windows</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceNativeSource"><value>Nativní zdroj: Windows Performance Data Helper (PDH)</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceAvailable"><value>Diagnostika I/O disku je aktuální a dostupná. {0}; měřeno {1} místního času. Nejde o údaj o zdraví disku.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceNotRecorded"><value>Nativní diagnostické záznamy nebyly pořízeny. {0}; čas vzorku {1} místního času. Nejde o údaj o zdraví disku.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceInvalid"><value>Vzorek obsahuje neplatné diagnostické údaje. {0}; čas vzorku {1} místního času. Nejde o údaj o zdraví disku.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceUnavailable"><value>Vzorek I/O disku není dostupný. {0} Zdraví disku není známo.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceTimestampUnknown"><value>Čas vzorku I/O disku není známý. {0} Nelze jej označit za aktuální a zdraví disku není známo.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceTimestampFuture"><value>Čas vzorku {1} je v budoucnosti a je neplatný. {0} Zdraví disku není známo.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceStale"><value>Poslední vzorek I/O disku je zastaralý (měřeno {1} místního času). {0} Zdraví disku není známo.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceSampleUnavailable"><value>Diagnostika I/O disku není pro tento vzorek dostupná. {0}; čas vzorku {1} místního času. Zdraví disku není známo.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceNoTechnicalDetails"><value>Technické podrobnosti nebyly poskytnuty.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceNoNativeRecords"><value>Nebyly zaznamenány žádné nativní diagnostické záznamy.</value></data>
+  <data xml:space="preserve" name="DiskIoTechnicalDetails"><value>Technické podrobnosti</value></data>
   <data xml:space="preserve" name="DiskIoRecordStatus"><value>{0}/{1}: nativní stav {2}</value></data>
   <data xml:space="preserve" name="DiskIoRecordDataStatus"><value>stav dat {0}</value></data>
   <data xml:space="preserve" name="DiskIoRecordFinite"><value>konečná hodnota</value></data>
