@@ -107,6 +107,7 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                             KillSwitch=configuration.KillSwitch,
                             SupportsIncidentHistory=true,
                             DataState=new(cpuPoint.State,memoryPoint.State,uptimePoint.State,diskState,processState,serviceState,networkState),
+                            ProductServiceStates=ProjectProductServiceStates(process),
                             PhysicalMemory=ProjectPhysicalMemory(cpuSource, memoryPoint),
                             DiskHealth=ProjectDiskHealth(disk.Value?.Health),
                             DiskHealthState=diskHealthState,
@@ -923,9 +924,56 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
             return true;
         }
     }
+    private static ViewProductServiceStates ProjectProductServiceStates(SourceSample<ProcessServiceTelemetry> sample)
+    {
+        const string source = ServiceStateCoverage.ServiceControllerSource;
+        ViewProductServiceStates WithoutStates(string status, string? reason) =>
+            new(new(source, sample.At, status, reason), null, null);
+
+        if (sample.Value is null)
+            return WithoutStates(sample.Status, sample.Reason);
+
+        var coverage = sample.Value.ServiceCoverage;
+        var services = sample.Value.Services;
+        if (coverage is null)
+            return WithoutStates("unknown", "missing_sample");
+        if (coverage.Source != source || coverage.SampledAtUtc != sample.At
+            || services is null || coverage.ServicesEnumerated != services.Count
+            || services.Count > WindowsProcessServicesCollector.MaximumServices)
+            return WithoutStates("unknown", "invalid_sample");
+        if (coverage.Reason == "service_catalog_access_denied" || sample.HasWarning("service_catalog_access_denied"))
+            return WithoutStates("access_denied", "access_denied");
+        if (coverage.Reason == "service_catalog_unavailable" || sample.HasWarning("service_catalog_unavailable"))
+            return WithoutStates("unavailable", "collector_unavailable");
+        if (!coverage.CatalogComplete || coverage.Reason is not null
+            || sample.HasWarning("service_list_truncated") || sample.HasWarning("some_service_states_unavailable"))
+            return WithoutStates("unknown", "incomplete_sample");
+
+        HostServiceStatus? service = null;
+        HostServiceStatus? helper = null;
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in services)
+        {
+            if (row is null || string.IsNullOrWhiteSpace(row.ServiceName) || !names.Add(row.ServiceName)
+                || row.Status == HostServiceStatus.Unknown || !Enum.IsDefined(row.Status))
+                return WithoutStates("unknown", "invalid_sample");
+
+            if (StringComparer.OrdinalIgnoreCase.Equals(row.ServiceName, ViewProductServiceStates.ServiceName))
+                service = row.Status;
+            else if (StringComparer.OrdinalIgnoreCase.Equals(row.ServiceName, ViewProductServiceStates.HelperName))
+                helper = row.Status;
+        }
+
+        return new(new(source, sample.At, "available", null), service, helper);
+    }
+
     private static byte[] ReplyOverview(DashboardSnapshot snapshot)
     {
         var bytes=AdminProtocol.TryReply(true,"overview",snapshot);
+        if(bytes is not null)return bytes;
+        // Preserve the pre-existing overview payload and fallback order if these optional states do not fit.
+        snapshot=snapshot with { ProductServiceStates=null };
+        bytes=AdminProtocol.TryReply(true,"overview",snapshot);
         if(bytes is not null)return bytes;
         // The optional extension must never make an otherwise valid legacy-sized
         // overview exceed the existing 16 KiB helper frame.

@@ -14,6 +14,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using System.Threading.Tasks;
 using HostAgent.Core.Dashboard;
+using HostAgent.Core.Models.Telemetry;
 using HostAgent.Desktop;
 using Xunit;
 
@@ -23,6 +24,105 @@ public sealed class SituationSubsystemViewTests
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 21, 12, 0, 0, TimeSpan.Zero);
     private static readonly ViewDataState Available = new("collector", Now, "available", null);
+
+    [Fact]
+    public Task Orbit_product_components_keep_transport_and_windows_service_state_separate() =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = new DesktopLocalization(new TranslationPreferences("en"), CultureInfo.GetCultureInfo("en"));
+            var view = new SituationSubsystemView();
+            var ready = Snapshot() with
+            {
+                Degraded = true,
+                ProductServiceStates = new(new(ServiceStateCoverage.ServiceControllerSource, Now.AddSeconds(-30), "available", null),
+                    HostServiceStatus.Stopped, HostServiceStatus.Running)
+            };
+
+            view.Render(ready, loc, Now);
+            Assert.Equal("HostAgent Service · Dashboard connection active", Text(view, "OrbitProductServiceText"));
+            Assert.Contains(loc.Text("Running"), Text(view, "OrbitProductHelperText"));
+            Assert.Contains(loc.Text("Stopped"), Text(view, "OrbitProductServiceDetails"));
+
+            var evidence = ready.ProductServiceStates!.Evidence;
+            (ViewDataState Evidence, string Label)[] limitations =
+            [
+                (evidence with { Status = "access_denied", Reason = "access_denied" }, "DataTrustAccessDenied"),
+                (evidence with { Status = "unavailable", Reason = "collector_unavailable" }, "DataTrustUnavailable"),
+                (evidence with { Status = "unknown", Reason = "incomplete_sample" }, "DataTrustUnknown"),
+                (evidence with { AtUtc = Now.AddMinutes(-4) }, "DataTrustStale"),
+                (evidence with { AtUtc = Now.AddSeconds(1) }, "DataTrustUnknown"),
+                (evidence with { Source = "unverified" }, "DataTrustUnknown"),
+                (evidence with { AtUtc = null }, "DataTrustUnknown")
+            ];
+            foreach (var (limited, label) in limitations)
+            {
+                view.Render(ready with { ProductServiceStates = ready.ProductServiceStates with { Evidence = limited } }, loc, Now);
+                Assert.Equal(loc.Text("OrbitProductHelperLine", loc.Text(label)), Text(view, "OrbitProductHelperText"));
+                Assert.Contains(loc.Text("OrbitProductServiceResponding"), Text(view, "OrbitProductServiceText"));
+            }
+
+            var missing = ready.ProductServiceStates with { Helper = null };
+            view.Render(ready with { ProductServiceStates = missing }, loc, Now);
+            Assert.Contains(loc.Text("DataTrustUnknown"), Text(view, "OrbitProductHelperText"));
+            view.Render(ready with { ProductServiceStates = null, Services = [new("HostAgent.Helper", "Running")] }, loc, Now);
+            Assert.Contains(loc.Text("DataTrustUnknown"), Text(view, "OrbitProductHelperText"));
+            view.Render(ready, loc, Now.AddMinutes(4));
+            Assert.Contains(loc.Text("OrbitProductServiceUnavailable"), Text(view, "OrbitProductServiceText"));
+            Assert.Contains(loc.Text("DataTrustUnavailable"), Text(view, "OrbitProductHelperText"));
+            view.Render(null, loc, Now);
+            Assert.Contains(loc.Text("OrbitProductServiceUnavailable"), Text(view, "OrbitProductServiceText"));
+            Assert.Contains(loc.Text("DataTrustUnavailable"), Text(view, "OrbitProductHelperText"));
+            Assert.DoesNotContain(loc.Text("Running"), Text(view, "OrbitProductHelperText"));
+        });
+
+    [Theory]
+    [InlineData("cs-CZ", "Služba HostAgent", "Pomocná služba HostAgent", "nebyla ověřena")]
+    [InlineData("en", "HostAgent Service", "HostAgent Helper", "has not been checked")]
+    [InlineData("de", "HostAgent-Dienst", "HostAgent-Hilfsdienst", "wurde nicht geprüft")]
+    public Task Orbit_product_components_localize_status_and_expand_cached_details_without_navigation(
+        string language, string serviceLabel, string helperLabel, string scope) =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = new DesktopLocalization(new TranslationPreferences(language), CultureInfo.GetCultureInfo(language));
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                var at = Now.AddSeconds(-30);
+                view.Render(Snapshot() with
+                {
+                    ProductServiceStates = new(new(ServiceStateCoverage.ServiceControllerSource, at, "available", null),
+                        HostServiceStatus.Running, HostServiceStatus.Stopped)
+                }, loc, Now);
+                window.Show();
+                window.UpdateLayout();
+
+                Assert.StartsWith(serviceLabel, Text(view, "OrbitProductServiceText"));
+                Assert.StartsWith(helperLabel, Text(view, "OrbitProductHelperText"));
+                Assert.Contains(loc.Text("Stopped"), Text(view, "OrbitProductHelperText"));
+                Assert.Contains(scope, Text(view, "OrbitProductHelperScope"));
+                var expanded = Find<Expander>(view, "OrbitProductTechnicalDetails");
+                Assert.False(expanded.IsExpanded);
+                Assert.False(Find<TextBlock>(view, "OrbitProductHelperDetails").IsVisible);
+
+                var routes = new List<DesktopRoute>();
+                var windowsAreas = new List<WindowsArea>();
+                view.OrbitCenterRequested = routes.Add;
+                view.WindowsAreaRequested = windowsAreas.Add;
+                expanded.IsExpanded = true;
+                window.UpdateLayout();
+                Assert.True(Find<TextBlock>(view, "OrbitProductHelperDetails").IsVisible);
+                Assert.Contains("HostAgent.Helper", Text(view, "OrbitProductHelperDetails"));
+                Assert.Contains(ServiceStateCoverage.ServiceControllerSource, Text(view, "OrbitProductHelperDetails"));
+                Assert.Contains(at.ToLocalTime().ToString("G", loc.Culture), Text(view, "OrbitProductHelperDetails"));
+                Assert.Contains(Now.ToLocalTime().ToString("G", loc.Culture), Text(view, "OrbitProductServiceDetails"));
+                Assert.Empty(routes);
+                Assert.Empty(windowsAreas);
+            }
+            finally { window.Close(); }
+        });
 
     [Fact]
     public Task Orbit_center_and_topic_actions_route_only_to_their_existing_destinations() =>

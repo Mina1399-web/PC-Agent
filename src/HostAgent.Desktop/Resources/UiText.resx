@@ -2237,4 +2237,10 @@ Quarantine folder: {1}</value></data>
   <data name="InvestigationLifecycleAvailable" xml:space="preserve"><value>Event ID {0} · provider {1} · occurred {2} (local time)</value></data>
   <data name="InvestigationLifecycleUnavailable" xml:space="preserve"><value>Unavailable · {0}</value></data>
   <data name="InvestigationLimitations" xml:space="preserve"><value>These saved records do not identify a faulty driver or prove what caused a crash. No dump is sent.</value></data>
+  <data name="OrbitProductServiceLine" xml:space="preserve"><value>HostAgent Service · {0}</value></data>
+  <data name="OrbitProductHelperLine" xml:space="preserve"><value>HostAgent Helper · Windows service state: {0}</value></data>
+  <data name="OrbitProductServiceResponding" xml:space="preserve"><value>Dashboard connection active</value></data>
+  <data name="OrbitProductServiceUnavailable" xml:space="preserve"><value>Dashboard connection unavailable</value></data>
+  <data name="OrbitProductHelperScope" xml:space="preserve"><value>The Windows service state only shows whether Helper is running. Its ability to respond has not been checked.</value></data>
+  <data name="OrbitProductWindowsState" xml:space="preserve"><value>Windows service state · {0}</value></data>
 </root>

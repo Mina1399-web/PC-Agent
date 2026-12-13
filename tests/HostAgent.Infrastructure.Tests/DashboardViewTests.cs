@@ -464,6 +464,141 @@ public sealed class DashboardViewTests
     }
 
     [Fact]
+    public async Task Overview_product_service_states_use_exact_names_before_the_generic_row_cap()
+    {
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        var now = DateTimeOffset.Parse("2026-12-13T16:30:00Z");
+        var at = now.AddSeconds(-20);
+        ServiceTelemetry[] rows =
+        [
+            .. Enumerable.Range(0, 35).Select(i => new ServiceTelemetry($"A{i:00}", "HostAgent.Helper", HostServiceStatus.Running)),
+            new("HostAgent.Helper.extra", "HostAgent.Helper", HostServiceStatus.Running),
+            new("HOSTAGENT", "Private service display name", HostServiceStatus.Running),
+            new("hostagent.helper", "Private helper display name", HostServiceStatus.Stopped)
+        ];
+        await Seed(fixture.Store, "process-services", ProductServiceSample(at, rows), at);
+
+        var dispatcher = new DashboardDispatcher(fixture.Store, new(), new(), new DiskHistoryClock(now));
+        var bytes = await dispatcher.DispatchAsync(ViewProtocol.Request("overview", new { }), default);
+        using var reply = JsonDocument.Parse(bytes);
+        var overview = reply.RootElement.GetProperty("data").Deserialize<DashboardSnapshot>()!;
+        Assert.Equal(now, overview.GeneratedAtUtc);
+        Assert.Equal(30, overview.Services.Count);
+        Assert.DoesNotContain(overview.Services, row => row.Name.StartsWith("HostAgent", StringComparison.OrdinalIgnoreCase));
+        var product = Assert.IsType<ViewProductServiceStates>(overview.ProductServiceStates);
+        Assert.Equal(HostServiceStatus.Running, product.Service);
+        Assert.Equal(HostServiceStatus.Stopped, product.Helper);
+        Assert.Equal(new ViewDataState(ServiceStateCoverage.ServiceControllerSource, at, "available", null), product.Evidence);
+        Assert.DoesNotContain("Private", Encoding.UTF8.GetString(bytes));
+        Assert.Equal(0, fixture.Helper.Calls);
+    }
+
+    [Theory]
+    [InlineData("complete_missing", "available", null, HostServiceStatus.Running)]
+    [InlineData("unknown_enum", "unknown", "invalid_sample", null)]
+    [InlineData("undefined_enum", "unknown", "invalid_sample", null)]
+    [InlineData("denied", "access_denied", "access_denied", null)]
+    [InlineData("unavailable", "unavailable", "collector_unavailable", null)]
+    [InlineData("truncated", "unknown", "incomplete_sample", null)]
+    [InlineData("wrong_source", "unknown", "invalid_sample", null)]
+    [InlineData("wrong_time", "unknown", "invalid_sample", null)]
+    [InlineData("wrong_count", "unknown", "invalid_sample", null)]
+    [InlineData("duplicate", "unknown", "invalid_sample", null)]
+    [InlineData("legacy", "unknown", "missing_sample", null)]
+    [InlineData("stale", "stale", "sample_expired", null)]
+    [InlineData("future", "unknown", "missing_sample", null)]
+    [InlineData("later_failure", "unavailable", "read_timeout", null)]
+    public async Task Overview_product_service_states_do_not_infer_helper_status_from_incomplete_evidence(
+        string scenario, string state, string? reason, HostServiceStatus? expectedService)
+    {
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        var now = DateTimeOffset.Parse("2026-12-13T16:30:00Z");
+        var at = scenario switch
+        {
+            "stale" => now.AddMinutes(-4),
+            "future" => now.AddSeconds(1),
+            _ => now.AddSeconds(-20)
+        };
+        var service = new ServiceTelemetry("HostAgent", "Service", HostServiceStatus.Running);
+        var helper = new ServiceTelemetry("HostAgent.Helper", "Helper", HostServiceStatus.Running);
+        var rows = scenario switch
+        {
+            "complete_missing" => new[] { service, helper with { ServiceName = "HostAgent.Helper.backup" } },
+            "denied" or "unavailable" => [],
+            "unknown_enum" => [service, helper with { Status = HostServiceStatus.Unknown }],
+            "undefined_enum" => [service, helper with { Status = (HostServiceStatus)42 }],
+            "duplicate" => [service, helper, helper with { ServiceName = "hostagent.helper" }],
+            _ => [service, helper]
+        };
+        var sample = ProductServiceSample(at, rows);
+        var coverage = sample.ServiceCoverage!;
+        sample = sample with
+        {
+            ServiceCoverage = scenario switch
+            {
+                "denied" => coverage with { CatalogComplete = false, Reason = "service_catalog_access_denied" },
+                "unavailable" => coverage with { CatalogComplete = false, Reason = "service_catalog_unavailable" },
+                "truncated" => coverage with { CatalogComplete = false, Reason = "service_list_truncated" },
+                "wrong_source" => coverage with { Source = "unverified" },
+                "wrong_time" => coverage with { SampledAtUtc = at.AddSeconds(1) },
+                "wrong_count" => coverage with { ServicesEnumerated = rows.Length + 1 },
+                "legacy" => null,
+                _ => coverage
+            }
+        };
+        await Seed(fixture.Store, "process-services", sample, at);
+        if (scenario == "later_failure")
+            await fixture.Store.SaveServiceHealthAsync(
+                new("process-services", now, "Failed", """{"ErrorCode":"collector_timeout"}"""), default);
+
+        var dispatcher = new DashboardDispatcher(fixture.Store, new(), new(), new DiskHistoryClock(now));
+        using var reply = JsonDocument.Parse(await dispatcher.DispatchAsync(ViewProtocol.Request("overview", new { }), default));
+        var overview = reply.RootElement.GetProperty("data").Deserialize<DashboardSnapshot>()!;
+        var product = Assert.IsType<ViewProductServiceStates>(overview.ProductServiceStates);
+        Assert.Equal(state, product.Evidence.Status);
+        Assert.Equal(reason, product.Evidence.Reason);
+        Assert.Equal(expectedService, product.Service);
+        Assert.Null(product.Helper);
+        DateTimeOffset? expectedAt = scenario == "future" ? null : scenario == "later_failure" ? now : at;
+        Assert.Equal(expectedAt, product.Evidence.AtUtc);
+        Assert.Equal(0, fixture.Helper.Calls);
+    }
+
+    private static ProcessServiceTelemetry ProductServiceSample(DateTimeOffset at, IReadOnlyList<ServiceTelemetry> rows) =>
+        new([], rows, [])
+        {
+            ServiceCoverage = new(ServiceStateCoverage.ServiceControllerSource, at, true, false, null, null, rows.Count, null)
+        };
+
+    [Fact]
+    public void Overview_product_service_states_are_omitted_at_the_frame_cap_without_changing_the_other_fields()
+    {
+        var now = DateTimeOffset.Parse("2026-12-13T16:30:00Z");
+        var legacy = new DashboardSnapshot(now, "Confirmation", true, true, null, null, null, [], [], [], null,
+            [], [new("component", "x", false)], [], [])
+        {
+            KillSwitch = true,
+            PhysicalMemory = new(4096, 2048, now),
+            NetworkChecks = new(now, false, []),
+            DiskHealth = [new("device", "healthy", null)]
+        };
+        const int cap = HelperProtocol.MaximumFrameBytes;
+        var available = cap - Assert.IsType<byte[]>(AdminProtocol.TryReply(true, "overview", legacy)).Length;
+        legacy = legacy with { Health = [new("component", new string('p', available + 1), false)] };
+        var legacyBytes = Assert.IsType<byte[]>(AdminProtocol.TryReply(true, "overview", legacy));
+        Assert.Equal(cap, legacyBytes.Length);
+        var extended = legacy with
+        {
+            ProductServiceStates = new(new(ServiceStateCoverage.ServiceControllerSource, now, "available", null),
+                HostServiceStatus.Running, HostServiceStatus.Stopped)
+        };
+        Assert.Null(AdminProtocol.TryReply(true, "overview", extended));
+
+        var method = typeof(DashboardDispatcher).GetMethod("ReplyOverview", BindingFlags.NonPublic | BindingFlags.Static)!;
+        Assert.Equal(legacyBytes, Assert.IsType<byte[]>(method.Invoke(null, [extended])));
+    }
+
+    [Fact]
     public async Task Overview_exposes_physical_memory_only_from_the_matching_valid_cpu_memory_sample()
     {
         await using var f=await OperatingModeTests.Fixture.Create();
