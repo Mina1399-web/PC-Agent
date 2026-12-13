@@ -161,6 +161,12 @@ Each area must summarize target, plain-language state, freshness, impact, next s
 
 Release 1.2.20 requires complete open-issue triage; accepted architecture/ADRs; exact-source reviews; focused plus full relevant automated regression CI; CodeQL/security review; package provenance/integrity; risky/destructive tests in DEV VM; and explicit post-install MinaPC practical acceptance after the approved install. No 1.2.20 release claim is made before all gates and remaining limits are recorded.
 
+## Unsigned 1.2.20 beta delivery contract — 2026-12-13
+
+Digital signing is a stable-public-release gate only. It is not a dependency for 1.2.20 development, internal QA or a clearly labeled unsigned beta. The beta package path is distinct from the 1.2.19 submission preview: manual `workflow_dispatch` from the exact current `main` commit only; require the same commit's successful Windows/Public and CodeQL checks; fixed product version 1.2.20; deterministic unsigned-beta channel and manifest bound to source commit/tree, workflow run/attempt and every payload file's size/hash; externally retained MSI/ZIP/receipt hashes. The workflow is read-only and cannot create a GitHub Release, change refs, sign files, or change Windows policy.
+
+The beta installer remains per-machine and uses normal Windows Installer/UAC authorization and the existing explicit privacy/system-change acknowledgement. Its package name, README and release page identify it as unsigned and pre-release. Defender, Smart App Control, Code Integrity, UAC, actual ACLs and organizational policy remain in force; never bypass a warning or denial. Artifact creation is not release approval: publish a manual prerelease only after exact candidate QA/Critical/CI/CodeQL, artifact inspection, DEV-VM install/upgrade/rollback and risky-operation tests. MinaPC use requires separate exact-artifact/action approval. The release page must contain verified hashes, tested/untested limits, install/rollback instructions and the bounded feedback link. Signing remains separate before stable release.
+
 The beta must also have a plain-language tester guide, a bounded feedback form, rollback instructions, an explicit pre-release/unsigned label, and clear separation between observed test evidence and untested capabilities. Beta publication is gated by the exact candidate's applicable QA, Critical, Windows CI, CodeQL, package integrity and DEV VM risk results. Preparing documentation does not mean a beta is built or released.
 
 ## 1.2.20 implementation note — Startup inventory (2026-12-13)

@@ -36,7 +36,7 @@ function Read-Source([string]$Channel){
     [xml]$xml=Get-Source $fixture '1.2.8' $action $Channel $devGuid
     $ns=[Xml.XmlNamespaceManager]::new($xml.NameTable)
     $ns.AddNamespace('w','http://wixtoolset.org/schemas/v4/wxs')
-    return @{Xml=$xml;Ns=$ns;Conditions=@($xml.SelectNodes('//w:Launch',$ns)|ForEach-Object {$_.GetAttribute('Condition')})}
+    return @{Xml=$xml;Ns=$ns;Channel=$Channel;Conditions=@($xml.SelectNodes('//w:Launch',$ns)|ForEach-Object {$_.GetAttribute('Condition')})}
 }
 function Assert-Common($Source){
     $xml=$Source.Xml;$ns=$Source.Ns
@@ -48,7 +48,9 @@ function Assert-Common($Source){
         Assert-Source ($service.Start -ceq 'auto' -and $service.Type -ceq 'ownProcess' -and $service.ErrorControl -ceq 'normal') 'service_lifecycle'
     }
     $package=$xml.SelectSingleNode('/w:Wix/w:Package',$ns)
-    Assert-Source ($package.Scope -ceq 'perMachine' -and $package.Version -ceq '1.2.8' -and $package.GetAttribute('Name') -ceq 'Host Agent V1' -and $package.UpgradeCode -ceq 'E839C131-FD8D-45AA-927E-A2364BD39AE2') 'package_identity'
+    $expectedPackageName=if($Source.Channel -ceq 'UnsignedBeta'){'Host Agent V1 1.2.20 Beta (Unsigned)'}else{'Host Agent V1'}
+    if($Source.Channel -ceq 'UnsignedBeta'){$expectedPackageName='Host Agent V1 1.2.8 Beta (Unsigned)'}
+    Assert-Source ($package.Scope -ceq 'perMachine' -and $package.Version -ceq '1.2.8' -and $package.GetAttribute('Name') -ceq $expectedPackageName -and $package.UpgradeCode -ceq 'E839C131-FD8D-45AA-927E-A2364BD39AE2') 'package_identity'
     $autostart=@($xml.SelectNodes('//w:RegistryValue[@Root="HKCU" and @Key="Software\Microsoft\Windows\CurrentVersion\Run" and @Name="Host Agent"]',$ns))
     $desktopExe=@($xml.SelectNodes('//w:File',$ns)|Where-Object {$_.Source.EndsWith('Desktop\HostAgent.Desktop.exe',[StringComparison]::OrdinalIgnoreCase)})
     Assert-Source ($autostart.Count -eq 1 -and $desktopExe.Count -eq 1 -and $autostart[0].Type -ceq 'string' -and $autostart[0].KeyPath -ceq 'yes' -and $autostart[0].Value -ceq ('"[#'+$desktopExe[0].Id+']"')) 'current_user_startup_registration'
@@ -115,6 +117,19 @@ try{
         Assert-Source ($disclosure.Contains($term,[StringComparison]::Ordinal)) ('disclosure_'+$term)
     }
     Pass 'SubmissionPreview explicit acknowledgement and bounded disclosure'
+
+    $beta=Read-Source 'UnsignedBeta';Assert-Common $beta
+    Assert-Source ('REMOVE~="ALL" OR HOSTAGENT_INSTALL_ACK="YES"' -cin $beta.Conditions) 'beta_requires_explicit_ack'
+    Assert-Source (@($beta.Conditions|Where-Object {$_ -like '*DEV_MACHINE_GUID*'}).Count -eq 0) 'beta_no_dev_identity'
+    $betaDisclosure=@($beta.Xml.SelectNodes('//w:Launch[contains(@Condition,"HOSTAGENT_INSTALL_ACK")]',$beta.Ns))[0].Message
+    foreach($term in @('UNSIGNED PRE-RELEASE BETA','unsigned-beta.md','unknown-publisher warning','never bypass Windows protection')){
+        Assert-Source ($betaDisclosure.Contains($term,[StringComparison]::Ordinal)) ('beta_disclosure_'+$term)
+    }
+    $betaPackage=$beta.Xml.SelectSingleNode('/w:Wix/w:Package',$beta.Ns)
+    Assert-Source ($betaPackage.GetAttribute('Name') -ceq 'Host Agent V1 1.2.8 Beta (Unsigned)') 'beta_installer_product_label'
+    $betaAck=@($beta.Xml.SelectNodes('//w:Property[@Id="HOSTAGENT_INSTALL_ACK"]',$beta.Ns))
+    Assert-Source ($betaAck.Count -eq 1 -and $betaAck[0].Secure -ceq 'yes' -and -not $betaAck[0].HasAttribute('Value')) 'beta_ack_not_implicit'
+    Pass 'UnsignedBeta uses normal UAC path, explicit privacy acknowledgement and no dev-identity bypass'
 
     Expect-Failure {Get-Source $fixture '1.2' $action 'SignedRelease'} 'release_version_invalid'
     Expect-Failure {Get-Source 'relative/package' '1.2.8' $action 'SignedRelease'} 'release_path_invalid'

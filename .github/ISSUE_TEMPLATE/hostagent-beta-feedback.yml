@@ -11,7 +11,7 @@ body:
     attributes:
       label: HostAgent version and beta label
       description: Copy the version shown in the app, including the beta suffix.
-      placeholder: "1.2.20-beta.N"
+      placeholder: "1.2.20 beta.1"
     validations:
       required: true
   - type: input

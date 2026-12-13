@@ -1,0 +1,55 @@
+name: HostAgent unsigned beta package
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  checks: read
+concurrency:
+  group: unsigned-beta-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      BETA_VERSION: '1.2.20'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: '10.0.401'
+      - name: Require exact current main and green Windows/CodeQL checks
+        shell: pwsh
+        run: ./tools/Test-UnsignedBetaChecks.ps1 -Repository $PWD -Commit $env:GITHUB_SHA
+      - name: Unsigned beta safety regression checks
+        shell: pwsh
+        run: |
+          foreach ($test in @('Test-UnsignedBetaGuards.ps1','Test-InstallerSource.ps1')) {
+            & (Join-Path $PSHOME 'pwsh.exe') -NoProfile -NonInteractive -File (Join-Path './tools/tests' $test)
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Restore pinned package tools
+        shell: pwsh
+        run: ./tools/Restore-SubmissionTools.ps1 -OutputPath "$env:RUNNER_TEMP/unsigned-beta-tools"
+      - name: Build and verify unsigned beta package
+        shell: pwsh
+        run: |
+          $tools = "$env:RUNNER_TEMP/unsigned-beta-tools"
+          ./tools/Build-UnsignedBeta.ps1 -PackagePath "$env:RUNNER_TEMP/HostAgent-$env:BETA_VERSION-unsigned-beta" -Version $env:BETA_VERSION -WixPath "$tools/wix/wix.exe" -DtfRoot $tools -WixSourceArchive "$tools/wix-source-aa65968c419420d32e3e1b647aea0082f5ca5b78.zip"
+      - name: Preserve unsigned beta artifact and receipt
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: HostAgent-1.2.20-unsigned-beta-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/HostAgent-1.2.20-unsigned-beta.zip
+            ${{ runner.temp }}/HostAgent-1.2.20-unsigned-beta-receipt.json
+          if-no-files-found: error
+          retention-days: 30
