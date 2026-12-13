@@ -1468,6 +1468,7 @@ public partial class SituationSubsystemView : UserControl
         if (status.Source != SecureBootStatusEvidence.RegistrySource) return "unknown";
         if (status.ObservedAtUtc is null) return "unavailable";
         if (status.State != "available") return "unavailable";
+        if (status.Reason is not null) return "unknown";
         if (status.Capable == true && status.Enabled == true) return "enabled";
         if (status.Capable == true && status.Enabled == false) return "disabled";
         if (status.Capable == false && status.Enabled != true) return "unsupported";

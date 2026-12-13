@@ -182,11 +182,14 @@ public sealed class SituationSubsystemViewTests
             finally { window.Close(); }
         });
 
-    [Fact]
-    public Task Security_area_keeps_each_source_freshness_and_denial_distinct_without_navigation() =>
+    [Theory]
+    [InlineData("cs-CZ")]
+    [InlineData("en")]
+    [InlineData("de")]
+    public Task Security_area_keeps_each_source_freshness_and_denial_distinct_without_navigation(string language) =>
         StaTest.RunAsync(() =>
         {
-            var loc = TestLocalization.CzechStandard();
+            var loc = new DesktopLocalization(new TranslationPreferences(language), CultureInfo.GetCultureInfo(language));
             var view = new SituationSubsystemView();
             var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
             loc.Apply(window);
@@ -257,6 +260,24 @@ public sealed class SituationSubsystemViewTests
                 Assert.Contains(loc.Text("SecureBootStatusUnknown"), Text(view, "OrbitSecuritySecureBootStatusText"));
                 view.SetSecuritySources(null, null,
                     new("unexpected-source", "available", Now, null, true, true));
+                Assert.Contains(loc.Text("SecureBootStatusUnknown"), Text(view, "OrbitSecuritySecureBootStatusText"));
+                view.SetSecuritySources(null, null,
+                    new(@"HKLM\SYSTEM\CurrentControlSet\Control\SecureBoot\State", "available", Now, "status_query_failed", true, true));
+                Assert.Contains(loc.Text("SecureBootStatusUnknown"), Text(view, "OrbitSecuritySecureBootStatusText"));
+                view.SetSecuritySources(null, null,
+                    new(@"HKLM\SYSTEM\CurrentControlSet\Control\SecureBoot\State", "available", Now, null, false, true));
+                Assert.Contains(loc.Text("SecureBootStatusDisabled"), Text(view, "OrbitSecuritySecureBootStatusText"));
+                view.SetSecuritySources(null, null,
+                    new(@"HKLM\SYSTEM\CurrentControlSet\Control\SecureBoot\State", "available", Now, null, false, false));
+                Assert.Contains(loc.Text("SecureBootStatusNotSupported"), Text(view, "OrbitSecuritySecureBootStatusText"));
+                view.SetSecuritySources(null, null,
+                    new(@"HKLM\SYSTEM\CurrentControlSet\Control\SecureBoot\State", "available", Now, null, true, false));
+                Assert.Contains(loc.Text("SecureBootStatusUnknown"), Text(view, "OrbitSecuritySecureBootStatusText"));
+                view.SetSecuritySources(null, null,
+                    new(@"HKLM\SYSTEM\CurrentControlSet\Control\SecureBoot\State", "available", Now, null, true, true));
+                Assert.Contains(loc.Text("SecureBootStatusEnabled"), Text(view, "OrbitSecuritySecureBootStatusText"));
+                view.SetSecuritySources(null, null,
+                    new(@"HKLM\SYSTEM\CurrentControlSet\Control\SecureBoot\State", "available", Now, null, true, null));
                 Assert.Contains(loc.Text("SecureBootStatusUnknown"), Text(view, "OrbitSecuritySecureBootStatusText"));
                 view.SetSecuritySources(new("WMI", "active", Now, null, "active", true, true, true), null);
                 Assert.Equal(loc.Text("DataTrustPartial"), Choices(view, "SubsystemList")[7].Tag);
