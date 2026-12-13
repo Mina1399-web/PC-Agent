@@ -1793,7 +1793,8 @@ Quarantäneordner: {1}</value></data>
   <data name="DiskHistoryCounterMissing" xml:space="preserve"><value>Datenträgerzähler nicht verfügbar</value></data>
   <data name="ProcessLoadHeading" xml:space="preserve"><value>Prozessauslastung</value></data>
   <data name="ProcessesByCpuUsage" xml:space="preserve"><value>Prozesse nach CPU-Auslastung</value></data>
-  <data name="ProcessRankingCoverage" xml:space="preserve"><value>Bis zu 10 Prozesse · Messwert für {0} von {1} Zeilen der Stichprobe</value></data>
+  <data name="ProcessRankingCoverage" xml:space="preserve"><value>Messwerte liegen für {0} von {1} zurückgegebenen Prozessen vor; angezeigt werden höchstens 10.</value></data>
+  <data name="ProcessListPartialCoverage" xml:space="preserve"><value>Windows konnte die vollständige Prozessliste nicht lesen. Die Zeilen unten zeigen nur den zugänglichen Teil.</value></data>
   <data name="IncidentHistoryIntro" xml:space="preserve"><value>Wählen Sie einen gespeicherten Vorfall aus, um seine Belege zu prüfen.</value></data>
   <data name="WerEventLinksIntro" xml:space="preserve"><value>Gespeicherte Windows-Absturzberichte, die mit diesem Vorfall verknüpft sind. Bei einer unvollständigen Ereignisprotokoll-Abfrage sind möglicherweise nur einige Einträge verfügbar.</value></data>
   <data name="ViewSavedWerEvent" xml:space="preserve"><value>Gespeicherten Eintrag vom {0} (Datensatz {1}) anzeigen</value></data>

@@ -50,10 +50,15 @@ public partial class MainWindow
         var description = DescribeData(state, now);
         ProcessGrid.ToolTip = description;
         AutomationProperties.SetName(ProcessGrid, T(cpu ? "ProcessesByCpuUsage" : "ProcessesByMemoryUsage"));
-        ProcessRankingCoverage.Text = data is not null
+        var hasCurrentMetric = state?.HasCurrentData(now) == true;
+        ProcessRankingCoverage.Text = data is not null && hasCurrentMetric
             ? T("ProcessRankingCoverage", cpu ? data.CpuMeasured : data.RamMeasured, data.Sampled)
             : "";
-        ProcessRankingCoverage.Visibility = data is null ? Visibility.Collapsed : Visibility.Visible;
+        ProcessRankingCoverage.Visibility = data is null || !hasCurrentMetric ? Visibility.Collapsed : Visibility.Visible;
+        var processListState = view?.DataState?.Processes;
+        var partialList = processListState is { Status: "partial" } && processListState.HasCurrentData(now);
+        ProcessListCoverageNotice.Text = partialList ? T("ProcessListPartialCoverage") : "";
+        ProcessListCoverageNotice.Visibility = partialList ? Visibility.Visible : Visibility.Collapsed;
         var changeState=data?.ServiceChangeData;
         var changes=data?.ServiceChanges ?? [];
         var changeCoverage=DescribeData(changeState,now);

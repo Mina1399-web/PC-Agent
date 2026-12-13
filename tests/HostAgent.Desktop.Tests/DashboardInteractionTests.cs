@@ -537,12 +537,22 @@ public sealed class DashboardInteractionTests
         }
     }
 
-    [Fact]
-    public Task Process_rankings_retain_only_the_same_instance_and_show_coverage() => WithWindow((window, view) =>
+    [Theory]
+    [InlineData("cs-CZ")]
+    [InlineData("en")]
+    [InlineData("de")]
+    public Task Process_rankings_retain_only_the_same_instance_and_show_coverage(string culture) => WithWindow((window, view) =>
     {
+        window.Localization.SelectLanguage(culture);
         var now=DateTimeOffset.UtcNow;
         var original=Assert.Single(view.Snapshot.Processes);
         var state=new ViewDataState("processes",now,"partial","incomplete_sample");
+        var processListState=new ViewDataState("processes",now,"partial","access_denied");
+        var available=new ViewDataState("test",now,"available",null);
+        view.Snapshot=view.Snapshot with
+        {
+            DataState=new(available,available,available,available,processListState,available,available)
+        };
         view.ProcessLoad=new([original],[original],14,1,12,state,state);
         Refresh(window);
         var grid=Assert.IsType<DataGrid>(window.FindName("ProcessGrid"));
@@ -554,6 +564,8 @@ public sealed class DashboardInteractionTests
         Assert.Equal(original.StartTimeUtcTicks,Assert.IsType<ViewProcess>(grid.SelectedItem).StartTimeUtcTicks);
         var coverage=Assert.IsType<TextBlock>(window.FindName("ProcessRankingCoverage"));
         Assert.Equal(window.Localization.Text("ProcessRankingCoverage",1,14),coverage.Text);
+        var listCoverage=Assert.IsType<TextBlock>(window.FindName("ProcessListCoverageNotice"));
+        Assert.Equal(window.Localization.Text("ProcessListPartialCoverage"),listCoverage.Text);
 
         var recycled=original with { StartTimeUtcTicks=original.StartTimeUtcTicks+1 };
         view.ProcessLoad=new([recycled],[original],14,1,12,state,state);
@@ -561,6 +573,33 @@ public sealed class DashboardInteractionTests
         Assert.Null(grid.SelectedItem);
         Assert.Equal("",Assert.IsType<TextBox>(window.FindName("PidInput")).Text);
         Assert.Equal("",Assert.IsType<TextBox>(window.FindName("TicksInput")).Text);
+    });
+
+    [Theory]
+    [InlineData("unavailable","access_denied","DataTrustAccessDenied")]
+    [InlineData("unknown",null,"DataTrustUnknown")]
+    public Task Process_rankings_hide_values_when_coverage_is_unavailable_or_unknown(
+        string status,string? reason,string expectedTrustTextKey) => WithWindow((window,view) =>
+    {
+        var now=DateTimeOffset.UtcNow;
+        var process=Assert.Single(view.Snapshot.Processes);
+        var state=new ViewDataState("processes",now,status,reason);
+        var available=new ViewDataState("test",now,"available",null);
+        view.Snapshot=view.Snapshot with
+        {
+            DataState=new(available,available,available,available,state,available,available)
+        };
+        view.ProcessLoad=new([process],[process],1,0,0,state,state);
+
+        Refresh(window);
+
+        var grid=Assert.IsType<DataGrid>(window.FindName("ProcessGrid"));
+        Assert.Empty(grid.Items.Cast<object>());
+        var coverage=Assert.IsType<TextBlock>(window.FindName("ProcessRankingCoverage"));
+        Assert.Equal(Visibility.Collapsed,coverage.Visibility);
+        var statusText=Assert.IsType<TextBlock>(window.FindName("ProcessesEmptyText"));
+        Assert.Contains(window.Localization.Text(expectedTrustTextKey),statusText.Text,StringComparison.Ordinal);
+        Assert.DoesNotContain("0 of 0",coverage.Text,StringComparison.Ordinal);
     });
 
     private static Task WithWindow(Action<MainWindow, FakeView> check,
