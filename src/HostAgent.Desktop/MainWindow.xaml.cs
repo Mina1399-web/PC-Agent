@@ -1210,16 +1210,17 @@ public partial class MainWindow:Window
         {
             var incidentId = _selectedOperationIncidentId!;
             var process=op==HelperOperation.TerminateProcess;
+            var requestId=process?Guid.NewGuid():Guid.Empty;
             int? pid=process&&int.TryParse(PidInput.Text,NumberStyles.None,CultureInfo.InvariantCulture,out var p)?p:null;
             long? ticks=process&&long.TryParse(TicksInput.Text,NumberStyles.None,CultureInfo.InvariantCulture,out var t)?t:null;
-            _=DashboardCommands.ProposalArguments(view,incidentId,op,AliasInput.Text,pid,ticks);
+            _=DashboardCommands.ProposalArguments(view,incidentId,op,AliasInput.Text,pid,ticks,process?requestId:null);
             if(Messages.Show(this,T("OpenAdministratorVerificationForThisExactActionEndingAProcessOrStopp"),T("ManualAction"),MessageBoxButton.OKCancel,MessageBoxImage.Warning)!=MessageBoxResult.OK)return;
             if(!RequireDeveloperMode())return;
             _observation.Begin(view);_comparisonText=null;ComparisonText.Text="";OperationButton.IsEnabled=false;
             _childWorkflowPending=true;
             try
             {
-                using var child=DashboardCommands.Propose(view,incidentId,op,AliasInput.Text,pid,ticks);
+                using var child=DashboardCommands.Propose(view,incidentId,op,AliasInput.Text,pid,ticks,process?requestId:null);
                 if(child is null)throw new InvalidOperationException();
                 await child.WaitForExitAsync(_closing.Token);
                 var succeeded=child.ExitCode==0;
@@ -1227,10 +1228,10 @@ public partial class MainWindow:Window
                 _observation.Complete(actionCompletedAtUtc,succeeded);
                 if(succeeded&&process&&pid is { } targetPid&&ticks is { } targetStartTicks)
                 {
-                    var readback=ProcessIdentityReadbackText.ObserveAfterConfirmedTermination(succeeded,op,
+                    var readback=ProcessIdentityReadbackText.ObserveAfterConfirmedTermination(succeeded,requestId,op,
                         incidentId,targetPid,targetStartTicks,actionCompletedAtUtc,_processIdentityReadbackReader);
                     _comparisonText=()=>T("CLIFinishedWaitForANewMeasurementAndUseTheComparisonImprovementHasNo")+
-                        " "+ProcessIdentityReadbackText.Describe(readback,incidentId,targetPid,targetStartTicks,DateTimeOffset.UtcNow,Localization);
+                        " "+ProcessIdentityReadbackText.Describe(readback,requestId,op,incidentId,targetPid,targetStartTicks,DateTimeOffset.UtcNow,Localization);
                 }
                 else
                     _comparisonText=()=>succeeded?T("CLIFinishedWaitForANewMeasurementAndUseTheComparisonImprovementHasNo"):T("TheCLIDidNotConfirmTheActionOrRejectedItASuccessfulRepairHasNotBeenE");

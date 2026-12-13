@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using HostAgent.Core.Models.Incidents;
+using HostAgent.Core.Models.Remediation;
 using HostAgent.Infrastructure.Collectors;
 using Xunit;
 
@@ -13,6 +14,7 @@ public sealed class WindowsProcessIdentityReadbackReaderTests
     private const string IncidentId = "0123456789abcdef0123456789abcdef";
     private const int ProcessId = 1234;
     private const long StartTicks = 639010368000000000;
+    private static readonly Guid RequestId = Guid.Parse("d12f46a7-b934-4aa1-813f-40bbff445a68");
 
     [Fact]
     public void Same_pid_and_start_time_is_reported_as_still_present()
@@ -20,7 +22,7 @@ public sealed class WindowsProcessIdentityReadbackReaderTests
         var readback = Read(new(ProcessIdentityReadStatus.Running, StartTicks));
         Assert.Equal(ProcessIdentityReadbackState.Present, readback.State);
         Assert.Equal("same_identity_running", readback.Reason);
-        Assert.True(readback.IsValidFor(IncidentId, ProcessId, StartTicks, Sampled));
+        Assert.True(readback.IsValidFor(RequestId, HelperOperation.TerminateProcess, IncidentId, ProcessId, StartTicks, Sampled));
     }
 
     [Theory]
@@ -33,7 +35,7 @@ public sealed class WindowsProcessIdentityReadbackReaderTests
         var readback = Read(new(status, observedTicks));
         Assert.Equal(ProcessIdentityReadbackState.OriginalIdentityNotObserved, readback.State);
         Assert.Equal(reason, readback.Reason);
-        Assert.True(readback.IsValidFor(IncidentId, ProcessId, StartTicks, Sampled));
+        Assert.True(readback.IsValidFor(RequestId, HelperOperation.TerminateProcess, IncidentId, ProcessId, StartTicks, Sampled));
     }
 
     [Theory]
@@ -53,11 +55,23 @@ public sealed class WindowsProcessIdentityReadbackReaderTests
         var clock = new FixedTimeProvider(Completed);
         var source = new FakeSource(new(ProcessIdentityReadStatus.NotFound));
         var reader = new WindowsProcessIdentityReadbackReader(clock, source);
-        var lateAction = reader.Observe(IncidentId, ProcessId, StartTicks, Sampled);
-        var invalidTarget = reader.Observe(IncidentId, 3, StartTicks, Completed);
+        var lateAction = reader.Observe(RequestId, HelperOperation.TerminateProcess, IncidentId, ProcessId, StartTicks, Sampled);
+        var invalidTarget = reader.Observe(RequestId, HelperOperation.TerminateProcess, IncidentId, 3, StartTicks, Completed);
         Assert.Equal(ProcessIdentityReadbackState.Unknown, lateAction.State);
         Assert.Equal("sample_not_after_action", lateAction.Reason);
         Assert.Equal(ProcessIdentityReadbackState.Unknown, invalidTarget.State);
+        Assert.Equal(0, source.ReadCount);
+    }
+
+    [Fact]
+    public void Invalid_operation_correlation_never_reads_process_state()
+    {
+        var source = new FakeSource(new(ProcessIdentityReadStatus.NotFound));
+        var reader = new WindowsProcessIdentityReadbackReader(new FixedTimeProvider(Sampled), source);
+        var empty = reader.Observe(Guid.Empty, HelperOperation.TerminateProcess, IncidentId, ProcessId, StartTicks, Completed);
+        var wrongOperation = reader.Observe(RequestId, HelperOperation.RestartService, IncidentId, ProcessId, StartTicks, Completed);
+        Assert.Equal("invalid_operation_correlation", empty.Reason);
+        Assert.Equal("invalid_operation_correlation", wrongOperation.Reason);
         Assert.Equal(0, source.ReadCount);
     }
 
@@ -70,16 +84,16 @@ public sealed class WindowsProcessIdentityReadbackReaderTests
         var actionCompletedAtUtc = DateTimeOffset.UtcNow.AddTicks(-1);
 
         var readback = new WindowsProcessIdentityReadbackReader()
-            .Observe(IncidentId, processId, startTicks, actionCompletedAtUtc);
+            .Observe(RequestId, HelperOperation.TerminateProcess, IncidentId, processId, startTicks, actionCompletedAtUtc);
 
         Assert.Equal(ProcessIdentityReadbackState.Present, readback.State);
         Assert.Equal("same_identity_running", readback.Reason);
-        Assert.True(readback.IsValidFor(IncidentId, processId, startTicks, DateTimeOffset.UtcNow));
+        Assert.True(readback.IsValidFor(RequestId, HelperOperation.TerminateProcess, IncidentId, processId, startTicks, DateTimeOffset.UtcNow));
     }
 
     private static ProcessIdentityReadback Read(ProcessIdentityReadObservation observation)
         => new WindowsProcessIdentityReadbackReader(new FixedTimeProvider(Sampled), new FakeSource(observation))
-            .Observe(IncidentId, ProcessId, StartTicks, Completed);
+            .Observe(RequestId, HelperOperation.TerminateProcess, IncidentId, ProcessId, StartTicks, Completed);
 
     private sealed class FakeSource(ProcessIdentityReadObservation result) : IProcessIdentityReadbackSource
     {

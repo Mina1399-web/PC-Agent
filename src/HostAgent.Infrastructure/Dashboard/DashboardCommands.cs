@@ -7,7 +7,8 @@ namespace HostAgent.Infrastructure.Dashboard;
 
 public static class DashboardCommands
 {
-    public static string[] ProposalArguments(DashboardSnapshot snapshot,string incidentId,HelperOperation operation,string alias,int? pid=null,long? ticks=null)
+    public static string[] ProposalArguments(DashboardSnapshot snapshot,string incidentId,HelperOperation operation,string alias,
+        int? pid=null,long? ticks=null,Guid? requestId=null)
     {
         if(snapshot.Mode!="Confirmation"||snapshot.ReadOnly||snapshot.KillSwitch||!ViewFreshness.IsFresh(snapshot.GeneratedAtUtc,DateTimeOffset.UtcNow))
             throw new UnauthorizedAccessException("desktop_operation_disabled");
@@ -19,12 +20,18 @@ public static class DashboardCommands
         {
             if(pid is not >0||ticks is not >0||ticks>DateTimeOffset.MaxValue.UtcTicks)throw new InvalidDataException("desktop_process_identity_required");
             args.Add(pid.Value.ToString(CultureInfo.InvariantCulture));args.Add(ticks.Value.ToString(CultureInfo.InvariantCulture));
+            if(requestId is { } requestGuid)
+            {
+                if(requestGuid==Guid.Empty)throw new InvalidDataException("desktop_request_id_required");
+                args.Add(requestGuid.ToString("D"));
+            }
         }
-        else if(pid is not null||ticks is not null)throw new InvalidDataException("desktop_operation_invalid");
+        else if(pid is not null||ticks is not null||requestId is not null)throw new InvalidDataException("desktop_operation_invalid");
         return args.ToArray();
     }
-    public static Process? Propose(DashboardSnapshot snapshot,string incidentId,HelperOperation operation,string alias,int? pid=null,long? ticks=null)
-        =>LaunchCli(ProposalArguments(snapshot,incidentId,operation,alias,pid,ticks));
+    public static Process? Propose(DashboardSnapshot snapshot,string incidentId,HelperOperation operation,string alias,
+        int? pid=null,long? ticks=null,Guid? requestId=null)
+        =>LaunchCli(ProposalArguments(snapshot,incidentId,operation,alias,pid,ticks,requestId));
     public static Process? BlockRepairs()=>LaunchCli(["kill-switch","on"]);
     public static bool CanReviewServiceRecovery(DashboardSnapshot snapshot,ViewIncident incident,DateTimeOffset now)
         =>snapshot.Mode=="Confirmation"&&!snapshot.ReadOnly&&!snapshot.KillSwitch

@@ -34,7 +34,8 @@ public static class AdminProtocol
                         throw new InvalidDataException();
                     break;
                 case "propose":
-                    HelperProtocol.Exact(body,"incidentId","operation","parameters");
+                    if(body.TryGetProperty("requestId",out _))HelperProtocol.Exact(body,"requestId","incidentId","operation","parameters");
+                    else HelperProtocol.Exact(body,"incidentId","operation","parameters");
                     _=Proposal(body,"validation",80,["validation"]);break;
                 case "execute":
                     _=Execution(body);break;
@@ -59,9 +60,15 @@ public static class AdminProtocol
         _=Parse(bytes);return bytes;
     }
     public static HelperOperationRequest Proposal(JsonElement body,string diagnosis,int confidence,string[] evidence)
-        =>HelperProtocol.ParseRequest(JsonSerializer.SerializeToUtf8Bytes(new{version=1,requestId=Guid.NewGuid(),
+    {
+        var operationText=body.GetProperty("operation").GetString();
+        var requestId=body.TryGetProperty("requestId",out var idElement)?idElement.GetGuid():Guid.NewGuid();
+        if(requestId==Guid.Empty || (body.TryGetProperty("requestId",out _) && operationText!="TerminateProcess"))
+            throw new InvalidDataException("invalid_request_correlation");
+        return HelperProtocol.ParseRequest(JsonSerializer.SerializeToUtf8Bytes(new{version=1,requestId,
             incidentId=body.GetProperty("incidentId"),diagnosisId=diagnosis,confidence,evidenceReferences=evidence,
             operation=body.GetProperty("operation"),parameters=body.GetProperty("parameters"),approvalId=(Guid?)null}));
+    }
     public static (HelperOperationRequest Request,OperationApproval Approval) Execution(JsonElement body)
     {
         HelperProtocol.Exact(body,"request","approval");

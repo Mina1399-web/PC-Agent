@@ -9,6 +9,7 @@ internal static class ProcessIdentityReadbackText
 {
     internal static ProcessIdentityReadback? ObserveAfterConfirmedTermination(
         bool actionConfirmed,
+        Guid requestId,
         HelperOperation operation,
         string incidentId,
         int? processId,
@@ -16,23 +17,25 @@ internal static class ProcessIdentityReadbackText
         DateTimeOffset actionCompletedAtUtc,
         IProcessIdentityReadbackReader reader)
     {
-        if (!actionConfirmed || operation != HelperOperation.TerminateProcess
+        if (!actionConfirmed || requestId == Guid.Empty || operation != HelperOperation.TerminateProcess
             || processId is not { } pid || startTimeUtcTicks is not { } startTicks)
             return null;
 
-        try { return reader.Observe(incidentId, pid, startTicks, actionCompletedAtUtc); }
+        try { return reader.Observe(requestId, operation, incidentId, pid, startTicks, actionCompletedAtUtc); }
         catch { return null; }
     }
 
     internal static string Describe(
         ProcessIdentityReadback? readback,
+        Guid requestId,
+        HelperOperation operation,
         string incidentId,
         int processId,
         long startTimeUtcTicks,
         DateTimeOffset nowUtc,
         DesktopLocalization localization)
     {
-        if (readback is null || !readback.IsValidFor(incidentId, processId, startTimeUtcTicks, nowUtc))
+        if (readback is null || !readback.IsValidFor(requestId, operation, incidentId, processId, startTimeUtcTicks, nowUtc))
             return localization.Text("ProcessIdentityReadbackUnavailable");
 
         return readback.State switch
