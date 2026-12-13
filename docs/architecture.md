@@ -15,3 +15,21 @@ RemediationCoordinator accepts only a typed proposal associated with a durable, 
 HostAgent.Helper remains SYSTEM-only with the Task 3 closed protocol, independent allowlist/policy/approval journal, ACL/token checks, rate/cooldown/restart limits and uncertainty blocking. Task 4 changes its hosting, not its operations or authorization. The helper listener backs off; five consecutive listener failures request nonzero process termination for SCM recovery. Normal cancellation does not request failure recovery.
 
 See [configuration](operations/configuration.md), [storage](operations/storage.md), [recovery](operations/recovery.md), [security assumptions](security/assumptions.md) and [executed Task 4 evidence](verification/task-4.md).
+
+## Current architecture snapshot — HostAgent 1.2.20, 2026-12-13
+
+This dated snapshot supersedes conflicting statements above that the product has no interactive dashboard or manual administration; those describe the original V1 baseline. Exact current main at the snapshot is `9b357540ff57c8dba3198680151b5078d7d644b0`, tree `1e62ad234d93585da831633f2803e81e171a8e37`.
+
+The Orbit dashboard and local read-only pipe are implemented. Desktop navigation exposes diagnostic areas and existing typed manual operations. The only privileged Helper operations are still `StartService`, `StopService`, `RestartService` and `TerminateProcess`; UI visibility does not grant rights, and Service/Helper continue to revalidate identity, policy, allowlists and approval. The service-recovery path is being extended to carry one caller RequestId through the already-approved `StartService` proposal and bind its transient readback; this correlation does not change action authority or resolve an incident by itself.
+
+Read-only inventory of applications, startup, hardware, disks, network and security is not an edit capability. General file/application/startup/network/system-component mutation, generic command execution and unattended repair are not implemented approved contracts. Add those individually with target pinning, least privilege, exact approval, durable audit, cancellation/indeterminate semantics, recovery and independent post-action verification. The 1.2.20 product specification is the current direction; implementation completeness must be demonstrated by source and physical acceptance, not inferred from requested scope.
+
+Operating-mode and policy generation changes remain gated by ADR `hostagent-6hb.13` controlling technical proposal rev7 and accepted status/source-binding amendments. Owner acceptance of LocalSystem Helper as TCB is recorded, but implementation is still blocked on journal durability, cross-process lock through OS API acceptance, generated MSI sequence and rollback compatibility, Helper identity/ACL/write-path proof, and DEV-VM fault/recovery tests. This snapshot authorizes none of those mutations.
+
+## Current-state amendment — 2026-12-13, exact main c8be3920
+
+Current main is `c8be3920e79bf8feabfa88f013fa487e65007c2`, tree `f659f03cf33255c719b0f77f709dca5abe2666ed`; this supersedes the earlier 9b snapshot above. The bounded `.9` service recovery RequestId propagation is now integrated. It correlates the Desktop-initiated existing StartService approval and transient readback, but the service-side DTO is not verified against a durable Helper journal. It is not durable action proof and does not resolve an incident.
+
+The Helper operation set and permission boundary remain unchanged: StartService, StopService, RestartService and TerminateProcess only. Exact approval, policy, identity, allowlist and Windows access checks remain authoritative. Other process/application/startup/file/network/system-component mutations are not thereby implemented. Mode/policy authority remains subject to 6hb.13 implementation gates; rev7 remains the technical proposal and later revisions only adjust source binding/status.
+
+PR #97 passed exact-head Windows and CodeQL and was merged; post-merge runs were still in progress at the recorded checkpoint. No 1.2.20 package, install or physical acceptance is claimed here.
