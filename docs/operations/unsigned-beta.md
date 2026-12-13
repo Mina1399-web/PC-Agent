@@ -14,7 +14,7 @@ Do not install on a work-managed device or a machine whose owner has not approve
 2. Download both the package archive and its external receipt. Compare the archive SHA-256 with `zipSha256` in the receipt and compare the receipt SHA-256 with the value on the release page. Check that the receipt's version, source commit/tree, workflow run and manifest hash match the release page.
 3. Before extracting, read this guide, `privacy.md`, the release notes and the bundled `README-FIRST.txt`. Do not use a 1.2.19 installer or a generic review/CI artifact as a substitute.
 4. After hash verification and disclosure review, an administrator may install the exact extracted `HostAgent.msi` by running `msiexec.exe /i "<verified-folder>\HostAgent.msi" HOSTAGENT_INSTALL_ACK=YES /norestart`. Replace the placeholder only with the folder containing the verified MSI. Windows should show its ordinary authorization/UAC prompt. This acknowledgement records that you read the disclosure; it does not grant rights. If Windows blocks the installer or shows a warning you do not understand, cancel and report it; never bypass the block.
-5. Start HostAgent and confirm the displayed product version and beta status. Keep the existing supported rollback package available. Follow the official release page's exact rollback instructions if you need to return to the prior version.
+5. Confirm the official release page and installer identity say **1.2.20 beta — unsigned pre-release**. HostAgent itself may show only version `1.2.20`; that version string alone does not establish beta provenance. Keep the supported rollback package available. Follow the official release page's exact rollback instructions if you need to return to the prior version.
 
 ## Safe volunteer test
 

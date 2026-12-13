@@ -169,6 +169,8 @@ The beta installer remains per-machine and uses normal Windows Installer/UAC aut
 
 The beta must also have a plain-language tester guide, a bounded feedback form, rollback instructions, an explicit pre-release/unsigned label, and clear separation between observed test evidence and untested capabilities. Beta publication is gated by the exact candidate's applicable QA, Critical, Windows CI, CodeQL, package integrity and DEV VM risk results. Preparing documentation does not mean a beta is built or released.
 
+GitHub Actions artifacts for this public repository are downloadable by repository readers. The package workflow therefore requires the protected `unsigned-beta-artifact` environment, a required owner reviewer, a `main`-only deployment branch policy, and administrator bypass disabled; an exact-source preflight checks the live settings and stops when the protection cannot be verified.
+
 ## 1.2.20 implementation note — Startup inventory (2026-12-13)
 
 On main `21bd6c40c48a51b9f60204cd46d48058a957e102` / tree `73da30cae654c6ed08501b55a50ec0736a27b183`, the Startup inventory offers a user-initiated handoff to the Windows Startup Apps Settings page. Opening or refreshing HostAgent does not launch Settings or change startup state. The inventory is still read-only: HostAgent does not yet enable, disable, create, or remove startup entries. Any later mutation must use a reviewed typed operation with exact target, Windows authorization, audit, recovery and independent state readback; it must not be inferred from this handoff.

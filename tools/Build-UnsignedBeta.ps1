@@ -60,15 +60,18 @@ try {
     foreach ($name in @('privacy.md', 'unsigned-beta.md')) {
         Copy-Item -LiteralPath (Join-Path $source ('docs/operations/' + $name)) -Destination (Join-Path $betaDocs 'operations')
     }
-    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $source 'docs/legal') -File | Sort-Object Name) {
-        if ($file.Name -match '^(dependency-inventory-.*\.json|wix-source-.*\.zip)$') { continue }
-        Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $betaDocs 'legal')
+    $legalFiles = @('wix-5.0.2-LICENSE.txt','windowsdesktop-runtime-10.0.12-LICENSE.txt','sqlitepclraw-2.1.12-LICENSE.txt','efcore-10.0.12-LICENSE.txt','dotnet-runtime-10.0.12-THIRD-PARTY-NOTICES.txt','dotnet-runtime-10.0.12-LICENSE.txt','distribution-components-2026-10-25.md','dependencies.md')
+    foreach ($name in $legalFiles) {
+        $legalSource = Join-Path $source ('docs/legal/' + $name)
+        if (-not (Test-Path -LiteralPath $legalSource -PathType Leaf)) { throw 'beta_legal_notice_missing' }
+        Copy-Item -LiteralPath $legalSource -Destination (Join-Path $betaDocs 'legal')
     }
     $sourceArchiveName = 'wix-source-' + $pins.WixSourceCommit + '.zip'
     Copy-Item -LiteralPath $WixSourceArchive -Destination (Join-Path $betaDocs ('legal/' + $sourceArchiveName))
 
     $stage = 'dependency_inventory'
-    $inventory = & (Join-Path $PSScriptRoot 'New-SigningDependencyInventory.ps1') -SourcePath $source -SourceCommit $commit -PackagePath $output -OutputPath (Join-Path $output 'docs/legal/dependency-inventory-2026-10-25.json')
+    $inventoryName = 'dependency-inventory-' + $commit.Substring(0,12) + '.json'
+    $inventory = & (Join-Path $PSScriptRoot 'New-SigningDependencyInventory.ps1') -SourcePath $source -SourceCommit $commit -PackagePath $output -OutputPath (Join-Path $output ('docs/legal/' + $inventoryName))
     if ($inventory.status -cne 'written') { throw 'beta_inventory_failed' }
 
     $stage = 'custom_action'
@@ -84,6 +87,7 @@ try {
 
     $null = New-Item -ItemType Directory -Path (Join-Path $output 'tools')
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Test-UnsignedBeta.ps1') -Destination (Join-Path $output 'tools/Test-UnsignedBeta.ps1')
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'UnsignedBetaValidation.psm1') -Destination (Join-Path $output 'tools/UnsignedBetaValidation.psm1')
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Test-Installer.ps1') -Destination (Join-Path $output 'tools/Test-Installer.ps1')
     $readme = @"
 Host Agent 1.2.20 beta — UNSIGNED PRE-RELEASE

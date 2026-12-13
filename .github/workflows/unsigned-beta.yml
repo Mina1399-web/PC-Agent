@@ -4,12 +4,15 @@ on:
 permissions:
   contents: read
   checks: read
+  actions: read
 concurrency:
   group: unsigned-beta-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   package:
     if: github.ref == 'refs/heads/main'
+    environment:
+      name: unsigned-beta-artifact
     runs-on: windows-2025
     timeout-minutes: 30
     env:
@@ -32,7 +35,7 @@ jobs:
       - name: Unsigned beta safety regression checks
         shell: pwsh
         run: |
-          foreach ($test in @('Test-UnsignedBetaGuards.ps1','Test-InstallerSource.ps1')) {
+          foreach ($test in @('Test-UnsignedBetaValidation.ps1','Test-UnsignedBetaGuards.ps1','Test-InstallerSource.ps1')) {
             & (Join-Path $PSHOME 'pwsh.exe') -NoProfile -NonInteractive -File (Join-Path './tools/tests' $test)
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
