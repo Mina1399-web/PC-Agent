@@ -58,6 +58,7 @@ public partial class MainWindow:Window
     private DashboardSnapshot? _renderedView;
     private ViewDefenderStatus? _defenderStatus;
     private ViewFirewallPosture? _firewallPosture;
+    private ViewSecureBootStatus? _secureBootStatus;
     private string _renderedState="disconnected";
     private string T(string source, params object?[] args) => Localization.Text(source, args);
     private LocalizedMessages Messages => new(Localization);
@@ -232,7 +233,8 @@ public partial class MainWindow:Window
         RefreshButton.IsEnabled=false;
         _defenderStatus=null;
         _firewallPosture=null;
-        SubsystemView.SetSecuritySources(null, null);
+        _secureBootStatus=null;
+        SubsystemView.SetSecuritySources(null, null, null);
         RenderDefenderStatus();
         RenderFirewallPosture();
         try
@@ -248,7 +250,8 @@ public partial class MainWindow:Window
                 RenderDefenderStatus();
                 _firewallPosture=await _controller.ReadAsync<ViewFirewallPosture>("firewall-posture",new{},_closing.Token);
                 RenderFirewallPosture();
-                SubsystemView.SetSecuritySources(_defenderStatus, _firewallPosture);
+                _secureBootStatus=await _controller.ReadAsync<ViewSecureBootStatus>("secure-boot-status",new{},_closing.Token);
+                SubsystemView.SetSecuritySources(_defenderStatus, _firewallPosture, _secureBootStatus);
                 _cpuHistory=await _controller.ReadAsync<ViewMetric[]>("history",new{metric="cpu"},_closing.Token)??[];
                 var memoryHistory=await _controller.ReadAsync<ViewMetric[]>("history",new{metric="memory"},_closing.Token);
                 _memoryHistoryLoaded=memoryHistory is not null;

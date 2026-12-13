@@ -2190,9 +2190,21 @@ Quarantine folder: {1}</value></data>
   <data name="OrbitSecurityScope" xml:space="preserve"><value>Microsoft Defender and local firewall settings are shown separately. This is not an overall security rating; effective firewall policy is not assessed.</value></data>
   <data name="OrbitSecurityDefenderHeading" xml:space="preserve"><value>Microsoft Defender</value></data>
   <data name="OrbitSecurityFirewallHeading" xml:space="preserve"><value>Windows Firewall · local settings</value></data>
+  <data name="OrbitSecuritySecureBootHeading" xml:space="preserve"><value>Secure Boot · protection during startup</value></data>
+  <data name="SecureBootEvidenceUnavailable" xml:space="preserve"><value>No Secure Boot reading is available yet.</value></data>
   <data name="OrbitSecurityTechnicalDetails" xml:space="preserve"><value>Technical source details</value></data>
   <data name="OrbitSecuritySampledAt" xml:space="preserve"><value>Measured {0}</value></data>
-  <data name="OrbitSecuritySourceLimits" xml:space="preserve"><value>Shows Defender and local firewall settings as separate sources; it does not rate overall security or effective firewall policy.</value></data>
+  <data name="OrbitSecuritySourceLimits" xml:space="preserve"><value>Shows separate cached observations from Defender, local firewall settings and Windows Secure Boot; these do not rate overall PC security or effective firewall policy, and Host Agent never changes firmware.</value></data>
+  <data name="SecureBootStatusEnabled" xml:space="preserve"><value>Windows reports that Secure Boot is on.</value></data>
+  <data name="SecureBootStatusDisabled" xml:space="preserve"><value>This device supports Secure Boot, but Windows reports that it is turned off.</value></data>
+  <data name="SecureBootStatusNotSupported" xml:space="preserve"><value>Windows reports that this device does not support Secure Boot.</value></data>
+  <data name="SecureBootStatusUnknown" xml:space="preserve"><value>Windows could not confirm the Secure Boot state.</value></data>
+  <data name="SecureBootStatusUnavailable" xml:space="preserve"><value>Secure Boot status is not available.</value></data>
+  <data name="SecureBootStatusStale" xml:space="preserve"><value>The last Secure Boot reading is out of date.</value></data>
+  <data name="SecureBootStatusAccessDenied" xml:space="preserve"><value>Windows denied access to the Secure Boot status.</value></data>
+  <data name="SecureBootEvidenceBooleanTrue" xml:space="preserve"><value>Yes</value></data>
+  <data name="SecureBootEvidenceBooleanFalse" xml:space="preserve"><value>No</value></data>
+  <data name="SecureBootEvidenceBooleanUnknown" xml:space="preserve"><value>Unknown</value></data>
   <data name="OrbitSecurityUnknown" xml:space="preserve"><value>Status is not known</value></data>
   <data name="NetDetailQueryCompleted" xml:space="preserve"><value>Saved data read at {0} (local time).</value></data>
   <data name="NetDetailSampleTime" xml:space="preserve"><value>Source sample: {0} · {1}.</value></data>

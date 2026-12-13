@@ -2187,9 +2187,21 @@ Složka karantény: {1}</value></data>
   <data name="OrbitSecurityScope" xml:space="preserve"><value>Microsoft Defender a místní nastavení brány firewall jsou zobrazena odděleně. Nejde o celkové hodnocení zabezpečení a účinná zásada brány firewall se zde neověřuje.</value></data>
   <data name="OrbitSecurityDefenderHeading" xml:space="preserve"><value>Microsoft Defender</value></data>
   <data name="OrbitSecurityFirewallHeading" xml:space="preserve"><value>Brána firewall Windows · místní nastavení</value></data>
+  <data name="OrbitSecuritySecureBootHeading" xml:space="preserve"><value>Zabezpečené spouštění · ochrana při startu</value></data>
+  <data name="SecureBootEvidenceUnavailable" xml:space="preserve"><value>Údaj o zabezpečeném spouštění zatím není k dispozici.</value></data>
   <data name="OrbitSecurityTechnicalDetails" xml:space="preserve"><value>Technické podrobnosti zdrojů</value></data>
   <data name="OrbitSecuritySampledAt" xml:space="preserve"><value>Měřeno {0}</value></data>
-  <data name="OrbitSecuritySourceLimits" xml:space="preserve"><value>Zobrazuje oddělené údaje Microsoft Defenderu a místního nastavení brány firewall; nehodnotí celkové zabezpečení ani účinnou zásadu brány firewall.</value></data>
+  <data name="OrbitSecuritySourceLimits" xml:space="preserve"><value>Zobrazuje oddělená uložená zjištění Defenderu, místního nastavení brány firewall a zabezpečeného spouštění Windows; nehodnotí celkové zabezpečení počítače ani účinnou zásadu brány firewall a firmware nikdy nemění.</value></data>
+  <data name="SecureBootStatusEnabled" xml:space="preserve"><value>Windows hlásí, že je zabezpečené spouštění zapnuté.</value></data>
+  <data name="SecureBootStatusDisabled" xml:space="preserve"><value>Počítač zabezpečené spouštění podporuje, ale Windows hlásí, že je vypnuté.</value></data>
+  <data name="SecureBootStatusNotSupported" xml:space="preserve"><value>Windows hlásí, že toto zařízení zabezpečené spouštění nepodporuje.</value></data>
+  <data name="SecureBootStatusUnknown" xml:space="preserve"><value>Windows nedokázal stav zabezpečeného spouštění potvrdit.</value></data>
+  <data name="SecureBootStatusUnavailable" xml:space="preserve"><value>Stav zabezpečeného spouštění není dostupný.</value></data>
+  <data name="SecureBootStatusStale" xml:space="preserve"><value>Poslední údaj o zabezpečeném spouštění je zastaralý.</value></data>
+  <data name="SecureBootStatusAccessDenied" xml:space="preserve"><value>Windows odepřel přístup ke stavu zabezpečeného spouštění.</value></data>
+  <data name="SecureBootEvidenceBooleanTrue" xml:space="preserve"><value>Ano</value></data>
+  <data name="SecureBootEvidenceBooleanFalse" xml:space="preserve"><value>Ne</value></data>
+  <data name="SecureBootEvidenceBooleanUnknown" xml:space="preserve"><value>Není známo</value></data>
   <data name="OrbitSecurityUnknown" xml:space="preserve"><value>Stav není znám</value></data>
   <data name="NetDetailQueryCompleted" xml:space="preserve"><value>Uložená data načtena: {0} (místní čas).</value></data>
   <data name="NetDetailSampleTime" xml:space="preserve"><value>Vzorek zdroje: {0} · {1}.</value></data>

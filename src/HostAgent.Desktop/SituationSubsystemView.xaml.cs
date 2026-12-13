@@ -9,6 +9,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using HostAgent.Core.Dashboard;
+using HostAgent.Core.Models.Security;
 
 namespace HostAgent.Desktop;
 
@@ -29,6 +30,7 @@ public partial class SituationSubsystemView : UserControl
     private DashboardSnapshot? _snapshot;
     private ViewDefenderStatus? _defenderStatus;
     private ViewFirewallPosture? _firewallPosture;
+    private ViewSecureBootStatus? _secureBootStatus;
     private DesktopLocalization? _localization;
     private DateTimeOffset _now;
     private bool _syncingChoices;
@@ -173,10 +175,12 @@ public partial class SituationSubsystemView : UserControl
         if (snapshotChanged && _selected == Subsystem.Network) RequestNetworkDiagnostics();
     }
 
-    internal void SetSecuritySources(ViewDefenderStatus? defender, ViewFirewallPosture? firewall)
+    internal void SetSecuritySources(ViewDefenderStatus? defender, ViewFirewallPosture? firewall,
+        ViewSecureBootStatus? secureBoot = null)
     {
         _defenderStatus = defender;
         _firewallPosture = firewall;
+        _secureBootStatus = secureBoot;
         if (_localization is not { } loc) return;
         var help = loc.Text("OrbitSecuritySourceLimits");
         var status = loc.Text(AvailabilityKey(Subsystem.Security, loc));
@@ -400,7 +404,8 @@ public partial class SituationSubsystemView : UserControl
         {
             Subsystem.Processes => ReadProcesses(loc).Value is not null || ReadServices(loc).Value is not null,
             Subsystem.Security => DefenderOrbitState(_defenderStatus, _now) is "active" or "passive" or "disabled" or "partial"
-                || FirewallOrbitState(_firewallPosture, _now) is "available" or "partial",
+                || FirewallOrbitState(_firewallPosture, _now) is "available" or "partial"
+                || SecureBootOrbitState(_secureBootStatus, _now) is "enabled" or "disabled" or "unsupported",
             _ => ReadArea(id, loc).Value is not null
         };
 
@@ -1360,9 +1365,10 @@ public partial class SituationSubsystemView : UserControl
             var states = new[]
             {
                 DefenderOrbitState(_defenderStatus, _now),
-                FirewallOrbitState(_firewallPosture, _now)
+                FirewallOrbitState(_firewallPosture, _now),
+                SecureBootOrbitState(_secureBootStatus, _now)
             };
-            if (states.Any(state => state is "active" or "passive" or "disabled" or "available" or "partial"))
+            if (states.Any(state => state is "active" or "passive" or "disabled" or "available" or "partial" or "enabled" or "unsupported"))
                 return "DataTrustPartial";
             if (states.Any(state => state == "stale")) return "DataTrustStale";
             if (states.Any(state => state == "access_denied")) return "DataTrustAccessDenied";
@@ -1390,6 +1396,20 @@ public partial class SituationSubsystemView : UserControl
             : loc.Text("DefenderEvidenceMeta", defender.Source,
                 defender.ObservedAtUtc?.ToLocalTime().ToString("G", loc.Culture) ?? loc.Text("DataTrustNoTime"),
                 defender.Reason is null ? "" : loc.Text("DefenderStatusReason", loc.Text(DefenderOrbitReasonKey(defender.Reason))));
+
+        var secureBoot = _secureBootStatus;
+        var secureBootState = SecureBootOrbitState(secureBoot, now);
+        OrbitSecuritySecureBootStatusText.Text = FormatSecuritySourceStatus(loc,
+            SecureBootOrbitStatusKey(secureBootState), secureBoot?.ObservedAtUtc, secureBoot?.Reason,
+            SecureBootOrbitReasonKey, now);
+        OrbitSecuritySecureBootDetailsText.Text = secureBoot is null
+            ? loc.Text("SecureBootEvidenceUnavailable")
+            : loc.Text("SecureBootEvidenceTechnicalValues", secureBoot.Source,
+                loc.Text(SecureBootEvidenceStateKey(secureBoot.State)),
+                loc.Text(SecureBootOrbitReasonKey(secureBoot.Reason ?? "none")),
+                loc.Text(SecureBootEvidenceBooleanKey(secureBoot.Enabled)),
+                loc.Text(SecureBootEvidenceBooleanKey(secureBoot.Capable)),
+                secureBoot.ObservedAtUtc?.ToLocalTime().ToString("G", loc.Culture) ?? loc.Text("DataTrustNoTime"));
 
         var firewall = _firewallPosture;
         var firewallState = FirewallOrbitState(firewall, now);
@@ -1437,6 +1457,24 @@ public partial class SituationSubsystemView : UserControl
         return posture.State is "available" or "partial" ? posture.State : "unavailable";
     }
 
+    private static string SecureBootOrbitState(ViewSecureBootStatus? status, DateTimeOffset now)
+    {
+        if (status is null) return "unavailable";
+        if (status.State == "stale") return "stale";
+        if (status.ObservedAtUtc is { } observed && (observed > now || now - observed > SecureBootStatusEvidence.MaximumAge))
+            return "stale";
+        if (status.State == "access_denied" || status.Reason == "access_denied") return "access_denied";
+        if (status.State == "unknown") return "unknown";
+        if (status.Source != SecureBootStatusEvidence.RegistrySource) return "unknown";
+        if (status.ObservedAtUtc is null) return "unavailable";
+        if (status.State != "available") return "unavailable";
+        if (status.Reason is not null) return "unknown";
+        if (status.Capable == true && status.Enabled == true) return "enabled";
+        if (status.Capable == true && status.Enabled == false) return "disabled";
+        if (status.Capable == false && status.Enabled != true) return "unsupported";
+        return "unknown";
+    }
+
     private string FormatSecuritySourceStatus(DesktopLocalization loc, string statusKey,
         DateTimeOffset? observedAtUtc, string? reason, Func<string, string> reasonKey, DateTimeOffset now)
     {
@@ -1467,6 +1505,42 @@ public partial class SituationSubsystemView : UserControl
         "stale" => "FirewallStatusStale",
         "unknown" => "FirewallStatusUnknown",
         _ => "FirewallStatusUnavailable"
+    };
+
+    private static string SecureBootOrbitStatusKey(string state) => state switch
+    {
+        "enabled" => "SecureBootStatusEnabled",
+        "disabled" => "SecureBootStatusDisabled",
+        "unsupported" => "SecureBootStatusNotSupported",
+        "access_denied" => "SecureBootStatusAccessDenied",
+        "stale" => "SecureBootStatusStale",
+        "unknown" => "SecureBootStatusUnknown",
+        _ => "SecureBootStatusUnavailable"
+    };
+
+    private static string SecureBootEvidenceStateKey(string state) => state switch
+    {
+        "available" => "SecureBootEvidenceStateAvailable",
+        "stale" => "SecureBootEvidenceStateStale",
+        "access_denied" => "SecureBootEvidenceStateAccessDenied",
+        _ => "SecureBootEvidenceStateUnavailable"
+    };
+
+    private static string SecureBootEvidenceBooleanKey(bool? value) => value switch
+    {
+        true => "SecureBootEvidenceBooleanTrue",
+        false => "SecureBootEvidenceBooleanFalse",
+        _ => "SecureBootEvidenceBooleanUnknown"
+    };
+
+    private static string SecureBootOrbitReasonKey(string reason) => reason switch
+    {
+        "none" => "SecureBootEvidenceReasonNone",
+        "waiting_for_sample" => "SecureBootEvidenceReasonWaiting",
+        "sample_expired" => "SecureBootEvidenceReasonExpired",
+        "invalid_sample" => "SecureBootEvidenceReasonInvalid",
+        "access_denied" => "SecureBootEvidenceReasonDenied",
+        _ => "SecureBootEvidenceReasonUnavailable"
     };
 
     private static string DefenderOrbitReasonKey(string reason) => reason switch
