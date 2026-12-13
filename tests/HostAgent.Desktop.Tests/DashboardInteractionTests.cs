@@ -763,6 +763,8 @@ public sealed class DashboardInteractionTests
 
         var button = Assert.IsType<Button>(window.FindName("HardwareInventoryRead"));
         var output = Assert.IsType<TextBox>(window.FindName("HardwareInventoryText"));
+        var historyExpander = Assert.IsType<Expander>(window.FindName("HardwareInventoryHistoryExpander"));
+        var historyOutput = Assert.IsType<TextBox>(window.FindName("HardwareInventoryHistoryText"));
         Assert.True(button.IsVisible);
         Assert.Empty(view.HardwareInventoryRequests);
         var now = DateTimeOffset.UtcNow;
@@ -805,6 +807,18 @@ public sealed class DashboardInteractionTests
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         PumpUntil(() => output.Text.Contains("Fixture GPU software", StringComparison.Ordinal));
         Assert.Equal(new[] { "cpu", "topology", "board", "bios", "firmware", "memory", "gpu" }, view.HardwareInventoryRequests);
+        Assert.Equal(window.Localization.Text("HardwareInventoryCurrentSnapshot"),
+            ((TextBlock)window.FindName("HardwareInventoryCurrentHeading")).Text);
+        Assert.False(output.Text.Contains("Earlier BIOS", StringComparison.Ordinal));
+        Assert.True(historyExpander.IsVisible);
+        Assert.False(historyExpander.IsExpanded);
+        Assert.True(historyExpander.Focusable);
+        Assert.True(historyExpander.IsTabStop);
+        Assert.Contains("Earlier BIOS", historyOutput.Text);
+        Assert.Contains("Win32_BIOS", historyOutput.Text);
+        Assert.Contains(now.AddHours(-3).ToLocalTime().ToString("d", window.Localization.Culture), historyOutput.Text);
+        Assert.Contains(window.Localization.Text("HardwareInventoryPriorOmitted", 1), historyOutput.Text);
+        Assert.Equal(window.Localization.Text("HardwareInventoryHistoryHeader", 2), historyExpander.Header);
         Assert.Contains("Fixture GPU PCI", output.Text);
         Assert.Contains("Win32_VideoController", output.Text);
         Assert.DoesNotContain(rawGpuId, output.Text);
@@ -812,9 +826,6 @@ public sealed class DashboardInteractionTests
         Assert.DoesNotContain("Invalid current BIOS", output.Text);
         Assert.Contains("UEFI", output.Text);
         Assert.Contains("Win32_PhysicalMemory", output.Text);
-        Assert.True(output.Text.IndexOf("Earlier BIOS", StringComparison.Ordinal)
-            > output.Text.IndexOf(window.Localization.Text("HardwareInventoryPrior"), StringComparison.Ordinal));
-
         var original = output.Foreground;
         foreach (var dark in new[] { false, true })
         {
@@ -830,7 +841,7 @@ public sealed class DashboardInteractionTests
                 Assert.Equal(window.Localization.Text("HardwareInventoryRead"), buttonPeer.GetName());
                 var outputPeer = FindPublishedPeer(root, output);
                 Assert.NotNull(outputPeer);
-                Assert.Equal(window.Localization.Text("HardwareInventoryTitle"), outputPeer.GetName());
+                Assert.Equal(window.Localization.Text("HardwareInventoryCurrentSnapshot"), outputPeer.GetName());
                 var provider = Assert.IsAssignableFrom<System.Windows.Automation.Provider.IValueProvider>(
                     outputPeer.GetPattern(System.Windows.Automation.Peers.PatternInterface.Value));
                 Assert.True(provider.IsReadOnly);
@@ -839,13 +850,48 @@ public sealed class DashboardInteractionTests
                 Assert.Contains(window.Localization.Text("DataTrustUnavailable"), provider.Value);
                 Assert.Contains(window.Localization.Text("DataTrustAccessDenied"), provider.Value);
                 Assert.Contains(window.Localization.Text("HardwareInventoryGiB", 8), provider.Value);
-                Assert.Contains(window.Localization.Text("HardwareInventoryPriorOmitted", 1), provider.Value);
                 Assert.Contains(window.Localization.Text("HardwareInventoryGpuPhysicalUnknown"), provider.Value);
                 Assert.Contains(window.Localization.Text("HardwareInventoryGpuPci"), provider.Value);
                 Assert.Contains(window.Localization.Text("HardwareInventoryGpuSoftware"), provider.Value);
+                Assert.DoesNotContain("Earlier BIOS", provider.Value);
+                Assert.Equal(window.Localization.Text("HardwareInventoryHistoryHeader", 2), historyExpander.Header);
+                Assert.Equal(window.Localization.Text("HardwareInventoryHistoryHeader", 2),
+                    System.Windows.Automation.AutomationProperties.GetName(historyExpander));
+                var historyPeer = FindPublishedPeer(root, historyExpander);
+                Assert.NotNull(historyPeer);
+                Assert.True(historyPeer.IsKeyboardFocusable());
+                historyExpander.IsExpanded = true;
+                window.UpdateLayout();
+                var historyOutputPeer = FindPublishedPeer(root, historyOutput);
+                Assert.NotNull(historyOutputPeer);
+                Assert.Equal(window.Localization.Text("HardwareInventoryHistoryDetails"), historyOutputPeer.GetName());
+                var historyProvider = Assert.IsAssignableFrom<System.Windows.Automation.Provider.IValueProvider>(
+                    historyOutputPeer.GetPattern(System.Windows.Automation.Peers.PatternInterface.Value));
+                Assert.True(historyProvider.IsReadOnly);
+                Assert.Contains("Earlier BIOS", historyProvider.Value);
+                Assert.Contains("Win32_BIOS", historyProvider.Value);
+                Assert.Contains(window.Localization.Text("HardwareInventoryPriorOmitted", 1), historyProvider.Value);
+                historyExpander.IsExpanded = false;
+                window.UpdateLayout();
             }
             if (dark) Assert.NotSame(original, output.Foreground);
         }
+
+        window.Localization.SelectLanguage("cs-CZ");
+        var staleAt = now.AddHours(-3);
+        var staleEvidence = new InventoryEvidence(HardwareInventorySources.ForCategory("cpu")!, staleAt, "available", null);
+        var staleCpu = new HardwareInventoryCategory("cpu", staleEvidence,
+            [new InventoryItem(null, staleEvidence, staleEvidence,
+                [new InventoryField("name", "Fixture CPU", null, staleEvidence)])], []);
+        view.HardwareInventoryReply = category => category == "cpu" ? staleCpu : Reply(category);
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        PumpUntil(() => output.Text.Contains(window.Localization.Text("DataTrustStale"), StringComparison.Ordinal)
+            && window.Localization.Text("HardwareInventoryHistoryHeader", 3).Equals(historyExpander.Header));
+        Assert.DoesNotContain("Fixture CPU", output.Text);
+        Assert.Contains("Fixture CPU", historyOutput.Text);
+        Assert.Contains("Win32_Processor", historyOutput.Text);
+        Assert.Contains(staleAt.ToLocalTime().ToString("d", window.Localization.Culture), historyOutput.Text);
+        Assert.False(historyExpander.IsExpanded);
 
         view.HardwareInventoryReply = category => category == "gpu" ? null : Reply(category);
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -854,11 +900,14 @@ public sealed class DashboardInteractionTests
         PumpUntil(() => output.Text.Contains(unavailableGpu, StringComparison.Ordinal));
         Assert.Contains("Fixture CPU", output.Text);
         Assert.DoesNotContain("Fixture GPU PCI", output.Text);
+        Assert.Contains("Earlier BIOS", historyOutput.Text);
 
         view.HardwareInventoryReply = _ => null;
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        PumpUntil(() => view.HardwareInventoryRequests.Count == 21 && !output.Text.Contains("Fixture CPU"));
+        PumpUntil(() => view.HardwareInventoryRequests.Count == 28 && !output.Text.Contains("Fixture CPU"));
         Assert.DoesNotContain("Earlier BIOS", output.Text);
+        Assert.DoesNotContain("Earlier BIOS", historyOutput.Text);
+        Assert.Equal(Visibility.Collapsed, historyExpander.Visibility);
         Assert.Contains(window.Localization.Text("DataTrustUnavailable"), output.Text);
     });
 

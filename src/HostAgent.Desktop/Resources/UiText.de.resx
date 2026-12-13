@@ -1934,6 +1934,9 @@ Quarantäneordner: {1}</value></data>
   <data name="HardwareInventoryTitle" xml:space="preserve"><value>Hardwareinventar</value></data>
   <data name="HardwareInventoryRead" xml:space="preserve"><value>Hardwareinventar laden</value></data>
   <data name="HardwareInventoryPrompt" xml:space="preserve"><value>Laden Sie das von Windows gemeldete Hardwareinventar.</value></data>
+  <data name="HardwareInventoryCurrentSnapshot" xml:space="preserve"><value>Aktuelle Erfassung</value></data>
+  <data name="HardwareInventoryHistoryHeader" xml:space="preserve"><value>Frühere Hardwareeinträge ({0})</value></data>
+  <data name="HardwareInventoryHistoryDetails" xml:space="preserve"><value>Frühere Hardwareeinträge mit Quelle und Messzeit</value></data>
   <data name="HardwareInventoryLoading" xml:space="preserve"><value>Hardwareinventar wird geladen…</value></data>
   <data name="HardwareInventoryTopology" xml:space="preserve"><value>CPU-Topologie</value></data>
   <data name="HardwareInventoryBoard" xml:space="preserve"><value>Hauptplatine</value></data>

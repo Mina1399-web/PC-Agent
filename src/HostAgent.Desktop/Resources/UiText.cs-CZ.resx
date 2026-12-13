@@ -1934,6 +1934,9 @@ Složka karantény: {1}</value></data>
   <data name="HardwareInventoryTitle" xml:space="preserve"><value>Přehled hardwaru</value></data>
   <data name="HardwareInventoryRead" xml:space="preserve"><value>Načíst přehled hardwaru</value></data>
   <data name="HardwareInventoryPrompt" xml:space="preserve"><value>Načtěte přehled hardwaru zjištěného systémem Windows.</value></data>
+  <data name="HardwareInventoryCurrentSnapshot" xml:space="preserve"><value>Aktuální přehled</value></data>
+  <data name="HardwareInventoryHistoryHeader" xml:space="preserve"><value>Dřívější záznamy hardwaru ({0})</value></data>
+  <data name="HardwareInventoryHistoryDetails" xml:space="preserve"><value>Dřívější záznamy hardwaru včetně zdroje a času měření</value></data>
   <data name="HardwareInventoryLoading" xml:space="preserve"><value>Načítá se přehled hardwaru…</value></data>
   <data name="HardwareInventoryTopology" xml:space="preserve"><value>Topologie procesoru</value></data>
   <data name="HardwareInventoryBoard" xml:space="preserve"><value>Základní deska</value></data>
