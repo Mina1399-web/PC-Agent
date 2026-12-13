@@ -43,9 +43,12 @@ try {
         $json.workflow -cne 'HostAgent unsigned beta package' -or $json.workflowRunId -notmatch '^\d+$' -or $json.workflowRunAttempt -notmatch '^\d+$') { throw 'beta_manifest_identity_invalid' }
     $expected = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::OrdinalIgnoreCase)
     [long]$totalPayloadLength = 0
-    [long]$maximumPayloadLength = 2147483648
+    $archiveLimits = Get-UnsignedBetaArchiveLimits
+    [long]$maximumPayloadLength = $archiveLimits.MaximumPayloadBytes
     foreach ($row in $json.files) {
-        if ($row.Keys.Count -ne 3 -or $row.path -isnot [string] -or $row.path -cnotmatch '^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$' -or $row.path -match '(^|/)\.\.?(/|$)' -or
+        if ($row.Keys.Count -ne 3 -or $row.path -isnot [string]) { throw 'beta_manifest_file_invalid' }
+        $null = Assert-UnsignedBetaManifestPath -Name $row.path
+        if ($row.path -cnotmatch '^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$' -or $row.path -match '(^|/)\.\.?(/|$)' -or
             $row.path -ieq 'manifest.json' -or ($row.length -isnot [int] -and $row.length -isnot [long]) -or $row.sha256 -isnot [string] -or
             $row.length -lt 0 -or $row.length -gt $maximumPayloadLength -or $row.sha256 -cnotmatch '^[A-Fa-f0-9]{64}$') { throw 'beta_manifest_file_invalid' }
         $fileLength = [long]$row.length
@@ -85,8 +88,16 @@ try {
     foreach ($path in $inspection.installedPaths) { if (-not $actualInstalled.Add($path)) { throw 'beta_installer_payload_mismatch' } }
     if (-not $actualInstalled.SetEquals([string[]]$installedPayload)) { throw 'beta_installer_payload_mismatch' }
     if ($ArchivePath) {
-        $archive = [IO.Compression.ZipFile]::OpenRead([IO.Path]::GetFullPath($ArchivePath))
+        $fullArchivePath = [IO.Path]::GetFullPath($ArchivePath)
+        $archiveStream = $null
+        $archive = $null
         try {
+            $archiveStream = [IO.File]::Open($fullArchivePath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+            Assert-UnsignedBetaArchiveSize -Length $archiveStream.Length
+            $declaredEntryCount = Read-UnsignedBetaArchiveEntryCountFromStream -Stream $archiveStream
+            $archiveStream.Position = 0
+            $archive = [IO.Compression.ZipArchive]::new($archiveStream, [IO.Compression.ZipArchiveMode]::Read, $true)
+            if ($archive.Entries.Count -ne $declaredEntryCount) { throw 'beta_archive_invalid' }
             $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
             $seenFiles = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
             foreach ($entry in $archive.Entries) {
@@ -103,7 +114,10 @@ try {
                 if ($actualHash -cne $wantedHash) { throw 'beta_archive_hash_mismatch' }
             }
             if ($seenFiles.Count -ne $expected.Count + 1) { throw 'beta_archive_membership_invalid' }
-        } finally { $archive.Dispose() }
+        } finally {
+            if ($null -ne $archive) { $archive.Dispose() }
+            if ($null -ne $archiveStream) { $archiveStream.Dispose() }
+        }
     }
     @{ status='PASS'; channel='unsigned-beta'; version=$json.version; sourceCommit=$json.sourceCommit; sourceTree=$json.sourceTree; files=$expected.Count; manifestSha256=$ExpectedManifestSha256.ToUpperInvariant(); archiveChecked=[bool]$ArchivePath; installerExecuted=$false } | ConvertTo-Json -Compress
     exit 0

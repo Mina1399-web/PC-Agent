@@ -27,6 +27,29 @@ try {
     Assert-ValidationFailure { Read-UnsignedBetaManifestBytes -LiteralPath $manifestPath } 'beta_manifest_invalid'
     Pass 'Rejects a truncated manifest'
 
+    $limits = Get-UnsignedBetaArchiveLimits
+    Assert-ValidationFailure { Assert-UnsignedBetaArchiveSize -Length ($limits.MaximumArchiveBytes + 1) } 'beta_archive_size_limit'
+    Pass 'Rejects an archive exceeding the combined payload and format-overhead limit'
+
+    $tooManyEntriesPath = Join-Path $temp 'too-many-entries.zip'
+    $eocd = [byte[]]::new(22)
+    [byte[]]$eocdSignature = 0x50,0x4b,0x05,0x06
+    [Array]::Copy($eocdSignature, 0, $eocd, 0, 4)
+    [Array]::Copy([BitConverter]::GetBytes([uint16]12001), 0, $eocd, 8, 2)
+    [Array]::Copy([BitConverter]::GetBytes([uint16]12001), 0, $eocd, 10, 2)
+    [IO.File]::WriteAllBytes($tooManyEntriesPath, $eocd)
+    Assert-ValidationFailure { Get-UnsignedBetaArchiveEntryCount -LiteralPath $tooManyEntriesPath } 'beta_archive_entry_count_limit'
+    Pass 'Rejects an archive with too many entries before ZipArchive opens it'
+
+    $validArchivePath = Join-Path $temp 'one-entry.zip'
+    $validArchiveStream = [IO.File]::Open($validArchivePath, [IO.FileMode]::CreateNew, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+    try {
+        $validArchive = [IO.Compression.ZipArchive]::new($validArchiveStream, [IO.Compression.ZipArchiveMode]::Create, $true)
+        try { $null = $validArchive.CreateEntry('payload.txt') } finally { $validArchive.Dispose() }
+    } finally { $validArchiveStream.Dispose() }
+    Assert-Validation ((Get-UnsignedBetaArchiveEntryCount -LiteralPath $validArchivePath) -eq 1) 'valid_archive_count'
+    Pass 'Reads the entry count from a valid ZIP end-of-central-directory record'
+
     $expected = [string[]]@('manifest.json','docs/legal/dependencies.md','Desktop/HostAgent.Desktop.exe')
     $valid = Assert-UnsignedBetaArchiveEntry -Name 'docs/' -ExpectedPaths $expected
     Assert-Validation ($valid.IsDirectory -and $valid.Path -ceq 'docs') 'valid_directory'
@@ -41,6 +64,8 @@ try {
 
     Assert-ValidationFailure { Assert-UnsignedBetaArchiveEntry -Name 'unlisted/' -ExpectedPaths $expected } 'beta_archive_directory_unexpected'
     Assert-ValidationFailure { Assert-UnsignedBetaArchiveEntry -Name 'docs/legal/other.md' -ExpectedPaths $expected } 'beta_archive_membership_invalid'
+    Assert-ValidationFailure { Assert-UnsignedBetaManifestPath -Name ('a' * ($limits.MaximumPathLength + 1)) } 'beta_manifest_file_invalid'
+    Pass 'Applies the same bounded path length to manifest entries as ZIP entries'
     Pass 'Rejects unexpected directories and files'
 
     $commit = 'a' * 40

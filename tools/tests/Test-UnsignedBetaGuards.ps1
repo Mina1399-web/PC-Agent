@@ -53,12 +53,16 @@ try {
 
     $validator = Get-Content -LiteralPath $validatorPath -Raw
     foreach ($term in @("'unsigned-beta'",'ExpectedSourceCommit','ExpectedSourceTree','ExpectedManifestSha256','Get-AuthenticodeSignature','-UnsignedBeta','archive_membership','docs/(signing|verification|plans|specs|security)','installerExecuted=$false','beta_payload_directory_unexpected','beta_manifest_total_size_invalid')) { Assert-Beta ($validator.Contains($term,[StringComparison]::Ordinal)) ('validator_' + $term) }
+    $archiveCountIndex = $validator.IndexOf('Read-UnsignedBetaArchiveEntryCountFromStream', [StringComparison]::Ordinal)
+    $archiveOpenIndex = $validator.IndexOf('ZipArchive]::new($archiveStream', [StringComparison]::Ordinal)
+    Assert-Beta ($archiveCountIndex -ge 0 -and $archiveOpenIndex -gt $archiveCountIndex) 'validator_preflights_archive_size_and_entry_count_before_open'
     Assert-Beta ($validator -notmatch '(?i)Start-Process|msiexec|signpath|authenticode-sign') 'validator_has_no_install_or_signing'
     Pass-Beta 'Validator rejects channel/source/hash/install-table mismatch and only inspects MSI'
 
     $validationModule = Get-Content -LiteralPath $validationModulePath -Raw
     foreach ($term in @('stream.Length -gt $MaximumBytes','beta_manifest_size_limit','Assert-UnsignedBetaArchiveEntry','beta_archive_path_invalid','beta_archive_directory_unexpected','Assert-UnsignedBetaDependencyInventory','beta_inventory_source_mismatch','beta_inventory_membership_invalid')) { Assert-Beta ($validationModule.Contains($term,[StringComparison]::Ordinal)) ('validation_module_' + $term) }
-    Pass-Beta 'Manifest is size-bounded before allocation and all ZIP entries are path-validated'
+    foreach ($term in @('UnsignedBetaMaximumArchiveBytes','UnsignedBetaMaximumArchiveEntries','UnsignedBetaMaximumPathLength','Assert-UnsignedBetaManifestPath','Get-UnsignedBetaArchiveEntryCount')) { Assert-Beta ($validationModule.Contains($term,[StringComparison]::Ordinal)) ('validation_module_bounded_archive_' + $term) }
+    Pass-Beta 'Manifest and archive bounds are checked before opening and parsing ZIP entries'
 
     $source = Get-Content -LiteralPath $sourcePath -Raw
     $installerCheck = Get-Content -LiteralPath $installerCheckPath -Raw
