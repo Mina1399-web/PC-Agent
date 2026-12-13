@@ -1810,6 +1810,8 @@ Quarantine folder: {1}</value></data>
   <data name="IncidentHistoryCreated" xml:space="preserve"><value>Created (UTC)</value></data>
   <data name="IncidentHistoryCreatedNewest" xml:space="preserve"><value>Created (UTC), newest first</value></data>
   <data name="IncidentHistorySortOrder" xml:space="preserve"><value>Rows are shown newest first by creation time in UTC. If two incidents share a creation time, the incident with the later ID appears first.</value></data>
+  <data name="IncidentHistoryLatestDiagnosis" xml:space="preserve"><value>Latest diagnosis (UTC)</value></data>
+  <data name="IncidentHistoryDiagnosisTimeHelp" xml:space="preserve"><value>The time shown is when the latest diagnosis was observed. It is not the incident creation time.</value></data>
   <data name="IncidentHistoryUpdated" xml:space="preserve"><value>Updated (UTC)</value></data>
   <data name="IncidentHistoryLegacy" xml:space="preserve"><value>The service supports only the recent-incident list.</value></data>
   <data name="IncidentHistoryLoading" xml:space="preserve"><value>Loading saved incident history…</value></data>

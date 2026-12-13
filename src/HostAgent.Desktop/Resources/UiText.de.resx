@@ -1807,6 +1807,8 @@ Quarantäneordner: {1}</value></data>
   <data name="IncidentHistoryCreated" xml:space="preserve"><value>Erstellt (UTC)</value></data>
   <data name="IncidentHistoryCreatedNewest" xml:space="preserve"><value>Erstellt (UTC), neueste zuerst</value></data>
   <data name="IncidentHistorySortOrder" xml:space="preserve"><value>Die Einträge sind nach Erstellungszeit in UTC absteigend sortiert. Bei gleicher Erstellungszeit steht die höhere Vorfall-ID zuerst.</value></data>
+  <data name="IncidentHistoryLatestDiagnosis" xml:space="preserve"><value>Letzte Diagnose (UTC)</value></data>
+  <data name="IncidentHistoryDiagnosisTimeHelp" xml:space="preserve"><value>Die angezeigte Zeit gibt an, wann die letzte Diagnose erfasst wurde. Es ist nicht die Erstellungszeit des Vorfalls.</value></data>
   <data name="IncidentHistoryUpdated" xml:space="preserve"><value>Aktualisiert (UTC)</value></data>
   <data name="IncidentHistoryLegacy" xml:space="preserve"><value>Der Dienst unterstützt nur die Liste der letzten Vorfälle.</value></data>
   <data name="IncidentHistoryLoading" xml:space="preserve"><value>Gespeicherter Vorfallverlauf wird geladen…</value></data>

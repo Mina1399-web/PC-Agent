@@ -177,6 +177,10 @@ public partial class MainWindow
         RefreshHistoryButton.Visibility = OlderIncidentsButton.Visibility =
             _historySupported ? Visibility.Visible : Visibility.Collapsed;
         IncidentUpdatedColumn.Visibility = RefreshHistoryButton.Visibility;
+        IncidentDiagnosisColumn.Visibility = _historySupported ? Visibility.Collapsed : Visibility.Visible;
+        IncidentCreatedColumn.Visibility = _historySupported ? Visibility.Visible : Visibility.Collapsed;
+        System.Windows.Automation.AutomationProperties.SetHelpText(IncidentsGrid,
+            T(_historySupported ? "IncidentHistorySortOrder" : "IncidentHistoryDiagnosisTimeHelp"));
         // Pages use the store's CreatedAtUtc + IncidentId cursor order. A
         // client-side sort would reorder only loaded pages and falsify history.
         IncidentsGrid.CanUserSortColumns = false;

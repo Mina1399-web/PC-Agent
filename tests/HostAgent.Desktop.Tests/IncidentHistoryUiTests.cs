@@ -134,8 +134,11 @@ public sealed class IncidentHistoryUiTests
                 () => $"pageRequests={incidentPageRequests}, selectedTab={tabs.SelectedItem}, items={grid.Items.Count}");
 
             Assert.False(grid.CanUserSortColumns);
-            Assert.Equal(System.ComponentModel.ListSortDirection.Descending, grid.Columns[0].SortDirection);
-            var timeColumn = Assert.IsType<DataGridTextColumn>(grid.Columns[0]);
+            var timeColumn = Assert.IsType<DataGridTextColumn>(window.FindName("IncidentCreatedColumn"));
+            var diagnosisColumn = Assert.IsType<DataGridTextColumn>(window.FindName("IncidentDiagnosisColumn"));
+            Assert.Equal(Visibility.Visible, timeColumn.Visibility);
+            Assert.Equal(Visibility.Collapsed, diagnosisColumn.Visibility);
+            Assert.Equal(System.ComponentModel.ListSortDirection.Descending, timeColumn.SortDirection);
             var timeBinding = Assert.IsType<Binding>(timeColumn.Binding);
             Assert.Equal("CreatedAtUtc", timeBinding.Path!.Path);
             Assert.Equal(loc.Text("IncidentHistoryCreatedNewest"), timeColumn.Header);
@@ -169,6 +172,68 @@ public sealed class IncidentHistoryUiTests
                 System.Windows.Automation.AutomationProperties.GetHelpText(grid));
             Assert.Contains("letzte Diagnose " + newerDiagnosisAt.ToString("g", loc.Culture) + " UTC", detailText.Text);
             Assert.Contains("test.saved / 1 / " + evidenceAt.ToString("g", loc.Culture) + " UTC", detailText.Text);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public Task Legacy_incident_list_shows_latest_diagnosis_time_when_creation_time_is_unavailable() => StaTest.RunAsync(() =>
+    {
+        var generatedAt = DateTimeOffset.UtcNow;
+        var diagnosisAt = generatedAt.AddMinutes(-4);
+        var incident = new ViewIncident("00000000000000000000000000000003", "Detected",
+            "memory_pressure", 75, "Warning", diagnosisAt, 1)
+            { CreatedAtUtc = null, UpdatedAtUtc = diagnosisAt };
+        var view = new DashboardSnapshot(generatedAt, "Shadow", true, false, null, null, null,
+            [], [], [], null, [incident], [], [], []);
+        var loc = TestLocalization.CzechStandard();
+        var incidentPageRequests = 0;
+        var controller = new DashboardController((payload, _) =>
+        {
+            var command = ViewProtocol.Parse(payload).Command;
+            if (command == "incident-page") incidentPageRequests++;
+            return ValueTask.FromResult(command switch
+            {
+                "overview" => AdminProtocol.Reply(true, "overview", view),
+                "history" => AdminProtocol.Reply(true, "history", Array.Empty<ViewMetric>()),
+                "incident-page" => AdminProtocol.Reply(true, "incident-page", new ViewIncidentPage([], null)),
+                _ => AdminProtocol.Reply(false, "view_request_rejected", null)
+            });
+        });
+        var window = new MainWindow(controller, loc);
+        try
+        {
+            window.Show();
+            Drain();
+            var tabs = Assert.IsAssignableFrom<TabControl>(window.FindName("DashboardTabs"));
+            tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(tab => Equals(tab.Tag, DesktopRoute.Events));
+            var grid = Assert.IsAssignableFrom<DataGrid>(window.FindName("IncidentsGrid"));
+            PumpUntil(() => grid.Items.Count == 1,
+                () => $"pageRequests={incidentPageRequests}, items={grid.Items.Count}");
+
+            Assert.Equal(0, incidentPageRequests);
+            Assert.False(grid.CanUserSortColumns);
+            var diagnosisColumn = Assert.IsType<DataGridTextColumn>(window.FindName("IncidentDiagnosisColumn"));
+            var creationColumn = Assert.IsType<DataGridTextColumn>(window.FindName("IncidentCreatedColumn"));
+            Assert.Equal(Visibility.Visible, diagnosisColumn.Visibility);
+            Assert.Equal(Visibility.Collapsed, creationColumn.Visibility);
+            var timeBinding = Assert.IsType<Binding>(diagnosisColumn.Binding);
+            Assert.Equal("AtUtc", timeBinding.Path!.Path);
+            Assert.Equal(loc.Text("IncidentHistoryLatestDiagnosis"), diagnosisColumn.Header);
+            Assert.Contains(loc.Text("IncidentHistoryDiagnosisTimeHelp"),
+                System.Windows.Automation.AutomationProperties.GetHelpText(grid));
+            Assert.Null(incident.CreatedAtUtc);
+
+            grid.ScrollIntoView(incident);
+            Drain();
+            var rendered = Assert.IsAssignableFrom<TextBlock>(diagnosisColumn.GetCellContent(incident));
+            Assert.Equal(diagnosisAt.ToString("g", loc.Culture), rendered.Text);
+
+            window.Localization.SelectLanguage("en");
+            Drain();
+            Assert.Equal(loc.Text("IncidentHistoryLatestDiagnosis"), diagnosisColumn.Header);
+            Assert.Contains(loc.Text("IncidentHistoryDiagnosisTimeHelp"),
+                System.Windows.Automation.AutomationProperties.GetHelpText(grid));
         }
         finally { window.Close(); }
     });

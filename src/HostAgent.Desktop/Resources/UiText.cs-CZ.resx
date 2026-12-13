@@ -1807,6 +1807,8 @@ Složka karantény: {1}</value></data>
   <data name="IncidentHistoryCreated" xml:space="preserve"><value>Vytvořeno (UTC)</value></data>
   <data name="IncidentHistoryCreatedNewest" xml:space="preserve"><value>Vytvořeno (UTC), nejnovější první</value></data>
   <data name="IncidentHistorySortOrder" xml:space="preserve"><value>Řádky jsou seřazené od nejnovějších podle času vytvoření v UTC. Při shodném čase je výše incident s pozdějším ID.</value></data>
+  <data name="IncidentHistoryLatestDiagnosis" xml:space="preserve"><value>Poslední vyhodnocení (UTC)</value></data>
+  <data name="IncidentHistoryDiagnosisTimeHelp" xml:space="preserve"><value>Zobrazený čas uvádí poslední vyhodnocení. Nejde o čas vytvoření incidentu.</value></data>
   <data name="IncidentHistoryUpdated" xml:space="preserve"><value>Aktualizováno (UTC)</value></data>
   <data name="IncidentHistoryLegacy" xml:space="preserve"><value>Služba podporuje jen seznam posledních incidentů.</value></data>
   <data name="IncidentHistoryLoading" xml:space="preserve"><value>Načítá se historie uložených incidentů…</value></data>
