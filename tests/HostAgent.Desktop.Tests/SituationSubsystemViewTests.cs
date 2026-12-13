@@ -1033,6 +1033,54 @@ public sealed class SituationSubsystemViewTests
                 Assert.True(Find<TextBlock>(view, "CenterAgent").ActualWidth >= 280);
                 Assert.True(Find<TextBlock>(view, "CenterCollection").ActualWidth >= 280);
 
+                // The responsive layout is automatic at the exact map-fit
+                // boundaries, and preserves keyboard focus when it switches.
+                // Explicit UserControl dimensions keep the assertions in DIPs
+                // instead of depending on the test runner's window chrome.
+                Assert.True(mapChoices[0].Focus());
+                view.Width = 759;
+                window.UpdateLayout();
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                Assert.True(view.ActualWidth < 760, $"Test view did not reach compact-width boundary: {view.ActualWidth:0} DIP.");
+                Assert.Equal(Visibility.Collapsed, map.Visibility);
+                Assert.Equal(Visibility.Visible, Find<TextBlock>(view, "ListHeading").Visibility);
+                AssertEightIdentities(mapChoices, Choices(view, "SubsystemList"));
+                Assert.Equal(Visibility.Collapsed, listToggle.Visibility);
+                Assert.DoesNotContain(mapChoices, choice => choice.IsVisible);
+                Assert.True(Choices(view, "SubsystemList").All(choice => choice.IsVisible));
+                Assert.Same(Choices(view, "SubsystemList")[0], Keyboard.FocusedElement);
+
+                view.Width = 760;
+                window.UpdateLayout();
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                Assert.True(view.ActualWidth >= 760, $"Test view did not reach map-width boundary: {view.ActualWidth:0} DIP.");
+                Assert.Equal(Visibility.Visible, map.Visibility);
+                Assert.Equal(Visibility.Collapsed, Find<TextBlock>(view, "ListHeading").Visibility);
+                Assert.All(mapChoices, choice => Assert.True(choice.IsVisible));
+                Assert.Same(mapChoices[0], Keyboard.FocusedElement);
+                Assert.All(mapChoices, choice => Assert.False(Bounds(choice, view).IntersectsWith(Bounds(center, view)),
+                    $"Orbit area {System.Windows.Automation.AutomationProperties.GetAutomationId(choice)} overlaps the center at the 760-DIP map boundary."));
+
+                Assert.True(mapChoices[0].Focus());
+                window.Height = 449;
+                window.UpdateLayout();
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                Assert.True(window.ActualHeight < 450, $"Test window did not reach short-viewport boundary: {window.ActualHeight:0} DIP.");
+                Assert.Equal(Visibility.Collapsed, map.Visibility);
+                Assert.Equal(Visibility.Visible, Find<TextBlock>(view, "ListHeading").Visibility);
+                Assert.Same(Choices(view, "SubsystemList")[0], Keyboard.FocusedElement);
+
+                window.Height = 874;
+                window.UpdateLayout();
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                Assert.True(window.ActualHeight >= 450);
+                Assert.Equal(Visibility.Visible, map.Visibility);
+                Assert.Equal(Visibility.Visible, mapChoices[0].Visibility);
+                Assert.Same(mapChoices[0], Keyboard.FocusedElement);
+
+                view.Width = 1268;
+                window.UpdateLayout();
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
                 Assert.True(mapChoices[0].Focus());
                 listToggle.IsChecked = true;
                 window.UpdateLayout();
