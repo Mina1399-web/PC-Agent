@@ -131,11 +131,13 @@ Implement Pushover and Healthchecks.io-compatible adapters, secret loading, shad
 
 No dashboard, Home Assistant, Zigbee, VirtualBox-specific manager, Tailscale integration, other-host management, advanced GPU metrics, BIOS/UEFI or firmware changes, Windows Update automation, arbitrary remote shell, full MCP adapter, public API, or default fully autonomous mode. Keep only clean extension boundaries needed for future modules.
 
-## Development, testing, and production signing
+## Development, beta testing, and stable-release signing
 
 Normal development and automated unit/integration testing run in an approved Windows environment that permits local development assemblies to execute. WSL does not verify Windows Service, Event Log, Named Pipe ACL/security, Service Control Manager, or other Windows-specific runtime behavior. Preserve the protected production mini PC's existing Smart App Control and Code Integrity posture; never weaken it to run tests.
 
-Before deployment to that protected host, production Host Agent binaries must use a trusted Windows code-signing strategy accepted by the active policy. Protect signing keys and document release verification and rotation. This is a future requirement only: do not purchase or implement signing infrastructure in the current task.
+An unsigned, clearly labeled HostAgent 1.2.20 pre-release beta may be built and tested without SignPath approval. It must not be presented as a stable release, and its exact source, package, payload manifest and hashes must be published with the beta. Windows protections and actual authorization remain in force: never instruct testers to disable or bypass Smart App Control, Defender, Code Integrity, UAC, or other policy. If Windows blocks execution, the tester should stop and report the block.
+
+Before a stable public release, production binaries must use a trusted Windows code-signing strategy accepted by the active policy. Protect signing keys and document publisher verification, release verification and rotation. SignPath Foundation denied the application on 2026-10-27 because public awareness, community use and project trust were insufficient; signing is therefore a separate stable-release stage, not a dependency for 1.2.20 development, internal QA or an unsigned beta. Do not purchase or enroll a signing service without a separate owner decision.
 
 See [Windows Development and Testing Environment](../development-and-testing.md) for the approved verification environment and commands.
 
@@ -158,6 +160,8 @@ Known-problem automation is opt-in and limited to explicitly configured, determi
 Each area must summarize target, plain-language state, freshness, impact, next safe action and verified outcome. Technical source, counters, IDs and logs stay expandable. Accessibility, localization (CS/EN/DE), keyboard flow, compact/wide layout, responsiveness and measured resource use are part of each slice, not final polish.
 
 Release 1.2.20 requires complete open-issue triage; accepted architecture/ADRs; exact-source reviews; focused plus full relevant automated regression CI; CodeQL/security review; package provenance/integrity; risky/destructive tests in DEV VM; and explicit post-install MinaPC practical acceptance after the approved install. No 1.2.20 release claim is made before all gates and remaining limits are recorded.
+
+The beta must also have a plain-language tester guide, a bounded feedback form, rollback instructions, an explicit pre-release/unsigned label, and clear separation between observed test evidence and untested capabilities. Beta publication is gated by the exact candidate's applicable QA, Critical, Windows CI, CodeQL, package integrity and DEV VM risk results. Preparing documentation does not mean a beta is built or released.
 
 ## 1.2.20 implementation note — Startup inventory (2026-12-13)
 
