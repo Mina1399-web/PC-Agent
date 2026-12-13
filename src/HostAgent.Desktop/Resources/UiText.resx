@@ -1796,7 +1796,8 @@ Quarantine folder: {1}</value></data>
   <data name="DiskHistoryCounterMissing" xml:space="preserve"><value>Disk counter unavailable</value></data>
   <data name="ProcessLoadHeading" xml:space="preserve"><value>Process usage</value></data>
   <data name="ProcessesByCpuUsage" xml:space="preserve"><value>Processes by CPU usage</value></data>
-  <data name="ProcessRankingCoverage" xml:space="preserve"><value>Showing up to 10 processes · {0} of {1} sampled rows have this measurement</value></data>
+  <data name="ProcessRankingCoverage" xml:space="preserve"><value>Measurements are available for {0} of {1} returned processes; showing at most 10.</value></data>
+  <data name="ProcessListPartialCoverage" xml:space="preserve"><value>The process list is incomplete. The rows below show only the processes returned in the available sample.</value></data>
   <data name="IncidentHistoryIntro" xml:space="preserve"><value>Select a saved incident to review its evidence.</value></data>
   <data name="WerEventLinksIntro" xml:space="preserve"><value>Saved Windows crash records linked to this incident. A partial event read may contain only some records.</value></data>
   <data name="ViewSavedWerEvent" xml:space="preserve"><value>View saved record from {0} (record {1})</value></data>
