@@ -1682,7 +1682,8 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="MaintenanceActionResultSummary" xml:space="preserve"><value>Počty výsledků: přesunuto {0}; obnoveno {1}; přeskočeno {2}; blokováno {3}; selhalo {4}; zrušeno {5}; neznámý výsledek {6}; záznamy k obnově {7}. Karanténa neuvolnila místo.{8}</value></data>
   <data name="RestoreFileToOriginalPath" xml:space="preserve"><value>Obnovit {0} do {1}</value></data>
   <data name="MaintenanceReason_file_too_large" xml:space="preserve"><value>Soubor překračuje limit velikosti.</value></data>
-  <data name="PreviewDeveloperTechnicalDetails" xml:space="preserve"><value>ID náhledu: {0}; ID svazku: {1}.</value></data>
+  <data name="PreviewTechnicalDetails" xml:space="preserve"><value>Technické podrobnosti</value></data>
+  <data name="PreviewDeveloperTechnicalDetails" xml:space="preserve"><value>ID náhledu: {0}; ID svazku: {1}; kód výsledku: {2}.</value></data>
   <data name="MaintenanceReason_quarantine_lock_unavailable" xml:space="preserve"><value>Nelze získat zámek karantény.</value></data>
   <data name="RecursiveScope" xml:space="preserve"><value>včetně podsložek</value></data>
   <data name="MaintenanceReason_verification_failed" xml:space="preserve"><value>Nepodařilo se ověřit identitu souboru.</value></data>
@@ -1714,7 +1715,11 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="MaintenanceReason_quarantine_limit_reached" xml:space="preserve"><value>Byl dosažen limit karantény.</value></data>
   <data name="MaintenanceReason_file_locked" xml:space="preserve"><value>Soubor je uzamčen nebo používán.</value></data>
   <data name="MaintenanceReason_file_unavailable" xml:space="preserve"><value>Soubor již není dostupný.</value></data>
-  <data name="MaintenancePreviewStatus" xml:space="preserve"><value>Stav: {0}. Způsobilé: {1}; přeskočeno: {2}{3}. Platí do: {4:g}.{5}</value></data>
+  <data name="MaintenancePreviewStatus" xml:space="preserve"><value>Stav: {0}. Vhodné: {1}; přeskočeno: {2}{3}. Platí do: {4:g}.</value></data>
+  <data name="MaintenancePreviewStatusWithoutExpiry" xml:space="preserve"><value>Stav: {0}. Vhodné: {1}; přeskočeno: {2}{3}.</value></data>
+  <data name="MaintenancePreviewDidNotComplete" xml:space="preserve"><value>Náhled se nepodařilo úspěšně dokončit. Z jeho výsledku nelze potvrdit, že nejsou vhodné žádné soubory. Žádné soubory nebyly změněny.</value></data>
+  <data name="MaintenancePreviewIncompleteOutcome" xml:space="preserve"><value>Náhled narazil na limit. V seznamu mohou chybět vhodné soubory. Žádné soubory nebyly změněny.</value></data>
+  <data name="MaintenancePreviewScanNotCompleted" xml:space="preserve"><value>nedokončeno</value></data>
   <data name="MaintenanceReason_quarantine_busy" xml:space="preserve"><value>Karanténu používá jiná údržbová akce.</value></data>
   <data name="NoEligibleFilesToQuarantine" xml:space="preserve"><value>Není co přesunout do karantény.</value></data>
   <data name="QuarantineDoesNotFreeDiskSpace" xml:space="preserve"><value>Karanténa je vratná a ponechá soubory na stejném disku. Neuvolní místo.</value></data>

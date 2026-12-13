@@ -1682,7 +1682,8 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="MaintenanceActionResultSummary" xml:space="preserve"><value>Ergebniszahlen: verschoben {0}; wiederhergestellt {1}; übersprungen {2}; blockiert {3}; fehlgeschlagen {4}; abgebrochen {5}; unbekannt {6}; Wiederherstellungseinträge {7}. Die Quarantäne hat keinen Speicherplatz freigegeben.{8}</value></data>
   <data name="RestoreFileToOriginalPath" xml:space="preserve"><value>{0} nach {1} wiederherstellen</value></data>
   <data name="MaintenanceReason_file_too_large" xml:space="preserve"><value>Die Datei überschreitet die Größenbegrenzung.</value></data>
-  <data name="PreviewDeveloperTechnicalDetails" xml:space="preserve"><value>Vorschau-ID: {0}; Volume-ID des Bereichs: {1}.</value></data>
+  <data name="PreviewTechnicalDetails" xml:space="preserve"><value>Technische Details</value></data>
+  <data name="PreviewDeveloperTechnicalDetails" xml:space="preserve"><value>Vorschau-ID: {0}; Volume-ID des Bereichs: {1}; Ergebniscodes: {2}.</value></data>
   <data name="MaintenanceReason_quarantine_lock_unavailable" xml:space="preserve"><value>Die Quarantänesperre konnte nicht erworben werden.</value></data>
   <data name="RecursiveScope" xml:space="preserve"><value>einschließlich Unterordnern</value></data>
   <data name="MaintenanceReason_verification_failed" xml:space="preserve"><value>Die Dateiidentität konnte nicht überprüft werden.</value></data>
@@ -1714,7 +1715,11 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="MaintenanceReason_quarantine_limit_reached" xml:space="preserve"><value>Die Quarantänegrenze wurde erreicht.</value></data>
   <data name="MaintenanceReason_file_locked" xml:space="preserve"><value>Die Datei ist gesperrt oder wird verwendet.</value></data>
   <data name="MaintenanceReason_file_unavailable" xml:space="preserve"><value>Die Datei ist nicht mehr verfügbar.</value></data>
-  <data name="MaintenancePreviewStatus" xml:space="preserve"><value>Status: {0}. Geeignet: {1}; übersprungen: {2}{3}. Gültig bis: {4:g}.{5}</value></data>
+  <data name="MaintenancePreviewStatus" xml:space="preserve"><value>Status: {0}. Geeignet: {1}; übersprungen: {2}{3}. Gültig bis: {4:g}.</value></data>
+  <data name="MaintenancePreviewStatusWithoutExpiry" xml:space="preserve"><value>Status: {0}. Geeignet: {1}; übersprungen: {2}{3}.</value></data>
+  <data name="MaintenancePreviewDidNotComplete" xml:space="preserve"><value>Die Vorschau wurde nicht erfolgreich abgeschlossen. Das Ergebnis kann nicht bestätigen, dass keine geeigneten Dateien vorhanden sind. Es wurden keine Dateien geändert.</value></data>
+  <data name="MaintenancePreviewIncompleteOutcome" xml:space="preserve"><value>Die Vorschau hat ein Limit erreicht. In der Liste können geeignete Dateien fehlen. Es wurden keine Dateien geändert.</value></data>
+  <data name="MaintenancePreviewScanNotCompleted" xml:space="preserve"><value>nicht abgeschlossen</value></data>
   <data name="MaintenanceReason_quarantine_busy" xml:space="preserve"><value>Ein anderer Wartungsvorgang verwendet die Quarantäne.</value></data>
   <data name="NoEligibleFilesToQuarantine" xml:space="preserve"><value>Es gibt keine geeigneten Dateien zum Verschieben.</value></data>
   <data name="QuarantineDoesNotFreeDiskSpace" xml:space="preserve"><value>Die Quarantäne ist umkehrbar und belässt Dateien auf demselben Laufwerk. Sie gibt keinen Speicherplatz frei.</value></data>
