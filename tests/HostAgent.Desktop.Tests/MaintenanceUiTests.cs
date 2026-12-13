@@ -100,6 +100,55 @@ public sealed class MaintenanceUiTests
     }
 
     [Fact]
+    public async Task Developer_preview_technical_details_start_collapsed_with_localized_name()
+    {
+        using var fixture = new Fixture();
+        var language = TestLocalization.Czech();
+        await RunSta(() =>
+        {
+            var window = new MaintenanceWindow(Controller(Snapshot("Confirmation")), fixture.Service("Confirmation"),
+                language, developerMode: () => true);
+            try
+            {
+                var expander = (Expander)window.FindName("MaintenancePreviewTechnicalExpander");
+                Assert.False(expander.IsExpanded);
+                Assert.Equal(language.Text("PreviewTechnicalDetails"), expander.Header);
+                Assert.Equal(Visibility.Collapsed, expander.Visibility);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
+    public async Task Missing_preview_root_is_reported_as_uncompleted_not_as_no_eligible_files()
+    {
+        using var fixture = new Fixture();
+        var language = TestLocalization.Czech();
+        await RunSta(() =>
+        {
+            var window = new MaintenanceWindow(Controller(Snapshot("Confirmation")), fixture.MissingRootService("Confirmation"),
+                language, developerMode: () => false);
+            window.Show();
+            try
+            {
+                Click(window, "MaintenancePreviewButton");
+                PumpUntil(() => window.CurrentPreview is not null);
+
+                Assert.Equal("maintenance_root_unavailable", window.CurrentPreview!.Code);
+                Assert.Contains(language.Text("MaintenancePreviewDidNotComplete"),
+                    ((TextBlock)window.FindName("MaintenanceStatus")).Text, StringComparison.Ordinal);
+                Assert.Contains(language.Text("MaintenancePreviewScanNotCompleted"),
+                    ((TextBlock)window.FindName("MaintenanceScopeInfo")).Text, StringComparison.Ordinal);
+                Assert.DoesNotContain(language.Text("NoEligibleFilesWereFoundThePreviewMakesNoChanges"),
+                    ((TextBlock)window.FindName("MaintenanceStatus")).Text, StringComparison.Ordinal);
+                Assert.DoesNotContain("maintenance_root_unavailable",
+                    ((TextBlock)window.FindName("MaintenancePreviewInfo")).Text, StringComparison.Ordinal);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
     public void Incomplete_expired_and_empty_previews_cannot_enable_quarantine()
     {
         var now = DateTimeOffset.UtcNow;
@@ -114,6 +163,90 @@ public sealed class MaintenanceUiTests
         Assert.False(MaintenanceWindow.CanQuarantinePreview(expired, now));
         Assert.False(MaintenanceWindow.CanQuarantinePreview(empty, now));
     }
+
+    [Fact]
+    public void Preview_outcome_does_not_treat_blocked_or_incomplete_scans_as_empty_success()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var unavailable = new MaintenancePreview("preview", now, [], 0, false)
+        {
+            Code = "maintenance_root_unavailable"
+        };
+        var unavailableAfterLimit = unavailable with { Truncated = true };
+        var incomplete = new MaintenancePreview("preview", now.AddMinutes(1), [], 0, true);
+        var completeEmpty = new MaintenancePreview("preview", now.AddMinutes(1), [], 0, false);
+
+        Assert.Equal("MaintenancePreviewDidNotComplete", MaintenanceWindow.GetPreviewOutcomeResourceKey(unavailable));
+        Assert.Equal("MaintenancePreviewDidNotComplete", MaintenanceWindow.GetPreviewOutcomeResourceKey(unavailableAfterLimit));
+        Assert.Equal("MaintenancePreviewIncompleteOutcome", MaintenanceWindow.GetPreviewOutcomeResourceKey(incomplete));
+        Assert.Equal("NoEligibleFilesWereFoundThePreviewMakesNoChanges", MaintenanceWindow.GetPreviewOutcomeResourceKey(completeEmpty));
+        Assert.Equal("MaintenancePreviewScanNotCompleted", MaintenanceWindow.GetPreviewCompletenessResourceKey(unavailable));
+        Assert.Equal("MaintenancePreviewScanNotCompleted", MaintenanceWindow.GetPreviewCompletenessResourceKey(unavailableAfterLimit));
+        Assert.Equal("PreviewIncomplete", MaintenanceWindow.GetPreviewCompletenessResourceKey(incomplete));
+        Assert.Equal("PreviewComplete", MaintenanceWindow.GetPreviewCompletenessResourceKey(completeEmpty));
+
+        foreach (var culture in SupportedCultures())
+        {
+            var blockedText = DesktopLocalization.Text(culture, MaintenanceWindow.GetPreviewOutcomeResourceKey(unavailable));
+            Assert.DoesNotContain(DesktopLocalization.Text(culture, "NoEligibleFilesWereFoundThePreviewMakesNoChanges"), blockedText);
+            Assert.DoesNotContain(unavailable.Code, blockedText, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Preview_status_uses_localized_placeholder_order_and_only_shows_plausible_expiry()
+    {
+        var now = new DateTimeOffset(2026, 12, 13, 10, 0, 0, TimeSpan.Zero);
+        var limits = new MaintenanceEligibilityLimits(true, 500, 100, 15, 10, 7,
+            16L * 1024 * 1024, 128L * 1024 * 1024, 256);
+        var items = Enumerable.Range(0, 23)
+            .Select(index => new MaintenanceItem($"item-{index}", $"item-{index}.tmp", index + 1, now, new string('0', 64)))
+            .ToArray();
+        var preview = new MaintenancePreview("preview", now.AddMinutes(6), items, 47, false)
+        {
+            EligibilityLimits = limits
+        };
+
+        Assert.True(MaintenanceWindow.HasPlausiblePreviewExpiry(preview, now));
+        foreach (var culture in SupportedCultures())
+        {
+            var formatted = MaintenanceWindow.FormatPreviewStatus(preview, culture, now);
+            var eligibleIndex = formatted.IndexOf("23", StringComparison.Ordinal);
+            var skippedIndex = formatted.IndexOf("47", StringComparison.Ordinal);
+            var expiryText = preview.ExpiresAtUtc.ToLocalTime().ToString("g", culture);
+            var expiryIndex = formatted.IndexOf(expiryText, StringComparison.Ordinal);
+
+            Assert.True(eligibleIndex >= 0 && eligibleIndex < skippedIndex);
+            Assert.True(skippedIndex < expiryIndex);
+            Assert.DoesNotContain(preview.Code, formatted, StringComparison.Ordinal);
+
+            foreach (var expiresAt in new[] { now, now.AddMinutes(-1), now.AddMinutes(11) })
+            {
+                var invalidExpiry = preview with { ExpiresAtUtc = expiresAt };
+                Assert.False(MaintenanceWindow.HasPlausiblePreviewExpiry(invalidExpiry, now));
+                var withoutExpiry = MaintenanceWindow.FormatPreviewStatus(invalidExpiry, culture, now);
+                Assert.DoesNotContain(expiresAt.ToLocalTime().ToString("g", culture), withoutExpiry, StringComparison.Ordinal);
+                var status = TechnicalText.Format(invalidExpiry.Code, culture);
+                var truncated = invalidExpiry.Truncated ? " · " + DesktopLocalization.Text(culture, "PreviewLimitReached") : string.Empty;
+                Assert.Equal(DesktopLocalization.Text(culture, "MaintenancePreviewStatusWithoutExpiry",
+                    status, invalidExpiry.Items.Count, invalidExpiry.Skipped, truncated), withoutExpiry);
+            }
+
+            var incomplete = preview with { Truncated = true };
+            Assert.False(MaintenanceWindow.HasPlausiblePreviewExpiry(incomplete, now));
+            Assert.Equal("MaintenancePreviewIncompleteOutcome", MaintenanceWindow.GetPreviewOutcomeResourceKey(incomplete));
+            var incompleteStatus = MaintenanceWindow.FormatPreviewStatus(incomplete, culture, now);
+            Assert.Contains(DesktopLocalization.Text(culture, "PreviewLimitReached"), incompleteStatus);
+            Assert.DoesNotContain(incomplete.ExpiresAtUtc.ToLocalTime().ToString("g", culture), incompleteStatus, StringComparison.Ordinal);
+        }
+    }
+
+    private static System.Globalization.CultureInfo[] SupportedCultures() =>
+    [
+        System.Globalization.CultureInfo.InvariantCulture,
+        System.Globalization.CultureInfo.GetCultureInfo("cs-CZ"),
+        System.Globalization.CultureInfo.GetCultureInfo("de")
+    ];
 
     [Fact]
     public void Maintenance_skip_and_action_reasons_are_localized_for_all_supported_languages()
@@ -421,6 +554,8 @@ public sealed class MaintenanceUiTests
         }
         public UserMaintenance Service(string mode) => new(Source, Quarantine, TimeProvider.System,
             _ => ValueTask.FromResult<DashboardSnapshot?>(Snapshot(mode)));
+        public UserMaintenance MissingRootService(string mode) => new(Path.Combine(Source, "missing-preview-root"), Quarantine,
+            TimeProvider.System, _ => ValueTask.FromResult<DashboardSnapshot?>(Snapshot(mode)));
         public UserMaintenance SelectedService(string mode) => new(Source, Quarantine, TimeProvider.System,
             _ => ValueTask.FromResult<DashboardSnapshot?>(Snapshot(mode)), selectedDirectory: true);
         public void Dispose()

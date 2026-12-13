@@ -26,6 +26,8 @@ internal sealed class MaintenanceWindow : Window
     private readonly TextBlock _restoreInfo = new() { Name = "MaintenanceRestoreTarget", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 4) };
     private readonly TextBlock _status = new() { Name = "MaintenanceStatus", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 10) };
     private readonly TextBlock _previewInfo = new() { Name = "MaintenancePreviewInfo", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 8) };
+    private readonly TextBlock _previewTechnicalDetails = new() { Name = "MaintenancePreviewTechnicalDetails", TextWrapping = TextWrapping.Wrap };
+    private readonly Expander _previewTechnicalExpander = new() { Name = "MaintenancePreviewTechnicalExpander", IsExpanded = false, Margin = new Thickness(0, 0, 0, 8), Visibility = Visibility.Collapsed };
     private readonly TextBlock _diskInfo = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };
     private readonly TextBlock _noSpaceWarning = new() { Text = "QuarantineDoesNotFreeDiskSpace", TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 8) };
     private readonly TextBlock _quarantineBlockReason = new() { Name = "MaintenanceQuarantineBlockReason", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 4) };
@@ -69,6 +71,7 @@ internal sealed class MaintenanceWindow : Window
         string? targetDrive = null, Func<bool>? developerMode = null)
     {
         _language = language ?? DesktopLocalization.ForCurrentUser();
+        _previewTechnicalExpander.Header = T("PreviewTechnicalDetails");
         _developerMode = developerMode ?? (() => false);
         NameScope.SetNameScope(this, new NameScope());
         _controller = controller;
@@ -111,6 +114,8 @@ internal sealed class MaintenanceWindow : Window
         RegisterName("MaintenanceCancelButton", _cancelButton);
         RegisterName("MaintenanceStatus", _status);
         RegisterName("MaintenancePreviewInfo", _previewInfo);
+        RegisterName("MaintenancePreviewTechnicalDetails", _previewTechnicalDetails);
+        RegisterName("MaintenancePreviewTechnicalExpander", _previewTechnicalExpander);
         RegisterName("MaintenanceScopeInfo", _scopeInfo);
         RegisterName("MaintenanceExactLocationDetails", _locationDetails);
         RegisterName("MaintenanceExactLocationButton", _exactLocationButton);
@@ -129,6 +134,8 @@ internal sealed class MaintenanceWindow : Window
         _previewButton.Click += async (_, _) => await RunActionAsync(PreviewAsync);
         content.Children.Add(_previewButton);
         content.Children.Add(_previewInfo);
+        _previewTechnicalExpander.Content = _previewTechnicalDetails;
+        content.Children.Add(_previewTechnicalExpander);
         content.Children.Add(_scopeInfo);
         content.Children.Add(_exactLocationButton);
         content.Children.Add(_locationDetails);
@@ -272,6 +279,8 @@ internal sealed class MaintenanceWindow : Window
         _entriesGrid.ItemsSource = null;
         _resultGrid.ItemsSource = null;
         _previewInfo.Text = string.Empty;
+        _previewTechnicalDetails.Text = string.Empty;
+        _previewTechnicalExpander.Visibility = Visibility.Collapsed;
         _scopeInfo.Text = string.Empty;
         UpdateExactLocationSurface();
         UpdateActionLabels();
@@ -301,11 +310,12 @@ internal sealed class MaintenanceWindow : Window
         try
         {
             _preview = await _maintenance.PreviewAsync(CurrentToken);
+            _previewTechnicalExpander.IsExpanded = false;
             _previewGrid.ItemsSource = _preview.Items;
             _skippedGrid.ItemsSource = _preview.SkippedItems;
             RenderPreviewDetails();
             var preview = _preview;
-            SetStatus(() => preview.Items.Count == 0 ? T("NoEligibleFilesWereFoundThePreviewMakesNoChanges") : T("ThePreviewMadeNoChangesReviewEveryListedFileBeforeMovingIt"));
+            SetStatus(() => T(GetPreviewOutcomeResourceKey(preview)));
             UpdateActionLabels();
         }
         catch (OperationCanceledException) when (CurrentToken.IsCancellationRequested) { SetStatus(() => T("MaintenanceOperationCancelled")); }
@@ -317,26 +327,70 @@ internal sealed class MaintenanceWindow : Window
         if (_preview is not { } preview)
         {
             _previewInfo.Text = string.Empty;
+            _previewTechnicalDetails.Text = string.Empty;
+            _previewTechnicalExpander.Visibility = Visibility.Collapsed;
             _scopeInfo.Text = string.Empty;
             UpdateExactLocationSurface();
             return;
         }
         var developer = _developerMode();
-        var status = TechnicalText.Format(preview.Code, _language.Culture, developer);
-        var truncated = preview.Truncated ? " · " + T("PreviewLimitReached") : string.Empty;
-        var technical = developer
-            ? T("PreviewDeveloperTechnicalDetails", preview.Id, preview.ScopeVolumeId?.ToString("X8") ?? T("Unknown"))
+        _previewInfo.Text = FormatPreviewStatus(preview, _language.Culture, DateTimeOffset.UtcNow);
+        _previewTechnicalExpander.Header = T("PreviewTechnicalDetails");
+        _previewTechnicalExpander.Visibility = developer ? Visibility.Visible : Visibility.Collapsed;
+        _previewTechnicalDetails.Text = developer
+            ? T("PreviewDeveloperTechnicalDetails", preview.Id, preview.ScopeVolumeId?.ToString("X8") ?? T("Unknown"), preview.Code)
             : string.Empty;
-        _previewInfo.Text = T("MaintenancePreviewStatus", status, preview.Items.Count, preview.Skipped,
-            preview.ExpiresAtUtc.ToLocalTime(), truncated, technical);
         var limits = preview.EligibilityLimits;
         var ageRule = limits.MinimumAgeDays == 0 ? T("NoMinimumAge") : T("MinimumAgeDays", limits.MinimumAgeDays);
         _scopeInfo.Text = T("MaintenancePreviewDetails", preview.InspectedFiles, preview.Items.Count, preview.Skipped,
-            preview.Truncated ? T("PreviewIncomplete") : T("PreviewComplete"),
+            T(GetPreviewCompletenessResourceKey(preview)),
             limits.TopLevelOnly ? T("TopLevelFilesOnly") : T("RecursiveScope"), ageRule,
             FormatBytes(limits.MaximumFileBytes), FormatBytes(limits.MaximumTotalBytes), limits.MaximumQuarantineEntries,
             limits.MaximumInspectedFiles, limits.MaximumCandidates, limits.PreviewTimeoutSeconds);
         UpdateExactLocationSurface();
+    }
+
+    internal static string GetPreviewOutcomeResourceKey(MaintenancePreview preview)
+    {
+        if (string.Equals(preview.Code, "maintenance_preview_incomplete", StringComparison.Ordinal)
+            || (string.Equals(preview.Code, "preview_ready", StringComparison.Ordinal) && preview.Truncated))
+            return "MaintenancePreviewIncompleteOutcome";
+        if (!string.Equals(preview.Code, "preview_ready", StringComparison.Ordinal))
+            return "MaintenancePreviewDidNotComplete";
+        return preview.Items.Count == 0
+            ? "NoEligibleFilesWereFoundThePreviewMakesNoChanges"
+            : "ThePreviewMadeNoChangesReviewEveryListedFileBeforeMovingIt";
+    }
+
+    internal static string GetPreviewCompletenessResourceKey(MaintenancePreview preview)
+    {
+        if (string.Equals(preview.Code, "maintenance_preview_incomplete", StringComparison.Ordinal)
+            || (string.Equals(preview.Code, "preview_ready", StringComparison.Ordinal) && preview.Truncated))
+            return "PreviewIncomplete";
+        return string.Equals(preview.Code, "preview_ready", StringComparison.Ordinal)
+            ? "PreviewComplete"
+            : "MaintenancePreviewScanNotCompleted";
+    }
+
+    internal static bool HasPlausiblePreviewExpiry(MaintenancePreview preview, DateTimeOffset now)
+    {
+        if (preview.Truncated || !string.Equals(preview.Code, "preview_ready", StringComparison.Ordinal)) return false;
+        var minutes = preview.EligibilityLimits.PreviewValidityMinutes;
+        if (minutes is < 1 or > 60) return false;
+        return preview.ExpiresAtUtc > now && preview.ExpiresAtUtc <= now.AddMinutes(minutes);
+    }
+
+    internal static string FormatPreviewStatus(MaintenancePreview preview, System.Globalization.CultureInfo culture, DateTimeOffset now)
+    {
+        var status = TechnicalText.Format(preview.Code, culture);
+        var truncated = preview.Truncated ? " · " + DesktopLocalization.Text(culture, "PreviewLimitReached") : string.Empty;
+        if (HasPlausiblePreviewExpiry(preview, now))
+        {
+            return DesktopLocalization.Text(culture, "MaintenancePreviewStatus", status, preview.Items.Count, preview.Skipped,
+                truncated, preview.ExpiresAtUtc.ToLocalTime());
+        }
+        return DesktopLocalization.Text(culture, "MaintenancePreviewStatusWithoutExpiry", status, preview.Items.Count,
+            preview.Skipped, truncated);
     }
 
     private async Task QuarantineAsync()

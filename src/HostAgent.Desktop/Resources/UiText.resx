@@ -1685,7 +1685,8 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="MaintenanceActionResultSummary" xml:space="preserve"><value>Result counts: moved {0}; restored {1}; skipped {2}; blocked {3}; failed {4}; cancelled {5}; unknown {6}; recovery records {7}. Quarantine freed no disk space.{8}</value></data>
   <data name="RestoreFileToOriginalPath" xml:space="preserve"><value>Restore {0} to {1}</value></data>
   <data name="MaintenanceReason_file_too_large" xml:space="preserve"><value>The file exceeds the per-file size limit.</value></data>
-  <data name="PreviewDeveloperTechnicalDetails" xml:space="preserve"><value>Preview ID: {0}; scope volume: {1}.</value></data>
+  <data name="PreviewTechnicalDetails" xml:space="preserve"><value>Technical details</value></data>
+  <data name="PreviewDeveloperTechnicalDetails" xml:space="preserve"><value>Preview ID: {0}; scope volume: {1}; result code: {2}.</value></data>
   <data name="MaintenanceReason_quarantine_lock_unavailable" xml:space="preserve"><value>The quarantine lock could not be acquired.</value></data>
   <data name="RecursiveScope" xml:space="preserve"><value>including subfolders</value></data>
   <data name="MaintenanceReason_verification_failed" xml:space="preserve"><value>The file identity could not be verified.</value></data>
@@ -1717,7 +1718,11 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="MaintenanceReason_quarantine_limit_reached" xml:space="preserve"><value>The quarantine limit was reached.</value></data>
   <data name="MaintenanceReason_file_locked" xml:space="preserve"><value>The file is locked or in use.</value></data>
   <data name="MaintenanceReason_file_unavailable" xml:space="preserve"><value>The file is no longer available.</value></data>
-  <data name="MaintenancePreviewStatus" xml:space="preserve"><value>Status: {0}. Eligible: {1}; skipped: {2}{3}. Expires: {4:g}.{5}</value></data>
+  <data name="MaintenancePreviewStatus" xml:space="preserve"><value>Status: {0}. Eligible: {1}; skipped: {2}{3}. Expires: {4:g}.</value></data>
+  <data name="MaintenancePreviewStatusWithoutExpiry" xml:space="preserve"><value>Status: {0}. Eligible: {1}; skipped: {2}{3}.</value></data>
+  <data name="MaintenancePreviewDidNotComplete" xml:space="preserve"><value>The preview did not complete successfully. Its results cannot confirm that no files qualify. No files were changed.</value></data>
+  <data name="MaintenancePreviewIncompleteOutcome" xml:space="preserve"><value>The preview reached a limit. Its list may omit eligible files. No files were changed.</value></data>
+  <data name="MaintenancePreviewScanNotCompleted" xml:space="preserve"><value>not completed</value></data>
   <data name="MaintenanceReason_quarantine_busy" xml:space="preserve"><value>Another maintenance operation is using the quarantine.</value></data>
   <data name="NoEligibleFilesToQuarantine" xml:space="preserve"><value>There are no eligible files to move.</value></data>
   <data name="QuarantineDoesNotFreeDiskSpace" xml:space="preserve"><value>Quarantine is reversible and keeps files on the same drive. It does not free disk space.</value></data>
