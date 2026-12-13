@@ -57,7 +57,9 @@ public partial class MainWindow
         ProcessRankingCoverage.Visibility = data is null || !hasCurrentMetric ? Visibility.Collapsed : Visibility.Visible;
         var processListState = view?.DataState?.Processes;
         var partialList = processListState is { Status: "partial" } && processListState.HasCurrentData(now);
-        ProcessListCoverageNotice.Text = partialList ? T("ProcessListPartialCoverage") : "";
+        ProcessListCoverageNotice.Text = partialList
+            ? T("ProcessListPartialCoverage") + "\n" + DescribeData(processListState, now)
+            : "";
         ProcessListCoverageNotice.Visibility = partialList ? Visibility.Visible : Visibility.Collapsed;
         var changeState=data?.ServiceChangeData;
         var changes=data?.ServiceChanges ?? [];

@@ -565,7 +565,8 @@ public sealed class DashboardInteractionTests
         var coverage=Assert.IsType<TextBlock>(window.FindName("ProcessRankingCoverage"));
         Assert.Equal(window.Localization.Text("ProcessRankingCoverage",1,14),coverage.Text);
         var listCoverage=Assert.IsType<TextBlock>(window.FindName("ProcessListCoverageNotice"));
-        Assert.Equal(window.Localization.Text("ProcessListPartialCoverage"),listCoverage.Text);
+        Assert.Contains(window.Localization.Text("ProcessListPartialCoverage"),listCoverage.Text,StringComparison.Ordinal);
+        Assert.Contains(processListState.Source,listCoverage.Text,StringComparison.Ordinal);
 
         var recycled=original with { StartTimeUtcTicks=original.StartTimeUtcTicks+1 };
         view.ProcessLoad=new([recycled],[original],14,1,12,state,state);
