@@ -158,3 +158,7 @@ Known-problem automation is opt-in and limited to explicitly configured, determi
 Each area must summarize target, plain-language state, freshness, impact, next safe action and verified outcome. Technical source, counters, IDs and logs stay expandable. Accessibility, localization (CS/EN/DE), keyboard flow, compact/wide layout, responsiveness and measured resource use are part of each slice, not final polish.
 
 Release 1.2.20 requires complete open-issue triage; accepted architecture/ADRs; exact-source reviews; focused plus full relevant automated regression CI; CodeQL/security review; package provenance/integrity; risky/destructive tests in DEV VM; and explicit post-install MinaPC practical acceptance after the approved install. No 1.2.20 release claim is made before all gates and remaining limits are recorded.
+
+## 1.2.20 implementation note — Startup inventory (2026-12-13)
+
+On main `21bd6c40c48a51b9f60204cd46d48058a957e102` / tree `73da30cae654c6ed08501b55a50ec0736a27b183`, the Startup inventory offers a user-initiated handoff to the Windows Startup Apps Settings page. Opening or refreshing HostAgent does not launch Settings or change startup state. The inventory is still read-only: HostAgent does not yet enable, disable, create, or remove startup entries. Any later mutation must use a reviewed typed operation with exact target, Windows authorization, audit, recovery and independent state readback; it must not be inferred from this handoff.
