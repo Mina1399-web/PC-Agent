@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 using HostAgent.Core.Models.Incidents;
+using HostAgent.Core.Models.Remediation;
 
 namespace HostAgent.Infrastructure.Collectors;
 
@@ -23,7 +24,8 @@ public interface IProcessIdentityReadbackSource
 
 public interface IProcessIdentityReadbackReader
 {
-    ProcessIdentityReadback Observe(string incidentId, int processId, long startTimeUtcTicks, DateTimeOffset actionCompletedAtUtc);
+    ProcessIdentityReadback Observe(Guid requestId, HelperOperation operation, string incidentId, int processId,
+        long startTimeUtcTicks, DateTimeOffset actionCompletedAtUtc);
 }
 
 /// <summary>Reads one exact process identity using a query-only process handle.</summary>
@@ -38,15 +40,18 @@ public sealed class WindowsProcessIdentityReadbackReader : IProcessIdentityReadb
         _source = source ?? new WindowsProcessIdentityReadbackSource();
     }
 
-    public ProcessIdentityReadback Observe(string incidentId, int processId, long startTimeUtcTicks, DateTimeOffset actionCompletedAtUtc)
+    public ProcessIdentityReadback Observe(Guid requestId, HelperOperation operation, string incidentId, int processId,
+        long startTimeUtcTicks, DateTimeOffset actionCompletedAtUtc)
     {
         var beforeReadUtc = _clock.GetUtcNow();
+        if (requestId == Guid.Empty || operation != HelperOperation.TerminateProcess)
+            return Unknown(requestId, operation, incidentId, processId, startTimeUtcTicks, actionCompletedAtUtc, beforeReadUtc, "invalid_operation_correlation");
         if (!Guid.TryParseExact(incidentId, "N", out var parsedIncident) || parsedIncident == Guid.Empty)
-            return Unknown(incidentId, processId, startTimeUtcTicks, actionCompletedAtUtc, beforeReadUtc, "invalid_incident");
+            return Unknown(requestId, operation, incidentId, processId, startTimeUtcTicks, actionCompletedAtUtc, beforeReadUtc, "invalid_incident");
         if (processId <= 4 || startTimeUtcTicks <= 0 || startTimeUtcTicks > DateTimeOffset.MaxValue.UtcTicks)
-            return Unknown(incidentId, processId, startTimeUtcTicks, actionCompletedAtUtc, beforeReadUtc, "invalid_target");
+            return Unknown(requestId, operation, incidentId, processId, startTimeUtcTicks, actionCompletedAtUtc, beforeReadUtc, "invalid_target");
         if (actionCompletedAtUtc > beforeReadUtc)
-            return Unknown(incidentId, processId, startTimeUtcTicks, actionCompletedAtUtc, beforeReadUtc, "sample_not_after_action");
+            return Unknown(requestId, operation, incidentId, processId, startTimeUtcTicks, actionCompletedAtUtc, beforeReadUtc, "sample_not_after_action");
 
         ProcessIdentityReadObservation observation;
         try
@@ -103,13 +108,13 @@ public sealed class WindowsProcessIdentityReadbackReader : IProcessIdentityReadb
             }
         }
 
-        return new(incidentId, processId, startTimeUtcTicks, actionCompletedAtUtc, sampledAtUtc,
+        return new(requestId, operation, incidentId, processId, startTimeUtcTicks, actionCompletedAtUtc, sampledAtUtc,
             state, reason, ProcessIdentityReadback.WindowsProcessHandleSource);
     }
 
-    private static ProcessIdentityReadback Unknown(string incidentId, int processId, long startTimeUtcTicks,
-        DateTimeOffset actionCompletedAtUtc, DateTimeOffset sampledAtUtc, string reason)
-        => new(incidentId, processId, startTimeUtcTicks, actionCompletedAtUtc, sampledAtUtc,
+    private static ProcessIdentityReadback Unknown(Guid requestId, HelperOperation operation, string incidentId,
+        int processId, long startTimeUtcTicks, DateTimeOffset actionCompletedAtUtc, DateTimeOffset sampledAtUtc, string reason)
+        => new(requestId, operation, incidentId, processId, startTimeUtcTicks, actionCompletedAtUtc, sampledAtUtc,
             ProcessIdentityReadbackState.Unknown, reason, ProcessIdentityReadback.WindowsProcessHandleSource);
 }
 

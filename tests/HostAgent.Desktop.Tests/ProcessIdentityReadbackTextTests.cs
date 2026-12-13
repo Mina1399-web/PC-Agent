@@ -13,6 +13,7 @@ public sealed class ProcessIdentityReadbackTextTests
     private const string IncidentId = "0123456789abcdef0123456789abcdef";
     private const int ProcessId = 1234;
     private const long StartTicks = 639010368000000000;
+    private static readonly Guid RequestId = Guid.Parse("d12f46a7-b934-4aa1-813f-40bbff445a68");
 
     [Theory]
     [InlineData("cs-CZ")]
@@ -23,7 +24,7 @@ public sealed class ProcessIdentityReadbackTextTests
         var localization = TestLocalization.Czech();
         localization.SelectLanguage(language);
         var text = ProcessIdentityReadbackText.Describe(Create(ProcessIdentityReadbackState.Present),
-            IncidentId, ProcessId, StartTicks, Now, localization);
+            RequestId, HelperOperation.TerminateProcess, IncidentId, ProcessId, StartTicks, Now, localization);
 
         Assert.False(string.IsNullOrWhiteSpace(text));
         Assert.DoesNotContain("same_identity_running", text, StringComparison.Ordinal);
@@ -42,9 +43,9 @@ public sealed class ProcessIdentityReadbackTextTests
         var localization = TestLocalization.Czech();
         var denied = ProcessIdentityReadbackText.Describe(
             Create(ProcessIdentityReadbackState.Unknown, "access_denied"),
-            IncidentId, ProcessId, StartTicks, Now, localization);
+            RequestId, HelperOperation.TerminateProcess, IncidentId, ProcessId, StartTicks, Now, localization);
         var unavailable = ProcessIdentityReadbackText.Describe(null,
-            IncidentId, ProcessId, StartTicks, Now, localization);
+            RequestId, HelperOperation.TerminateProcess, IncidentId, ProcessId, StartTicks, Now, localization);
 
         Assert.Contains("nedovolil ověřit", denied, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("nepotvrzený", denied, StringComparison.OrdinalIgnoreCase);
@@ -61,11 +62,13 @@ public sealed class ProcessIdentityReadbackTextTests
         var wrongTarget = Create(ProcessIdentityReadbackState.OriginalIdentityNotObserved,
             "same_identity_exited", processId: ProcessId + 1);
 
-        var staleText = ProcessIdentityReadbackText.Describe(stale, IncidentId, ProcessId, StartTicks, Now, localization);
-        var wrongTargetText = ProcessIdentityReadbackText.Describe(wrongTarget, IncidentId, ProcessId, StartTicks, Now, localization);
+        var staleText = ProcessIdentityReadbackText.Describe(stale, RequestId, HelperOperation.TerminateProcess, IncidentId, ProcessId, StartTicks, Now, localization);
+        var wrongTargetText = ProcessIdentityReadbackText.Describe(wrongTarget, RequestId, HelperOperation.TerminateProcess, IncidentId, ProcessId, StartTicks, Now, localization);
+        var wrongRequestText = ProcessIdentityReadbackText.Describe(Create(ProcessIdentityReadbackState.Present), Guid.NewGuid(), HelperOperation.TerminateProcess, IncidentId, ProcessId, StartTicks, Now, localization);
 
         Assert.Equal(localization.Text("ProcessIdentityReadbackUnavailable"), staleText);
         Assert.Equal(localization.Text("ProcessIdentityReadbackUnavailable"), wrongTargetText);
+        Assert.Equal(localization.Text("ProcessIdentityReadbackUnavailable"), wrongRequestText);
     }
 
     [Fact]
@@ -73,7 +76,7 @@ public sealed class ProcessIdentityReadbackTextTests
     {
         var reader = new FakeReader(Create(ProcessIdentityReadbackState.OriginalIdentityNotObserved, "same_identity_exited"));
 
-        var result = ProcessIdentityReadbackText.ObserveAfterConfirmedTermination(true, HelperOperation.TerminateProcess,
+        var result = ProcessIdentityReadbackText.ObserveAfterConfirmedTermination(true, RequestId, HelperOperation.TerminateProcess,
             IncidentId, ProcessId, StartTicks, Completed, reader);
 
         Assert.NotNull(result);
@@ -94,7 +97,7 @@ public sealed class ProcessIdentityReadbackTextTests
     {
         var reader = new FakeReader(Create(ProcessIdentityReadbackState.Present, "same_identity_running"));
 
-        var result = ProcessIdentityReadbackText.ObserveAfterConfirmedTermination(actionConfirmed, operation,
+        var result = ProcessIdentityReadbackText.ObserveAfterConfirmedTermination(actionConfirmed, RequestId, operation,
             IncidentId, processId, startTimeUtcTicks, Completed, reader);
 
         Assert.Null(result);
@@ -109,10 +112,12 @@ public sealed class ProcessIdentityReadbackTextTests
         public long StartTimeUtcTicks { get; private set; }
         public DateTimeOffset ActionCompletedAtUtc { get; private set; }
 
-        public ProcessIdentityReadback Observe(string incidentId, int processId, long startTimeUtcTicks,
+        public ProcessIdentityReadback Observe(Guid requestId, HelperOperation operation, string incidentId, int processId, long startTimeUtcTicks,
             DateTimeOffset actionCompletedAtUtc)
         {
             ReadCount++;
+            Assert.Equal(RequestId, requestId);
+            Assert.Equal(HelperOperation.TerminateProcess, operation);
             IncidentId = incidentId;
             ProcessId = processId;
             StartTimeUtcTicks = startTimeUtcTicks;
@@ -126,7 +131,7 @@ public sealed class ProcessIdentityReadbackTextTests
         string? reason = null,
         int processId = ProcessId,
         DateTimeOffset? sampledAt = null) => new(
-            IncidentId, processId, StartTicks, Completed, sampledAt ?? Completed.AddSeconds(1), state,
+            RequestId, HelperOperation.TerminateProcess, IncidentId, processId, StartTicks, Completed, sampledAt ?? Completed.AddSeconds(1), state,
             reason ?? (state switch
             {
                 ProcessIdentityReadbackState.Present => "same_identity_running",

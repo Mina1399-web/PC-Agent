@@ -20,7 +20,7 @@ public sealed class CliTests
             (id,_)=>{Assert.Equal(request.RequestId.ToString("D"),id);Assert.Contains("Resolved service: FixtureService",fixture.Output.ToString());return ValueTask.FromResult<string?>("refused");},
             (_,_)=>{approvals++;throw new InvalidOperationException();},fixture.Output,fixture.Directory,WindowsIdentity.GetCurrent().User!,
             (_,_)=>ValueTask.FromResult("Resolved service: FixtureService"));
-        Assert.Equal(1,await app.RunAsync(["propose-and-review",request.IncidentId,"RestartService","svc"],default));
+        Assert.Equal(1,await app.RunAsync(["propose-and-review",request.IncidentId,"RestartService","test-service"],default));
         Assert.Equal(1,calls);Assert.Equal(0,approvals);Assert.Contains("approval_cancelled",fixture.Output.ToString());
     }
     [Fact]
@@ -126,11 +126,71 @@ public sealed class CliTests
         await using var fixture=new OperatorFixture();var request=Task3Fixture.Request();var approvals=0;var calls=0;
         var app=fixture.App((bytes,_)=>{calls++;return ValueTask.FromResult(AdminProtocol.Reply(true,"shadow_proposal",JsonSerializer.Deserialize<JsonElement>(HelperProtocol.SerializeRequest(request))));},
             (_,_)=>ValueTask.FromResult<string?>("wrong"),(_,_)=>{approvals++;throw new InvalidOperationException();});
-        Assert.Equal(0,await app.RunAsync(["propose",request.IncidentId,"RestartService","svc"],default));
+        Assert.Equal(0,await app.RunAsync(["propose",request.IncidentId,"RestartService","test-service"],default));
         var path=Path.Combine(fixture.Directory,request.RequestId.ToString("D")+".json");
         Assert.Equal(HelperProtocol.Digest(request),HelperProtocol.Digest(HelperProtocol.ParseRequest(await File.ReadAllBytesAsync(path))));
         Assert.Equal(1,await app.RunAsync(["approve-execute",request.RequestId.ToString("D")],default));
         Assert.Equal(0,approvals);Assert.Equal(1,calls);Assert.Contains("approval_cancelled",fixture.Output.ToString());
+    }
+    [Fact]
+    public async Task Process_proposal_keeps_desktop_request_id_in_the_saved_helper_request()
+    {
+        await using var fixture=new OperatorFixture();
+        var requestId=Guid.Parse("d12f46a7-b934-4aa1-813f-40bbff445a68");
+        var incidentId=Guid.NewGuid().ToString("N");var calls=0;
+        var app=fixture.App((bytes,_)=>
+        {
+            calls++;
+            var message=AdminProtocol.Parse(bytes);
+            var request=AdminProtocol.Proposal(message.Body,"diagnosis",90,["evidence"]);
+            Assert.Equal(requestId,request.RequestId);
+            return ValueTask.FromResult(AdminProtocol.Reply(true,"confirmation_required",
+                JsonSerializer.Deserialize<JsonElement>(HelperProtocol.SerializeRequest(request))));
+        },(_,_)=>ValueTask.FromResult<string?>(null),(_,_)=>throw new InvalidOperationException());
+
+        Assert.Equal(0,await app.RunAsync(["propose",incidentId,"TerminateProcess","worker","42","100",requestId.ToString("D")],default));
+        var saved=HelperProtocol.ParseRequest(await File.ReadAllBytesAsync(Path.Combine(fixture.Directory,requestId.ToString("D")+".json")));
+        Assert.Equal(requestId,saved.RequestId);
+        Assert.Equal(1,calls);
+    }
+    [Fact]
+    public async Task Process_proposal_with_a_different_returned_id_is_rejected_before_save_or_approval()
+    {
+        await using var fixture=new OperatorFixture();
+        var requestId=Guid.Parse("d12f46a7-b934-4aa1-813f-40bbff445a68");
+        var incidentId=Guid.NewGuid().ToString("N");var calls=0;
+        var app=fixture.App((bytes,_)=>
+        {
+            calls++;
+            var message=AdminProtocol.Parse(bytes);
+            var request=AdminProtocol.Proposal(message.Body,"diagnosis",90,["evidence"]) with {RequestId=Guid.NewGuid()};
+            return ValueTask.FromResult(AdminProtocol.Reply(true,"confirmation_required",
+                JsonSerializer.Deserialize<JsonElement>(HelperProtocol.SerializeRequest(request))));
+        },(_,_)=>ValueTask.FromResult<string?>(null),(_,_)=>throw new InvalidOperationException());
+
+        Assert.Equal(1,await app.RunAsync(["propose",incidentId,"TerminateProcess","worker","42","100",requestId.ToString("D")],default));
+        Assert.False(File.Exists(Path.Combine(fixture.Directory,requestId.ToString("D")+".json")));
+        Assert.Contains("proposal_result_unverified",fixture.Output.ToString());
+        Assert.Equal(1,calls);
+    }
+    [Fact]
+    public async Task Process_proposal_with_the_same_id_but_a_different_target_is_rejected()
+    {
+        await using var fixture=new OperatorFixture();
+        var requestId=Guid.Parse("d12f46a7-b934-4aa1-813f-40bbff445a68");
+        var incidentId=Guid.NewGuid().ToString("N");
+        var app=fixture.App((bytes,_)=>
+        {
+            var message=AdminProtocol.Parse(bytes);
+            var request=AdminProtocol.Proposal(message.Body,"diagnosis",90,["evidence"]) with
+            {Parameters=new ProcessParameters("other",43,101)};
+            return ValueTask.FromResult(AdminProtocol.Reply(true,"confirmation_required",
+                JsonSerializer.Deserialize<JsonElement>(HelperProtocol.SerializeRequest(request))));
+        },(_,_)=>ValueTask.FromResult<string?>(null),(_,_)=>throw new InvalidOperationException());
+
+        Assert.Equal(1,await app.RunAsync(["propose",incidentId,"TerminateProcess","worker","42","100",requestId.ToString("D")],default));
+        Assert.False(File.Exists(Path.Combine(fixture.Directory,requestId.ToString("D")+".json")));
+        Assert.Contains("proposal_result_unverified",fixture.Output.ToString());
     }
     [Fact]
     public async Task Exact_confirmation_persists_approval_before_single_bound_execute()
@@ -146,10 +206,50 @@ public sealed class CliTests
             Assert.Equal(HelperProtocol.Digest(request),execution.Approval.RequestDigest);
             Assert.Equal(execution.Approval,await journal.ReadApprovalAsync(execution.Approval.ApprovalId,token));
             Assert.Equal(execution.Approval.ApprovalId,execution.Request.ApprovalId);
-            return AdminProtocol.Reply(true,"succeeded");
+            return AdminProtocol.Reply(true,"succeeded",new{result=HelperResult.Succeeded.ToString(),requestId=request.RequestId});
         },(id,_)=>ValueTask.FromResult<string?>(id),(value,token)=>issuer.CreateAsync(value,new("FixtureService",null,null),new("FixtureService",null,null),token));
         Assert.Equal(0,await app.RunAsync(["approve-execute",request.RequestId.ToString("D")],default));Assert.Equal(1,calls);
         Assert.Contains(HelperProtocol.Digest(request),fixture.Output.ToString());
+    }
+    [Fact]
+    public async Task Successful_execute_response_with_a_different_request_id_is_not_confirmed()
+    {
+        await using var fixture=new OperatorFixture();var request=Task3Fixture.Request();
+        await File.WriteAllBytesAsync(Path.Combine(fixture.Directory,request.RequestId.ToString("D")+".json"),HelperProtocol.SerializeRequest(request));
+        var sid=WindowsIdentity.GetCurrent().User!.Value;
+        await using var journal=new SqliteHelperJournal(Path.Combine(fixture.Directory,"journal.db"),[sid]);
+        var issuer=new ApprovalIssuer(journal,sid,TimeProvider.System);var calls=0;
+        var app=fixture.App((bytes,_)=>
+        {
+            calls++;
+            return ValueTask.FromResult(AdminProtocol.Reply(true,"succeeded",new
+            {result=HelperResult.Succeeded.ToString(),requestId=Guid.NewGuid()}));
+        },(id,_)=>ValueTask.FromResult<string?>(id),
+            (value,token)=>issuer.CreateAsync(value,new("FixtureService",null,null),new("FixtureService",null,null),token));
+
+        Assert.Equal(1,await app.RunAsync(["approve-execute",request.RequestId.ToString("D")],default));
+        Assert.Equal(1,calls);
+        Assert.Contains("operation_result_unverified",fixture.Output.ToString());
+    }
+    [Fact]
+    public async Task Service_execute_response_with_a_matching_id_but_non_success_result_is_not_confirmed()
+    {
+        await using var fixture=new OperatorFixture();var request=Task3Fixture.Request();
+        await File.WriteAllBytesAsync(Path.Combine(fixture.Directory,request.RequestId.ToString("D")+".json"),HelperProtocol.SerializeRequest(request));
+        var sid=WindowsIdentity.GetCurrent().User!.Value;
+        await using var journal=new SqliteHelperJournal(Path.Combine(fixture.Directory,"journal.db"),[sid]);
+        var issuer=new ApprovalIssuer(journal,sid,TimeProvider.System);var calls=0;
+        var app=fixture.App((bytes,_)=>
+        {
+            calls++;
+            return ValueTask.FromResult(AdminProtocol.Reply(true,"succeeded",new
+            {result=HelperResult.Denied.ToString(),requestId=request.RequestId}));
+        },(id,_)=>ValueTask.FromResult<string?>(id),
+            (value,token)=>issuer.CreateAsync(value,new("FixtureService",null,null),new("FixtureService",null,null),token));
+
+        Assert.Equal(1,await app.RunAsync(["approve-execute",request.RequestId.ToString("D")],default));
+        Assert.Equal(1,calls);
+        Assert.Contains("operation_result_unverified",fixture.Output.ToString());
     }
     [Fact]
     public async Task Admin_worker_cancels_pending_request_and_backs_off_after_failure()
