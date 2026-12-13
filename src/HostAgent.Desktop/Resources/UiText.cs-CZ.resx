@@ -1572,6 +1572,8 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="InAppWindowsManagementIntro" xml:space="preserve"><value>Stav Windows zobrazíte přímo zde. Podporovaná obnova služeb, práce s procesy a čištění souborů zůstávají v Host Agentu a vyžadují samostatné schválení. Nainstalované aplikace a položky po spuštění jsou zatím pouze pro čtení.</value></data>
   <data name="WinInventoryApplications" xml:space="preserve"><value>Nainstalované aplikace</value></data>
   <data name="WinInventoryStartup" xml:space="preserve"><value>Položky po spuštění</value></data>
+  <data name="WindowsApplicationsReadOnly" xml:space="preserve"><value>Pouze pro čtení</value></data>
+  <data name="WindowsStartupReadOnly" xml:space="preserve"><value>Pouze pro čtení</value></data>
   <data name="WinInventoryApplicationsReadOnly" xml:space="preserve"><value>Pouze pro čtení: instalace a odinstalace zatím nejsou v Host Agentu dostupné.</value></data>
   <data name="WinInventoryStartupReadOnly" xml:space="preserve"><value>Pouze pro čtení: povolení a zakázání položek po spuštění zatím není dostupné.</value></data>
   <data name="WinInventoryProcessesCapability" xml:space="preserve"><value>Seznam pouze pro čtení. Výběrem procesu předvyplníte jeho identitu pro typovaný zásah; stále je nutná vybraná událost a registrovaný cíl.</value></data>

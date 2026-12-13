@@ -105,6 +105,16 @@ public sealed class DesktopLocalizationTests
         Assert.Equal(json,File.ReadAllText(fixture.Path));
     }
 
+    [Theory]
+    [InlineData("cs-CZ","WindowsApplicationsReadOnly","Pouze pro čtení")]
+    [InlineData("cs-CZ","WindowsStartupReadOnly","Pouze pro čtení")]
+    [InlineData("en","WindowsApplicationsReadOnly","Read-only")]
+    [InlineData("en","WindowsStartupReadOnly","Read-only")]
+    [InlineData("de","WindowsApplicationsReadOnly","Schreibgeschützt")]
+    [InlineData("de","WindowsStartupReadOnly","Schreibgeschützt")]
+    public void Inventory_row_state_keys_are_localized(string culture,string key,string expected)
+        => Assert.Equal(expected,DesktopLocalization.Text(CultureInfo.GetCultureInfo(culture),key));
+
     [Fact]
     public void All_catalogs_have_complete_matching_format_contracts()
     {
