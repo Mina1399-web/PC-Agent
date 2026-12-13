@@ -339,8 +339,15 @@ public partial class SituationSubsystemView : UserControl
         Map.Visibility = MapHeading.Visibility = showMap ? Visibility.Visible : Visibility.Collapsed;
         SubsystemList.Visibility = ListHeading.Visibility = showMap ? Visibility.Collapsed : Visibility.Visible;
         SubsystemList.Columns = ActualWidth >= 360 ? 2 : 1;
-        Center.MaxWidth = showMap ? 120 : double.PositiveInfinity;
-        Center.HorizontalAlignment = showMap ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+        // Reserve the map's middle cell for the center card. Keeping the card
+        // over the full map made its 120px cap collide with orbit labels at
+        // compact desktop sizes and wrapped the status into fragments.
+        Grid.SetRow(Center, showMap ? 1 : 0);
+        Grid.SetColumn(Center, showMap ? 1 : 0);
+        Grid.SetRowSpan(Center, showMap ? 1 : 3);
+        Grid.SetColumnSpan(Center, showMap ? 1 : 3);
+        Center.MaxWidth = double.PositiveInfinity;
+        Center.HorizontalAlignment = HorizontalAlignment.Stretch;
 
         var sideBySide = showMap && Detail.Visibility == Visibility.Visible;
         DetailColumn.Width = sideBySide ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
