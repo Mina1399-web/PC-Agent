@@ -40,7 +40,7 @@ public partial class MainWindow
         var response = await _controller.ReadAsync<ViewNetworkDiagnostics>("network-diagnostics", new { }, _closing.Token);
         return !_closing.IsCancellationRequested && (expectedSnapshot is null
             || ReferenceEquals(expectedSnapshot, _controller.Snapshot))
-            && response is { Configuration: not null, Adapters.Count: <= 16, Probes.Count: 3 }
+            && response is { Configuration: not null, Adapters.Count: <= ViewNetworkDiagnostics.MaximumAdapterCount, Probes.Count: 3 }
             && response.Adapters.All(row => row is not null)
             && response.Probes.All(probe => probe is { State: not null })
                 ? response : null;
@@ -68,6 +68,7 @@ public partial class MainWindow
         var lines = new List<string> { T("NetDetailPassive"), DataTrustDisplay.Describe(Localization, state) };
         if (state?.Status is "available" or "partial")
         {
+            lines.Add(T("NetDetailAdapterCount", report.Adapters.Count));
             if (report.Adapters.Count == 0 && state.Status == "available") lines.Add(T("NetDetailEmpty"));
             for (var i = 0; i < report.Adapters.Count; i++)
             {

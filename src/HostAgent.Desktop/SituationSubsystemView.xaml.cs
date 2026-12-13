@@ -506,12 +506,12 @@ public partial class SituationSubsystemView : UserControl
         if (report is null || configuration?.Status is not ("available" or "partial"))
             NetworkAdaptersText.Text = loc.Text("SubsystemNoCurrentValue");
         else if (report.Adapters.Count == 0 && configuration.Status == "available")
-            NetworkAdaptersText.Text = loc.Text("NetDetailEmpty");
+            NetworkAdaptersText.Text = loc.Text("NetDetailAdapterCount", 0) + "\n" + loc.Text("NetDetailEmpty");
         else if (report.Adapters.Count == 0)
             NetworkAdaptersText.Text = loc.Text("SubsystemNoCurrentValue");
         else
         {
-            var lines = new List<string>();
+            var lines = new List<string> { loc.Text("NetDetailAdapterCount", report.Adapters.Count) };
             for (var index = 0; index < report.Adapters.Count; index++)
             {
                 var adapter = report.Adapters[index];

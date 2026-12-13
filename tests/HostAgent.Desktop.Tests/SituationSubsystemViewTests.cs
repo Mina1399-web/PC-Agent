@@ -1,6 +1,9 @@
+using System;
 using System.Globalization;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
@@ -129,6 +132,51 @@ public sealed class SituationSubsystemViewTests
                 Assert.False(openTools);
                 toolsAction.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 Assert.True(openTools);
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
+    public Task Network_adapter_list_keeps_all_26_rows_in_a_bounded_accessible_scroll_view() =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = TestLocalization.CzechStandard();
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                window.Show();
+                view.LoadNetworkDiagnosticsAsync = _ => Task.FromResult<ViewNetworkDiagnostics?>(new(
+                    Available with { Source = "network" },
+                    Enumerable.Range(1, 26).Select(index => new ViewNetworkAdapter("Up", index, index)
+                    {
+                        AdapterId = $"private-id-{index}", Ipv4GatewayCount = 1
+                    }).ToArray(), false, []));
+                view.Render(Snapshot(), loc, Now);
+                Choices(view, "SubsystemList")[4].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                window.UpdateLayout();
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+
+                var text = Text(view, "NetworkAdaptersText");
+                var scroll = Find<ScrollViewer>(view, "NetworkAdaptersScrollViewer");
+                Assert.Contains(loc.Text("NetDetailAdapterCount", 26), text);
+                Assert.Contains("Adaptér 1", text);
+                Assert.Contains("Adaptér 26", text);
+                Assert.DoesNotContain("private-id-", text);
+                Assert.Equal(220, scroll.MaxHeight);
+                Assert.True(scroll.Focusable);
+                Assert.True(scroll.IsTabStop);
+                foreach (var language in new[] { "cs-CZ", "en", "de" })
+                {
+                    loc.SelectLanguage(language);
+                    loc.Apply(window);
+                    Assert.False(string.IsNullOrWhiteSpace(AutomationProperties.GetName(scroll)));
+                    Assert.False(string.IsNullOrWhiteSpace(AutomationProperties.GetHelpText(scroll)));
+                    Assert.Equal(loc.Text("NetworkAdaptersListName"), AutomationProperties.GetName(scroll));
+                    Assert.Equal(loc.Text("NetworkAdaptersListHelp"), AutomationProperties.GetHelpText(scroll));
+                }
             }
             finally { window.Close(); }
         });
