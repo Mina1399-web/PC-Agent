@@ -47,7 +47,8 @@ public static class ServiceConditionReevaluation
             return Result("unsupported_original_condition");
         if (target is not { Length: > 0 and <= 128 }
             || !string.Equals(target, readback.ServiceName, StringComparison.OrdinalIgnoreCase)
-            || !readback.IsValidFor(incident.IncidentId, target, input.EvaluatedAtUtc))
+            || !readback.IsValidFor(readback.RequestId, HostAgent.Core.Models.Remediation.HelperOperation.StartService,
+                incident.IncidentId, target, input.EvaluatedAtUtc))
             return Result("action_readback_mismatch");
 
         var serviceSamples = input.ServiceSamples.OrderBy(sample => sample.SampledAtUtc).ToArray();

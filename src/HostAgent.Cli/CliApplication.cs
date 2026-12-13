@@ -23,10 +23,10 @@ public sealed class CliApplication(Func<byte[],CancellationToken,ValueTask<byte[
           allow-service <alias> <service-name> <comma-separated StartService,StopService,RestartService>
           allow-process <alias> <absolute-executable>
           remove-service <alias> | remove-process <alias>
-          propose <incident-id> <StartService|StopService|RestartService> <alias>
+          propose <incident-id> <StartService|StopService|RestartService> <alias> [request-guid for StartService correlation]
           propose <incident-id> TerminateProcess <alias> <pid> <start-utc-ticks>
           approve-execute <request-guid>  (review and type exact GUID)
-          propose-and-review <incident-id> <operation> <alias> [pid start-utc-ticks [request-guid]]
+          propose-and-review <incident-id> <operation> <alias> [request-guid | pid start-utc-ticks [request-guid]]
           kill-switch <on|off>  (interactive configuration, preserves outbound settings)
         """;
     public async ValueTask<int> RunAsync(string[] args,CancellationToken token)
@@ -36,7 +36,7 @@ public sealed class CliApplication(Func<byte[],CancellationToken,ValueTask<byte[
         try
         {
             if(args.Length==0||args is ["--help"]){await output.WriteLineAsync(Usage);return 0;}
-            if(args[0]=="propose-and-review" && args.Length is 4 or 6 or 7)
+            if(args[0]=="propose-and-review" && args.Length is 4 or 5 or 6 or 7)
             {
                 _savedProposal=null;
                 var proposed=await RunAsync(["propose",..args.Skip(1)],token);
@@ -57,7 +57,7 @@ public sealed class CliApplication(Func<byte[],CancellationToken,ValueTask<byte[
                     var value=await readSecret(token);
                     if(string.IsNullOrWhiteSpace(value)){await output.WriteLineAsync("secret_input_cancelled");return 1;}
                     payload=AdminProtocol.Request("secret-set",new{name=name.ToString(),value});break;
-                case "propose" when args.Length is 4 or 6 or 7:
+                case "propose" when args.Length is 4 or 5 or 6 or 7:
                     if(!Enum.TryParse<HelperOperation>(args[2],false,out var operation)||!Enum.IsDefined(operation)||operation.ToString()!=args[2])return Invalid();
                     object parameters;
                     if(operation==HelperOperation.TerminateProcess)
@@ -68,7 +68,17 @@ public sealed class CliApplication(Func<byte[],CancellationToken,ValueTask<byte[
                         if(args.Length==7)payload=AdminProtocol.Request("propose",new{requestId=Guid.ParseExact(args[6],"D"),incidentId=args[1],operation=operation.ToString(),parameters});
                         else payload=AdminProtocol.Request("propose",new{incidentId=args[1],operation=operation.ToString(),parameters});
                     }
-                    else{if(args.Length!=4)return Invalid();parameters=new{serviceId=args[3]};payload=AdminProtocol.Request("propose",new{incidentId=args[1],operation=operation.ToString(),parameters});}
+                    else
+                    {
+                        if(args.Length is not (4 or 5))return Invalid();
+                        parameters=new{serviceId=args[3]};
+                        if(args.Length==5)
+                        {
+                            if(!Guid.TryParseExact(args[4],"D",out var requestId)||requestId==Guid.Empty)return Invalid();
+                            payload=AdminProtocol.Request("propose",new{requestId,incidentId=args[1],operation=operation.ToString(),parameters});
+                        }
+                        else payload=AdminProtocol.Request("propose",new{incidentId=args[1],operation=operation.ToString(),parameters});
+                    }
                     break;
                 case "approve-execute" when args.Length==2:
                     if(!Guid.TryParseExact(args[1],"D",out var id)||id==Guid.Empty)return Invalid();
@@ -136,7 +146,7 @@ public sealed class CliApplication(Func<byte[],CancellationToken,ValueTask<byte[
     private SecurityIdentifier Identity()=>directoryIdentity??new(WellKnownSidType.LocalSystemSid,null);
     private static bool ProposalMatchesArguments(HelperOperationRequest request,string[] args)
     {
-        if(args.Length is not (4 or 6 or 7)
+        if(args.Length is not (4 or 5 or 6 or 7)
             || !string.Equals(request.IncidentId,args[1],StringComparison.Ordinal)
             || !Enum.TryParse<HelperOperation>(args[2],false,out var operation)
             || request.Operation!=operation)
@@ -149,10 +159,12 @@ public sealed class CliApplication(Func<byte[],CancellationToken,ValueTask<byte[
                 || request.Parameters is not ProcessParameters process
                 || process.ProcessId!=args[3] || process.Pid!=pid || process.StartTimeUtcTicks!=ticks)
                 return false;
-            return args.Length==6 || (Guid.TryParseExact(args[6],"D",out var requestId)
-                && requestId!=Guid.Empty && request.RequestId==requestId);
+            return args.Length==6 || (Guid.TryParseExact(args[6],"D",out var processRequestId)
+                && processRequestId!=Guid.Empty && request.RequestId==processRequestId);
         }
-        return args.Length==4 && request.Parameters is ServiceParameters service && service.ServiceId==args[3];
+        return request.Parameters is ServiceParameters service && service.ServiceId==args[3]
+            && (args.Length==4 || (args.Length==5 && Guid.TryParseExact(args[4],"D",out var serviceRequestId)
+                && serviceRequestId!=Guid.Empty && request.RequestId==serviceRequestId));
     }
     private string SecureProposals()=>HostAgentDataDirectory.EnsureSecure(proposalDirectory,Identity());
     private int Invalid(){output.WriteLine("invalid_usage");output.WriteLine(Usage);return 2;}

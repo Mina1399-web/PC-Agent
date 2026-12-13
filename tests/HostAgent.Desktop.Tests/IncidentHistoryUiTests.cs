@@ -7,6 +7,7 @@ using System.Windows.Threading;
 using HostAgent.Core.Dashboard;
 using HostAgent.Core.Models.Diagnosis;
 using HostAgent.Core.Models.Incidents;
+using HostAgent.Core.Models.Remediation;
 using HostAgent.Core.Models.Security;
 using HostAgent.Core.Models.Telemetry;
 using HostAgent.Desktop;
@@ -1034,23 +1035,31 @@ public sealed class IncidentHistoryUiTests
             Drain();
             var detailText = Assert.IsAssignableFrom<TextBox>(window.FindName("DetailText"));
             var readbackField = typeof(MainWindow).GetField("_serviceRecoveryReadback", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var requestIdField = typeof(MainWindow).GetField("_serviceRecoveryExpectedRequestId", BindingFlags.Instance | BindingFlags.NonPublic)!;
             var render = typeof(MainWindow).GetMethod("RenderDetail", BindingFlags.Instance | BindingFlags.NonPublic)!;
             var completed = now.AddSeconds(-20);
-            readbackField.SetValue(window, new ServiceRecoveryReadback(incident.Id, "HostAgent", completed,
+            var requestId = Guid.NewGuid();
+            requestIdField.SetValue(window, requestId);
+            readbackField.SetValue(window, new ServiceRecoveryReadback(requestId, HelperOperation.StartService, incident.Id, "HostAgent", completed,
                 completed.AddSeconds(1), true, true, ServiceRecoveryReadback.ServiceControllerSource));
             render.Invoke(window, null);
             Assert.Contains("Po požadavku na opravu", detailText.Text);
             Assert.Contains("Incident zůstává otevřený", detailText.Text, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain(ServiceRecoveryReadback.ServiceControllerSource, detailText.Text);
 
-            readbackField.SetValue(window, new ServiceRecoveryReadback(incident.Id, "HostAgent", completed,
+            requestIdField.SetValue(window, Guid.NewGuid());
+            render.Invoke(window, null);
+            Assert.Contains("už není aktuální", detailText.Text);
+            requestIdField.SetValue(window, requestId);
+
+            readbackField.SetValue(window, new ServiceRecoveryReadback(requestId, HelperOperation.StartService, incident.Id, "HostAgent", completed,
                 now.Subtract(ServiceRecoveryReadback.MaximumAge).AddTicks(-1), true, true,
                 ServiceRecoveryReadback.ServiceControllerSource));
             render.Invoke(window, null);
             Assert.Contains("už není aktuální", detailText.Text);
             Assert.Contains("incident zůstává otevřený", detailText.Text, StringComparison.OrdinalIgnoreCase);
 
-            readbackField.SetValue(window, new ServiceRecoveryReadback(incident.Id, "AnotherService", completed,
+            readbackField.SetValue(window, new ServiceRecoveryReadback(requestId, HelperOperation.StartService, incident.Id, "AnotherService", completed,
                 now.AddSeconds(-1), true, true, ServiceRecoveryReadback.ServiceControllerSource));
             render.Invoke(window, null);
             Assert.DoesNotContain("Po požadavku na opravu", detailText.Text);

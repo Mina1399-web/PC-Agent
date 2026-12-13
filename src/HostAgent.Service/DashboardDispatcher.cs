@@ -432,7 +432,8 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
         if (incident.State == IncidentLifecycleState.Resolved
             || incident.LatestDiagnosis.ProbableRootCause.Code != "service_stopped"
             || target is not { Length: > 0 and <= 128 }
-            || !readback.IsValidFor(incident.IncidentId, target, now))
+            || !readback.IsValidFor(readback.RequestId, HostAgent.Core.Models.Remediation.HelperOperation.StartService,
+                incident.IncidentId, target, now))
         {
             return ServiceConditionReevaluation.Evaluate(new ServiceConditionReevaluationInput(
                 incident, readback, now, [], false, [], false));

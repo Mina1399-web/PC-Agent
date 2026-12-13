@@ -1289,7 +1289,8 @@ public sealed class DashboardViewTests
         await f.Store.SaveIncidentBundleAsync(incident, default);
 
         var actionCompletedAt = now.AddSeconds(-50);
-        var readback = new ServiceRecoveryReadback(incident.IncidentId, "Spooler", actionCompletedAt,
+        var readback = new ServiceRecoveryReadback(Guid.NewGuid(), HostAgent.Core.Models.Remediation.HelperOperation.StartService,
+            incident.IncidentId, "Spooler", actionCompletedAt,
             now.AddSeconds(-45), true, true, ServiceRecoveryReadback.ServiceControllerSource);
         var beforeAt = now.AddSeconds(-60);
         var serviceAt = now.AddSeconds(-20);
@@ -1351,7 +1352,8 @@ public sealed class DashboardViewTests
         await f.Store.SaveIncidentBundleAsync(incident, default);
 
         var actionCompletedAt = now.AddSeconds(-181);
-        var readback = new ServiceRecoveryReadback(incident.IncidentId, "Spooler", actionCompletedAt,
+        var readback = new ServiceRecoveryReadback(Guid.NewGuid(), HostAgent.Core.Models.Remediation.HelperOperation.StartService,
+            incident.IncidentId, "Spooler", actionCompletedAt,
             actionCompletedAt.AddSeconds(5), true, true, ServiceRecoveryReadback.ServiceControllerSource);
         var beforeAt = actionCompletedAt.AddSeconds(-10);
         await Seed(f.Store, "process-services", ServiceSnapshot(beforeAt, beforeAt, continuous: false), beforeAt);

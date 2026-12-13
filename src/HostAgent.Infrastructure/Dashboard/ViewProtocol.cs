@@ -40,10 +40,12 @@ public static class ViewProtocol
                         if (serviceRecoveryReadback.ValueKind != JsonValueKind.Object)
                             throw new InvalidDataException();
                         HelperProtocol.Exact(serviceRecoveryReadback,
-                            "IncidentId", "ServiceName", "ActionCompletedAtUtc", "SampledAtUtc",
+                            "RequestId", "Operation", "IncidentId", "ServiceName", "ActionCompletedAtUtc", "SampledAtUtc",
                             "IsRunning", "IsComplete", "Source");
                         var readback = serviceRecoveryReadback.Deserialize<ServiceRecoveryReadback>();
-                        if (readback is null || string.IsNullOrWhiteSpace(readback.IncidentId)
+                        if (readback is null || readback.RequestId == Guid.Empty
+                            || !Enum.IsDefined(readback.Operation) || readback.Operation != HostAgent.Core.Models.Remediation.HelperOperation.StartService
+                            || string.IsNullOrWhiteSpace(readback.IncidentId)
                             || string.IsNullOrWhiteSpace(readback.ServiceName)
                             || string.IsNullOrWhiteSpace(readback.Source))
                             throw new InvalidDataException();
