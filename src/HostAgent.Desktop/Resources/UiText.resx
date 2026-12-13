@@ -1440,11 +1440,19 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data xml:space="preserve" name="SmartPredictionStale"><value>SMART prediction data is stale and is not shown as current evidence.</value></data>
   <data xml:space="preserve" name="SmartPredictionInvalid"><value>SMART prediction data was invalid. Disk capacity evidence remains separate.</value></data>
   <data xml:space="preserve" name="SmartPredictionPartial"><value>SMART prediction coverage is partial; unavailable devices are not shown as healthy.</value></data>
-  <data xml:space="preserve" name="DiskIoEvidenceAvailable"><value>Disk I/O diagnostics are available ({0} records): {1}. These are collector diagnostics, not a disk-health verdict.</value></data>
-  <data xml:space="preserve" name="DiskIoEvidenceNotRecorded"><value>Disk I/O diagnostics were not recorded for this sample.</value></data>
-  <data xml:space="preserve" name="DiskIoEvidenceInvalid"><value>Disk I/O diagnostics were invalid and are not shown as current evidence.</value></data>
-  <data xml:space="preserve" name="DiskIoEvidenceUnavailable"><value>Disk I/O diagnostics are unavailable; this does not establish disk health.</value></data>
-  <data xml:space="preserve" name="DiskIoEvidenceStale"><value>Disk I/O diagnostics are stale and are not shown as current evidence.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceSource"><value>Source: Windows performance counters</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceNativeSource"><value>Native source: Windows Performance Data Helper (PDH)</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceAvailable"><value>Current Disk I/O collector diagnostics are available. {0}; sampled {1} local time. This does not indicate disk health.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceNotRecorded"><value>No native diagnostics were recorded. {0}; sample time {1} local time. This does not indicate disk health.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceInvalid"><value>The sample contains invalid diagnostics. {0}; sample time {1} local time. This does not indicate disk health.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceUnavailable"><value>No Disk I/O sample is available. {0} Disk health is unknown.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceTimestampUnknown"><value>The Disk I/O sample time is unknown. {0} It cannot be shown as current, and disk health is unknown.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceTimestampFuture"><value>The sample time {1} is in the future and is invalid. {0} Disk health is unknown.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceStale"><value>The last Disk I/O sample is outdated (sampled {1} local time). {0} Disk health is unknown.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceSampleUnavailable"><value>Disk I/O diagnostics are unavailable for this sample. {0}; sample time {1} local time. Disk health is unknown.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceNoTechnicalDetails"><value>No technical details were provided.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceNoNativeRecords"><value>No native diagnostic records were recorded.</value></data>
+  <data xml:space="preserve" name="DiskIoTechnicalDetails"><value>Technical details</value></data>
   <data xml:space="preserve" name="DiskIoRecordStatus"><value>{0}/{1}: native status {2}</value></data>
   <data xml:space="preserve" name="DiskIoRecordDataStatus"><value>data status {0}</value></data>
   <data xml:space="preserve" name="DiskIoRecordFinite"><value>finite value</value></data>

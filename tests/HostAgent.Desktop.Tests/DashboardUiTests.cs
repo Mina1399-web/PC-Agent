@@ -21,31 +21,54 @@ public sealed class DashboardUiTests
     {
         await StaTest.RunAsync(() =>
         {
-            var now = DateTimeOffset.UtcNow;
-            var stale = false;
-            var fresh = new ViewDiskIoDiagnostics(now, "available",
+            var fresh = new ViewDiskIoDiagnostics(DateTimeOffset.UtcNow, "available",
                 [new("format_value", "read", 0, 7, null), new("format_value", "write", 0, 0, false)]);
-            var staleSample = fresh with { AtUtc = now.AddMinutes(-4) };
-            var view = new DashboardSnapshot(now, "Shadow", true, false, null, null, null,
+            ViewDiskIoDiagnostics? current = fresh;
+            var view = new DashboardSnapshot(DateTimeOffset.UtcNow, "Shadow", true, false, null, null, null,
                 [], [], [], null, [], [], [], [])
             {
                 DiskIoDiagnostics = fresh
             };
             var controller = new DashboardController((payload, _) =>
                 ValueTask.FromResult(ViewProtocol.Parse(payload).Command == "overview"
-                    ? AdminProtocol.Reply(true, "overview", view with { DiskIoDiagnostics = stale ? staleSample : fresh })
+                    ? AdminProtocol.Reply(true, "overview", view with { DiskIoDiagnostics = current })
                     : AdminProtocol.Reply(true, "history", Array.Empty<ViewMetric>())));
             var window = new MainWindow(controller, TestLocalization.Czech());
             try
             {
                 window.Show();
                 var evidence = (TextBlock)window.FindName("DiskIoEvidenceText");
-                PumpUntil(() => evidence.Text.Contains("stav dat 7"));
-                Assert.Contains("nekonečná nebo nečíselná hodnota", evidence.Text);
-                stale = true;
-                ((Button)window.FindName("RefreshButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                PumpUntil(() => evidence.Text.Contains("zastaralá"));
+                var details = (TextBlock)window.FindName("DiskIoEvidenceTechnicalText");
+                var expander = (Expander)window.FindName("DiskIoDetailsExpander");
+                PumpUntil(() => evidence.Text.Contains("Windows") && details.Text.Contains("stav dat 7"));
+                Assert.DoesNotContain("PDH", evidence.Text);
+                Assert.Contains(fresh.AtUtc!.Value.ToLocalTime().ToString("g", TestLocalization.Czech().Culture), evidence.Text);
+                Assert.Contains("aktuální", evidence.Text);
+                Assert.Contains("zdraví disku", evidence.Text);
                 Assert.DoesNotContain("stav dat 7", evidence.Text);
+                Assert.DoesNotContain("nativní stav", evidence.Text);
+                Assert.Contains("PDH", details.Text);
+                Assert.Contains("stav dat 7", details.Text);
+                Assert.Contains("nekonečná nebo nečíselná hodnota", details.Text);
+                Assert.False(expander.IsExpanded);
+                Assert.True(expander.Focusable);
+
+                var refresh = (Button)window.FindName("RefreshButton");
+                current = fresh with { AtUtc = DateTimeOffset.UtcNow.AddMinutes(-4) };
+                refresh.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                PumpUntil(() => evidence.Text.Contains("zastaralý"));
+                Assert.DoesNotContain("aktuální", evidence.Text);
+                Assert.DoesNotContain("stav dat 7", evidence.Text);
+
+                current = fresh with { AtUtc = null };
+                refresh.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                PumpUntil(() => evidence.Text.Contains("není známý"));
+                Assert.DoesNotContain("zastaralý", evidence.Text);
+
+                current = fresh with { AtUtc = DateTimeOffset.UtcNow.AddMinutes(2) };
+                refresh.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                PumpUntil(() => evidence.Text.Contains("budoucnosti"));
+                Assert.DoesNotContain("zastaralý", evidence.Text);
             }
             finally { window.Close(); }
         });

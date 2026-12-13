@@ -1437,11 +1437,19 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data xml:space="preserve" name="SmartPredictionStale"><value>SMART-Prognosedaten sind veraltet und werden nicht als aktueller Nachweis angezeigt.</value></data>
   <data xml:space="preserve" name="SmartPredictionInvalid"><value>SMART-Prognosedaten waren ungültig. Der Nachweis der Datenträgerkapazität bleibt davon getrennt.</value></data>
   <data xml:space="preserve" name="SmartPredictionPartial"><value>Die SMART-Prognoseabdeckung ist unvollständig; nicht verfügbare Geräte werden nicht als fehlerfrei angezeigt.</value></data>
-  <data xml:space="preserve" name="DiskIoEvidenceAvailable"><value>Datenträger-I/O-Diagnose verfügbar ({0} Datensätze): {1}. Dies ist eine Kollektor-Diagnose, keine Aussage zum Datenträgerzustand.</value></data>
-  <data xml:space="preserve" name="DiskIoEvidenceNotRecorded"><value>Für diese Stichprobe wurde keine Datenträger-I/O-Diagnose aufgezeichnet.</value></data>
-  <data xml:space="preserve" name="DiskIoEvidenceInvalid"><value>Die Datenträger-I/O-Diagnose war ungültig und wird nicht als aktueller Nachweis angezeigt.</value></data>
-  <data xml:space="preserve" name="DiskIoEvidenceUnavailable"><value>Datenträger-I/O-Diagnose nicht verfügbar; der Datenträgerzustand ist damit nicht bestätigt.</value></data>
-  <data xml:space="preserve" name="DiskIoEvidenceStale"><value>Die Datenträger-I/O-Diagnose ist veraltet und wird nicht als aktueller Nachweis angezeigt.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceSource"><value>Quelle: Windows-Leistungsindikatoren</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceNativeSource"><value>Native Quelle: Windows Performance Data Helper (PDH)</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceAvailable"><value>Die Datenträger-I/O-Diagnose ist aktuell und verfügbar. {0}; erfasst am {1} Ortszeit. Dies sagt nichts über den Datenträgerzustand aus.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceNotRecorded"><value>Es wurden keine nativen Diagnosedatensätze aufgezeichnet. {0}; Stichprobenzeit {1} Ortszeit. Dies sagt nichts über den Datenträgerzustand aus.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceInvalid"><value>Die Stichprobe enthält ungültige Diagnosedaten. {0}; Stichprobenzeit {1} Ortszeit. Dies sagt nichts über den Datenträgerzustand aus.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceUnavailable"><value>Keine Datenträger-I/O-Stichprobe verfügbar. {0} Der Datenträgerzustand ist unbekannt.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceTimestampUnknown"><value>Die Zeit der Datenträger-I/O-Stichprobe ist unbekannt. {0} Sie kann nicht als aktuell angezeigt werden; der Datenträgerzustand ist unbekannt.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceTimestampFuture"><value>Die Stichprobenzeit {1} liegt in der Zukunft und ist ungültig. {0} Der Datenträgerzustand ist unbekannt.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceStale"><value>Die letzte Datenträger-I/O-Stichprobe ist veraltet (erfasst am {1} Ortszeit). {0} Der Datenträgerzustand ist unbekannt.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceSampleUnavailable"><value>Für diese Stichprobe ist keine Datenträger-I/O-Diagnose verfügbar. {0}; Stichprobenzeit {1} Ortszeit. Der Datenträgerzustand ist unbekannt.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceNoTechnicalDetails"><value>Es wurden keine technischen Details bereitgestellt.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceNoNativeRecords"><value>Es wurden keine nativen Diagnosedatensätze aufgezeichnet.</value></data>
+  <data xml:space="preserve" name="DiskIoTechnicalDetails"><value>Technische Details</value></data>
   <data xml:space="preserve" name="DiskIoRecordStatus"><value>{0}/{1}: nativer Status {2}</value></data>
   <data xml:space="preserve" name="DiskIoRecordDataStatus"><value>Datenstatus {0}</value></data>
   <data xml:space="preserve" name="DiskIoRecordFinite"><value>endlicher Wert</value></data>
