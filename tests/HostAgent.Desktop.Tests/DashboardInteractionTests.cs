@@ -94,7 +94,7 @@ public sealed class DashboardInteractionTests
         var detail=(TextBox)window.FindName("DetailText");
         var expected=window.Localization.Text("ConcurrentCpuProcessContributor","SyntheticWorker",
             contributor.CpuUsagePercent.ToString("F1",window.Localization.Culture),
-            contributor.CpuIntervalThroughUtc.ToLocalTime().ToString("g",window.Localization.Culture));
+            contributor.CpuIntervalThroughUtc.ToUniversalTime().ToString("g",window.Localization.Culture)+" UTC");
         PumpUntil(()=>detail.Text.Contains(expected,StringComparison.Ordinal));
 
         var expander=(Expander)window.FindName("ProcessCpuContributorDetailsExpander");
