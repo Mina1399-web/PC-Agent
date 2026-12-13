@@ -1794,7 +1794,7 @@ Složka karantény: {1}</value></data>
   <data name="ProcessLoadHeading" xml:space="preserve"><value>Vytížení procesů</value></data>
   <data name="ProcessesByCpuUsage" xml:space="preserve"><value>Procesy podle využití CPU</value></data>
   <data name="ProcessRankingCoverage" xml:space="preserve"><value>Měření je k dispozici u {0} z {1} načtených procesů; zobrazeno je nejvýše 10.</value></data>
-  <data name="ProcessListPartialCoverage" xml:space="preserve"><value>Windows nemohl načíst celý seznam procesů. Níže jsou pouze procesy, ke kterým měl přístup.</value></data>
+  <data name="ProcessListPartialCoverage" xml:space="preserve"><value>Seznam procesů je neúplný. Níže jsou jen procesy vrácené v dostupném vzorku.</value></data>
   <data name="IncidentHistoryIntro" xml:space="preserve"><value>Výběrem uloženého incidentu zobrazíte jeho důkazy.</value></data>
   <data name="WerEventLinksIntro" xml:space="preserve"><value>Uložené záznamy o pádu Windows propojené s tímto incidentem. Při částečném čtení protokolu mohou být dostupné jen některé záznamy.</value></data>
   <data name="ViewSavedWerEvent" xml:space="preserve"><value>Zobrazit uložený záznam z {0} (záznam {1})</value></data>

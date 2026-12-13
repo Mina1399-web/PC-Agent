@@ -538,16 +538,20 @@ public sealed class DashboardInteractionTests
     }
 
     [Theory]
-    [InlineData("cs-CZ")]
-    [InlineData("en")]
-    [InlineData("de")]
-    public Task Process_rankings_retain_only_the_same_instance_and_show_coverage(string culture) => WithWindow((window, view) =>
+    [InlineData("cs-CZ","access_denied","DataTrustAccessDenied")]
+    [InlineData("en","access_denied","DataTrustAccessDenied")]
+    [InlineData("de","access_denied","DataTrustAccessDenied")]
+    [InlineData("cs-CZ","incomplete_sample","DataTrustIncomplete")]
+    [InlineData("en","incomplete_sample","DataTrustIncomplete")]
+    [InlineData("de","incomplete_sample","DataTrustIncomplete")]
+    public Task Process_rankings_retain_only_the_same_instance_and_show_coverage(
+        string culture,string processListReason,string expectedReasonKey) => WithWindow((window, view) =>
     {
         window.Localization.SelectLanguage(culture);
         var now=DateTimeOffset.UtcNow;
         var original=Assert.Single(view.Snapshot.Processes);
         var state=new ViewDataState("processes",now,"partial","incomplete_sample");
-        var processListState=new ViewDataState("processes",now,"partial","access_denied");
+        var processListState=new ViewDataState("processes",now,"partial",processListReason);
         var available=new ViewDataState("test",now,"available",null);
         view.Snapshot=view.Snapshot with
         {
@@ -567,6 +571,7 @@ public sealed class DashboardInteractionTests
         var listCoverage=Assert.IsType<TextBlock>(window.FindName("ProcessListCoverageNotice"));
         Assert.Contains(window.Localization.Text("ProcessListPartialCoverage"),listCoverage.Text,StringComparison.Ordinal);
         Assert.Contains(processListState.Source,listCoverage.Text,StringComparison.Ordinal);
+        Assert.Contains(window.Localization.Text(expectedReasonKey),listCoverage.Text,StringComparison.Ordinal);
 
         var recycled=original with { StartTimeUtcTicks=original.StartTimeUtcTicks+1 };
         view.ProcessLoad=new([recycled],[original],14,1,12,state,state);
