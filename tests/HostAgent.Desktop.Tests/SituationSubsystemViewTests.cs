@@ -53,13 +53,21 @@ public sealed class SituationSubsystemViewTests
                 Find<Button>(view, "OrbitCenterRecommendationsAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 Assert.Equal(new[] { DesktopRoute.Events, DesktopRoute.Recommendations }, centerRoutes);
 
+                var topicChoices = Choices(view, "SubsystemList");
+                for (var index = 0; index < topicChoices.Length; index++)
+                {
+                    topicChoices[index].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                    AssertTopicManagementActions(view, index == 5 ? Visibility.Visible : Visibility.Collapsed);
+                }
                 Choices(view, "SubsystemList")[5].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                Assert.Equal(Visibility.Visible, Find<Button>(view, "ProcessesManagementAction").Visibility);
+                AssertTopicManagementActions(view, Visibility.Visible);
                 Find<Button>(view, "ProcessesManagementAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 Find<Button>(view, "ServicesManagementAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 Find<Button>(view, "ApplicationsManagementAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 Find<Button>(view, "StartupManagementAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 Assert.Equal(new[] { WindowsArea.Processes, WindowsArea.Services, WindowsArea.Applications, WindowsArea.Startup }, windowsAreas);
+                Choices(view, "SubsystemList")[0].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                AssertTopicManagementActions(view, Visibility.Collapsed);
 
                 Choices(view, "SubsystemList")[3].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 Find<Button>(view, "OrbitStorageInventoryAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
@@ -1656,6 +1664,16 @@ public sealed class SituationSubsystemViewTests
 
     private static RadioButton[] Choices(SituationSubsystemView view, string panel) =>
         Find<Panel>(view, panel).Children.OfType<RadioButton>().ToArray();
+
+    private static void AssertTopicManagementActions(SituationSubsystemView view, Visibility expected)
+    {
+        foreach (var name in new[]
+        {
+            "ProcessesManagementAction", "ServicesManagementAction",
+            "ApplicationsManagementAction", "StartupManagementAction"
+        })
+            Assert.Equal(expected, Find<Button>(view, name).Visibility);
+    }
 
     private static void AssertEightIdentities(RadioButton[] map, RadioButton[] list)
     {
