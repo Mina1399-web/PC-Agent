@@ -633,12 +633,12 @@ public partial class MainWindow:Window
                 && x.DefenderStatus is null && x.SecureBootStatus is null && x.FirewallPosture is null
                 && x.ProcessCpuContributor is null && !IsValidWerEvent(x.WerEvent)
                 && !IsValidSavedWindowsEvent(x,detail.Incident.AtUtc)).ToArray();
-            DetailText.Text=T("IncidentCodeStatusConfidence",T("IncidentSummary",TechnicalText.Format(detail.Incident.Code,Localization.Culture),detail.Incident.AtUtc.ToLocalTime().ToString("g",Localization.Culture)),TechnicalText.Format(detail.Incident.Code,Localization.Culture),TechnicalText.Format(detail.Incident.State,Localization.Culture),detail.Incident.Confidence)+
+            DetailText.Text=T("IncidentCodeStatusConfidence",T("IncidentSummary",TechnicalText.Format(detail.Incident.Code,Localization.Culture),FormatUtcTime(detail.Incident.AtUtc)),TechnicalText.Format(detail.Incident.Code,Localization.Culture),TechnicalText.Format(detail.Incident.State,Localization.Culture),detail.Incident.Confidence)+
                 (detail.Incident.AffectedService is{} service?T("AffectedService",service):string.Empty)+
                 T("LimitedEvidenceSourceValueUTC",scope)+
                 FormatProcessCpuContributorSummary(processCpuContributorEvidence)+
                 FormatSavedWindowsEventSummary(savedShutdownEvidence)+
-                string.Join("\n",regularEvidence.Select(x=>T("EvidenceValues",x.Source,x.Value?.ToString(Localization.Culture)??"—",x.AtUtc)))+
+                string.Join("\n",regularEvidence.Select(x=>T("EvidenceValues",x.Source,x.Value?.ToString(Localization.Culture)??"—",FormatUtcTime(x.AtUtc))))+
                 FormatDeviceHealthEvidence(deviceEvidence)+
                 FormatDiskHealthEvidence(diskHealthEvidence)+
                 FormatDefenderEvidence(defenderEvidence)+
@@ -690,24 +690,27 @@ public partial class MainWindow:Window
             {
                 var value = recovery!;
                 TechnicalIncidentCodeText.Text += "\n" + T("ServiceRecoveryTechnical", value.IncidentId, value.ServiceName, value.Source,
-                    value.ActionCompletedAtUtc.ToLocalTime().ToString("g", Localization.Culture),
-                    value.SampledAtUtc.ToLocalTime().ToString("g", Localization.Culture));
+                    FormatUtcTime(value.ActionCompletedAtUtc),
+                    FormatUtcTime(value.SampledAtUtc));
             }
             if (serviceConditionMatchesIncident)
             {
                 var value = serviceCondition!;
                 TechnicalIncidentCodeText.Text += "\n" + T("ServiceConditionVerificationTechnical",
                     value.State, value.Reason,
-                    FormatOptionalLocalTime(value.ServiceSampledAtUtc),
-                    FormatOptionalLocalTime(value.EventLogSampledAtUtc),
-                    FormatOptionalLocalTime(value.ServiceCoverageFromUtc),
-                    FormatOptionalLocalTime(value.EventLogCoverageFromUtc),
-                    FormatOptionalLocalTime(value.EventLogCoverageThroughUtc));
+                    FormatOptionalUtcTime(value.ServiceSampledAtUtc),
+                    FormatOptionalUtcTime(value.EventLogSampledAtUtc),
+                    FormatOptionalUtcTime(value.ServiceCoverageFromUtc),
+                    FormatOptionalUtcTime(value.EventLogCoverageFromUtc),
+                    FormatOptionalUtcTime(value.EventLogCoverageThroughUtc));
             }
     }
 
-    private string FormatOptionalLocalTime(DateTimeOffset? value) =>
-        value?.ToLocalTime().ToString("g", Localization.Culture) ?? "—";
+    private string FormatUtcTime(DateTimeOffset value) =>
+        value.ToUniversalTime().ToString("g", Localization.Culture) + " UTC";
+
+    private string FormatOptionalUtcTime(DateTimeOffset? value) =>
+        value is { } time ? FormatUtcTime(time) : "—";
 
     private void HideDeviceHealthDetails()
     {
@@ -757,10 +760,10 @@ public partial class MainWindow:Window
         {
             var value=item.SavedWindowsEvent!;
             if(value.EventId==18)
-                return T("WheaEventObserved",value.AtUtc.ToLocalTime().ToString("g",Localization.Culture))
+                return T("WheaEventObserved",FormatUtcTime(value.AtUtc))
                     +" "+T("WheaEventEvidenceLimits");
             return T(value.EventId==41?"ShutdownEventKernelPowerObserved":"ShutdownEventLogObserved",
-                    value.AtUtc.ToLocalTime().ToString("g",Localization.Culture))
+                    FormatUtcTime(value.AtUtc))
                 +" "+T("ShutdownEventEvidenceLimits");
         }))+"\n"+T(evidence.Any(item=>item.SavedWindowsEvent!.EventId==18)?"WheaEventNextStep":"ShutdownEventNextStep");
 
@@ -796,14 +799,14 @@ public partial class MainWindow:Window
         {
             var button=new Button
             {
-                Content=T("ViewSavedWerEvent",item.AtUtc.ToLocalTime().ToString("g",Localization.Culture),item.RecordId),
+                Content=T("ViewSavedWerEvent",FormatUtcTime(item.AtUtc),item.RecordId),
                 Tag=item,
                 HorizontalAlignment=HorizontalAlignment.Left,
                 Margin=new Thickness(4,2,4,2),
                 Padding=new Thickness(10,6,10,6)
             };
             System.Windows.Automation.AutomationProperties.SetName(button,
-                T("ViewSavedWerEventAutomation",item.AtUtc.ToLocalTime().ToString("g",Localization.Culture),item.RecordId));
+                T("ViewSavedWerEventAutomation",FormatUtcTime(item.AtUtc),item.RecordId));
             button.Click+=WerEventLinkClick;
             WerEventLinksButtons.Children.Add(button);
         }
@@ -841,7 +844,7 @@ public partial class MainWindow:Window
         WerEventDetailsExpander.IsExpanded=true;
         WerEventSummaryText.Text=T("WerEventSavedRecordSummary");
         WerEventTechnicalDetailsText.Text=T("WerEventTechnicalValues",item.EventId,item.RecordId,item.Provider,
-            item.LogName,item.AtUtc.ToLocalTime().ToString("g",Localization.Culture),
+            item.LogName,FormatUtcTime(item.AtUtc),
             item.BugCheckCode is { } code?$"0x{code:X8}":"—",
             item.DumpFileName??"—",string.Join(", ",item.BugCheckParameters.Select(value=>$"0x{value:X}")));
     }
@@ -852,7 +855,7 @@ public partial class MainWindow:Window
             return string.Empty;
         return "\n" + T("ConcurrentCpuProcessContributor", contributor.ProcessName,
             contributor.CpuUsagePercent.ToString("F1", Localization.Culture),
-            contributor.CpuIntervalThroughUtc.ToLocalTime().ToString("g", Localization.Culture));
+            FormatUtcTime(contributor.CpuIntervalThroughUtc));
     }
 
     private string FormatProcessCpuContributorTechnicalDetails(IReadOnlyList<ViewEvidence> evidence)
@@ -860,11 +863,11 @@ public partial class MainWindow:Window
         {
             var value = item.ProcessCpuContributor!;
             return T("ConcurrentCpuProcessContributorTechnical", value.Source, value.ProcessId,
-                value.ProcessStartedAtUtc.ToLocalTime().ToString("g", Localization.Culture),
-                value.CpuIntervalFromUtc.ToLocalTime().ToString("g", Localization.Culture),
-                value.CpuIntervalThroughUtc.ToLocalTime().ToString("g", Localization.Culture),
-                value.ProcessSnapshotStartedAtUtc.ToLocalTime().ToString("g", Localization.Culture),
-                value.ProcessSnapshotCompletedAtUtc.ToLocalTime().ToString("g", Localization.Culture),
+                FormatUtcTime(value.ProcessStartedAtUtc),
+                FormatUtcTime(value.CpuIntervalFromUtc),
+                FormatUtcTime(value.CpuIntervalThroughUtc),
+                FormatUtcTime(value.ProcessSnapshotStartedAtUtc),
+                FormatUtcTime(value.ProcessSnapshotCompletedAtUtc),
                 value.ProcessesEnumerated, value.CpuIntervalsMeasured);
         }));
 
@@ -876,7 +879,7 @@ public partial class MainWindow:Window
         {
             if(item.DiskHealth is not{} detail)continue;
             lines.Add(T("DiskHealthEvidencePossibleFailure",detail.DeviceId,
-                detail.DeviceObservedAtUtc.ToLocalTime().ToString("g",Localization.Culture)));
+                FormatUtcTime(detail.DeviceObservedAtUtc)));
         }
         lines.Add(T("DiskHealthEvidenceNextStep"));
         lines.Add(T("DiskHealthEvidenceScopeLimit"));
@@ -890,9 +893,9 @@ public partial class MainWindow:Window
         {
             if(item.DiskHealth is not{} detail)continue;
             lines.Add(T("DiskHealthEvidenceTechnicalValues",detail.Source,detail.DeviceId,detail.Status,detail.FailureCode,
-                detail.DeviceObservedAtUtc.ToLocalTime().ToString("g",Localization.Culture),
-                detail.RequestedAtUtc.ToLocalTime().ToString("g",Localization.Culture),
-                detail.CompletedAtUtc.ToLocalTime().ToString("g",Localization.Culture),detail.CandidateIndexesChecked,
+                FormatUtcTime(detail.DeviceObservedAtUtc),
+                FormatUtcTime(detail.RequestedAtUtc),
+                FormatUtcTime(detail.CompletedAtUtc),detail.CandidateIndexesChecked,
                 detail.DevicesResponded,detail.CoverageStatus,detail.CoverageReason));
         }
         return string.Join("\n",lines);
@@ -906,7 +909,7 @@ public partial class MainWindow:Window
         {
             if(item.SecureBootStatus is null)continue;
             lines.Add(T("SecureBootEvidenceOff"));
-            lines.Add(T("SecureBootEvidenceCheckedAt",item.AtUtc.ToLocalTime().ToString("g",Localization.Culture)));
+            lines.Add(T("SecureBootEvidenceCheckedAt",FormatUtcTime(item.AtUtc)));
             lines.Add(T("SecureBootEvidenceImpact"));
             lines.Add(T("SecureBootEvidenceNextStep"));
         }
@@ -921,7 +924,7 @@ public partial class MainWindow:Window
             if(item.SecureBootStatus is not{} status)continue;
             lines.Add(T("SecureBootEvidenceTechnicalValues",status.Source,FormatSecureBootEvidenceState(status.State),
                 FormatSecureBootEvidenceReason(status.Reason),FormatNullableBoolean(status.Enabled),
-                FormatNullableBoolean(status.Capable),item.AtUtc.ToLocalTime().ToString("g",Localization.Culture)));
+                FormatNullableBoolean(status.Capable),FormatUtcTime(item.AtUtc)));
         }
         return string.Join("\n",lines);
     }
@@ -955,7 +958,7 @@ public partial class MainWindow:Window
         {
             if(item.FirewallPosture is not{} status)continue;
             lines.Add(T("FirewallPostureEvidenceOff",FormatFirewallProfile(status.Profile)));
-            lines.Add(T("FirewallPostureEvidenceCheckedAt",item.AtUtc.ToLocalTime().ToString("g",Localization.Culture)));
+            lines.Add(T("FirewallPostureEvidenceCheckedAt",FormatUtcTime(item.AtUtc)));
         }
         lines.Add(T("FirewallPostureEvidenceImpact"));
         lines.Add(T("FirewallPostureEvidenceNextStep"));
@@ -972,7 +975,7 @@ public partial class MainWindow:Window
                 FormatFirewallPostureState(status.State),FormatFirewallPostureReason(status.Reason),
                 status.ActiveProfileMask?.ToString(Localization.Culture)??"—",FormatFirewallProfile(status.Profile),
                 FormatFirewallProfileState(status.ProfileState),FormatFirewallPostureReason(status.ProfileReason),
-                FormatNullableBoolean(status.LocalEnabled),item.AtUtc.ToLocalTime().ToString("g",Localization.Culture)));
+                FormatNullableBoolean(status.LocalEnabled),FormatUtcTime(item.AtUtc)));
         }
         return string.Join("\n",lines);
     }
@@ -1034,7 +1037,7 @@ public partial class MainWindow:Window
                 lines.Add(T("DefenderRealTimeProtectionOff"));
             if(status.OnAccessProtectionEnabled is false)
                 lines.Add(T("DefenderOnAccessProtectionOff"));
-            lines.Add(T("DefenderEvidenceCheckedAt",item.AtUtc.ToLocalTime().ToString("g",Localization.Culture)));
+            lines.Add(T("DefenderEvidenceCheckedAt",FormatUtcTime(item.AtUtc)));
         }
         lines.Add(T("DefenderEvidenceNextStep"));
         lines.Add(T("DefenderEvidenceImpact"));
@@ -1052,7 +1055,7 @@ public partial class MainWindow:Window
                 FormatDefenderEvidenceReason(status.Reason),FormatDefenderEvidenceMode(status.RunningMode),
                 FormatNullableBoolean(status.AntimalwareServiceEnabled),
                 FormatNullableBoolean(status.RealTimeProtectionEnabled),FormatNullableBoolean(status.OnAccessProtectionEnabled),
-                item.AtUtc.ToLocalTime().ToString("g",Localization.Culture)));
+                FormatUtcTime(item.AtUtc)));
         }
         return string.Join("\n",lines);
     }
@@ -1107,14 +1110,14 @@ public partial class MainWindow:Window
         {
             var count=report.Value is{} value && double.IsFinite(value) && value>=0
                 ?(int)Math.Clamp(Math.Round(value),0,32):0;
-            lines.Add(T("DeviceHealthEvidenceCount",count,report.AtUtc.ToLocalTime().ToString("g",Localization.Culture)));
+            lines.Add(T("DeviceHealthEvidenceCount",count,FormatUtcTime(report.AtUtc)));
             if(coverage.CoverageStatus=="partial" || coverage.Checked<coverage.Enumerated)
                 lines.Add(T("DeviceHealthEvidencePartial",coverage.Checked,coverage.Enumerated));
         }
         foreach(var item in evidence.Where(item=>item.Source=="device_health_finding" && item.DeviceHealth is not null))
         {
             var name=item.DeviceHealth!.DeviceName ?? T("DeviceHealthEvidenceNameUnavailable");
-            lines.Add(T("DeviceHealthEvidenceFinding",name,item.AtUtc.ToLocalTime().ToString("g",Localization.Culture)));
+            lines.Add(T("DeviceHealthEvidenceFinding",name,FormatUtcTime(item.AtUtc)));
         }
         lines.Add(T("DeviceHealthEvidenceCauseImpactUnconfirmed"));
         return "\n"+string.Join("\n",lines);
@@ -1136,7 +1139,7 @@ public partial class MainWindow:Window
             };
             if(item.Source=="device_health_summary")
                 lines.Add(T("DeviceHealthEvidenceTechnicalCoverage",coverage,detail.Checked,detail.Enumerated,reason,
-                    item.AtUtc.ToLocalTime().ToString("g",Localization.Culture)));
+                    FormatUtcTime(item.AtUtc)));
             else if(item.Source=="device_health_finding")
                 lines.Add(T("DeviceHealthEvidenceTechnicalFinding",name,
                     detail.ProblemCode?.ToString(CultureInfo.InvariantCulture)??"—",
@@ -1163,7 +1166,7 @@ public partial class MainWindow:Window
         {
             _selectedOperationIncidentId=incident.Id;
             OperationIncidentSummary.Text=T("IncidentSummary",TechnicalText.Format(incident.Code,Localization.Culture),
-                incident.AtUtc.ToLocalTime().ToString("g",Localization.Culture));
+                FormatUtcTime(incident.AtUtc));
         }
         UpdateOperationReadiness();
     }
@@ -1177,7 +1180,7 @@ public partial class MainWindow:Window
                 string.Join("\n",result.Events.Select(x=>T("EventRecordIDStop0x",x.AtUtc,x.EventId,x.RecordId,x.BugCheckCode,x.DumpFileName??T("NoDumpReference"))));
             text+="\n"+T("DataTrustEventCoverage",DescribeData(result.EventData,DateTimeOffset.UtcNow));
             text+="\n"+(result.LastSystemLifecycleEvent is { } lifecycle
-                ? T("LastSystemLifecycleEvent",lifecycle.OccurredAtUtc?.ToLocalTime().ToString("G",Localization.Culture) ?? T("DataTrustNoTime"),
+                ? T("LastSystemLifecycleEvent",FormatOptionalUtcTime(lifecycle.OccurredAtUtc),
                     lifecycle.EventId,lifecycle.Provider)
                 : T("LastSystemLifecycleEventUnavailable",DescribeData(result.SystemData,DateTimeOffset.UtcNow)));
             if(result.Events.Count==0 && result.EventData is {Status:"available"})

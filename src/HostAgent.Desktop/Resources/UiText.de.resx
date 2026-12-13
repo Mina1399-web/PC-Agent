@@ -189,8 +189,8 @@ Omezené důkazy (zdroj / hodnota / UTC):
 </comment>
   </data>
   <data xml:space="preserve" name="EvidenceValues">
-    <value>{0} / {1} / {2:g}</value>
-    <comment>Source (cs-CZ): {0} / {1} / {2:g}</comment>
+    <value>{0} / {1} / {2}</value>
+    <comment>Source (cs-CZ): {0} / {1} / {2}</comment>
   </data>
   <data name="DeviceHealthEvidenceSummaryHeader" xml:space="preserve"><value>Windows-Ergebnis</value></data>
   <data name="DeviceHealthEvidenceCount" xml:space="preserve"><value>Bei dieser Prüfung hat Windows Probleme bei {0} Geräten gemeldet. Zuletzt geprüft: {1}.</value></data>
@@ -1584,7 +1584,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="PrepareProcessAction" xml:space="preserve"><value>Prozessaktion vorbereiten</value></data>
   <data name="OpenWindowsManagement" xml:space="preserve"><value>Windows-Verwaltung in Host Agent öffnen</value></data>
   <data name="NoIncidentSelected" xml:space="preserve"><value>Kein Vorfall ausgewählt. Wählen Sie unter Vorfälle einen Eintrag aus, bevor Sie eine Aktion vorbereiten.</value></data>
-  <data name="IncidentSummary" xml:space="preserve"><value>{0} · erfasst {1}</value></data>
+  <data name="IncidentSummary" xml:space="preserve"><value>{0} · letzte Diagnose {1}</value></data>
   <data name="TechnicalDetails" xml:space="preserve"><value>Technische Details</value></data>
   <data name="TechnicalIncidentIdentifiers" xml:space="preserve"><value>Vorfall-ID: {0}\nInterner Code: {1}</value></data>
   <data name="SelectIncidentBeforeAction" xml:space="preserve"><value>Wählen Sie unter Vorfälle einen Eintrag aus, bevor Sie eine Aktion vorbereiten.</value></data>
@@ -1805,6 +1805,10 @@ Quarantäneordner: {1}</value></data>
   <data name="IncidentHistoryRefresh" xml:space="preserve"><value>Verlauf aktualisieren</value></data>
   <data name="IncidentHistoryOlder" xml:space="preserve"><value>Ältere Vorfälle laden</value></data>
   <data name="IncidentHistoryCreated" xml:space="preserve"><value>Erstellt (UTC)</value></data>
+  <data name="IncidentHistoryCreatedNewest" xml:space="preserve"><value>Erstellt (UTC), neueste zuerst</value></data>
+  <data name="IncidentHistorySortOrder" xml:space="preserve"><value>Die Einträge sind nach Erstellungszeit in UTC absteigend sortiert. Bei gleicher Erstellungszeit steht die höhere Vorfall-ID zuerst.</value></data>
+  <data name="IncidentHistoryLatestDiagnosis" xml:space="preserve"><value>Letzte Diagnose (UTC)</value></data>
+  <data name="IncidentHistoryDiagnosisTimeHelp" xml:space="preserve"><value>Die angezeigte Zeit gibt an, wann die letzte Diagnose erfasst wurde. Es ist nicht die Erstellungszeit des Vorfalls.</value></data>
   <data name="IncidentHistoryUpdated" xml:space="preserve"><value>Aktualisiert (UTC)</value></data>
   <data name="IncidentHistoryLegacy" xml:space="preserve"><value>Der Dienst unterstützt nur die Liste der letzten Vorfälle.</value></data>
   <data name="IncidentHistoryLoading" xml:space="preserve"><value>Gespeicherter Vorfallverlauf wird geladen…</value></data>
