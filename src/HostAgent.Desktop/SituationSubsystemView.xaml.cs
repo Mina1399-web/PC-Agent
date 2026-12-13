@@ -1398,9 +1398,9 @@ public partial class SituationSubsystemView : UserControl
         OrbitSecurityFirewallProfilesText.Text = profilesAreCurrent && firewall!.Profiles.Count > 0
             ? string.Join(Environment.NewLine, firewall.Profiles.Select(profile =>
                 loc.Text("FirewallProfileLine", loc.Text("FirewallProfile_" + profile.Profile),
+                    profile.Reason == "access_denied" ? loc.Text("FirewallProfileAccessDenied") :
                     profile.LocalEnabled is true ? loc.Text("FirewallProfileEnabled") :
                     profile.LocalEnabled is false ? loc.Text("FirewallProfileDisabled") :
-                    profile.Reason == "access_denied" ? loc.Text("FirewallProfileAccessDenied") :
                     loc.Text("FirewallProfileUnknown"))))
             : loc.Text("FirewallProfilesUnavailable");
         OrbitSecurityFirewallDetailsText.Text = firewall is null

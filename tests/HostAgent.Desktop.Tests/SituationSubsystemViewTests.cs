@@ -116,6 +116,8 @@ public sealed class SituationSubsystemViewTests
                     loc.Text("FirewallProfileEnabled")), Text(view, "OrbitSecurityFirewallProfilesText"));
                 Assert.Contains(loc.Text("FirewallProfileLine", loc.Text("FirewallProfile_public"),
                     loc.Text("FirewallProfileAccessDenied")), Text(view, "OrbitSecurityFirewallProfilesText"));
+                Assert.Contains(loc.Text("FirewallReasonProfileReadIncomplete"),
+                    Text(view, "OrbitSecurityFirewallStatusText"));
                 Assert.Contains("WMI", Text(view, "OrbitSecurityDefenderDetailsText"));
                 Assert.Contains("COM", Text(view, "OrbitSecurityFirewallDetailsText"));
                 Assert.False(Find<Expander>(view, "OrbitSecurityTechnicalDetailsExpander").IsExpanded);
@@ -126,6 +128,11 @@ public sealed class SituationSubsystemViewTests
                 Assert.Equal(System.Windows.Automation.AutomationLiveSetting.Polite,
                     System.Windows.Automation.AutomationProperties.GetLiveSetting(Find<TextBlock>(view, "OrbitSecurityDefenderStatusText")));
                 Assert.Equal(loc.Text("DataTrustPartial"), Choices(view, "SubsystemList")[7].Tag);
+
+                view.SetSecuritySources(new("WMI", "partial", Now, "protection_not_enabled", "active", true, false, true), firewall);
+                Assert.Contains(loc.Text("DefenderReasonProtectionNotEnabled"),
+                    Text(view, "OrbitSecurityDefenderStatusText"));
+                Assert.DoesNotContain("protection_not_enabled", Text(view, "OrbitSecurityDefenderStatusText"));
             }
             finally { window.Close(); }
         });
