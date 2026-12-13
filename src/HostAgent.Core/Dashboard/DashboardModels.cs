@@ -136,6 +136,8 @@ public sealed record ViewNetworkChecks(DateTimeOffset AtUtc, bool Enabled, IRead
 public sealed record ViewNetworkDiagnostics(ViewDataState Configuration, IReadOnlyList<ViewNetworkAdapter> Adapters,
     bool AdapterLimitReached, IReadOnlyList<ViewNetworkDiagnosticProbe> Probes)
 {
+    public const int MaximumAdapterCount = 64;
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ViewDataState? RateState { get; init; }
 

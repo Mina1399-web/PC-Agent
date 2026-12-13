@@ -12,7 +12,7 @@ namespace HostAgent.Service;
 
 public sealed partial class DashboardDispatcher
 {
-    private const int NetworkAdapterLimit = 16;
+    private const int NetworkAdapterLimit = ViewNetworkDiagnostics.MaximumAdapterCount;
     private WindowsNetworkInterfaceRateReader _networkInterfaceRateReader = new();
 
     internal DashboardDispatcher(IHostAgentStore store, ServiceConfiguration configuration,
@@ -27,6 +27,8 @@ public sealed partial class DashboardDispatcher
         var sample = await Latest<NetworkTelemetry>("network", now, token);
         var configuration = sample.Describe("network");
         var adapters = sample.Value?.Adapters;
+        var adapterLimitReached = (adapters is not null && adapters.Count > NetworkAdapterLimit)
+            || sample.HasWarning("network_adapter_list_truncated");
         var rows = new List<ViewNetworkAdapter>(NetworkAdapterLimit);
         if (adapters is not null)
         {
@@ -53,7 +55,7 @@ public sealed partial class DashboardDispatcher
                     Ipv6DnsCount = dns.Ipv6
                 });
             }
-            if (adapters.Count > NetworkAdapterLimit)
+            if (adapterLimitReached)
                 configuration = configuration with { Status = "partial", Reason = "incomplete_sample" };
             if (sample.HasWarning("some_network_adapter_details_access_denied"))
                 configuration = configuration with { Status = "partial", Reason = "access_denied" };
@@ -76,7 +78,7 @@ public sealed partial class DashboardDispatcher
             InterfaceIndex = rate.InterfaceIndex
         }).ToArray();
 
-        return new ViewNetworkDiagnostics(configuration, rows, adapters?.Count > NetworkAdapterLimit,
+        return new ViewNetworkDiagnostics(configuration, rows, adapterLimitReached,
             Enum.GetValues<NetworkProbeKind>().Select(kind => NetworkProbe(sample, kind)).ToArray())
         {
             RateState = new(NetworkInterfaceRateReport.Source, rateReport.ObservedAtUtc,

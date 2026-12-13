@@ -76,19 +76,19 @@ public sealed class NetworkDiagnosticsTests
     }
 
     [Fact]
-    public async Task Bounded_projection_uses_existing_samples_without_private_values_or_helper_calls()
+    public async Task Projection_keeps_all_supported_adapters_without_private_values_or_helper_calls()
     {
         await using var fixture = await OperatingModeTests.Fixture.Create();
-        await Save(fixture, Now, new NetworkTelemetry(Enumerable.Repeat(Adapter, 25).ToArray(),
+        await Save(fixture, Now, new NetworkTelemetry(Enumerable.Repeat(Adapter, 26).ToArray(),
         [
             new(NetworkProbeKind.Gateway, PrivateValue, NetworkProbeStatus.Succeeded, TimeSpan.Zero, 0, 0, null),
             new(NetworkProbeKind.InternetIp, PrivateValue, NetworkProbeStatus.Succeeded, TimeSpan.Zero, 10, 33.3, null),
             new(NetworkProbeKind.DnsResolution, PrivateValue, NetworkProbeStatus.Succeeded, TimeSpan.Zero, 0, 33.3, null)
         ]));
         var report = await Read(fixture);
-        Assert.Equal("partial", report.Configuration.Status);
-        Assert.True(report.AdapterLimitReached);
-        Assert.Equal(16, report.Adapters.Count);
+        Assert.Equal("available", report.Configuration.Status);
+        Assert.False(report.AdapterLimitReached);
+        Assert.Equal(26, report.Adapters.Count);
         Assert.All(report.Adapters, row => Assert.Equal(new ViewNetworkAdapter("Up", 2, 2)
         {
             AdapterId = AdapterIdValue,
@@ -104,6 +104,20 @@ public sealed class NetworkDiagnosticsTests
             dns => { Assert.Equal("DNS", dns.State.Source); Assert.Equal(0d, dns.Milliseconds); Assert.Null(dns.PacketLossPercent); });
         Assert.Equal(0, fixture.Helper.Calls);
         Assert.Throws<InvalidDataException>(() => ViewProtocol.Request("network-diagnostics", new { target = PrivateValue }));
+    }
+
+    [Fact]
+    public async Task Projection_caps_overflow_at_64_and_preserves_partial_state()
+    {
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        await Save(fixture, Now, new NetworkTelemetry(Enumerable.Repeat(Adapter, 65).ToArray(), []));
+
+        var report = await Read(fixture);
+
+        Assert.Equal("partial", report.Configuration.Status);
+        Assert.Equal("incomplete_sample", report.Configuration.Reason);
+        Assert.True(report.AdapterLimitReached);
+        Assert.Equal(ViewNetworkDiagnostics.MaximumAdapterCount, report.Adapters.Count);
     }
 
     [Fact]

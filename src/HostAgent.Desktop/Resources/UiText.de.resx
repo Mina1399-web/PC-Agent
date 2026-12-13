@@ -1893,7 +1893,10 @@ Quarantäneordner: {1}</value></data>
   <data name="NetDetailEmpty" xml:space="preserve"><value>Die erfasste Adapterliste ist leer.</value></data>
   <data name="NetDetailAdapter" xml:space="preserve"><value>Adapter {0} · {1} · Gateway-Einträge: {2} · DNS-Einträge: {3}</value></data>
   <data name="NetDetailAddressFamilies" xml:space="preserve"><value>Konfigurierte Gateways: IPv4 {0}, IPv6 {1} · Konfigurierte DNS-Server: IPv4 {2}, IPv6 {3}</value></data>
-  <data name="NetDetailLimited" xml:space="preserve"><value>Die ersten 16 Adapter der erfassten Liste werden angezeigt.</value></data>
+  <data name="NetDetailAdapterCount" xml:space="preserve"><value>Adapter in der erfassten Liste: {0}.</value></data>
+  <data name="NetDetailLimited" xml:space="preserve"><value>Die erfasste Adapterliste hat die Grenze von 64 erreicht; weitere Adapter fehlen möglicherweise.</value></data>
+  <data name="NetworkAdaptersListName" xml:space="preserve"><value>Erfasste Netzwerkadapter</value></data>
+  <data name="NetworkAdaptersListHelp" xml:space="preserve"><value>Mit der vertikalen Bildlaufleiste lassen sich alle Adapter anzeigen. Werte werden je Adapter angezeigt und nicht addiert.</value></data>
   <data name="NetDetailUp" xml:space="preserve"><value>Aktiv</value></data>
   <data name="NetDetailDown" xml:space="preserve"><value>Inaktiv</value></data>
   <data name="NetDetailDormant" xml:space="preserve"><value>Wartend</value></data>
