@@ -189,8 +189,8 @@ Omezené důkazy (zdroj / hodnota / UTC):
 </comment>
   </data>
   <data xml:space="preserve" name="EvidenceValues">
-    <value>{0} / {1} / {2:g}</value>
-    <comment>Source (cs-CZ): {0} / {1} / {2:g}</comment>
+    <value>{0} / {1} / {2}</value>
+    <comment>Source (cs-CZ): {0} / {1} / {2}</comment>
   </data>
   <data name="DeviceHealthEvidenceSummaryHeader" xml:space="preserve"><value>What Windows found</value></data>
   <data name="DeviceHealthEvidenceCount" xml:space="preserve"><value>In this check, Windows reported problems for {0} devices. Last checked: {1}.</value></data>
@@ -1587,7 +1587,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="PrepareProcessAction" xml:space="preserve"><value>Prepare process action</value></data>
   <data name="OpenWindowsManagement" xml:space="preserve"><value>Open Windows management in Host Agent</value></data>
   <data name="NoIncidentSelected" xml:space="preserve"><value>No incident selected. Choose one from Incidents before preparing an action.</value></data>
-  <data name="IncidentSummary" xml:space="preserve"><value>{0} · recorded {1}</value></data>
+  <data name="IncidentSummary" xml:space="preserve"><value>{0} · latest diagnosis {1}</value></data>
   <data name="TechnicalDetails" xml:space="preserve"><value>Technical details</value></data>
   <data name="TechnicalIncidentIdentifiers" xml:space="preserve"><value>Incident ID: {0}\nInternal code: {1}</value></data>
   <data name="SelectIncidentBeforeAction" xml:space="preserve"><value>Select an incident from Incidents before preparing an action.</value></data>
@@ -1808,6 +1808,8 @@ Quarantine folder: {1}</value></data>
   <data name="IncidentHistoryRefresh" xml:space="preserve"><value>Refresh history</value></data>
   <data name="IncidentHistoryOlder" xml:space="preserve"><value>Load older incidents</value></data>
   <data name="IncidentHistoryCreated" xml:space="preserve"><value>Created (UTC)</value></data>
+  <data name="IncidentHistoryCreatedNewest" xml:space="preserve"><value>Created (UTC), newest first</value></data>
+  <data name="IncidentHistorySortOrder" xml:space="preserve"><value>Rows are shown newest first by creation time in UTC. If two incidents share a creation time, the incident with the later ID appears first.</value></data>
   <data name="IncidentHistoryUpdated" xml:space="preserve"><value>Updated (UTC)</value></data>
   <data name="IncidentHistoryLegacy" xml:space="preserve"><value>The service supports only the recent-incident list.</value></data>
   <data name="IncidentHistoryLoading" xml:space="preserve"><value>Loading saved incident history…</value></data>

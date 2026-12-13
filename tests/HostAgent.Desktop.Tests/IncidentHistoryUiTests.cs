@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Threading;
 using HostAgent.Core.Dashboard;
 using HostAgent.Core.Models.Diagnosis;
@@ -85,6 +86,89 @@ public sealed class IncidentHistoryUiTests
                 Assert.Contains("Dieser Eintrag allein nennt weder den Grund",summary.Text);
                 Assert.Contains("Nächster Schritt:",summary.Text);
             }
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public Task History_uses_created_UTC_order_and_labels_latest_diagnosis_and_evidence_as_UTC() => StaTest.RunAsync(() =>
+    {
+        var now = DateTimeOffset.UtcNow;
+        var olderDiagnosisAt = now.AddHours(-1);
+        var newerDiagnosisAt = now.AddDays(-2);
+        var evidenceAt = now.AddMinutes(-11);
+        ViewIncident Row(string id, DateTimeOffset created, DateTimeOffset diagnosisAt) =>
+            new(id, "Active", "memory_pressure", 80, "Warning", diagnosisAt, 2)
+            { CreatedAtUtc = created, UpdatedAtUtc = now };
+        var newest = Row("00000000000000000000000000000002", now.AddDays(-1), newerDiagnosisAt);
+        var older = Row("00000000000000000000000000000001", now.AddDays(-3), olderDiagnosisAt);
+        var rows = new[] { newest, older };
+        var detail = new ViewIncidentDetail(newest, "bounded_saved_evidence",
+            [new ViewEvidence("test.saved", 1, evidenceAt)], false);
+        var view = new DashboardSnapshot(now, "Shadow", true, false, null, null, null, [], [], [], null,
+            [older, newest], [], [], []) { SupportsIncidentHistory = true };
+        var loc = TestLocalization.CzechStandard();
+        var incidentPageRequests = 0;
+        var controller = new DashboardController((payload, _) =>
+        {
+            var request = ViewProtocol.Parse(payload);
+            if (request.Command == "incident-page") incidentPageRequests++;
+            return ValueTask.FromResult(request.Command switch
+            {
+                "overview" => AdminProtocol.Reply(true, "overview", view),
+                "history" => AdminProtocol.Reply(true, "history", Array.Empty<ViewMetric>()),
+                "incident-page" => AdminProtocol.Reply(true, "incident-page", new ViewIncidentPage(rows, null)),
+                "incident" => AdminProtocol.Reply(true, "incident", detail),
+                _ => AdminProtocol.Reply(false, "view_request_rejected", null)
+            });
+        });
+        var window = new MainWindow(controller, loc);
+        try
+        {
+            window.Show();
+            Drain();
+            var tabs = Assert.IsAssignableFrom<TabControl>(window.FindName("DashboardTabs"));
+            tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(tab => Equals(tab.Tag, DesktopRoute.Events));
+            var grid = Assert.IsAssignableFrom<DataGrid>(window.FindName("IncidentsGrid"));
+            PumpUntil(() => grid.Items.Count == 2,
+                () => $"pageRequests={incidentPageRequests}, selectedTab={tabs.SelectedItem}, items={grid.Items.Count}");
+
+            Assert.False(grid.CanUserSortColumns);
+            Assert.Equal(System.ComponentModel.ListSortDirection.Descending, grid.Columns[0].SortDirection);
+            var timeColumn = Assert.IsType<DataGridTextColumn>(grid.Columns[0]);
+            var timeBinding = Assert.IsType<Binding>(timeColumn.Binding);
+            Assert.Equal("CreatedAtUtc", timeBinding.Path!.Path);
+            Assert.Equal(loc.Text("IncidentHistoryCreatedNewest"), timeColumn.Header);
+            Assert.Contains(loc.Text("IncidentHistorySortOrder"),
+                System.Windows.Automation.AutomationProperties.GetHelpText(grid));
+            Assert.Equal(new[] { newest.Id, older.Id }, grid.Items.Cast<ViewIncident>().Select(row => row.Id));
+            Assert.True(newest.AtUtc < older.AtUtc, "The fixture must make diagnosis time disagree with creation order.");
+
+            grid.SelectedItem = newest;
+            var detailText = Assert.IsAssignableFrom<TextBox>(window.FindName("DetailText"));
+            var expectedDiagnosis = newerDiagnosisAt.ToString("g", loc.Culture) + " UTC";
+            var expectedEvidence = evidenceAt.ToString("g", loc.Culture) + " UTC";
+            PumpUntil(() => detailText.Text.Contains(expectedDiagnosis, StringComparison.Ordinal)
+                && detailText.Text.Contains(expectedEvidence, StringComparison.Ordinal),
+                () => detailText.Text);
+            Assert.Contains("poslední vyhodnocení " + expectedDiagnosis, detailText.Text);
+            Assert.Contains("test.saved / 1 / " + expectedEvidence, detailText.Text);
+
+            window.Localization.SelectLanguage("en");
+            Drain();
+            Assert.Equal(loc.Text("IncidentHistoryCreatedNewest"), timeColumn.Header);
+            Assert.Contains(loc.Text("IncidentHistorySortOrder"),
+                System.Windows.Automation.AutomationProperties.GetHelpText(grid));
+            Assert.Contains("latest diagnosis " + newerDiagnosisAt.ToString("g", loc.Culture) + " UTC", detailText.Text);
+            Assert.Contains("test.saved / 1 / " + evidenceAt.ToString("g", loc.Culture) + " UTC", detailText.Text);
+
+            window.Localization.SelectLanguage("de");
+            Drain();
+            Assert.Equal(loc.Text("IncidentHistoryCreatedNewest"), timeColumn.Header);
+            Assert.Contains(loc.Text("IncidentHistorySortOrder"),
+                System.Windows.Automation.AutomationProperties.GetHelpText(grid));
+            Assert.Contains("letzte Diagnose " + newerDiagnosisAt.ToString("g", loc.Culture) + " UTC", detailText.Text);
+            Assert.Contains("test.saved / 1 / " + evidenceAt.ToString("g", loc.Culture) + " UTC", detailText.Text);
         }
         finally { window.Close(); }
     });

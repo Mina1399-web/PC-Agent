@@ -23,7 +23,18 @@ public sealed class IncidentHistoryTests
         {
             await using (var initial = new SqliteHostAgentStore(path))
             {
-                for (var i = 1; i <= 23; i++) await initial.SaveIncidentBundleAsync(IncidentAt(i), default);
+                for (var i = 1; i <= 23; i++)
+                {
+                    var incident = IncidentAt(i);
+                    // Diagnosis time deliberately runs in the opposite direction
+                    // from the stable creation-time/ID cursor order.
+                    var diagnosisAt = At.AddMinutes(24 - i);
+                    await initial.SaveIncidentBundleAsync(incident with
+                    {
+                        UpdatedAtUtc = diagnosisAt,
+                        LatestDiagnosis = incident.LatestDiagnosis with { ObservedAtUtc = diagnosisAt }
+                    }, default);
+                }
             }
             // Version four adds only this index and one migration marker. Remove
             // them from the disposable fixture to reproduce the exact v3 schema.
@@ -45,11 +56,14 @@ public sealed class IncidentHistoryTests
                 Assert.Equal(Enumerable.Range(4, 20).Reverse().Select(Id), first.Rows.Select(x => x.Id));
                 Assert.Equal(new IncidentHistoryCursor(At.UtcTicks, Id(4)), first.Next);
                 Assert.All(first.Rows, row => Assert.Equal(At, row.CreatedAtUtc));
+                Assert.Equal(Enumerable.Range(1, 20).Select(offset => At.AddMinutes(offset)),
+                    first.Rows.Select(row => row.AtUtc));
 
                 var reopened = IncidentAt(3) with
                 {
                     CreatedAtUtc = At.AddMinutes(1), UpdatedAtUtc = At.AddHours(2),
-                    State = IncidentLifecycleState.Active, OccurrenceStartedAtUtc = At.AddHours(1)
+                    State = IncidentLifecycleState.Active, OccurrenceStartedAtUtc = At.AddHours(1),
+                    LatestDiagnosis = IncidentAt(3).LatestDiagnosis with { ObservedAtUtc = At.AddMinutes(21) }
                 };
                 await store.SaveIncidentBundleAsync(reopened, default);
                 await store.SaveIncidentBundleAsync(IncidentAt(24) with
@@ -58,6 +72,8 @@ public sealed class IncidentHistoryTests
                 }, default);
                 var second = Assert.IsType<ViewIncidentPage>(await client.ReadIncidentPageAsync(first.Next, default));
                 Assert.Equal(new[] {Id(3), Id(2), Id(1)}, second.Rows.Select(x => x.Id));
+                Assert.Equal(Enumerable.Range(21, 3).Select(offset => At.AddMinutes(offset)),
+                    second.Rows.Select(row => row.AtUtc));
                 var row = second.Rows[0];
                 Assert.Equal(At, row.CreatedAtUtc);
                 Assert.Equal(reopened.UpdatedAtUtc, row.UpdatedAtUtc);

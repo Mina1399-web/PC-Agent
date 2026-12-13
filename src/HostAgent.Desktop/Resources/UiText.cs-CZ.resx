@@ -189,8 +189,8 @@ Omezené důkazy (zdroj / hodnota / UTC):
 </comment>
   </data>
   <data xml:space="preserve" name="EvidenceValues">
-    <value>{0} / {1} / {2:g}</value>
-    <comment>Source (cs-CZ): {0} / {1} / {2:g}</comment>
+    <value>{0} / {1} / {2}</value>
+    <comment>Source (cs-CZ): {0} / {1} / {2}</comment>
   </data>
   <data name="DeviceHealthEvidenceSummaryHeader" xml:space="preserve"><value>Co zjistil systém Windows</value></data>
   <data name="DeviceHealthEvidenceCount" xml:space="preserve"><value>Při této kontrole Windows zaznamenal problém u {0} zařízení. Ověřeno: {1}.</value></data>
@@ -1584,7 +1584,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="PrepareProcessAction" xml:space="preserve"><value>Připravit zásah pro proces</value></data>
   <data name="OpenWindowsManagement" xml:space="preserve"><value>Otevřít správu Windows v Host Agentu</value></data>
   <data name="NoIncidentSelected" xml:space="preserve"><value>Není vybraná žádná událost. Před přípravou zásahu vyberte událost v části Události.</value></data>
-  <data name="IncidentSummary" xml:space="preserve"><value>{0} · zaznamenáno {1}</value></data>
+  <data name="IncidentSummary" xml:space="preserve"><value>{0} · poslední vyhodnocení {1}</value></data>
   <data name="TechnicalDetails" xml:space="preserve"><value>Technické podrobnosti</value></data>
   <data name="TechnicalIncidentIdentifiers" xml:space="preserve"><value>ID události: {0}\nInterní kód: {1}</value></data>
   <data name="SelectIncidentBeforeAction" xml:space="preserve"><value>Před přípravou zásahu vyberte událost v části Události.</value></data>
@@ -1805,6 +1805,8 @@ Složka karantény: {1}</value></data>
   <data name="IncidentHistoryRefresh" xml:space="preserve"><value>Obnovit historii</value></data>
   <data name="IncidentHistoryOlder" xml:space="preserve"><value>Načíst starší incidenty</value></data>
   <data name="IncidentHistoryCreated" xml:space="preserve"><value>Vytvořeno (UTC)</value></data>
+  <data name="IncidentHistoryCreatedNewest" xml:space="preserve"><value>Vytvořeno (UTC), nejnovější první</value></data>
+  <data name="IncidentHistorySortOrder" xml:space="preserve"><value>Řádky jsou seřazené od nejnovějších podle času vytvoření v UTC. Při shodném čase je výše incident s pozdějším ID.</value></data>
   <data name="IncidentHistoryUpdated" xml:space="preserve"><value>Aktualizováno (UTC)</value></data>
   <data name="IncidentHistoryLegacy" xml:space="preserve"><value>Služba podporuje jen seznam posledních incidentů.</value></data>
   <data name="IncidentHistoryLoading" xml:space="preserve"><value>Načítá se historie uložených incidentů…</value></data>
