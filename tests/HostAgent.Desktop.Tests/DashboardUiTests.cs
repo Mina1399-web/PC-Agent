@@ -17,6 +17,51 @@ namespace HostAgent.Desktop.Tests;
 public sealed class DashboardUiTests
 {
     [Fact]
+    public async Task Refresh_projects_the_existing_cached_secure_boot_response_into_orbit_security()
+    {
+        await StaTest.RunAsync(() =>
+        {
+            var now = DateTimeOffset.UtcNow;
+            var commands = new List<string>();
+            var snapshot = new DashboardSnapshot(now, "Shadow", true, false, new(now, 0), new(now, 0), null,
+                [], [], [], null, [], [], [], []);
+            var status = new ViewSecureBootStatus(
+                @"HKLM\SYSTEM\CurrentControlSet\Control\SecureBoot\State", "available", now, null, true, true);
+            var controller = new DashboardController((payload, _) =>
+            {
+                var request = ViewProtocol.Parse(payload);
+                commands.Add(request.Command);
+                return ValueTask.FromResult(request.Command switch
+                {
+                    "overview" => AdminProtocol.Reply(true, "overview", snapshot),
+                    "secure-boot-status" => AdminProtocol.Reply(true, "secure-boot-status", status),
+                    "history" => AdminProtocol.Reply(true, "history", Array.Empty<ViewMetric>()),
+                    _ => AdminProtocol.Reply(false, request.Command)
+                });
+            });
+            var loc = TestLocalization.CzechStandard();
+            var window = new MainWindow(controller, loc);
+            try
+            {
+                window.Show();
+                var view = (SituationSubsystemView)window.FindName("SubsystemView");
+                PumpUntil(() => commands.Contains("secure-boot-status"));
+                var list = (Panel)view.FindName("SubsystemList");
+                var security = Assert.IsType<RadioButton>(list.Children[7]);
+                security.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                var statusText = (TextBlock)view.FindName("OrbitSecuritySecureBootStatusText");
+                PumpUntil(() => statusText.Text.Contains(loc.Text("SecureBootStatusEnabled"), StringComparison.Ordinal));
+
+                Assert.Contains(loc.Text("SecureBootStatusEnabled"), statusText.Text);
+                Assert.Contains(now.ToLocalTime().ToString("G", loc.Culture), statusText.Text);
+                Assert.Single(commands, command => command == "secure-boot-status");
+                Assert.False(((Expander)view.FindName("OrbitSecurityTechnicalDetailsExpander")).IsExpanded);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
     public async Task Disk_io_evidence_requires_fresh_sample_and_preserves_native_metadata()
     {
         await StaTest.RunAsync(() =>

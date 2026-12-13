@@ -108,7 +108,8 @@ public sealed class SituationSubsystemViewTests
                     [new("private", true, "available", null),
                      new("public", null, "access_denied", "access_denied")]);
                 view.Render(Snapshot(), loc, Now);
-                view.SetSecuritySources(defender, firewall);
+                view.SetSecuritySources(defender, firewall,
+                    new(@"HKLM\SYSTEM\CurrentControlSet\Control\SecureBoot\State", "available", Now, null, true, true));
                 window.Show();
                 Choices(view, "SubsystemList")[7].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 window.UpdateLayout();
@@ -128,6 +129,10 @@ public sealed class SituationSubsystemViewTests
                     Text(view, "OrbitSecurityFirewallStatusText"));
                 Assert.Contains("WMI", Text(view, "OrbitSecurityDefenderDetailsText"));
                 Assert.Contains("COM", Text(view, "OrbitSecurityFirewallDetailsText"));
+                Assert.Contains(loc.Text("SecureBootStatusEnabled"), Text(view, "OrbitSecuritySecureBootStatusText"));
+                Assert.Contains(@"HKLM\SYSTEM\CurrentControlSet\Control\SecureBoot\State",
+                    Text(view, "OrbitSecuritySecureBootDetailsText"));
+                Assert.Contains(loc.Text("SecureBootEvidenceBooleanTrue"), Text(view, "OrbitSecuritySecureBootDetailsText"));
                 Assert.False(Find<Expander>(view, "OrbitSecurityTechnicalDetailsExpander").IsExpanded);
                 Assert.DoesNotContain("Secure", Text(view, "OrbitSecurityDefenderStatusText"), StringComparison.OrdinalIgnoreCase);
                 Assert.DoesNotContain("Secure", Text(view, "OrbitSecurityFirewallStatusText"), StringComparison.OrdinalIgnoreCase);
@@ -141,6 +146,38 @@ public sealed class SituationSubsystemViewTests
                 Assert.Contains(loc.Text("DefenderReasonProtectionNotEnabled"),
                     Text(view, "OrbitSecurityDefenderStatusText"));
                 Assert.DoesNotContain("protection_not_enabled", Text(view, "OrbitSecurityDefenderStatusText"));
+            }
+            finally { window.Close(); }
+        });
+
+    [Theory]
+    [InlineData("cs-CZ")]
+    [InlineData("en")]
+    [InlineData("de")]
+    public Task Security_area_exposes_secure_boot_as_its_own_posture_source(string language) =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = new DesktopLocalization(new TranslationPreferences(language), CultureInfo.GetCultureInfo(language));
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                view.Render(Snapshot(), loc, Now);
+                view.SetSecuritySources(null, null,
+                    new(@"HKLM\SYSTEM\CurrentControlSet\Control\SecureBoot\State", "available", Now, null, true, true));
+                window.Show();
+                Choices(view, "SubsystemList")[7].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                window.UpdateLayout();
+
+                var visibleSecurityText = string.Join(" ", VisualDescendants(Find<StackPanel>(view, "SecurityContent"))
+                    .OfType<TextBlock>().Select(text => text.Text));
+                Assert.Contains(loc.Text("OrbitSecuritySecureBootHeading"), visibleSecurityText);
+                Assert.Contains(loc.Text("SecureBootStatusEnabled"), Text(view, "OrbitSecuritySecureBootStatusText"));
+                Assert.Contains(loc.Text("OrbitSecuritySampledAt", Now.ToLocalTime().ToString("G", loc.Culture)),
+                    Text(view, "OrbitSecuritySecureBootStatusText"));
+                Assert.DoesNotContain("available", Text(view, "OrbitSecuritySecureBootStatusText"));
             }
             finally { window.Close(); }
         });
@@ -166,12 +203,20 @@ public sealed class SituationSubsystemViewTests
                 Choices(view, "SubsystemList")[7].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 Assert.Contains(loc.Text("DefenderStatusUnavailable"), Text(view, "OrbitSecurityDefenderStatusText"));
                 Assert.Contains(loc.Text("FirewallStatusUnavailable"), Text(view, "OrbitSecurityFirewallStatusText"));
+                Assert.Contains(loc.Text("SecureBootStatusUnavailable"), Text(view, "OrbitSecuritySecureBootStatusText"));
                 view.SetSecuritySources(
                     new("WMI", "active", Now, null, "active", true, true, true),
-                    new("COM", "access_denied", Now.AddMinutes(-2), "access_denied", null, null, []));
+                    new("COM", "access_denied", Now.AddMinutes(-2), "access_denied", null, null, []),
+                    new(@"HKLM\SYSTEM\CurrentControlSet\Control\SecureBoot\State", "available", Now.AddMinutes(-3), null, false, true));
                 window.UpdateLayout();
                 Assert.Contains(loc.Text("DefenderStatusActive"), Text(view, "OrbitSecurityDefenderStatusText"));
                 Assert.Contains(loc.Text("FirewallStatusAccessDenied"), Text(view, "OrbitSecurityFirewallStatusText"));
+                Assert.Contains(loc.Text("SecureBootStatusDisabled"), Text(view, "OrbitSecuritySecureBootStatusText"));
+                Assert.Contains(loc.Text("OrbitSecuritySampledAt", Now.AddMinutes(-3).ToLocalTime().ToString("G", loc.Culture)),
+                    Text(view, "OrbitSecuritySecureBootStatusText"));
+                Assert.Contains("HKLM\\SYSTEM\\CurrentControlSet\\Control\\SecureBoot\\State",
+                    Text(view, "OrbitSecuritySecureBootDetailsText"));
+                Assert.Contains(loc.Text("SecureBootEvidenceBooleanFalse"), Text(view, "OrbitSecuritySecureBootDetailsText"));
                 Assert.Contains(loc.Text("OrbitSecuritySampledAt", Now.AddMinutes(-2).ToLocalTime().ToString("G", loc.Culture)),
                     Text(view, "OrbitSecurityFirewallStatusText"));
                 Assert.Contains(loc.Text("FirewallProfilesUnavailable"), Text(view, "OrbitSecurityFirewallProfilesText"));
@@ -180,25 +225,39 @@ public sealed class SituationSubsystemViewTests
 
                 view.SetSecuritySources(null,
                     new("COM", "partial", Now.AddMinutes(-16), "sample_expired", null, null,
-                        [new("private", true, "available", null)]));
+                        [new("private", true, "available", null)]),
+                    new(@"HKLM\SYSTEM\CurrentControlSet\Control\SecureBoot\State", "available", Now.AddMinutes(-16), null, true, true));
                 Assert.Contains(loc.Text("DefenderStatusUnavailable"), Text(view, "OrbitSecurityDefenderStatusText"));
                 Assert.Contains(loc.Text("FirewallStatusStale"), Text(view, "OrbitSecurityFirewallStatusText"));
+                Assert.Contains(loc.Text("SecureBootStatusStale"), Text(view, "OrbitSecuritySecureBootStatusText"));
                 Assert.Contains(loc.Text("FirewallProfilesUnavailable"), Text(view, "OrbitSecurityFirewallProfilesText"));
 
                 view.SetSecuritySources(new("WMI", "stale", null, "invalid_sample", null, null, null, null),
-                    new("COM", "local_settings", null, "stale", "invalid_sample", null, []));
+                    new("COM", "local_settings", null, "stale", "invalid_sample", null, []),
+                    new(@"HKLM\SYSTEM\CurrentControlSet\Control\SecureBoot\State", "stale", null, "invalid_sample", null, null));
                 Assert.Contains(loc.Text("DefenderStatusStale"), Text(view, "OrbitSecurityDefenderStatusText"));
                 Assert.Contains(loc.Text("FirewallStatusStale"), Text(view, "OrbitSecurityFirewallStatusText"));
+                Assert.Contains(loc.Text("SecureBootStatusStale"), Text(view, "OrbitSecuritySecureBootStatusText"));
 
                 view.SetSecuritySources(new("WMI", "unknown", Now, "future", null, null, null, null),
-                    new("COM", "local_settings", Now.AddMinutes(16), "available", null, null, []));
+                    new("COM", "local_settings", Now.AddMinutes(16), "available", null, null, []),
+                    new(@"HKLM\SYSTEM\CurrentControlSet\Control\SecureBoot\State", "available", Now.AddMinutes(1), null, true, true));
                 Assert.Contains(loc.Text("OrbitSecurityUnknown"), Text(view, "OrbitSecurityDefenderStatusText"));
                 Assert.Contains(loc.Text("FirewallStatusStale"), Text(view, "OrbitSecurityFirewallStatusText"));
+                Assert.Contains(loc.Text("SecureBootStatusStale"), Text(view, "OrbitSecuritySecureBootStatusText"));
 
                 view.SetSecuritySources(new("WMI", "access_denied", Now, "access_denied", null, null, null, null),
-                    new("COM", "local_settings", null, "unknown", "waiting_for_sample", null, []));
+                    new("COM", "local_settings", null, "unknown", "waiting_for_sample", null, []),
+                    new(@"HKLM\SYSTEM\CurrentControlSet\Control\SecureBoot\State", "access_denied", Now, "access_denied", null, null));
                 Assert.Contains(loc.Text("DefenderStatusAccessDenied"), Text(view, "OrbitSecurityDefenderStatusText"));
                 Assert.Contains(loc.Text("FirewallStatusUnknown"), Text(view, "OrbitSecurityFirewallStatusText"));
+                Assert.Contains(loc.Text("SecureBootStatusAccessDenied"), Text(view, "OrbitSecuritySecureBootStatusText"));
+                view.SetSecuritySources(null, null,
+                    new(@"HKLM\SYSTEM\CurrentControlSet\Control\SecureBoot\State", "unknown", Now, "invalid_sample", null, null));
+                Assert.Contains(loc.Text("SecureBootStatusUnknown"), Text(view, "OrbitSecuritySecureBootStatusText"));
+                view.SetSecuritySources(null, null,
+                    new("unexpected-source", "available", Now, null, true, true));
+                Assert.Contains(loc.Text("SecureBootStatusUnknown"), Text(view, "OrbitSecuritySecureBootStatusText"));
                 view.SetSecuritySources(new("WMI", "active", Now, null, "active", true, true, true), null);
                 Assert.Equal(loc.Text("DataTrustPartial"), Choices(view, "SubsystemList")[7].Tag);
             }

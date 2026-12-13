@@ -2187,9 +2187,21 @@ Quarantäneordner: {1}</value></data>
   <data name="OrbitSecurityScope" xml:space="preserve"><value>Microsoft Defender und lokale Firewall-Einstellungen werden getrennt angezeigt. Dies ist keine Gesamtbewertung der Sicherheit; die wirksame Firewallrichtlinie wird nicht geprüft.</value></data>
   <data name="OrbitSecurityDefenderHeading" xml:space="preserve"><value>Microsoft Defender</value></data>
   <data name="OrbitSecurityFirewallHeading" xml:space="preserve"><value>Windows-Firewall · lokale Einstellungen</value></data>
+  <data name="OrbitSecuritySecureBootHeading" xml:space="preserve"><value>Sicherer Start · Schutz beim Starten</value></data>
+  <data name="SecureBootEvidenceUnavailable" xml:space="preserve"><value>Für den Sicheren Start liegt noch kein Messwert vor.</value></data>
   <data name="OrbitSecurityTechnicalDetails" xml:space="preserve"><value>Technische Quelldetails</value></data>
   <data name="OrbitSecuritySampledAt" xml:space="preserve"><value>Gemessen {0}</value></data>
-  <data name="OrbitSecuritySourceLimits" xml:space="preserve"><value>Zeigt Defender und lokale Firewall-Einstellungen als getrennte Quellen; bewertet weder die Gesamtsicherheit noch die wirksame Firewallrichtlinie.</value></data>
+  <data name="OrbitSecuritySourceLimits" xml:space="preserve"><value>Zeigt getrennte gespeicherte Beobachtungen zu Defender, lokalen Firewall-Einstellungen und Sicherem Start von Windows; dies bewertet weder die Gesamtsicherheit des PCs noch die wirksame Firewallrichtlinie und Host Agent ändert keine Firmware.</value></data>
+  <data name="SecureBootStatusEnabled" xml:space="preserve"><value>Windows meldet, dass der Sichere Start aktiviert ist.</value></data>
+  <data name="SecureBootStatusDisabled" xml:space="preserve"><value>Dieses Gerät unterstützt den Sicheren Start, aber Windows meldet, dass er ausgeschaltet ist.</value></data>
+  <data name="SecureBootStatusNotSupported" xml:space="preserve"><value>Windows meldet, dass dieses Gerät den Sicheren Start nicht unterstützt.</value></data>
+  <data name="SecureBootStatusUnknown" xml:space="preserve"><value>Windows konnte den Status des Sicheren Starts nicht bestätigen.</value></data>
+  <data name="SecureBootStatusUnavailable" xml:space="preserve"><value>Der Status des Sicheren Starts ist nicht verfügbar.</value></data>
+  <data name="SecureBootStatusStale" xml:space="preserve"><value>Die letzte Messung zum Sicheren Start ist veraltet.</value></data>
+  <data name="SecureBootStatusAccessDenied" xml:space="preserve"><value>Windows hat den Zugriff auf den Status des Sicheren Starts verweigert.</value></data>
+  <data name="SecureBootEvidenceBooleanTrue" xml:space="preserve"><value>Ja</value></data>
+  <data name="SecureBootEvidenceBooleanFalse" xml:space="preserve"><value>Nein</value></data>
+  <data name="SecureBootEvidenceBooleanUnknown" xml:space="preserve"><value>Unbekannt</value></data>
   <data name="OrbitSecurityUnknown" xml:space="preserve"><value>Status ist unbekannt</value></data>
   <data name="NetDetailQueryCompleted" xml:space="preserve"><value>Gespeicherte Daten geladen: {0} (Ortszeit).</value></data>
   <data name="NetDetailSampleTime" xml:space="preserve"><value>Quellenmessung: {0} · {1}.</value></data>
