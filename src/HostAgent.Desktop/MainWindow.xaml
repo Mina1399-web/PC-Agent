@@ -325,14 +325,16 @@
         <ComboBoxItem Tag="Startup" Content="{DynamicResource Loc.WinInventoryStartup}"/>
        </ComboBox>
        <StackPanel Margin="0,0,8,8"><Label Content="{DynamicResource Loc.WinInventoryFilter}" Target="{Binding ElementName=WindowsInventorySearch}" Padding="0,0,0,4"/><TextBox x:Name="WindowsInventorySearch" TextChanged="WindowsInventorySearchChanged" MinWidth="155" MaxLength="160" Margin="0,0,8,8" ToolTip="{DynamicResource Loc.WinInventoryFilter}" AutomationProperties.Name="{DynamicResource Loc.WinInventoryFilter}"/></StackPanel>
-       <Button Content="{DynamicResource Loc.Refresh}" Click="WindowsInventoryRefresh"/>
+       <Button x:Name="WindowsInventoryRefreshButton" Content="{DynamicResource Loc.Refresh}" Click="WindowsInventoryRefresh"/>
        <Button x:Name="PrepareProcessActionButton" Content="{DynamicResource Loc.PrepareProcessAction}" Click="PrepareProcessActionClick" Visibility="Collapsed"/>
        <Button x:Name="PrepareServiceActionButton" Content="{DynamicResource Loc.PrepareServiceAction}" ToolTip="{DynamicResource Loc.WinPrepareServiceActionHelp}" Click="PrepareServiceActionClick" Visibility="Collapsed"/>
        <Button x:Name="ManageSelectedDiskButton" Content="{DynamicResource Loc.DiskMaintenancePreview}" Click="ManageSelectedDiskClick" Visibility="Collapsed"/>
+       <Button x:Name="StartupSettingsButton" Content="{DynamicResource Loc.WinStartupSettingsOpen}" AutomationProperties.Name="{DynamicResource Loc.WinStartupSettingsOpen}" AutomationProperties.HelpText="{DynamicResource Loc.WinStartupSettingsHelp}" Click="StartupSettingsClick" Visibility="Collapsed"/>
        <Button x:Name="InvestigateButton" Content="{DynamicResource Loc.WinDiagnosisCrashes}" Click="InvestigateClick"/>
        <Button Content="{DynamicResource Loc.TemporaryFileMaintenance}" Click="MaintenanceClick"/>
       </WrapPanel>
       <TextBlock x:Name="WindowsAreaCapabilityText" Style="{StaticResource Caption}" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"/>
+      <TextBlock x:Name="StartupSettingsHelp" Text="{DynamicResource Loc.WinStartupSettingsHelp}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>
       <TextBlock x:Name="WindowsToolStatus" Style="{StaticResource Caption}" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"/>
       <TextBlock x:Name="WindowsInvestigationStatus" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"/>
       <Expander x:Name="WindowsInvestigationDetailsExpander" Header="{DynamicResource Loc.InvestigationDetails}" AutomationProperties.Name="{DynamicResource Loc.InvestigationDetails}" IsTabStop="True" Focusable="True" Visibility="Collapsed" Margin="0,4,0,0">

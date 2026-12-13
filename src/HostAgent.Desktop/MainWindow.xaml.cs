@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.IO;
@@ -25,6 +26,7 @@ public partial class MainWindow:Window
     private readonly IDiskHealthReader _diskHealthReader;
     private readonly IProcessIdentityReadbackReader _processIdentityReadbackReader;
     private readonly Func<WindowsArea, WindowsInventory> _readWindowsInventory;
+    private readonly Action<string> _launchExternalUri;
     private readonly SemaphoreSlim _windowsInventoryGate=new(1,1);
     private int _windowsInventoryRequest;
     private WindowsInventory? _windowsInventory;
@@ -66,7 +68,7 @@ public partial class MainWindow:Window
         : this(controller, localization, diskHealthReader, WindowsAdministration.Read) { }
     internal MainWindow(DashboardController controller, DesktopLocalization localization, IDiskHealthReader? diskHealthReader,
         Func<WindowsArea, WindowsInventory> readWindowsInventory, Func<bool>? confirmDeveloperMode=null,
-        IProcessIdentityReadbackReader? processIdentityReadbackReader=null)
+        IProcessIdentityReadbackReader? processIdentityReadbackReader=null, Action<string>? launchExternalUri=null)
     {
         Localization=localization;
         _confirmDeveloperMode=confirmDeveloperMode;
@@ -76,6 +78,7 @@ public partial class MainWindow:Window
         _diskHealthReader = diskHealthReader ?? new WindowsDiskHealthReader();
         _processIdentityReadbackReader = processIdentityReadbackReader ?? new WindowsProcessIdentityReadbackReader();
         _readWindowsInventory=readWindowsInventory;
+        _launchExternalUri=launchExternalUri??LaunchExternalUri;
         InitializeComponent();_controller=controller;
         SubsystemView.LoadRamProcessLoadAsync = async snapshot =>
         {
@@ -1488,6 +1491,7 @@ public partial class MainWindow:Window
     {
         var process = WindowsInventoryArea.SelectedItem is ComboBoxItem {Tag:"Processes"};
         var service = WindowsInventoryArea.SelectedItem is ComboBoxItem {Tag:"Services"};
+        var startup = WindowsInventoryArea.SelectedItem is ComboBoxItem {Tag:"Startup"};
         PrepareProcessActionButton.Visibility=process&&WindowsInventoryGrid.SelectedItem is WindowsInventoryRow {ProcessId:not null,ProcessStartTimeUtcTicks:not null}
             ?Visibility.Visible:Visibility.Collapsed;
         PrepareServiceActionButton.Visibility=service&&WindowsInventoryGrid.SelectedItem is WindowsInventoryRow
@@ -1495,6 +1499,24 @@ public partial class MainWindow:Window
         ManageSelectedDiskButton.Visibility=WindowsInventoryArea.SelectedItem is ComboBoxItem {Tag:"Disks"}
             &&WindowsInventoryGrid.SelectedItem is WindowsInventoryRow {Name:var drive}
             &&MaintenanceWindow.MatchesDefaultVolume(drive.TrimEnd('\\'))?Visibility.Visible:Visibility.Collapsed;
+        StartupSettingsButton.Visibility=startup?Visibility.Visible:Visibility.Collapsed;
+        StartupSettingsHelp.Visibility=startup?Visibility.Visible:Visibility.Collapsed;
+    }
+
+    private static void LaunchExternalUri(string uri) => Process.Start(new ProcessStartInfo(uri){UseShellExecute=true});
+
+    private void StartupSettingsClick(object sender,RoutedEventArgs e)
+    {
+        if(WindowsInventoryArea.SelectedItem is not ComboBoxItem {Tag:"Startup"})return;
+        try
+        {
+            _launchExternalUri("ms-settings:startupapps");
+            WindowsToolStatus.Text=T("WinStartupSettingsLaunchRequested");
+        }
+        catch(Exception error) when(error is Win32Exception or InvalidOperationException or IOException or PlatformNotSupportedException)
+        {
+            WindowsToolStatus.Text=T("WinStartupSettingsLaunchFailed");
+        }
     }
 
     private void SetInventoryStatus(string key)=>WindowsToolStatus.SetResourceReference(TextBlock.TextProperty,"Loc."+key);

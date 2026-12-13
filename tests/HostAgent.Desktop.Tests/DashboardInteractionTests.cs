@@ -609,14 +609,15 @@ public sealed class DashboardInteractionTests
     });
 
     private static Task WithWindow(Action<MainWindow, FakeView> check,
-        Func<WindowsArea, WindowsInventory>? readWindowsInventory = null) => StaTest.RunAsync(() =>
+        Func<WindowsArea, WindowsInventory>? readWindowsInventory = null,
+        Action<string>? launchExternalUri = null) => StaTest.RunAsync(() =>
     {
         MainWindow? window = null;
         try
         {
             var view = new FakeView();
             window = new MainWindow(new DashboardController(view.Send), TestLocalization.Czech(), null,
-                readWindowsInventory ?? WindowsAdministration.Read);
+                readWindowsInventory ?? WindowsAdministration.Read, launchExternalUri: launchExternalUri);
             window.Show();
             PumpUntil(() => ((TextBlock)window.FindName("CpuText")).Text.Contains("42"));
             check(window, view);
@@ -955,6 +956,60 @@ public sealed class DashboardInteractionTests
             Assert.Equal(destination, Assert.IsType<ComboBoxItem>(area.SelectedItem).Tag);
         }
     }, static _ => new WindowsInventory([]));
+
+    [Theory]
+    [InlineData("cs-CZ", "Spravovat aplikace po spuštění ve Windows")]
+    [InlineData("en", "Manage startup apps in Windows")]
+    [InlineData("de", "Autostart-Apps in Windows verwalten")]
+    public Task Startup_settings_handoff_is_explicit_localized_and_reports_launch_outcome(string language, string expectedLabel)
+    {
+        var launched = new List<string>();
+        var failLaunch = false;
+        return WithWindow((window, _) =>
+        {
+            window.Localization.SelectLanguage(language);
+            var tabs = Assert.IsType<TabControl>(window.FindName("DashboardTabs"));
+            var area = Assert.IsType<ComboBox>(window.FindName("WindowsInventoryArea"));
+            var startupTab = Assert.IsType<TabItem>(window.FindName("WindowsAdministrationTab"));
+            var startupButton = Assert.IsType<Button>(window.FindName("StartupSettingsButton"));
+            var help = Assert.IsType<TextBlock>(window.FindName("StartupSettingsHelp"));
+            var refresh = Assert.IsType<Button>(window.FindName("WindowsInventoryRefreshButton"));
+            tabs.SelectedItem = startupTab;
+            area.SelectedItem = area.Items.Cast<ComboBoxItem>().Single(item => Equals(item.Tag, "Startup"));
+            PumpUntil(() => startupButton.Visibility == Visibility.Visible && help.Visibility == Visibility.Visible);
+            Assert.Equal(expectedLabel, startupButton.Content);
+            Assert.Equal(expectedLabel, System.Windows.Automation.AutomationProperties.GetName(startupButton));
+            Assert.Equal(window.Localization.Text("WinStartupSettingsHelp"),
+                System.Windows.Automation.AutomationProperties.GetHelpText(startupButton));
+            Assert.True(startupButton.IsTabStop);
+            Assert.Contains(window.Localization.Text("WinStartupSettingsHelp"), help.Text, StringComparison.Ordinal);
+            Assert.Empty(launched);
+
+            refresh.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            PumpUntil(() => refresh.IsEnabled && ((DataGrid)window.FindName("WindowsInventoryGrid")).Items.Count == 1);
+            ((DataGrid)window.FindName("WindowsInventoryGrid")).SelectedIndex = 0;
+            Assert.Empty(launched);
+
+            startupButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(new[] { "ms-settings:startupapps" }, launched);
+            Assert.Contains(window.Localization.Text("WinStartupSettingsLaunchRequested"),
+                Assert.IsType<TextBlock>(window.FindName("WindowsToolStatus")).Text, StringComparison.Ordinal);
+
+            failLaunch = true;
+            startupButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(2, launched.Count);
+            Assert.Contains(window.Localization.Text("WinStartupSettingsLaunchFailed"),
+                Assert.IsType<TextBlock>(window.FindName("WindowsToolStatus")).Text, StringComparison.Ordinal);
+
+            area.SelectedItem = area.Items.Cast<ComboBoxItem>().Single(item => Equals(item.Tag, "Applications"));
+            PumpUntil(() => startupButton.Visibility == Visibility.Collapsed && help.Visibility == Visibility.Collapsed);
+            Assert.Equal(2, launched.Count);
+        }, static _ => new WindowsInventory([new("Example startup item", "Synthetic test row", "Available", "")]), uri =>
+        {
+            launched.Add(uri);
+            if (failLaunch) throw new InvalidOperationException("synthetic launch failure");
+        });
+    }
 
     [Fact]
     public Task Network_detail_is_opt_in_and_keeps_the_newest_reply() => WithWindow((window, view) =>

@@ -1591,6 +1591,10 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="WindowsStartupReadOnly" xml:space="preserve"><value>Read-only</value></data>
   <data name="WinInventoryApplicationsReadOnly" xml:space="preserve"><value>Read-only: install and uninstall actions are not yet available in Host Agent.</value></data>
   <data name="WinInventoryStartupReadOnly" xml:space="preserve"><value>Read-only: enabling and disabling startup items are not yet available in Host Agent.</value></data>
+  <data name="WinStartupSettingsOpen" xml:space="preserve"><value>Manage startup apps in Windows</value></data>
+  <data name="WinStartupSettingsHelp" xml:space="preserve"><value>Windows manages startup changes. Some classic Run or Startup-folder items may not appear here. For those, check Task Manager &gt; Startup apps or the Startup folders in File Explorer.</value></data>
+  <data name="WinStartupSettingsLaunchRequested" xml:space="preserve"><value>The request to open Windows Settings was sent. Host Agent did not change or verify any item.</value></data>
+  <data name="WinStartupSettingsLaunchFailed" xml:space="preserve"><value>Windows Settings could not be opened. Host Agent did not change any item. Open Settings &gt; Apps &gt; Startup apps manually.</value></data>
   <data name="WinInventoryProcessesCapability" xml:space="preserve"><value>Read-only inventory. Select a process to fill its identity for a typed action; a selected incident and registered target are still required.</value></data>
   <data name="WinInventoryServicesCapability" xml:space="preserve"><value>Read-only inventory. Service recovery is offered only for fresh matching evidence and always needs separate approval.</value></data>
   <data name="WinInventoryDisksCapability" xml:space="preserve"><value>Read-only inventory. An in-app cleanup preview is available only for the user profile volume with a current low-space finding.</value></data>
