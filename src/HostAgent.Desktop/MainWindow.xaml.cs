@@ -228,6 +228,7 @@ public partial class MainWindow:Window
         RefreshButton.IsEnabled=false;
         _defenderStatus=null;
         _firewallPosture=null;
+        SubsystemView.SetSecuritySources(null, null);
         RenderDefenderStatus();
         RenderFirewallPosture();
         try
@@ -243,6 +244,7 @@ public partial class MainWindow:Window
                 RenderDefenderStatus();
                 _firewallPosture=await _controller.ReadAsync<ViewFirewallPosture>("firewall-posture",new{},_closing.Token);
                 RenderFirewallPosture();
+                SubsystemView.SetSecuritySources(_defenderStatus, _firewallPosture);
                 _cpuHistory=await _controller.ReadAsync<ViewMetric[]>("history",new{metric="cpu"},_closing.Token)??[];
                 var memoryHistory=await _controller.ReadAsync<ViewMetric[]>("history",new{metric="memory"},_closing.Token);
                 _memoryHistoryLoaded=memoryHistory is not null;

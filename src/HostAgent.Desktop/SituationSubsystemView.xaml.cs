@@ -27,6 +27,8 @@ public partial class SituationSubsystemView : UserControl
     private Subsystem _selected;
     private FrameworkElement? _opener;
     private DashboardSnapshot? _snapshot;
+    private ViewDefenderStatus? _defenderStatus;
+    private ViewFirewallPosture? _firewallPosture;
     private DesktopLocalization? _localization;
     private DateTimeOffset _now;
     private bool _syncingChoices;
@@ -169,6 +171,22 @@ public partial class SituationSubsystemView : UserControl
         RenderSelection();
         if (snapshotChanged && _selected == Subsystem.Memory) RequestRamProcessLoad();
         if (snapshotChanged && _selected == Subsystem.Network) RequestNetworkDiagnostics();
+    }
+
+    internal void SetSecuritySources(ViewDefenderStatus? defender, ViewFirewallPosture? firewall)
+    {
+        _defenderStatus = defender;
+        _firewallPosture = firewall;
+        if (_localization is not { } loc) return;
+        var help = loc.Text("OrbitSecuritySourceLimits");
+        var status = loc.Text(AvailabilityKey(Subsystem.Security, loc));
+        foreach (var choice in new[] { _mapButtons[(int)Subsystem.Security], _listButtons[(int)Subsystem.Security] })
+        {
+            choice.Tag = status;
+            AutomationProperties.SetHelpText(choice, status + ". " + help);
+        }
+        RenderCenter(loc);
+        if (_selected == Subsystem.Security) RenderSelection();
     }
 
     internal void SetRamHistory(ViewMetric[] points, bool loaded)
@@ -378,9 +396,13 @@ public partial class SituationSubsystemView : UserControl
     }
 
     private bool HasUsableReading(Subsystem id, DesktopLocalization loc) =>
-        id == Subsystem.Processes
-            ? ReadProcesses(loc).Value is not null || ReadServices(loc).Value is not null
-            : ReadArea(id, loc).Value is not null;
+        id switch
+        {
+            Subsystem.Processes => ReadProcesses(loc).Value is not null || ReadServices(loc).Value is not null,
+            Subsystem.Security => DefenderOrbitState(_defenderStatus, _now) is "active" or "passive" or "disabled" or "partial"
+                || FirewallOrbitState(_firewallPosture, _now) is "available" or "partial",
+            _ => ReadArea(id, loc).Value is not null
+        };
 
     private void RenderSelection()
     {
@@ -394,8 +416,16 @@ public partial class SituationSubsystemView : UserControl
         HardwareContent.Visibility = _selected == Subsystem.Hardware ? Visibility.Visible : Visibility.Collapsed;
         RamContent.Visibility = _selected == Subsystem.Memory ? Visibility.Visible : Visibility.Collapsed;
         NetworkContent.Visibility = _selected == Subsystem.Network ? Visibility.Visible : Visibility.Collapsed;
+        SecurityContent.Visibility = _selected == Subsystem.Security ? Visibility.Visible : Visibility.Collapsed;
         DiskContent.Visibility = _selected == Subsystem.Disks ? Visibility.Visible : Visibility.Collapsed;
-        DetailValue.Visibility = _selected is Subsystem.Memory or Subsystem.Network or Subsystem.Disks ? Visibility.Collapsed : Visibility.Visible;
+        DetailValue.Visibility = _selected is Subsystem.Memory or Subsystem.Network or Subsystem.Disks or Subsystem.Security
+            ? Visibility.Collapsed : Visibility.Visible;
+        if (_selected == Subsystem.Security)
+        {
+            DetailStatus.Text = loc.Text("OrbitSecurityScope");
+            RenderSecurityDetails(loc, _now);
+            return;
+        }
         if (_selected == Subsystem.Memory)
         {
             var ramReading = ReadArea(Subsystem.Memory, loc);
@@ -1321,6 +1351,20 @@ public partial class SituationSubsystemView : UserControl
 
     private string AvailabilityKey(Subsystem id, DesktopLocalization loc)
     {
+        if (id == Subsystem.Security)
+        {
+            var states = new[]
+            {
+                DefenderOrbitState(_defenderStatus, _now),
+                FirewallOrbitState(_firewallPosture, _now)
+            };
+            if (states.Any(state => state is "active" or "passive" or "disabled" or "available" or "partial"))
+                return "DataTrustPartial";
+            if (states.Any(state => state == "stale")) return "DataTrustStale";
+            if (states.Any(state => state == "access_denied")) return "DataTrustAccessDenied";
+            if (states.Any(state => state == "unavailable")) return "DataTrustUnavailable";
+            return "DataTrustUnknown";
+        }
         if (id != Subsystem.Processes) return DataTrustDisplay.StatusKey(ReadArea(id, loc).State);
         var processes = ReadProcesses(loc).State;
         var services = ReadServices(loc).State;
@@ -1329,6 +1373,124 @@ public partial class SituationSubsystemView : UserControl
         return processes?.HasCurrentData(_now) == true || services?.HasCurrentData(_now) == true
             ? "DataTrustPartial" : "DataTrustUnknown";
     }
+
+    private void RenderSecurityDetails(DesktopLocalization loc, DateTimeOffset now)
+    {
+        var defender = _defenderStatus;
+        var defenderState = DefenderOrbitState(defender, now);
+        OrbitSecurityDefenderStatusText.Text = FormatSecuritySourceStatus(loc,
+            DefenderOrbitStatusKey(defenderState), defender?.ObservedAtUtc, defender?.Reason,
+            DefenderOrbitReasonKey, now);
+        OrbitSecurityDefenderDetailsText.Text = defender is null
+            ? loc.Text("DefenderEvidenceUnavailable")
+            : loc.Text("DefenderEvidenceMeta", defender.Source,
+                defender.ObservedAtUtc?.ToLocalTime().ToString("G", loc.Culture) ?? loc.Text("DataTrustNoTime"),
+                defender.Reason is null ? "" : loc.Text("DefenderStatusReason", loc.Text(DefenderOrbitReasonKey(defender.Reason))));
+
+        var firewall = _firewallPosture;
+        var firewallState = FirewallOrbitState(firewall, now);
+        OrbitSecurityFirewallStatusText.Text = FormatSecuritySourceStatus(loc,
+            FirewallOrbitStatusKey(firewallState), firewall?.ObservedAtUtc, firewall?.Reason,
+            FirewallOrbitReasonKey, now);
+        var profilesAreCurrent = firewall?.ObservedAtUtc is { } sampledAt
+            && sampledAt <= now && now - sampledAt <= TimeSpan.FromMinutes(15)
+            && firewallState is "available" or "partial";
+        OrbitSecurityFirewallProfilesText.Text = profilesAreCurrent && firewall!.Profiles.Count > 0
+            ? string.Join(Environment.NewLine, firewall.Profiles.Select(profile =>
+                loc.Text("FirewallProfileLine", loc.Text("FirewallProfile_" + profile.Profile),
+                    profile.Reason == "access_denied" ? loc.Text("FirewallProfileAccessDenied") :
+                    profile.LocalEnabled is true ? loc.Text("FirewallProfileEnabled") :
+                    profile.LocalEnabled is false ? loc.Text("FirewallProfileDisabled") :
+                    loc.Text("FirewallProfileUnknown"))))
+            : loc.Text("FirewallProfilesUnavailable");
+        OrbitSecurityFirewallDetailsText.Text = firewall is null
+            ? loc.Text("FirewallEvidenceUnavailable")
+            : loc.Text("FirewallEvidenceMeta", firewall.Source, firewall.Scope,
+                firewall.ObservedAtUtc?.ToLocalTime().ToString("G", loc.Culture) ?? loc.Text("DataTrustNoTime"),
+                firewall.Reason is null ? "" : loc.Text("FirewallStatusReason", loc.Text(FirewallOrbitReasonKey(firewall.Reason))));
+    }
+
+    private static string DefenderOrbitState(ViewDefenderStatus? status, DateTimeOffset now)
+    {
+        if (status is null) return "unavailable";
+        if (status.State == "stale") return "stale";
+        if (status.State == "access_denied" || status.Reason == "access_denied") return "access_denied";
+        if (status.State == "unknown") return "unknown";
+        if (status.ObservedAtUtc is not { } observed) return "unavailable";
+        if (observed > now || now - observed > TimeSpan.FromMinutes(15)) return "stale";
+        return status.State is "active" or "passive" or "disabled" or "partial"
+            ? status.State : "unavailable";
+    }
+
+    private static string FirewallOrbitState(ViewFirewallPosture? posture, DateTimeOffset now)
+    {
+        if (posture is null) return "unavailable";
+        if (posture.State == "stale") return "stale";
+        if (posture.State == "access_denied" || posture.Reason == "access_denied") return "access_denied";
+        if (posture.State == "unknown") return "unknown";
+        if (posture.ObservedAtUtc is not { } observed) return "unavailable";
+        if (observed > now || now - observed > TimeSpan.FromMinutes(15)) return "stale";
+        return posture.State is "available" or "partial" ? posture.State : "unavailable";
+    }
+
+    private string FormatSecuritySourceStatus(DesktopLocalization loc, string statusKey,
+        DateTimeOffset? observedAtUtc, string? reason, Func<string, string> reasonKey, DateTimeOffset now)
+    {
+        var text = loc.Text(statusKey);
+        if (observedAtUtc is { } observed && observed <= now)
+            text += " · " + loc.Text("OrbitSecuritySampledAt", observed.ToLocalTime().ToString("G", loc.Culture));
+        if (reason is not null) text += loc.Text(reasonKey(reason));
+        return text;
+    }
+
+    private static string DefenderOrbitStatusKey(string state) => state switch
+    {
+        "active" => "DefenderStatusActive",
+        "passive" => "DefenderStatusPassive",
+        "disabled" => "DefenderStatusDisabled",
+        "partial" => "DefenderStatusPartial",
+        "access_denied" => "DefenderStatusAccessDenied",
+        "stale" => "DefenderStatusStale",
+        "unknown" => "OrbitSecurityUnknown",
+        _ => "DefenderStatusUnavailable"
+    };
+
+    private static string FirewallOrbitStatusKey(string state) => state switch
+    {
+        "available" => "FirewallStatusAvailable",
+        "partial" => "FirewallStatusPartial",
+        "access_denied" => "FirewallStatusAccessDenied",
+        "stale" => "FirewallStatusStale",
+        "unknown" => "FirewallStatusUnknown",
+        _ => "FirewallStatusUnavailable"
+    };
+
+    private static string DefenderOrbitReasonKey(string reason) => reason switch
+    {
+        "sample_expired" => "DefenderReasonSampleExpired",
+        "invalid_sample" => "DefenderReasonInvalidSample",
+        "protection_not_enabled" => "DefenderReasonProtectionNotEnabled",
+        "status_fields_missing_or_invalid" => "DefenderReasonFieldsInvalid",
+        "access_denied" => "DefenderReasonAccessDenied",
+        "waiting_for_sample" => "DefenderReasonWaitingForSample",
+        "read_timeout" or "timeout" => "DefenderReasonReadTimeout",
+        _ => "DefenderReasonUnavailable"
+    };
+
+    private static string FirewallOrbitReasonKey(string reason) => reason switch
+    {
+        "sample_expired" => "FirewallReasonSampleExpired",
+        "invalid_sample" => "FirewallReasonInvalidSample",
+        "access_denied" => "FirewallReasonAccessDenied",
+        "waiting_for_sample" => "FirewallReasonWaitingForSample",
+        "read_timeout" or "timeout" => "FirewallReasonReadTimeout",
+        "no_active_profiles" => "FirewallReasonNoActiveProfiles",
+        "unknown_profile_bits" => "FirewallReasonUnknownProfileBits",
+        "profile_read_incomplete" => "FirewallReasonProfileReadIncomplete",
+        "service_unavailable" => "FirewallReasonServiceUnavailable",
+        "unsupported_source" => "FirewallReasonUnsupportedSource",
+        _ => "FirewallReasonUnavailable"
+    };
 
     private (ViewDataState? State, string? Value) ReadProcesses(DesktopLocalization loc) =>
         ReadDetail(_snapshot?.DataState?.Processes, (view, state) =>

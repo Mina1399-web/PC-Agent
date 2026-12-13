@@ -2163,4 +2163,11 @@ Quarantine folder: {1}</value></data>
   <data name="WheaEventEvidenceLimits" xml:space="preserve"><value>This record alone does not explain the reason or identify an affected computer part.</value></data>
   <data name="WheaEventNextStep" xml:space="preserve"><value>Next step: if something went wrong around this time, share this saved detail with support.</value></data>
   <data name="DesignWheaEventRecorded" xml:space="preserve"><value>Saved Windows event</value></data>
+  <data name="OrbitSecurityScope" xml:space="preserve"><value>Microsoft Defender and local firewall settings are shown separately. This is not an overall security rating; effective firewall policy is not assessed.</value></data>
+  <data name="OrbitSecurityDefenderHeading" xml:space="preserve"><value>Microsoft Defender</value></data>
+  <data name="OrbitSecurityFirewallHeading" xml:space="preserve"><value>Windows Firewall · local settings</value></data>
+  <data name="OrbitSecurityTechnicalDetails" xml:space="preserve"><value>Technical source details</value></data>
+  <data name="OrbitSecuritySampledAt" xml:space="preserve"><value>Measured {0}</value></data>
+  <data name="OrbitSecuritySourceLimits" xml:space="preserve"><value>Shows Defender and local firewall settings as separate sources; it does not rate overall security or effective firewall policy.</value></data>
+  <data name="OrbitSecurityUnknown" xml:space="preserve"><value>Status is not known</value></data>
 </root>

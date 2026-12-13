@@ -80,6 +80,124 @@ public sealed class SituationSubsystemViewTests
         });
 
     [Theory]
+    [InlineData("cs-CZ")]
+    [InlineData("en")]
+    [InlineData("de")]
+    public Task Security_area_shows_independent_fresh_sources_and_partial_profile_values(string language) =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = new DesktopLocalization(new TranslationPreferences(language), CultureInfo.GetCultureInfo(language));
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                var defender = new ViewDefenderStatus("WMI", "active", Now, null,
+                    "active", true, true, true);
+                var firewall = new ViewFirewallPosture("COM", "local_settings", Now,
+                    "partial", "profile_read_incomplete", 3,
+                    [new("private", true, "available", null),
+                     new("public", null, "access_denied", "access_denied")]);
+                view.Render(Snapshot(), loc, Now);
+                view.SetSecuritySources(defender, firewall);
+                window.Show();
+                Choices(view, "SubsystemList")[7].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                window.UpdateLayout();
+
+                Assert.Equal(loc.Text("OrbitSecurityScope"), Text(view, "DetailStatus"));
+                Assert.Contains(loc.Text("DefenderStatusActive"), Text(view, "OrbitSecurityDefenderStatusText"));
+                Assert.Contains(loc.Text("FirewallStatusPartial"), Text(view, "OrbitSecurityFirewallStatusText"));
+                Assert.Contains(loc.Text("OrbitSecuritySampledAt", Now.ToLocalTime().ToString("G", loc.Culture)),
+                    Text(view, "OrbitSecurityDefenderStatusText"));
+                Assert.Contains(loc.Text("OrbitSecuritySampledAt", Now.ToLocalTime().ToString("G", loc.Culture)),
+                    Text(view, "OrbitSecurityFirewallStatusText"));
+                Assert.Contains(loc.Text("FirewallProfileLine", loc.Text("FirewallProfile_private"),
+                    loc.Text("FirewallProfileEnabled")), Text(view, "OrbitSecurityFirewallProfilesText"));
+                Assert.Contains(loc.Text("FirewallProfileLine", loc.Text("FirewallProfile_public"),
+                    loc.Text("FirewallProfileAccessDenied")), Text(view, "OrbitSecurityFirewallProfilesText"));
+                Assert.Contains(loc.Text("FirewallReasonProfileReadIncomplete"),
+                    Text(view, "OrbitSecurityFirewallStatusText"));
+                Assert.Contains("WMI", Text(view, "OrbitSecurityDefenderDetailsText"));
+                Assert.Contains("COM", Text(view, "OrbitSecurityFirewallDetailsText"));
+                Assert.False(Find<Expander>(view, "OrbitSecurityTechnicalDetailsExpander").IsExpanded);
+                Assert.DoesNotContain("Secure", Text(view, "OrbitSecurityDefenderStatusText"), StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("Secure", Text(view, "OrbitSecurityFirewallStatusText"), StringComparison.OrdinalIgnoreCase);
+                Assert.Contains(loc.Text("OrbitSecuritySourceLimits"),
+                    System.Windows.Automation.AutomationProperties.GetHelpText(Choices(view, "SubsystemList")[7]));
+                Assert.Equal(System.Windows.Automation.AutomationLiveSetting.Polite,
+                    System.Windows.Automation.AutomationProperties.GetLiveSetting(Find<TextBlock>(view, "OrbitSecurityDefenderStatusText")));
+                Assert.Equal(loc.Text("DataTrustPartial"), Choices(view, "SubsystemList")[7].Tag);
+
+                view.SetSecuritySources(new("WMI", "partial", Now, "protection_not_enabled", "active", true, false, true), firewall);
+                Assert.Contains(loc.Text("DefenderReasonProtectionNotEnabled"),
+                    Text(view, "OrbitSecurityDefenderStatusText"));
+                Assert.DoesNotContain("protection_not_enabled", Text(view, "OrbitSecurityDefenderStatusText"));
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
+    public Task Security_area_keeps_each_source_freshness_and_denial_distinct_without_navigation() =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = TestLocalization.CzechStandard();
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                var areas = new List<WindowsArea>();
+                var securityDetailsOpened = false;
+                view.WindowsAreaRequested = areas.Add;
+                view.SecurityDetailsRequested = () => securityDetailsOpened = true;
+                view.Render(Snapshot(), loc, Now);
+                view.SetSecuritySources(null, null);
+                window.Show();
+                Choices(view, "SubsystemList")[7].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Contains(loc.Text("DefenderStatusUnavailable"), Text(view, "OrbitSecurityDefenderStatusText"));
+                Assert.Contains(loc.Text("FirewallStatusUnavailable"), Text(view, "OrbitSecurityFirewallStatusText"));
+                view.SetSecuritySources(
+                    new("WMI", "active", Now, null, "active", true, true, true),
+                    new("COM", "access_denied", Now.AddMinutes(-2), "access_denied", null, null, []));
+                window.UpdateLayout();
+                Assert.Contains(loc.Text("DefenderStatusActive"), Text(view, "OrbitSecurityDefenderStatusText"));
+                Assert.Contains(loc.Text("FirewallStatusAccessDenied"), Text(view, "OrbitSecurityFirewallStatusText"));
+                Assert.Contains(loc.Text("OrbitSecuritySampledAt", Now.AddMinutes(-2).ToLocalTime().ToString("G", loc.Culture)),
+                    Text(view, "OrbitSecurityFirewallStatusText"));
+                Assert.Contains(loc.Text("FirewallProfilesUnavailable"), Text(view, "OrbitSecurityFirewallProfilesText"));
+                Assert.Empty(areas);
+                Assert.False(securityDetailsOpened);
+
+                view.SetSecuritySources(null,
+                    new("COM", "partial", Now.AddMinutes(-16), "sample_expired", null, null,
+                        [new("private", true, "available", null)]));
+                Assert.Contains(loc.Text("DefenderStatusUnavailable"), Text(view, "OrbitSecurityDefenderStatusText"));
+                Assert.Contains(loc.Text("FirewallStatusStale"), Text(view, "OrbitSecurityFirewallStatusText"));
+                Assert.Contains(loc.Text("FirewallProfilesUnavailable"), Text(view, "OrbitSecurityFirewallProfilesText"));
+
+                view.SetSecuritySources(new("WMI", "stale", null, "invalid_sample", null, null, null, null),
+                    new("COM", "local_settings", null, "stale", "invalid_sample", null, []));
+                Assert.Contains(loc.Text("DefenderStatusStale"), Text(view, "OrbitSecurityDefenderStatusText"));
+                Assert.Contains(loc.Text("FirewallStatusStale"), Text(view, "OrbitSecurityFirewallStatusText"));
+
+                view.SetSecuritySources(new("WMI", "unknown", Now, "future", null, null, null, null),
+                    new("COM", "local_settings", Now.AddMinutes(16), "available", null, null, []));
+                Assert.Contains(loc.Text("OrbitSecurityUnknown"), Text(view, "OrbitSecurityDefenderStatusText"));
+                Assert.Contains(loc.Text("FirewallStatusStale"), Text(view, "OrbitSecurityFirewallStatusText"));
+
+                view.SetSecuritySources(new("WMI", "access_denied", Now, "access_denied", null, null, null, null),
+                    new("COM", "local_settings", null, "unknown", "waiting_for_sample", null, []));
+                Assert.Contains(loc.Text("DefenderStatusAccessDenied"), Text(view, "OrbitSecurityDefenderStatusText"));
+                Assert.Contains(loc.Text("FirewallStatusUnknown"), Text(view, "OrbitSecurityFirewallStatusText"));
+                view.SetSecuritySources(new("WMI", "active", Now, null, "active", true, true, true), null);
+                Assert.Equal(loc.Text("DataTrustPartial"), Choices(view, "SubsystemList")[7].Tag);
+            }
+            finally { window.Close(); }
+        });
+
+    [Theory]
     [InlineData(900)]
     [InlineData(420)]
     public Task Network_detail_shows_passive_counts_and_stored_probe_results_without_identifiers(double width) =>
@@ -1448,12 +1566,18 @@ public sealed class SituationSubsystemViewTests
         Assert.DoesNotContain("0", Text(view, "CenterCollection"));
 
         var list = Choices(view, "SubsystemList");
-        foreach (var index in new[] { 2, 6, 7 })
+        foreach (var index in new[] { 2, 6 })
         {
             list[index].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             Assert.Equal(loc.Text("DataTrustUnknown"), Text(view, "DetailStatus"));
             Assert.Equal(loc.Text("SubsystemNoCurrentValue"), Text(view, "DetailValue"));
         }
+
+        list[7].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Assert.Equal(loc.Text("OrbitSecurityScope"), Text(view, "DetailStatus"));
+        Assert.Contains(loc.Text("DefenderStatusUnavailable"), Text(view, "OrbitSecurityDefenderStatusText"));
+        Assert.Contains(loc.Text("FirewallStatusUnavailable"), Text(view, "OrbitSecurityFirewallStatusText"));
+        Assert.Equal(loc.Text("FirewallProfilesUnavailable"), Text(view, "OrbitSecurityFirewallProfilesText"));
 
         view.Render(snapshot with { GeneratedAtUtc = Now.AddMinutes(-4) }, loc, Now);
         Assert.Contains(loc.Text("DataTrustUnknown"), Text(view, "CenterCollection"));

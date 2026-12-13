@@ -2160,4 +2160,11 @@ Složka karantény: {1}</value></data>
   <data name="WheaEventEvidenceLimits" xml:space="preserve"><value>Tento záznam sám neurčuje příčinu ani neoznačuje konkrétní součást počítače.</value></data>
   <data name="WheaEventNextStep" xml:space="preserve"><value>Další krok: pokud se v této době něco pokazilo, předejte uložený záznam podpoře.</value></data>
   <data name="DesignWheaEventRecorded" xml:space="preserve"><value>Uložená událost Windows</value></data>
+  <data name="OrbitSecurityScope" xml:space="preserve"><value>Microsoft Defender a místní nastavení brány firewall jsou zobrazena odděleně. Nejde o celkové hodnocení zabezpečení a účinná zásada brány firewall se zde neověřuje.</value></data>
+  <data name="OrbitSecurityDefenderHeading" xml:space="preserve"><value>Microsoft Defender</value></data>
+  <data name="OrbitSecurityFirewallHeading" xml:space="preserve"><value>Brána firewall Windows · místní nastavení</value></data>
+  <data name="OrbitSecurityTechnicalDetails" xml:space="preserve"><value>Technické podrobnosti zdrojů</value></data>
+  <data name="OrbitSecuritySampledAt" xml:space="preserve"><value>Měřeno {0}</value></data>
+  <data name="OrbitSecuritySourceLimits" xml:space="preserve"><value>Zobrazuje oddělené údaje Microsoft Defenderu a místního nastavení brány firewall; nehodnotí celkové zabezpečení ani účinnou zásadu brány firewall.</value></data>
+  <data name="OrbitSecurityUnknown" xml:space="preserve"><value>Stav není znám</value></data>
 </root>

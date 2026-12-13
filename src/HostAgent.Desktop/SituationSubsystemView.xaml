@@ -100,6 +100,20 @@
                             <TextBlock x:Name="OrbitHardwareIncidentsText" TextWrapping="Wrap" Style="{DynamicResource Caption}" Margin="0,4,0,0"/>
                             <StackPanel x:Name="OrbitHardwareIncidentLinks"/>
                         </StackPanel>
+                        <StackPanel x:Name="SecurityContent" Visibility="Collapsed" Margin="0,8,0,0">
+                            <TextBlock Text="{DynamicResource Loc.OrbitSecurityScope}" TextWrapping="Wrap" Style="{DynamicResource Caption}"/>
+                            <TextBlock Text="{DynamicResource Loc.OrbitSecurityDefenderHeading}" FontWeight="SemiBold" Margin="0,12,0,4"/>
+                            <TextBlock x:Name="OrbitSecurityDefenderStatusText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                            <TextBlock Text="{DynamicResource Loc.OrbitSecurityFirewallHeading}" FontWeight="SemiBold" Margin="0,12,0,4"/>
+                            <TextBlock x:Name="OrbitSecurityFirewallStatusText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                            <TextBlock x:Name="OrbitSecurityFirewallProfilesText" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            <Expander x:Name="OrbitSecurityTechnicalDetailsExpander" Header="{DynamicResource Loc.OrbitSecurityTechnicalDetails}" IsExpanded="False" Margin="0,8,0,0">
+                                <StackPanel>
+                                    <TextBlock x:Name="OrbitSecurityDefenderDetailsText" TextWrapping="Wrap" Style="{DynamicResource Caption}"/>
+                                    <TextBlock x:Name="OrbitSecurityFirewallDetailsText" TextWrapping="Wrap" Style="{DynamicResource Caption}" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </Expander>
+                        </StackPanel>
                         <StackPanel x:Name="RamContent" Visibility="Collapsed" Margin="0,8,0,0">
                             <TextBlock x:Name="RamCapacityText" TextWrapping="Wrap"/>
                             <TextBlock Text="{DynamicResource Loc.RamHistoryHeading}" FontWeight="SemiBold" Margin="0,12,0,4"/>
