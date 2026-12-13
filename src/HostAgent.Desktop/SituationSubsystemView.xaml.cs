@@ -408,8 +408,12 @@ public partial class SituationSubsystemView : UserControl
     {
         if (_localization is not { } loc) return;
         DetailTitle.Text = Label(_selected, loc);
-        ProcessesManagementAction.Visibility = _selected == Subsystem.Processes ? Visibility.Visible : Visibility.Collapsed;
-        ServicesManagementAction.Visibility = ApplicationsManagementAction.Visibility = StartupManagementAction.Visibility = ProcessesManagementAction.Visibility;
+        var processesAreaSelected = _selected == Subsystem.Processes;
+        var processesAreaActionVisibility = processesAreaSelected ? Visibility.Visible : Visibility.Collapsed;
+        ProcessesManagementAction.Visibility = processesAreaActionVisibility;
+        ServicesManagementAction.Visibility = processesAreaActionVisibility;
+        ApplicationsManagementAction.Visibility = processesAreaActionVisibility;
+        StartupManagementAction.Visibility = processesAreaActionVisibility;
         HardwareManagementAction.Visibility = _selected is Subsystem.Gpu or Subsystem.Hardware ? Visibility.Visible : Visibility.Collapsed;
         SecurityManagementAction.Visibility = _selected == Subsystem.Security ? Visibility.Visible : Visibility.Collapsed;
         WindowsEventsManagementAction.Visibility = _selected == Subsystem.Security ? Visibility.Visible : Visibility.Collapsed;
