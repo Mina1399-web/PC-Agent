@@ -12,6 +12,8 @@ public partial class MainWindow
     private ViewNetworkDiagnostics? _networkDiagnostic;
     private int _networkDiagnosticVersion;
     private bool _networkDiagnosticRequested, _networkDiagnosticLoading;
+    private DateTimeOffset? _networkDiagnosticCompletedAtUtc;
+    private string? _networkDiagnosticOutcome;
 
     private async void NetworkDiagnosticsClick(object sender, RoutedEventArgs e) => await LoadNetworkDiagnostics();
 
@@ -20,6 +22,8 @@ public partial class MainWindow
         var version = ++_networkDiagnosticVersion;
         _networkDiagnosticRequested = _networkDiagnosticLoading = true;
         _networkDiagnostic = null;
+        _networkDiagnosticCompletedAtUtc = null;
+        _networkDiagnosticOutcome = "loading";
         RenderNetworkDiagnostics();
         ViewNetworkDiagnostics? response = null;
         try
@@ -27,9 +31,21 @@ public partial class MainWindow
             response = await ReadNetworkDiagnosticsForSnapshot(null);
         }
         catch (OperationCanceledException) when (_closing.IsCancellationRequested) { return; }
+        catch
+        {
+            if (_closing.IsCancellationRequested || version != _networkDiagnosticVersion) return;
+            _networkDiagnostic = null;
+            _networkDiagnosticLoading = false;
+            _networkDiagnosticCompletedAtUtc = DateTimeOffset.UtcNow;
+            _networkDiagnosticOutcome = "failed";
+            RenderNetworkDiagnostics();
+            return;
+        }
         if (_closing.IsCancellationRequested || version != _networkDiagnosticVersion) return;
         _networkDiagnostic = response;
         _networkDiagnosticLoading = false;
+        _networkDiagnosticCompletedAtUtc = DateTimeOffset.UtcNow;
+        _networkDiagnosticOutcome = response is null ? "unavailable" : "completed";
         RenderNetworkDiagnostics();
     }
 
@@ -52,20 +68,24 @@ public partial class MainWindow
         _networkDiagnostic = null;
         _networkDiagnosticLoading = false;
         _networkDiagnosticRequested = false;
+        _networkDiagnosticCompletedAtUtc = null;
+        _networkDiagnosticOutcome = null;
     }
 
     private void RenderNetworkDiagnostics()
     {
         if (_networkDiagnostic is not { } report)
         {
-            NetworkDiagnosticsText.Text = !_networkDiagnosticRequested ? "" :
-                T(_networkDiagnosticLoading ? "NetDetailLoading" : "NetDetailUnavailable");
+            if (!_networkDiagnosticRequested) { NetworkDiagnosticsText.Text = ""; return; }
+            var statusKey = _networkDiagnosticLoading ? "NetDetailLoading" :
+                _networkDiagnosticOutcome == "failed" ? "NetDetailFailed" : "NetDetailUnavailable";
+            NetworkDiagnosticsText.Text = T(statusKey) + CompletionTime();
             return;
         }
 
         var now = DateTimeOffset.UtcNow;
         var state = SituationSubsystemView.CurrentState(report.Configuration, now);
-        var lines = new List<string> { T("NetDetailPassive"), DataTrustDisplay.Describe(Localization, state) };
+        var lines = new List<string> { T("NetDetailPassive"), CompletionTime().TrimStart('\n'), DataTrustDisplay.Describe(Localization, state), SampleTime(state, now) };
         if (state?.Status is "available" or "partial")
         {
             lines.Add(T("NetDetailAdapterCount", report.Adapters.Count));
@@ -99,6 +119,7 @@ public partial class MainWindow
             var current = SituationSubsystemView.CurrentState(probe.State, now);
             lines.Add(T(label));
             lines.Add(DataTrustDisplay.Describe(Localization, current));
+            lines.Add(SampleTime(current, now));
             var reason = current?.Reason switch
             {
                 "probe_disabled" => "NetDetailDisabled", "gateway_missing" => "NetDetailNoGateway",
@@ -114,5 +135,14 @@ public partial class MainWindow
 
         NetworkDiagnosticsText.Text = string.Join("\n", lines);
         string Count(int? count) => count?.ToString(Localization.Culture) ?? T("DataTrustUnknown");
+        string CompletionTime() => _networkDiagnosticCompletedAtUtc is { } completed
+            ? "\n" + T("NetDetailQueryCompleted", LocalTime(completed)) : "";
+        string SampleTime(ViewDataState? sample, DateTimeOffset at) => sample?.AtUtc is { } sampled
+            ? T("NetDetailSampleTime", LocalTime(sampled), AgeText(sampled, at))
+            : T("NetDetailSampleTimeUnknown");
+        string LocalTime(DateTimeOffset at) => at.ToLocalTime().ToString("G zzz", Localization.Culture);
+        string AgeText(DateTimeOffset sampled, DateTimeOffset at) => sampled > at
+            ? T("DataTrustUnknown")
+            : T("NetDetailSampleAge", (at - sampled).TotalMinutes.ToString("0.#", Localization.Culture));
     }
 }

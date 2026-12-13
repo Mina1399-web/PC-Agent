@@ -1173,25 +1173,7 @@ public partial class MainWindow:Window
         UpdateOperationReadiness();
     }
     private async Task Investigate()
-    {
-        try
-        {
-            var result=await _controller.ReadAsync<ViewInvestigation>("investigate",new{},_closing.Token);
-            if(result is null){Messages.Show(this,T("EvidenceIsUnavailable"),T("InvestigateProblem"));return;}
-            var text=T("ReadingSavedMetadataFromTheLast24HoursUpToThe256LatestSamplesEventLo")+
-                string.Join("\n",result.Events.Select(x=>T("EventRecordIDStop0x",x.AtUtc,x.EventId,x.RecordId,x.BugCheckCode,x.DumpFileName??T("NoDumpReference"))));
-            text+="\n"+T("DataTrustEventCoverage",DescribeData(result.EventData,DateTimeOffset.UtcNow));
-            text+="\n"+(result.LastSystemLifecycleEvent is { } lifecycle
-                ? T("LastSystemLifecycleEvent",FormatOptionalUtcTime(lifecycle.OccurredAtUtc),
-                    lifecycle.EventId,lifecycle.Provider)
-                : T("LastSystemLifecycleEventUnavailable",DescribeData(result.SystemData,DateTimeOffset.UtcNow)));
-            if(result.Events.Count==0 && result.EventData is {Status:"available"})
-                text+=T("NoMatchingSavedEventsWereFoundThisDoesNotProveThereAreNoneInEventLog");
-            text+=T("TheseMetadataCannotIdentifyASpecificFaultyDriverDumpsAreNotSentAnywh");
-            Messages.Show(this,text,T("InvestigateProblemReadOnly"));
-        }
-        catch(OperationCanceledException) when(_closing.IsCancellationRequested){}
-    }
+        => await LoadWindowsInvestigation();
     private void ExportClick(object sender,RoutedEventArgs e)
     {
         if(_selectedDetail is not {} detail){Messages.Show(this,T("FirstSelectAnIncidentWithAvailableDetails"));return;}

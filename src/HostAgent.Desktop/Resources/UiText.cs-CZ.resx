@@ -1907,7 +1907,7 @@ Složka karantény: {1}</value></data>
   <data name="NetDetailDormant" xml:space="preserve"><value>Čeká</value></data>
   <data name="NetDetailTesting" xml:space="preserve"><value>Probíhá test</value></data>
   <data name="NetDetailAbsent" xml:space="preserve"><value>Nepřítomný</value></data>
-  <data name="NetDetailProbes" xml:space="preserve"><value>Uložené výsledky sond počítače</value></data>
+  <data name="NetDetailProbes" xml:space="preserve"><value>Dříve nasbírané výsledky síťových sond</value></data>
   <data name="NetDetailGatewayScope" xml:space="preserve"><value>Sonda brány používá první bránu prvního aktivního adaptéru s nastavenou bránou. Ostatní sondy platí pro celý počítač.</value></data>
   <data name="NetDetailGateway" xml:space="preserve"><value>Brána (ICMP)</value></data>
   <data name="NetDetailInternet" xml:space="preserve"><value>Vnější adresa (ICMP)</value></data>
@@ -2167,4 +2167,34 @@ Složka karantény: {1}</value></data>
   <data name="OrbitSecuritySampledAt" xml:space="preserve"><value>Měřeno {0}</value></data>
   <data name="OrbitSecuritySourceLimits" xml:space="preserve"><value>Zobrazuje oddělené údaje Microsoft Defenderu a místního nastavení brány firewall; nehodnotí celkové zabezpečení ani účinnou zásadu brány firewall.</value></data>
   <data name="OrbitSecurityUnknown" xml:space="preserve"><value>Stav není znám</value></data>
+  <data name="NetDetailQueryCompleted" xml:space="preserve"><value>Uložená data načtena: {0} (místní čas).</value></data>
+  <data name="NetDetailSampleTime" xml:space="preserve"><value>Vzorek zdroje: {0} · {1}.</value></data>
+  <data name="NetDetailSampleTimeUnknown" xml:space="preserve"><value>Čas vzorku zdroje není znám; nepovažujte hodnoty za aktuální.</value></data>
+  <data name="NetDetailSampleAge" xml:space="preserve"><value>před {0} min</value></data>
+  <data name="NetDetailFailed" xml:space="preserve"><value>Uložená síťová data se nepodařilo načíst, protože požadavek selhal. Zkuste obnovit přehled; žádná síťová zkouška nebyla spuštěna.</value></data>
+  <data name="InvestigationDetails" xml:space="preserve"><value>Podrobnosti uložených důkazů</value></data>
+  <data name="InvestigationLoading" xml:space="preserve"><value>Načítám uložené údaje o událostech Windows…</value></data>
+  <data name="InvestigationFailed" xml:space="preserve"><value>Kontrola uložených důkazů selhala. Zkuste to později; protokol událostí nebyl živě dotazován.</value></data>
+  <data name="InvestigationUnavailable" xml:space="preserve"><value>Uložené důkazy o událostech Windows nejsou dostupné.</value></data>
+  <data name="InvestigationUnavailableNextStep" xml:space="preserve"><value>Obnovte přehled a zkuste to znovu. Kontrola čte pouze uložená metadata.</value></data>
+  <data name="InvestigationRecordsFound" xml:space="preserve"><value>Nalezené uložené záznamy událostí: {0}. Kontrola zaznamenána v {1} (místní čas).</value></data>
+  <data name="InvestigationRecordsFoundPartial" xml:space="preserve"><value>Nalezené uložené záznamy událostí: {0}, ale pokrytí protokolu je částečné. Kontrola zaznamenána v {1} (místní čas).</value></data>
+  <data name="InvestigationRecordsFoundCoverageUnknown" xml:space="preserve"><value>Nalezené uložené záznamy událostí: {0}; pokrytí není známé. Kontrola zaznamenána v {1} (místní čas).</value></data>
+  <data name="InvestigationNoMatchesComplete" xml:space="preserve"><value>V úplném uloženém vzorku nebyla nalezena odpovídající událost. To nedokazuje, že v protokolu Windows žádná není. Kontrola zaznamenána v {0} (místní čas).</value></data>
+  <data name="InvestigationNoMatchesPartial" xml:space="preserve"><value>Uložený záznam nebyl nalezen, ale pokrytí je částečné, takže výsledek není průkazný. Kontrola zaznamenána v {0} (místní čas).</value></data>
+  <data name="InvestigationNoMatchesStale" xml:space="preserve"><value>Uložený záznam nebyl nalezen; údaje o událostech jsou zastaralé, výsledek tedy není znám.</value></data>
+  <data name="InvestigationNoMatchesUnavailable" xml:space="preserve"><value>Uložený záznam nebyl nalezen; údaje o událostech nejsou dostupné, výsledek tedy není znám.</value></data>
+  <data name="InvestigationNoMatchesUnknown" xml:space="preserve"><value>Uložený záznam nebyl nalezen, ale pokrytí událostí není známé. Nelze potvrdit, že k události nedošlo.</value></data>
+  <data name="InvestigationQueryTime" xml:space="preserve"><value>Kontrola uložených důkazů zaznamenána v {0} (místní čas).</value></data>
+  <data name="InvestigationEventCoverage" xml:space="preserve"><value>Pokrytí uložených událostí: {0}</value></data>
+  <data name="InvestigationEventSampleTime" xml:space="preserve"><value>Vzorek údajů o událostech: {0} · {1}</value></data>
+  <data name="InvestigationEventSampleTimeUnknown" xml:space="preserve"><value>Čas vzorku údajů o událostech není znám.</value></data>
+  <data name="InvestigationSystemEvidence" xml:space="preserve"><value>Stav systémových důkazů: {0}</value></data>
+  <data name="InvestigationSystemEvidenceUnknown" xml:space="preserve"><value>Stav systémových důkazů není znám.</value></data>
+  <data name="InvestigationSavedEvent" xml:space="preserve"><value>ID události {0} · záznam {1} · čas {2} (místní) · kód zastavení {3}</value></data>
+  <data name="InvestigationNoSavedEventRows" xml:space="preserve"><value>Výsledek neobsahuje žádné odpovídající řádky událostí.</value></data>
+  <data name="InvestigationLastLifecycleEvent" xml:space="preserve"><value>Poslední zaznamenaná událost životního cyklu systému: {0}</value></data>
+  <data name="InvestigationLifecycleAvailable" xml:space="preserve"><value>ID události {0} · poskytovatel {1} · čas {2} (místní)</value></data>
+  <data name="InvestigationLifecycleUnavailable" xml:space="preserve"><value>Nedostupná · {0}</value></data>
+  <data name="InvestigationLimitations" xml:space="preserve"><value>Tyto uložené záznamy neurčují vadný ovladač ani příčinu pádu. Výpis se nikam neodesílá.</value></data>
 </root>

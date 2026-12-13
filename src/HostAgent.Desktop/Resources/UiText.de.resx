@@ -1907,7 +1907,7 @@ Quarantäneordner: {1}</value></data>
   <data name="NetDetailDormant" xml:space="preserve"><value>Wartend</value></data>
   <data name="NetDetailTesting" xml:space="preserve"><value>Wird getestet</value></data>
   <data name="NetDetailAbsent" xml:space="preserve"><value>Nicht vorhanden</value></data>
-  <data name="NetDetailProbes" xml:space="preserve"><value>Erfasste Sonden des Computers</value></data>
+  <data name="NetDetailProbes" xml:space="preserve"><value>Zuvor erfasste Netzwerk-Sondenergebnisse</value></data>
   <data name="NetDetailGatewayScope" xml:space="preserve"><value>Die Gateway-Sonde verwendet das erste Gateway des ersten aktiven Adapters mit Gateway. Die anderen Sonden gelten für den gesamten Computer.</value></data>
   <data name="NetDetailGateway" xml:space="preserve"><value>Gateway (ICMP)</value></data>
   <data name="NetDetailInternet" xml:space="preserve"><value>Externe Adresse (ICMP)</value></data>
@@ -2167,4 +2167,34 @@ Quarantäneordner: {1}</value></data>
   <data name="OrbitSecuritySampledAt" xml:space="preserve"><value>Gemessen {0}</value></data>
   <data name="OrbitSecuritySourceLimits" xml:space="preserve"><value>Zeigt Defender und lokale Firewall-Einstellungen als getrennte Quellen; bewertet weder die Gesamtsicherheit noch die wirksame Firewallrichtlinie.</value></data>
   <data name="OrbitSecurityUnknown" xml:space="preserve"><value>Status ist unbekannt</value></data>
+  <data name="NetDetailQueryCompleted" xml:space="preserve"><value>Gespeicherte Daten geladen: {0} (Ortszeit).</value></data>
+  <data name="NetDetailSampleTime" xml:space="preserve"><value>Quellenmessung: {0} · {1}.</value></data>
+  <data name="NetDetailSampleTimeUnknown" xml:space="preserve"><value>Zeitpunkt der Quellenmessung unbekannt; Werte nicht als aktuell behandeln.</value></data>
+  <data name="NetDetailSampleAge" xml:space="preserve"><value>vor {0} Min.</value></data>
+  <data name="NetDetailFailed" xml:space="preserve"><value>Die gespeicherten Netzwerkdaten konnten wegen eines Fehlers nicht gelesen werden. Aktualisieren Sie das Dashboard und versuchen Sie es erneut; es wurde kein Netzwerktest gestartet.</value></data>
+  <data name="InvestigationDetails" xml:space="preserve"><value>Details zu gespeicherten Nachweisen</value></data>
+  <data name="InvestigationLoading" xml:space="preserve"><value>Gespeicherte Windows-Ereignismetadaten werden gelesen…</value></data>
+  <data name="InvestigationFailed" xml:space="preserve"><value>Die Prüfung der gespeicherten Nachweise ist fehlgeschlagen. Versuchen Sie es später erneut; das Ereignisprotokoll wurde nicht live abgefragt.</value></data>
+  <data name="InvestigationUnavailable" xml:space="preserve"><value>Gespeicherte Windows-Ereignisnachweise sind nicht verfügbar.</value></data>
+  <data name="InvestigationUnavailableNextStep" xml:space="preserve"><value>Aktualisieren Sie das Dashboard und versuchen Sie es erneut. Diese Prüfung liest nur gespeicherte Metadaten.</value></data>
+  <data name="InvestigationRecordsFound" xml:space="preserve"><value>Gefundene gespeicherte Ereignisdatensätze: {0}. Prüfung erfasst um {1} (Ortszeit).</value></data>
+  <data name="InvestigationRecordsFoundPartial" xml:space="preserve"><value>Gefundene gespeicherte Ereignisdatensätze: {0}, aber die Protokollabdeckung ist teilweise. Prüfung erfasst um {1} (Ortszeit).</value></data>
+  <data name="InvestigationRecordsFoundCoverageUnknown" xml:space="preserve"><value>Gefundene gespeicherte Ereignisdatensätze: {0}; Abdeckungsstatus unbekannt. Prüfung erfasst um {1} (Ortszeit).</value></data>
+  <data name="InvestigationNoMatchesComplete" xml:space="preserve"><value>Im vollständigen gespeicherten Zeitraum wurde kein passender Datensatz gefunden. Das beweist nicht, dass kein Ereignis im Windows-Ereignisprotokoll existiert. Prüfung erfasst um {0} (Ortszeit).</value></data>
+  <data name="InvestigationNoMatchesPartial" xml:space="preserve"><value>Kein passender gespeicherter Datensatz gefunden, aber die Abdeckung ist teilweise und das Ergebnis daher offen. Prüfung erfasst um {0} (Ortszeit).</value></data>
+  <data name="InvestigationNoMatchesStale" xml:space="preserve"><value>Kein passender Datensatz gefunden; die gespeicherten Ereignisdaten sind veraltet, daher ist das Ergebnis unbekannt.</value></data>
+  <data name="InvestigationNoMatchesUnavailable" xml:space="preserve"><value>Kein passender Datensatz gefunden; Ereignisdaten sind nicht verfügbar, daher ist das Ergebnis unbekannt.</value></data>
+  <data name="InvestigationNoMatchesUnknown" xml:space="preserve"><value>Kein passender gespeicherter Datensatz gefunden, aber die Ereignisabdeckung ist unbekannt. Eine Abwesenheit des Ereignisses ist nicht belegt.</value></data>
+  <data name="InvestigationQueryTime" xml:space="preserve"><value>Prüfung der gespeicherten Nachweise erfasst um {0} (Ortszeit).</value></data>
+  <data name="InvestigationEventCoverage" xml:space="preserve"><value>Abdeckung gespeicherter Ereignisse: {0}</value></data>
+  <data name="InvestigationEventSampleTime" xml:space="preserve"><value>Messung der Ereignisdaten: {0} · {1}</value></data>
+  <data name="InvestigationEventSampleTimeUnknown" xml:space="preserve"><value>Zeitpunkt der Ereignisdatenmessung unbekannt.</value></data>
+  <data name="InvestigationSystemEvidence" xml:space="preserve"><value>Systemnachweise: {0}</value></data>
+  <data name="InvestigationSystemEvidenceUnknown" xml:space="preserve"><value>Status der Systemnachweise unbekannt.</value></data>
+  <data name="InvestigationSavedEvent" xml:space="preserve"><value>Ereignis-ID {0} · Datensatz {1} · aufgetreten {2} (Ortszeit) · Stoppcode {3}</value></data>
+  <data name="InvestigationNoSavedEventRows" xml:space="preserve"><value>Das gespeicherte Ergebnis enthält keine passenden Ereigniszeilen.</value></data>
+  <data name="InvestigationLastLifecycleEvent" xml:space="preserve"><value>Letztes gespeichertes Systemlebenszyklusereignis: {0}</value></data>
+  <data name="InvestigationLifecycleAvailable" xml:space="preserve"><value>Ereignis-ID {0} · Anbieter {1} · aufgetreten {2} (Ortszeit)</value></data>
+  <data name="InvestigationLifecycleUnavailable" xml:space="preserve"><value>Nicht verfügbar · {0}</value></data>
+  <data name="InvestigationLimitations" xml:space="preserve"><value>Diese gespeicherten Datensätze identifizieren keinen fehlerhaften Treiber und beweisen keine Absturzursache. Es wird kein Dump gesendet.</value></data>
 </root>

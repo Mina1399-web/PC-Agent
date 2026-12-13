@@ -320,11 +320,15 @@
        <Button x:Name="PrepareProcessActionButton" Content="{DynamicResource Loc.PrepareProcessAction}" Click="PrepareProcessActionClick" Visibility="Collapsed"/>
        <Button x:Name="PrepareServiceActionButton" Content="{DynamicResource Loc.PrepareServiceAction}" ToolTip="{DynamicResource Loc.WinPrepareServiceActionHelp}" Click="PrepareServiceActionClick" Visibility="Collapsed"/>
        <Button x:Name="ManageSelectedDiskButton" Content="{DynamicResource Loc.DiskMaintenancePreview}" Click="ManageSelectedDiskClick" Visibility="Collapsed"/>
-       <Button Content="{DynamicResource Loc.WinDiagnosisCrashes}" Click="InvestigateClick"/>
+       <Button x:Name="InvestigateButton" Content="{DynamicResource Loc.WinDiagnosisCrashes}" Click="InvestigateClick"/>
        <Button Content="{DynamicResource Loc.TemporaryFileMaintenance}" Click="MaintenanceClick"/>
       </WrapPanel>
       <TextBlock x:Name="WindowsAreaCapabilityText" Style="{StaticResource Caption}" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"/>
       <TextBlock x:Name="WindowsToolStatus" Style="{StaticResource Caption}" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"/>
+      <TextBlock x:Name="WindowsInvestigationStatus" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"/>
+      <Expander x:Name="WindowsInvestigationDetailsExpander" Header="{DynamicResource Loc.InvestigationDetails}" AutomationProperties.Name="{DynamicResource Loc.InvestigationDetails}" IsTabStop="True" Focusable="True" Visibility="Collapsed" Margin="0,4,0,0">
+       <TextBlock x:Name="WindowsInvestigationDetails" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
+      </Expander>
      </StackPanel>
      <DataGrid x:Name="WindowsInventoryGrid" Height="300" EnableRowVirtualization="True" AutomationProperties.Name="{DynamicResource Loc.WinInventoryArea}">
       <DataGrid.Columns>
@@ -345,7 +349,7 @@
         <Button x:Name="NetworkProbesAction" Click="NetworkProbesClick" Visibility="Collapsed"/>
         <Button x:Name="NetworkDiagnosticsButton" Content="{DynamicResource Loc.NetDetailRead}" Click="NetworkDiagnosticsClick" IsEnabled="False"/>
        </WrapPanel>
-       <TextBlock x:Name="NetworkDiagnosticsText" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="4,6,8,2"/>
+       <TextBlock x:Name="NetworkDiagnosticsText" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="4,6,8,2" AutomationProperties.LiveSetting="Polite"/>
        <TextBlock x:Name="WindowsActionStatus" Style="{StaticResource Caption}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
       </StackPanel>
      </Expander>

@@ -912,6 +912,7 @@ public sealed class DashboardInteractionTests
     {
         ((TabControl)window.FindName("DashboardTabs")).SelectedItem = window.FindName("WindowsAdministrationTab");
         window.UpdateLayout();
+        Assert.Equal(0, view.NetworkProbeRequests);
         var button = Assert.IsType<Button>(window.FindName("NetworkDiagnosticsButton"));
         var output = Assert.IsType<TextBlock>(window.FindName("NetworkDiagnosticsText"));
         Assert.Empty(view.NetworkRequests);
@@ -921,6 +922,7 @@ public sealed class DashboardInteractionTests
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert.Equal(2, view.NetworkRequests.Count);
+        Assert.Equal(0, view.NetworkProbeRequests);
         var now = DateTimeOffset.UtcNow;
         void Reply(int index, double latency) => view.NetworkRequests[index].SetResult(AdminProtocol.Reply(true,
             "network-diagnostics", new ViewNetworkDiagnostics(
@@ -935,6 +937,115 @@ public sealed class DashboardInteractionTests
         Assert.DoesNotContain(window.Localization.Text("NetDetailRtt", 99), output.Text);
         Assert.Contains(window.Localization.Text("NetDetailElapsed", 17), output.Text);
         Assert.Contains(window.Localization.Text("NetDetailDisabled"), output.Text);
+        var completionPrefix = window.Localization.Text("NetDetailQueryCompleted", "|").Split('|')[0];
+        Assert.Contains(completionPrefix, output.Text);
+        Assert.Contains(window.Localization.Text("NetDetailSampleTime", now.ToLocalTime().ToString("G zzz", window.Localization.Culture),
+            window.Localization.Text("NetDetailSampleAge", "0")), output.Text);
+    });
+
+    [Fact]
+    public Task Network_detail_marks_old_cached_samples_stale_and_hides_their_measurements() => WithWindow((window, view) =>
+    {
+        ((TabControl)window.FindName("DashboardTabs")).SelectedItem = window.FindName("WindowsAdministrationTab");
+        var button = Assert.IsType<Button>(window.FindName("NetworkDiagnosticsButton"));
+        var output = Assert.IsType<TextBlock>(window.FindName("NetworkDiagnosticsText"));
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var sampled = DateTimeOffset.UtcNow.AddMinutes(-20);
+        view.NetworkRequests[0].SetResult(AdminProtocol.Reply(true, "network-diagnostics", new ViewNetworkDiagnostics(
+            new("network", sampled, "available", null), [new("Up", 2, 3)], false,
+            [new("Gateway", new("ICMP", sampled, "available", null), 42, 0),
+             new("InternetIp", new("ICMP", sampled, "available", null), 41, 0),
+             new("DnsResolution", new("DNS", sampled, "available", null), 12, null)])));
+        PumpUntil(() => output.Text.Contains(window.Localization.Text("DataTrustStale"), StringComparison.Ordinal));
+        Assert.Contains(window.Localization.Text("NetDetailSampleAge", "20"), output.Text);
+        Assert.DoesNotContain(window.Localization.Text("NetDetailRtt", 42), output.Text);
+        Assert.DoesNotContain(window.Localization.Text("NetDetailRtt", 41), output.Text);
+        Assert.DoesNotContain(window.Localization.Text("NetDetailElapsed", 12), output.Text);
+    });
+
+    [Theory]
+    [InlineData("cs-CZ")]
+    [InlineData("en")]
+    [InlineData("de")]
+    public Task Saved_investigation_persists_partial_outcome_and_separates_query_from_event_times(string culture) => WithWindow((window, view) =>
+    {
+        window.Localization.SelectLanguage(culture);
+        var tabs = Assert.IsType<TabControl>(window.FindName("DashboardTabs"));
+        tabs.SelectedItem = window.FindName("WindowsAdministrationTab");
+        var button = Assert.IsType<Button>(window.FindName("InvestigateButton"));
+        var status = Assert.IsType<TextBlock>(window.FindName("WindowsInvestigationStatus"));
+        var details = Assert.IsType<TextBlock>(window.FindName("WindowsInvestigationDetails"));
+        var expander = Assert.IsType<Expander>(window.FindName("WindowsInvestigationDetailsExpander"));
+        Assert.True(expander.IsTabStop);
+        Assert.Equal(window.Localization.Text("InvestigationDetails"), System.Windows.Automation.AutomationProperties.GetName(expander));
+        var now = DateTimeOffset.UtcNow;
+        var queryAt = now.AddSeconds(-1);
+        var eventSampleAt = now.AddMinutes(-2);
+        var eventAt = now.AddHours(-2);
+
+        Assert.Empty(view.InvestigationRequests);
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.Single(view.InvestigationRequests);
+        PumpUntil(() => status.Text == window.Localization.Text("InvestigationLoading"));
+        view.InvestigationRequests[0].SetResult(AdminProtocol.Reply(true, "investigate", new ViewInvestigation(
+            queryAt, [new ViewEvent(41, 4202, eventAt, null, null)], [], "stored_metadata_only")
+        {
+            EventData = new("Windows Event Log", eventSampleAt, "partial", "incomplete_sample"),
+            SystemData = new("System", now, "available", null)
+        }));
+        PumpUntil(() => status.Text.Contains(window.Localization.Text("InvestigationRecordsFoundPartial", 1,
+            queryAt.ToLocalTime().ToString("G zzz", window.Localization.Culture), ""), StringComparison.Ordinal));
+        Assert.Contains(window.Localization.Text("InvestigationQueryTime", queryAt.ToLocalTime().ToString("G zzz", window.Localization.Culture)), details.Text);
+        Assert.Contains(window.Localization.Text("InvestigationEventSampleTime", eventSampleAt.ToLocalTime().ToString("G zzz", window.Localization.Culture),
+            window.Localization.Text("NetDetailSampleAge", "2")), details.Text);
+        Assert.Contains(window.Localization.Text("InvestigationSavedEvent", 41, "4202",
+            eventAt.ToLocalTime().ToString("G zzz", window.Localization.Culture), window.Localization.Text("DataTrustUnknown")), details.Text);
+        Assert.True(expander.Visibility == Visibility.Visible);
+        Assert.False(expander.IsExpanded);
+        Assert.DoesNotContain("stored_metadata_only", status.Text + details.Text);
+        Assert.DoesNotContain("driver", status.Text, StringComparison.OrdinalIgnoreCase);
+    }, static _ => new WindowsInventory([]));
+
+    [Fact]
+    public Task Saved_investigation_empty_result_does_not_claim_no_event_when_coverage_is_stale() => WithWindow((window, view) =>
+    {
+        ((TabControl)window.FindName("DashboardTabs")).SelectedItem = window.FindName("WindowsAdministrationTab");
+        var button = Assert.IsType<Button>(window.FindName("InvestigateButton"));
+        var status = Assert.IsType<TextBlock>(window.FindName("WindowsInvestigationStatus"));
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        view.InvestigationRequests[0].SetResult(AdminProtocol.Reply(true, "investigate", new ViewInvestigation(
+            DateTimeOffset.UtcNow, [], [], "stored_metadata_only")
+        {
+            EventData = new("Windows Event Log", DateTimeOffset.UtcNow.AddMinutes(-20), "available", null)
+        }));
+        PumpUntil(() => status.Text.Contains(window.Localization.Text("InvestigationNoMatchesStale"), StringComparison.Ordinal));
+        Assert.DoesNotContain(window.Localization.Text("InvestigationNoMatchesComplete"), status.Text);
+    });
+
+    [Fact]
+    public Task Saved_investigation_transport_failure_remains_visible_without_a_result_dialog() => WithWindow((window, view) =>
+    {
+        ((TabControl)window.FindName("DashboardTabs")).SelectedItem = window.FindName("WindowsAdministrationTab");
+        var button = Assert.IsType<Button>(window.FindName("InvestigateButton"));
+        var status = Assert.IsType<TextBlock>(window.FindName("WindowsInvestigationStatus"));
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        view.InvestigationRequests[0].SetException(new InvalidOperationException("synthetic transport failure"));
+        PumpUntil(() => status.Text == window.Localization.Text("InvestigationFailed"));
+        Assert.DoesNotContain("synthetic", status.Text);
+    });
+
+    [Fact]
+    public Task Saved_investigation_rejection_is_unavailable_not_a_transport_failure() => WithWindow((window, view) =>
+    {
+        ((TabControl)window.FindName("DashboardTabs")).SelectedItem = window.FindName("WindowsAdministrationTab");
+        var button = Assert.IsType<Button>(window.FindName("InvestigateButton"));
+        var status = Assert.IsType<TextBlock>(window.FindName("WindowsInvestigationStatus"));
+        var details = Assert.IsType<TextBlock>(window.FindName("WindowsInvestigationDetails"));
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        view.InvestigationRequests[0].SetResult(AdminProtocol.Reply(false, "view_unavailable", null));
+        PumpUntil(() => status.Text == window.Localization.Text("InvestigationUnavailable"));
+        Assert.Contains(window.Localization.Text("InvestigationUnavailableNextStep"), details.Text);
+        Assert.DoesNotContain(window.Localization.Text("InvestigationFailed"), status.Text);
     });
 
     [Fact]
@@ -1051,6 +1162,8 @@ public sealed class DashboardInteractionTests
         public int DeviceHealthRequests { get; private set; }
         public DeviceHealthReport? DeviceHealthReply { get; set; }
         public List<TaskCompletionSource<byte[]>> NetworkRequests { get; } = [];
+        public int NetworkProbeRequests { get; private set; }
+        public List<TaskCompletionSource<byte[]>> InvestigationRequests { get; } = [];
 
         public FakeView()
         {
@@ -1062,6 +1175,7 @@ public sealed class DashboardInteractionTests
         public ValueTask<byte[]> Send(byte[] bytes, CancellationToken token)
         {
             var request = ViewProtocol.Parse(bytes);
+            if (request.Command == "network-probes") NetworkProbeRequests++;
             if(request.Command=="overview"&&PendingOverview is not null){OverviewDelayed=true;return new(PendingOverview.Task);}
             if (request.Command == "hardware-inventory")
             {
@@ -1083,6 +1197,12 @@ public sealed class DashboardInteractionTests
             {
                 var pending = new TaskCompletionSource<byte[]>();
                 NetworkRequests.Add(pending);
+                return new(pending.Task);
+            }
+            if (request.Command == "investigate")
+            {
+                var pending = new TaskCompletionSource<byte[]>();
+                InvestigationRequests.Add(pending);
                 return new(pending.Task);
             }
             if (request.Command == "disk-history")
