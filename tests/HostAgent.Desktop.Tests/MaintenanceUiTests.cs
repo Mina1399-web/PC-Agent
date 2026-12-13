@@ -114,6 +114,8 @@ public sealed class MaintenanceUiTests
                 Assert.False(expander.IsExpanded);
                 Assert.Equal(language.Text("PreviewTechnicalDetails"), expander.Header);
                 Assert.Equal(Visibility.Collapsed, expander.Visibility);
+                language.SelectLanguage("de");
+                Assert.Equal(language.Text("PreviewTechnicalDetails"), expander.Header);
             }
             finally { window.Close(); }
         });

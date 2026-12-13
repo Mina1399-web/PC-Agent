@@ -289,6 +289,7 @@ internal sealed class MaintenanceWindow : Window
     private void LanguageChanged(object? sender, EventArgs e)
     {
         _language.Apply(this);
+        _previewTechnicalExpander.Header = T("PreviewTechnicalDetails");
         foreach (var (column, source) in _columns) column.Header = source == "SHA-256" ? source : T(source);
         RefreshModeSurface();
         RenderPreviewDetails();
