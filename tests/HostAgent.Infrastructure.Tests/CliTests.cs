@@ -232,6 +232,26 @@ public sealed class CliTests
         Assert.Contains("operation_result_unverified",fixture.Output.ToString());
     }
     [Fact]
+    public async Task Service_execute_response_with_a_matching_id_but_non_success_result_is_not_confirmed()
+    {
+        await using var fixture=new OperatorFixture();var request=Task3Fixture.Request();
+        await File.WriteAllBytesAsync(Path.Combine(fixture.Directory,request.RequestId.ToString("D")+".json"),HelperProtocol.SerializeRequest(request));
+        var sid=WindowsIdentity.GetCurrent().User!.Value;
+        await using var journal=new SqliteHelperJournal(Path.Combine(fixture.Directory,"journal.db"),[sid]);
+        var issuer=new ApprovalIssuer(journal,sid,TimeProvider.System);var calls=0;
+        var app=fixture.App((bytes,_)=>
+        {
+            calls++;
+            return ValueTask.FromResult(AdminProtocol.Reply(true,"succeeded",new
+            {result=HelperResult.Denied.ToString(),requestId=request.RequestId}));
+        },(id,_)=>ValueTask.FromResult<string?>(id),
+            (value,token)=>issuer.CreateAsync(value,new("FixtureService",null,null),new("FixtureService",null,null),token));
+
+        Assert.Equal(1,await app.RunAsync(["approve-execute",request.RequestId.ToString("D")],default));
+        Assert.Equal(1,calls);
+        Assert.Contains("operation_result_unverified",fixture.Output.ToString());
+    }
+    [Fact]
     public async Task Admin_worker_cancels_pending_request_and_backs_off_after_failure()
     {
         var entered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);var calls=0;var health=new AgentRuntimeHealth();

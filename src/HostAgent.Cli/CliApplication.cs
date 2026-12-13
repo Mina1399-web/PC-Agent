@@ -97,6 +97,7 @@ public sealed class CliApplication(Func<byte[],CancellationToken,ValueTask<byte[
             using var result=JsonDocument.Parse(await send(payload,token),new JsonDocumentOptions{MaxDepth=12});
             var response=result.RootElement;
             var ok=response.GetProperty("ok").GetBoolean();
+            // A successful transport is not proof that any approved Helper operation succeeded.
             if(args[0]=="approve-execute"&&ok)
             {
                 var data=response.GetProperty("data");
