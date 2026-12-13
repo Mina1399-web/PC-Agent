@@ -2160,4 +2160,11 @@ Quarantäneordner: {1}</value></data>
   <data name="WheaEventEvidenceLimits" xml:space="preserve"><value>Dieser Eintrag allein nennt weder den Grund noch ein betroffenes Computerteil.</value></data>
   <data name="WheaEventNextStep" xml:space="preserve"><value>Nächster Schritt: Wenn um diese Zeit ein Problem auftrat, teilen Sie diesen gespeicherten Eintrag dem Support mit.</value></data>
   <data name="DesignWheaEventRecorded" xml:space="preserve"><value>Gespeichertes Windows-Ereignis</value></data>
+  <data name="OrbitSecurityScope" xml:space="preserve"><value>Microsoft Defender und lokale Firewall-Einstellungen werden getrennt angezeigt. Dies ist keine Gesamtbewertung der Sicherheit; die wirksame Firewallrichtlinie wird nicht geprüft.</value></data>
+  <data name="OrbitSecurityDefenderHeading" xml:space="preserve"><value>Microsoft Defender</value></data>
+  <data name="OrbitSecurityFirewallHeading" xml:space="preserve"><value>Windows-Firewall · lokale Einstellungen</value></data>
+  <data name="OrbitSecurityTechnicalDetails" xml:space="preserve"><value>Technische Quelldetails</value></data>
+  <data name="OrbitSecuritySampledAt" xml:space="preserve"><value>Gemessen {0}</value></data>
+  <data name="OrbitSecuritySourceLimits" xml:space="preserve"><value>Zeigt Defender und lokale Firewall-Einstellungen als getrennte Quellen; bewertet weder die Gesamtsicherheit noch die wirksame Firewallrichtlinie.</value></data>
+  <data name="OrbitSecurityUnknown" xml:space="preserve"><value>Status ist unbekannt</value></data>
 </root>
