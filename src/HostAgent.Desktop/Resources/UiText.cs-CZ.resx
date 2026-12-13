@@ -1588,6 +1588,10 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="WindowsStartupReadOnly" xml:space="preserve"><value>Pouze pro čtení</value></data>
   <data name="WinInventoryApplicationsReadOnly" xml:space="preserve"><value>Pouze pro čtení: instalace a odinstalace zatím nejsou v Host Agentu dostupné.</value></data>
   <data name="WinInventoryStartupReadOnly" xml:space="preserve"><value>Pouze pro čtení: povolení a zakázání položek po spuštění zatím není dostupné.</value></data>
+  <data name="WinStartupSettingsOpen" xml:space="preserve"><value>Spravovat aplikace po spuštění ve Windows</value></data>
+  <data name="WinStartupSettingsHelp" xml:space="preserve"><value>Změny po spuštění spravuje Windows. Některé starší položky ze registru nebo složek Po spuštění se zde nemusí zobrazit. U nich použijte Správce úloh &gt; Aplikace po spuštění nebo složky Po spuštění v Průzkumníku souborů.</value></data>
+  <data name="WinStartupSettingsLaunchRequested" xml:space="preserve"><value>Požadavek na otevření Nastavení Windows byl předán systému. HostAgent žádnou položku nezměnil ani neověřil.</value></data>
+  <data name="WinStartupSettingsLaunchFailed" xml:space="preserve"><value>Nastavení Windows se nepodařilo otevřít. HostAgent žádnou položku nezměnil. Otevřete ručně Nastavení &gt; Aplikace &gt; Po spuštění.</value></data>
   <data name="WinInventoryProcessesCapability" xml:space="preserve"><value>Seznam pouze pro čtení. Výběrem procesu předvyplníte jeho identitu pro typovaný zásah; stále je nutná vybraná událost a registrovaný cíl.</value></data>
   <data name="WinInventoryServicesCapability" xml:space="preserve"><value>Seznam pouze pro čtení. Obnova služby se nabídne jen při aktuálních odpovídajících důkazech a vždy vyžaduje samostatné schválení.</value></data>
   <data name="WinInventoryDisksCapability" xml:space="preserve"><value>Seznam pouze pro čtení. Náhled čištění v aplikaci je dostupný jen pro svazek uživatelského profilu při aktuálním nálezu nedostatku místa.</value></data>
