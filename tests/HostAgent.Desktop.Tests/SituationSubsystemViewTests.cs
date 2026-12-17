@@ -431,6 +431,10 @@ public sealed class SituationSubsystemViewTests
                 Choices(view, "SubsystemList")[4].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                 Assert.Contains(loc.Text("OrbitNetworkRateUnknown"), Text(view, "NetworkRatesText"));
+                completionTime = Now.AddSeconds(5);
+                view.Render(Snapshot(), loc, Now);
+                Assert.Contains(loc.Text("OrbitNetworkRateUnknown"), Text(view, "NetworkRatesText"));
+                Assert.DoesNotContain(loc.Text("OrbitNetworkRateCurrent", "1 s"), Text(view, "NetworkRatesText"));
             }
             finally { window.Close(); }
         });
