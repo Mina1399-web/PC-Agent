@@ -82,6 +82,15 @@ internal sealed class PolicyGenerationJournalV2FileStore
             {
                 // The writer is closed by AppendAndFlush before the independent readback begins.
                 io.AppendAndFlush(path, frame);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception)
+            {
+                // Once append has begun, failures are ambiguous; never repair or truncate the file.
+                return new(PolicyGenerationJournalV2AppendStatus.Indeterminate, null);
+            }
+
+            try
+            {
                 var persistedBytes = io.ReadAllBytes(path);
                 if (!persistedBytes.AsSpan().SequenceEqual(expectedBytes))
                     return new(PolicyGenerationJournalV2AppendStatus.Indeterminate, null);
@@ -92,7 +101,7 @@ internal sealed class PolicyGenerationJournalV2FileStore
 
                 return new(PolicyGenerationJournalV2AppendStatus.Committed, persisted);
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception)
+            catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or Win32Exception)
             {
                 // Once append has begun, failures are ambiguous; never repair or truncate the file.
                 return new(PolicyGenerationJournalV2AppendStatus.Indeterminate, null);
@@ -136,8 +145,10 @@ internal sealed partial class WindowsPolicyGenerationJournalV2FileStoreIo : IPol
     private const uint OpenExisting = 3;
     private const uint FileAttributeNormal = 0x80;
     private const uint FileFlagWriteThrough = 0x80000000;
-    private const uint FileAppendData = 0x4;
+    private const uint FileFlagOverlapped = 0x40000000;
     private const uint GenericRead = 0x80000000;
+    private const uint GenericWrite = 0x40000000;
+    private const int ErrorIoPending = 997;
 
     public byte[] ReadAllBytes(string path)
     {
@@ -160,20 +171,65 @@ internal sealed partial class WindowsPolicyGenerationJournalV2FileStoreIo : IPol
 
     public void AppendAndFlush(string path, byte[] frame)
     {
-        using var handle = CreateFile(path, FileAppendData, FileShare.Read, IntPtr.Zero,
-            OpenExisting, FileAttributeNormal | FileFlagWriteThrough, IntPtr.Zero);
+        using var handle = CreateFile(path, GenericWrite, FileShare.Read, IntPtr.Zero,
+            OpenExisting, FileAttributeNormal | FileFlagWriteThrough | FileFlagOverlapped, IntPtr.Zero);
         if (handle.IsInvalid)
             throw NativeIoError("policy_generation_journal_open_failed");
-        if (!WriteFile(handle, frame, checked((uint)frame.Length), out var written, IntPtr.Zero))
-            throw NativeIoError("policy_generation_journal_write_indeterminate");
-        if (written != frame.Length)
-            throw new IOException("policy_generation_journal_short_write_indeterminate");
-        if (!FlushFileBuffers(handle))
-            throw NativeIoError("policy_generation_journal_flush_indeterminate");
+
+        using var completionEvent = new EventWaitHandle(false, EventResetMode.ManualReset);
+        var overlappedPointer = IntPtr.Zero;
+        var pinnedBuffer = default(GCHandle);
+        try
+        {
+            var overlapped = new FileOverlapped
+            {
+                Offset = uint.MaxValue,
+                OffsetHigh = uint.MaxValue,
+                EventHandle = completionEvent.SafeWaitHandle.DangerousGetHandle()
+            };
+            overlappedPointer = Marshal.AllocHGlobal(Marshal.SizeOf<FileOverlapped>());
+            Marshal.StructureToPtr(overlapped, overlappedPointer, fDeleteOld: false);
+            pinnedBuffer = GCHandle.Alloc(frame, GCHandleType.Pinned);
+
+            var started = WriteFile(handle, pinnedBuffer.AddrOfPinnedObject(), checked((uint)frame.Length),
+                IntPtr.Zero, overlappedPointer);
+            if (!started)
+            {
+                var error = Marshal.GetLastPInvokeError();
+                if (error != ErrorIoPending)
+                    throw NativeIoError("policy_generation_journal_write_indeterminate", error);
+            }
+
+            if (!GetOverlappedResult(handle, overlappedPointer, out var written, wait: true))
+                throw NativeIoError("policy_generation_journal_write_indeterminate");
+            if (written != frame.Length)
+                throw new IOException("policy_generation_journal_short_write_indeterminate");
+            if (!FlushFileBuffers(handle))
+                throw NativeIoError("policy_generation_journal_flush_indeterminate");
+        }
+        finally
+        {
+            if (pinnedBuffer.IsAllocated)
+                pinnedBuffer.Free();
+            if (overlappedPointer != IntPtr.Zero)
+                Marshal.FreeHGlobal(overlappedPointer);
+        }
     }
 
-    private static IOException NativeIoError(string message) =>
-        new(message, new Win32Exception(Marshal.GetLastPInvokeError()));
+    private static IOException NativeIoError(string message) => NativeIoError(message, Marshal.GetLastPInvokeError());
+
+    private static IOException NativeIoError(string message, int error) =>
+        new(message, new Win32Exception(error));
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FileOverlapped
+    {
+        public IntPtr Internal;
+        public IntPtr InternalHigh;
+        public uint Offset;
+        public uint OffsetHigh;
+        public IntPtr EventHandle;
+    }
 
     [LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
     private static partial SafeFileHandle CreateFile(string path, uint access, FileShare share, IntPtr security,
@@ -181,7 +237,12 @@ internal sealed partial class WindowsPolicyGenerationJournalV2FileStoreIo : IPol
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool WriteFile(SafeFileHandle handle, [In] byte[] bytes, uint count, out uint written, IntPtr overlapped);
+    private static partial bool WriteFile(SafeFileHandle handle, IntPtr buffer, uint count, IntPtr bytesWritten, IntPtr overlapped);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetOverlappedResult(SafeFileHandle handle, IntPtr overlapped, out uint transferred,
+        [MarshalAs(UnmanagedType.Bool)] bool wait);
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

@@ -52,7 +52,8 @@ public sealed partial class PolicyGenerationJournalV2Tests
     {
         using var fixture = new JournalFileFixture();
         var frames = FreshInstallSuccess();
-        File.WriteAllBytes(fixture.Path, frames.SelectMany(static frame => frame).ToArray());
+        var existingBytes = frames.SelectMany(static frame => frame).ToArray();
+        File.WriteAllBytes(fixture.Path, existingBytes);
         var store = new PolicyGenerationJournalV2FileStore(fixture.Path);
         var (prepare, active) = AddOrdinaryPair(frames, appendActive: false);
 
@@ -60,12 +61,16 @@ public sealed partial class PolicyGenerationJournalV2Tests
         Assert.Equal(PolicyGenerationJournalV2AppendStatus.Committed, prepared.Status);
         Assert.True(prepared.Readback!.Version2Chain!.RecoveryRequired);
         Assert.Null(prepared.Readback.Version2Chain.ActivePolicy);
+        byte[] preparedBytes = [.. existingBytes, .. PolicyGenerationJournalV2Codec.Encode(prepare)];
+        Assert.Equal(preparedBytes, File.ReadAllBytes(fixture.Path));
 
         var committed = store.Append(active);
         Assert.Equal(PolicyGenerationJournalV2AppendStatus.Committed, committed.Status);
         Assert.False(committed.Readback!.Version2Chain!.RecoveryRequired);
         Assert.Equal(2UL, committed.Readback.Version2Chain.ActivePolicy!.PolicyGeneration);
         Assert.Equal(frames.Count + 1, committed.Readback.Version2Chain.Records.Count);
+        byte[] committedBytes = [.. preparedBytes, .. PolicyGenerationJournalV2Codec.Encode(active)];
+        Assert.Equal(committedBytes, File.ReadAllBytes(fixture.Path));
     }
 
     [Fact]
@@ -128,6 +133,22 @@ public sealed partial class PolicyGenerationJournalV2Tests
     }
 
     [Fact]
+    public void File_store_writer_respects_read_only_share_and_does_not_change_file_on_conflict()
+    {
+        using var fixture = new JournalFileFixture();
+        var store = new PolicyGenerationJournalV2FileStore(fixture.Path);
+        var pending = CreatePendingInstaller([], PolicyGenerationJournalV2RecordPurpose.FreshInstall);
+        var before = File.ReadAllBytes(fixture.Path);
+        PolicyGenerationJournalV2AppendResult result;
+        using (var incompatibleWriter = new FileStream(fixture.Path, FileMode.Open, FileAccess.Write, FileShare.Read))
+            result = store.Append(pending);
+
+        Assert.Equal(PolicyGenerationJournalV2AppendStatus.Indeterminate, result.Status);
+        Assert.Null(result.Readback);
+        Assert.Equal(before, File.ReadAllBytes(fixture.Path));
+    }
+
+    [Fact]
     public void File_store_rejects_oversized_file_without_changing_its_length()
     {
         using var fixture = new JournalFileFixture();
@@ -145,6 +166,7 @@ public sealed partial class PolicyGenerationJournalV2Tests
     [InlineData("ShortWrite")]
     [InlineData("Flush")]
     [InlineData("Readback")]
+    [InlineData("InvalidReadback")]
     public void File_store_reports_indeterminate_after_write_flush_or_readback_ambiguity(string faultName)
     {
         using var fixture = new JournalFileFixture();
@@ -158,6 +180,11 @@ public sealed partial class PolicyGenerationJournalV2Tests
         Assert.Equal(PolicyGenerationJournalV2AppendStatus.Indeterminate, result.Status);
         Assert.Null(result.Readback);
         Assert.True(new FileInfo(fixture.Path).Length > 0);
+        if (fault == StoreIoFault.InvalidReadback)
+        {
+            Assert.True(io.InvalidDataReadbackInjected);
+            Assert.Equal(PolicyGenerationJournalV2Codec.Encode(pending), File.ReadAllBytes(fixture.Path));
+        }
     }
 
     [Fact]
@@ -201,7 +228,8 @@ public sealed partial class PolicyGenerationJournalV2Tests
     {
         ShortWrite,
         Flush,
-        Readback
+        Readback,
+        InvalidReadback
     }
 
     private sealed class JournalFileFixture : IDisposable
@@ -219,12 +247,18 @@ public sealed partial class PolicyGenerationJournalV2Tests
     {
         private readonly WindowsPolicyGenerationJournalV2FileStoreIo inner = new();
         private int readCount;
+        internal bool InvalidDataReadbackInjected { get; private set; }
 
         public byte[] ReadAllBytes(string path)
         {
             readCount++;
             if (fault == StoreIoFault.Readback && readCount == 2)
                 throw new IOException("injected_readback_failure");
+            if (fault == StoreIoFault.InvalidReadback && readCount == 2)
+            {
+                InvalidDataReadbackInjected = true;
+                throw new InvalidDataException("injected_invalid_readback");
+            }
             return inner.ReadAllBytes(path);
         }
 
