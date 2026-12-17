@@ -100,9 +100,9 @@ public partial class SituationSubsystemView : UserControl
         SyncChoices();
     }
 
-    internal void PresentHardwareInventory(string current, string history, string historyHeader, bool loading, bool hasHistory)
+    internal void PresentHardwareInventory(string current, string history, string historyHeader, bool hasHistory)
     {
-        OrbitHardwareInventoryView.Present(current, history, historyHeader, loading, hasHistory);
+        OrbitHardwareInventoryView.Present(current, history, historyHeader, hasHistory);
     }
 
     internal void SelectOrbitArea(int index)

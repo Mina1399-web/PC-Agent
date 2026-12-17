@@ -40,7 +40,7 @@ public sealed class SituationSubsystemViewTests
             const string current = "Graphics adapters\nPCI-enumerated";
             const string history = "Earlier adapter\nsource: Windows GPU inventory";
             var header = loc.Text("HardwareInventoryHistoryHeader", 1);
-            view.PresentHardwareInventory(current, history, header, loading: false, hasHistory: true);
+            view.PresentHardwareInventory(current, history, header, hasHistory: true);
             var inventory = Assert.IsType<HardwareInventoryView>(view.FindName("OrbitHardwareInventoryView"));
             Assert.Equal(current, inventory.CurrentTextElement.Text);
             Assert.Equal(history, inventory.HistoryTextElement.Text);

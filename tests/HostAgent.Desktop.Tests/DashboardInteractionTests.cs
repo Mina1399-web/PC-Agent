@@ -817,8 +817,24 @@ public sealed class DashboardInteractionTests
             };
         }
         view.HardwareInventoryReply = Reply;
-
-        orbitView.ReadButtonElement.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(tab => Equals(tab.Tag, DesktopRoute.Situation));
+        subsystemView.SelectOrbitArea(6);
+        window.UpdateLayout();
+        var orbitReadButton = orbitView.ReadButtonElement;
+        var pendingInventory = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        view.PendingHardwareInventory = pendingInventory;
+        Assert.True(orbitReadButton.Focus());
+        orbitReadButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal(new[] { "cpu" }, view.HardwareInventoryRequests);
+        Assert.True(orbitReadButton.IsEnabled);
+        Assert.True(orbitReadButton.IsKeyboardFocused);
+        orbitReadButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal(new[] { "cpu" }, view.HardwareInventoryRequests);
+        Assert.True(orbitReadButton.IsKeyboardFocused);
+        pendingInventory.SetResult(AdminProtocol.Reply(true, "hardware-inventory", Reply("cpu")!));
+        PumpUntil(() => view.HardwareInventoryRequests.Count == 7);
+        tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(tab => Equals(tab.Tag, DesktopRoute.System));
+        window.UpdateLayout();
         PumpUntil(() => output.Text.Contains("Fixture GPU software", StringComparison.Ordinal));
         Assert.Equal(new[] { "cpu", "topology", "board", "bios", "firmware", "memory", "gpu" }, view.HardwareInventoryRequests);
         Assert.Equal(output.Text, orbitOutput.Text);
@@ -1404,6 +1420,7 @@ public sealed class DashboardInteractionTests
 
         public List<string> HardwareInventoryRequests { get; } = [];
         public Func<string, HardwareInventoryCategory?>? HardwareInventoryReply { get; set; }
+        public TaskCompletionSource<byte[]>? PendingHardwareInventory { get; set; }
         public int DeviceHealthRequests { get; private set; }
         public DeviceHealthReport? DeviceHealthReply { get; set; }
         public List<TaskCompletionSource<byte[]>> NetworkRequests { get; } = [];
@@ -1426,6 +1443,11 @@ public sealed class DashboardInteractionTests
             {
                 var category = request.Body.GetProperty("category").GetString()!;
                 HardwareInventoryRequests.Add(category);
+                if (PendingHardwareInventory is { } pending)
+                {
+                    PendingHardwareInventory = null;
+                    return new(pending.Task);
+                }
                 return ValueTask.FromResult(HardwareInventoryReply?.Invoke(category) is { } reply
                     ? AdminProtocol.Reply(true, "hardware-inventory", reply)
                     : AdminProtocol.Reply(false, "view_unavailable"));

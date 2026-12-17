@@ -17,14 +17,13 @@ public partial class HardwareInventoryView : UserControl
 
     internal void FocusReadButton() => ReadButton.Focus();
 
-    internal void Present(string current, string history, string historyHeader, bool loading, bool hasHistory)
+    internal void Present(string current, string history, string historyHeader, bool hasHistory)
     {
         CurrentText.Text = current;
         HistoryText.Text = history;
         HistoryExpander.Header = historyHeader;
         HistoryExpander.Visibility = hasHistory ? Visibility.Visible : Visibility.Collapsed;
         AutomationProperties.SetName(HistoryExpander, historyHeader);
-        ReadButton.IsEnabled = !loading;
     }
 
     private void ReadClick(object sender, RoutedEventArgs e) => ReadRequested?.Invoke(this, EventArgs.Empty);

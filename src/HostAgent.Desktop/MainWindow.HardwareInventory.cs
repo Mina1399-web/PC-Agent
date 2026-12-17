@@ -109,8 +109,8 @@ public partial class MainWindow
         var historyText = string.Join(Environment.NewLine, historyLines);
         var hasHistory = historyCount > 0;
         var historyHeader = hasHistory ? T("HardwareInventoryHistoryHeader", historyCount) : T("HardwareInventoryHistoryDetails");
-        SystemHardwareInventoryView.Present(currentText, historyText, historyHeader, _hardwareInventoryLoading, hasHistory);
-        SubsystemView.PresentHardwareInventory(currentText, historyText, historyHeader, _hardwareInventoryLoading, hasHistory);
+        SystemHardwareInventoryView.Present(currentText, historyText, historyHeader, hasHistory);
+        SubsystemView.PresentHardwareInventory(currentText, historyText, historyHeader, hasHistory);
     }
 
     // Match the inventory cache window, which is longer than live telemetry freshness.
