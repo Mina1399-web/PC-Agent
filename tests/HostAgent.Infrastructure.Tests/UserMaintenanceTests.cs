@@ -94,6 +94,58 @@ public sealed class UserMaintenanceTests
     }
 
     [Fact]
+    public async Task Selected_directory_legacy_listing_marks_inaccessible_malformed_or_orphaned_inventory_incomplete()
+    {
+        using var fixture = new Fixture();
+        var legacy = Path.Combine(fixture.Root, "legacy-incomplete");
+        Directory.CreateDirectory(legacy);
+        SecureForCurrentUser(legacy);
+        var validId = Guid.NewGuid().ToString("N");
+        await System.IO.File.WriteAllTextAsync(Path.Combine(legacy, validId + ".payload"), "payload");
+        await WriteLegacyJournalAsync(legacy, validId, validId, "valid.tmp", "Quarantined");
+
+        var invalidId = Guid.NewGuid().ToString("N");
+        await System.IO.File.WriteAllTextAsync(Path.Combine(legacy, invalidId + ".json"),
+            $$"""{"Id":"{{invalidId}}","Name":"invalid.tmp","Bytes":-1,"ModifiedAtUtc":"2026-12-01T00:00:00+00:00","Sha256":"{{new string('A', 64)}}","Identity":"00000001:0000000000000001","CreatedAtUtc":"2026-12-02T00:00:00+00:00","State":"Quarantined"}""");
+
+        var mismatchFileId = Guid.NewGuid().ToString("N");
+        var mismatchJournalId = Guid.NewGuid().ToString("N");
+        await WriteLegacyJournalAsync(legacy, mismatchFileId, mismatchJournalId, "mismatch.tmp", "Quarantined");
+
+        var malformedId = Guid.NewGuid().ToString("N");
+        await System.IO.File.WriteAllTextAsync(Path.Combine(legacy, malformedId + ".json"), "{");
+        await System.IO.File.WriteAllTextAsync(Path.Combine(legacy, "not-a-guid.json"), "{}");
+        await System.IO.File.WriteAllTextAsync(Path.Combine(legacy, Guid.NewGuid().ToString("N") + ".payload"), "orphan payload");
+        await WriteLegacyJournalAsync(legacy, Guid.NewGuid().ToString("N"), null, "orphan.tmp", "Quarantined");
+
+        var service = SelectedService(fixture.Source, legacy);
+        var listed = await service.ListAsync();
+
+        Assert.Contains(listed, item => item.Id == validId && item.State == "NeedsReview");
+        Assert.Contains(listed, item => item.Id == "requires-review" && item.State == "NeedsReview"
+            && item.Name == "Legacy quarantine inventory incomplete");
+
+        var inaccessible = Path.Combine(fixture.Root, "legacy-inaccessible");
+        Directory.CreateDirectory(inaccessible);
+        var inaccessibleItems = await SelectedService(fixture.Source, inaccessible,
+            _ => new UnauthorizedAccessException("synthetic access denied")).ListAsync();
+        Assert.Contains(inaccessibleItems, item => item.Id == "requires-review" && item.State == "NeedsReview"
+            && item.Name == "Legacy quarantine unavailable");
+    }
+
+    private static UserMaintenance SelectedService(string source, string legacy, Func<string, Exception?>? legacyReadFailure = null)
+        => new(source, Path.Combine(source, UserMaintenance.SelectedQuarantineDirectoryName(MaintenanceSecurity.UserSid)),
+            TimeProvider.System, _ => ValueTask.FromResult<DashboardSnapshot?>(null), selectedDirectory: true,
+            legacyQuarantine: legacy, legacyReadFailure: legacyReadFailure);
+
+    private static async Task WriteLegacyJournalAsync(string directory, string fileId, string? journalId, string name, string state)
+    {
+        var id = journalId ?? fileId;
+        await System.IO.File.WriteAllTextAsync(Path.Combine(directory, fileId + ".json"),
+            $$"""{"Id":"{{id}}","Name":"{{name}}","Bytes":7,"ModifiedAtUtc":"2026-12-01T00:00:00+00:00","Sha256":"{{new string('A', 64)}}","Identity":"00000001:0000000000000001","CreatedAtUtc":"2026-12-02T00:00:00+00:00","State":"{{state}}"}""");
+    }
+
+    [Fact]
     public async Task Standard_preview_reports_exact_scope_and_standard_eligibility_limits()
     {
         using var fixture = new Fixture();

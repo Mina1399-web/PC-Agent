@@ -84,6 +84,7 @@ public sealed class UserMaintenance
 {
     private readonly string _source, _quarantine;
     private readonly string? _legacyQuarantine;
+    private readonly Func<string, Exception?>? _legacyReadFailure;
     private readonly TimeProvider _clock;
     private readonly Func<CancellationToken, ValueTask<DashboardSnapshot?>> _stateReader;
     private readonly Action<string>? _afterDirectoryCreate;
@@ -116,7 +117,8 @@ public sealed class UserMaintenance
         Func<CancellationToken, ValueTask<DashboardSnapshot?>> stateReader, Action<string>? afterDirectoryCreate = null,
         Func<string, bool>? rejectJournalState = null, Action<string>? afterPrivateAcl = null, Action? beforeJournalHash = null,
         Action? beforeCandidateHash = null, bool selectedDirectory = false, Action? beforePreviewHash = null,
-        Action? afterQuarantineMove = null, Func<long?>? freeSpaceReader = null, string? legacyQuarantine = null)
+        Action? afterQuarantineMove = null, Func<long?>? freeSpaceReader = null, string? legacyQuarantine = null,
+        Func<string, Exception?>? legacyReadFailure = null)
     {
         _source = Path.GetFullPath(source).TrimEnd(Path.DirectorySeparatorChar);
         _quarantine = Path.GetFullPath(quarantine).TrimEnd(Path.DirectorySeparatorChar);
@@ -125,6 +127,7 @@ public sealed class UserMaintenance
         _beforeCandidateHash = beforeCandidateHash; _beforePreviewHash = beforePreviewHash;
         _afterQuarantineMove = afterQuarantineMove;
         _freeSpaceReader = freeSpaceReader;
+        _legacyReadFailure = legacyReadFailure;
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var temp = Path.Combine(local, "Temp");
         _selectedDirectory = selectedDirectory;
@@ -838,36 +841,90 @@ public sealed class UserMaintenance
     private IReadOnlyList<QuarantineItem> ReadLegacySelectedEntries(CancellationToken token)
     {
         var path = _legacyQuarantine!;
-        if (!Directory.Exists(path)) return Array.Empty<QuarantineItem>();
         var result = new List<QuarantineItem>();
+        PinnedDirectory root;
         try
         {
-            using var root = PinnedDirectory.Open(path, true);
-            foreach (var journalPath in Directory.EnumerateFiles(path, "*.json", SearchOption.TopDirectoryOnly).Take(257))
+            if (_legacyReadFailure?.Invoke(path) is { } injectedFailure) throw injectedFailure;
+            root = PinnedDirectory.Open(path, true);
+        }
+        catch (Exception error) when (MaintenanceSecurity.Expected(error))
+        {
+            if (IsMissingDirectory(error)) return Array.Empty<QuarantineItem>();
+            return new[] { LegacyReviewSentinel("Legacy quarantine unavailable") };
+        }
+
+        using (root)
+        {
+            var incomplete = false;
+            var journals = new Dictionary<string, Journal>(StringComparer.OrdinalIgnoreCase);
+            var payloads = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string[] entries;
+            try
+            {
+                entries = Directory.EnumerateFileSystemEntries(path, "*", SearchOption.TopDirectoryOnly).Take(770).ToArray();
+                if (entries.Length > 769) incomplete = true;
+            }
+            catch (Exception error) when (MaintenanceSecurity.Expected(error))
+            {
+                return new[] { LegacyReviewSentinel("Legacy quarantine unreadable") };
+            }
+
+            foreach (var entryPath in entries)
             {
                 token.ThrowIfCancellationRequested();
+                var name = Path.GetFileName(entryPath);
                 try
                 {
-                    var name = Path.GetFileName(journalPath);
-                    if (!Guid.TryParseExact(Path.GetFileNameWithoutExtension(name), "N", out _)) continue;
-                    using var file = PinnedFile.Open(journalPath);
-                    var journal = ParseJournal(file.ReadSmall(32768));
-                    if (!ValidJournal(journal) || !string.Equals(journal!.Id, Path.GetFileNameWithoutExtension(name), StringComparison.Ordinal))
+                    var attributes = System.IO.File.GetAttributes(entryPath);
+                    if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.Device)) != 0)
+                    {
+                        incomplete = true;
                         continue;
+                    }
+                    if (name == "maintenance.lock") continue;
+
+                    if (name.EndsWith(".payload", StringComparison.Ordinal))
+                    {
+                        var payloadId = name[..^".payload".Length];
+                        if (!Guid.TryParseExact(payloadId, "N", out _) || !payloads.Add(payloadId)) incomplete = true;
+                        continue;
+                    }
+
+                    if (!name.EndsWith(".json", StringComparison.Ordinal)) { incomplete = true; continue; }
+                    var fileId = Path.GetFileNameWithoutExtension(name);
+                    if (!Guid.TryParseExact(fileId, "N", out _)) { incomplete = true; continue; }
+                    using var file = PinnedFile.Open(entryPath);
+                    var journal = ParseJournal(file.ReadSmall(32768));
+                    if (!ValidJournal(journal) || !string.Equals(journal!.Id, fileId, StringComparison.OrdinalIgnoreCase)
+                        || !journals.TryAdd(fileId, journal))
+                    {
+                        incomplete = true;
+                        continue;
+                    }
                     result.Add(new(journal.Id, journal.Name, journal.Bytes, journal.CreatedAtUtc, "NeedsReview"));
                 }
                 catch (Exception error) when (MaintenanceSecurity.Expected(error) || error is JsonException or NotSupportedException)
                 {
-                    result.Add(new("requires-review", "Legacy quarantine entry", 0, _clock.GetUtcNow(), "NeedsReview"));
+                    incomplete = true;
                 }
             }
-        }
-        catch (Exception error) when (MaintenanceSecurity.Expected(error))
-        {
-            result.Add(new("requires-review", "Legacy quarantine unavailable", 0, _clock.GetUtcNow(), "NeedsReview"));
+
+            foreach (var payloadId in payloads)
+                if (!journals.ContainsKey(payloadId)) incomplete = true;
+            foreach (var journal in journals.Values)
+                if (journal.State == "Quarantined" && !payloads.Contains(journal.Id)) incomplete = true;
+            if (incomplete) result.Add(LegacyReviewSentinel("Legacy quarantine inventory incomplete"));
         }
         return result.AsReadOnly();
     }
+
+    private QuarantineItem LegacyReviewSentinel(string name)
+        => new("requires-review", name, 0, _clock.GetUtcNow(), "NeedsReview");
+
+    private static bool IsMissingDirectory(Exception error)
+        => error is DirectoryNotFoundException or FileNotFoundException
+            || error is Win32Exception win32 && win32.NativeErrorCode is 2 or 3;
 
     private static bool SameJournalPayload(Journal left, Journal right) => left.Id == right.Id && left.Name == right.Name
         && left.Bytes == right.Bytes && left.ModifiedAtUtc == right.ModifiedAtUtc && left.Sha256 == right.Sha256
