@@ -28,24 +28,25 @@ internal sealed partial class PolicyGenerationJournalStore
         var frame = PolicyGenerationJournalCodec.Encode(record);
         const uint appendData = 0x4, readAttributes = 0x80, readControl = 0x20000;
         const uint writeThrough = 0x80000000;
-        // Keep this append-only handle open through validation and readback. It denies other writes and renames.
-        using var writer = OpenExisting(appendData | readAttributes | readControl, FileShare.Read, writeThrough);
-
         string? expectedHash;
-        using (var reader = OpenReader())
+        using (var writer = OpenExisting(appendData | readAttributes | readControl, FileShare.Read, writeThrough))
         {
-            if (reader.Length > PolicyGenerationJournalCodec.MaximumJournalBytes - frame.Length)
-                throw new InvalidDataException("policy_journal_size_limit");
-            expectedHash = PolicyGenerationJournalCodec.DecodeFrames(ReadFrames(reader).Append(frame)).FinalRecordSha256;
+            using (var reader = OpenReader())
+            {
+                if (reader.Length > PolicyGenerationJournalCodec.MaximumJournalBytes - frame.Length)
+                    throw new InvalidDataException("policy_journal_size_limit");
+                expectedHash = PolicyGenerationJournalCodec.DecodeFrames(ReadFrames(reader).Append(frame)).FinalRecordSha256;
+            }
+
+            if (!WriteFile(writer, frame, (uint)frame.Length, out var written, IntPtr.Zero))
+                throw NativeIoError("policy_journal_write_indeterminate");
+            if (written != frame.Length)
+                throw new IOException("policy_journal_short_write_indeterminate");
+            if (!FlushFileBuffers(writer))
+                throw NativeIoError("policy_journal_flush_indeterminate");
         }
 
-        if (!WriteFile(writer, frame, (uint)frame.Length, out var written, IntPtr.Zero))
-            throw NativeIoError("policy_journal_write_indeterminate");
-        if (written != frame.Length)
-            throw new IOException("policy_journal_short_write_indeterminate");
-        if (!FlushFileBuffers(writer))
-            throw NativeIoError("policy_journal_flush_indeterminate");
-
+        // Close the append handle before reopening read-only for a full-chain readback.
         var persisted = Read();
         if (!string.Equals(persisted.FinalRecordSha256, expectedHash, StringComparison.Ordinal))
             throw new InvalidDataException("policy_journal_readback_mismatch");
@@ -62,8 +63,8 @@ internal sealed partial class PolicyGenerationJournalStore
 
     private SafeFileHandle OpenExisting(uint access, FileShare share, uint flags = 0)
     {
-        const uint openExisting = 3, openReparsePoint = 0x00200000;
-        var handle = CreateFile(path, access, share, IntPtr.Zero, openExisting, flags | openReparsePoint, IntPtr.Zero);
+        const uint openExisting = 3, fileAttributeNormal = 0x80, openReparsePoint = 0x00200000;
+        var handle = CreateFile(path, access, share, IntPtr.Zero, openExisting, flags | fileAttributeNormal | openReparsePoint, IntPtr.Zero);
         try
         {
             if (handle.IsInvalid)
