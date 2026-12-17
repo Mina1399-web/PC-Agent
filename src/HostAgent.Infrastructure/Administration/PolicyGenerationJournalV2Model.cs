@@ -37,39 +37,70 @@ public enum InstallerProjectionPairState : byte
     BothPresentValidated = 1
 }
 
+public enum InstallerProjectionKind : byte
+{
+    Service = 0,
+    Helper = 1
+}
+
 /// <summary>Identity of one exact MSI product and its paired Service/Helper binaries.</summary>
 public sealed record InstallerBinaryIdentity(Guid ProductCode, string ServiceBinarySha256, string HelperBinarySha256);
 
-/// <summary>Parsed policy-bearing facts recovered from one captured compatibility projection.</summary>
+public sealed record InstallerServicePolicyProjection(
+    OperatingMode Mode,
+    bool ReadOnly,
+    bool KillSwitch,
+    int CollectionIntervalSeconds,
+    int HeartbeatIntervalSeconds,
+    int RequestTimeoutSeconds,
+    bool EnablePushover,
+    bool EnableHeartbeat,
+    bool EnableNetworkProbes);
+
+public sealed record InstallerHelperServiceRegistration(
+    string Id,
+    string ServiceName,
+    ImmutableArray<string> EnabledOperations);
+
+public sealed record InstallerHelperProcessRegistration(
+    string Id,
+    string ExecutablePath,
+    string Sha256,
+    bool Enabled);
+
+public sealed record InstallerHelperPolicyProjection(
+    bool ReadOnly,
+    bool Shadow,
+    bool KillSwitch,
+    int ExecutionTimeoutSeconds,
+    ImmutableArray<InstallerHelperServiceRegistration> Services,
+    ImmutableArray<InstallerHelperProcessRegistration> Processes,
+    ImmutableArray<string> ApproverSids);
+
+/// <summary>Typed facts parsed from the exact flat service.json or helper.json bytes.</summary>
 public sealed record InstallerParsedProjection
 {
     internal InstallerParsedProjection(
         byte schemaVersion,
+        InstallerProjectionKind kind,
         InstallerBinaryIdentity sourceIdentity,
-        ulong? policyGeneration,
-        string canonicalPolicyPayloadSha256,
-        OperatingMode mode,
-        bool readOnly,
-        bool killSwitch,
+        InstallerServicePolicyProjection? service,
+        InstallerHelperPolicyProjection? helper,
         string rawFileSha256)
     {
         SchemaVersion = schemaVersion;
+        Kind = kind;
         SourceIdentity = sourceIdentity;
-        PolicyGeneration = policyGeneration;
-        CanonicalPolicyPayloadSha256 = canonicalPolicyPayloadSha256;
-        Mode = mode;
-        ReadOnly = readOnly;
-        KillSwitch = killSwitch;
+        Service = service;
+        Helper = helper;
         RawFileSha256 = rawFileSha256;
     }
 
     public byte SchemaVersion { get; }
+    public InstallerProjectionKind Kind { get; }
     public InstallerBinaryIdentity SourceIdentity { get; }
-    public ulong? PolicyGeneration { get; }
-    public string CanonicalPolicyPayloadSha256 { get; }
-    public OperatingMode Mode { get; }
-    public bool ReadOnly { get; }
-    public bool KillSwitch { get; }
+    public InstallerServicePolicyProjection? Service { get; }
+    public InstallerHelperPolicyProjection? Helper { get; }
     public string RawFileSha256 { get; }
 }
 
@@ -79,29 +110,42 @@ public sealed record InstallerProjectionPairSnapshot
     private InstallerProjectionPairSnapshot(
         InstallerProjectionPairState state,
         InstallerParsedProjection? service,
-        InstallerParsedProjection? helper)
+        InstallerParsedProjection? helper,
+        ImmutableArray<byte> canonicalPolicyPayload)
     {
         State = state;
         Service = service;
         Helper = helper;
+        CanonicalPolicyPayload = canonicalPolicyPayload;
     }
 
     public InstallerProjectionPairState State { get; }
     public InstallerParsedProjection? Service { get; }
     public InstallerParsedProjection? Helper { get; }
+    public ImmutableArray<byte> CanonicalPolicyPayload { get; }
+    public string? CanonicalPolicyPayloadSha256 => CanonicalPolicyPayload.IsDefaultOrEmpty
+        ? null
+        : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(CanonicalPolicyPayload.AsSpan()));
 
     public static InstallerProjectionPairSnapshot BothAbsent() =>
-        new(InstallerProjectionPairState.BothAbsent, null, null);
+        new(InstallerProjectionPairState.BothAbsent, null, null, ImmutableArray<byte>.Empty);
 
     internal static InstallerProjectionPairSnapshot BothPresentValidated(
         InstallerParsedProjection service,
-        InstallerParsedProjection helper) =>
-        new(InstallerProjectionPairState.BothPresentValidated, service, helper);
+        InstallerParsedProjection helper,
+        ReadOnlyMemory<byte> canonicalPolicyPayload) =>
+        new(InstallerProjectionPairState.BothPresentValidated, service, helper, canonicalPolicyPayload.ToArray().ToImmutableArray());
 
     internal static InstallerProjectionPairSnapshot Decode(
         InstallerProjectionPairState state,
         InstallerParsedProjection? service,
-        InstallerParsedProjection? helper) => new(state, service, helper);
+        InstallerParsedProjection? helper) => state switch
+        {
+            InstallerProjectionPairState.BothAbsent when service is null && helper is null => BothAbsent(),
+            InstallerProjectionPairState.BothPresentValidated when service is not null && helper is not null =>
+                InstallerProjectionPairParser.ValidateAndCreate(service, helper),
+            _ => throw new InvalidDataException("policy_generation_projection_pair_invalid")
+        };
 }
 
 /// <summary>
@@ -149,9 +193,10 @@ public sealed record InstallerPreflightSnapshot(
             priorActiveJournalSequence, priorActiveRecordSha256, projections);
 
     internal static InstallerProjectionPairSnapshot CaptureProjections(
+        InstallerBinaryIdentity sourceIdentity,
         ReadOnlyMemory<byte> serviceBytes,
         ReadOnlyMemory<byte> helperBytes) =>
-        InstallerProjectionPairParser.Capture(serviceBytes, helperBytes);
+        InstallerProjectionPairParser.Capture(serviceBytes, helperBytes, sourceIdentity);
 }
 
 /// <summary>A bounded immutable v2 journal event. This type has no persistence behavior.</summary>

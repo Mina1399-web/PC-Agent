@@ -8,11 +8,11 @@ namespace HostAgent.Infrastructure.Tests;
 public sealed class PolicyGenerationJournalV2Tests
 {
     private static readonly string ZeroHash = new('0', 64);
-    private static readonly byte[] InitialPayload = Encoding.UTF8.GetBytes("{\"mode\":\"Shadow\"}");
-    private static readonly byte[] ChangedPayload = Encoding.UTF8.GetBytes("{\"mode\":\"Confirmation\"}");
     private static readonly InstallerBinaryIdentity SourceIdentity = new(Guid.Parse("11111111-2222-3333-4444-555555555555"), Hash("source-service"), Hash("source-helper"));
     private static readonly InstallerBinaryIdentity TargetIdentity = new(Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"), Hash("target-service"), Hash("target-helper"));
     private static readonly InstallerBinaryIdentity UpgradeTargetIdentity = new(Guid.Parse("bbbbbbbb-cccc-dddd-eeee-ffffffffffff"), Hash("upgrade-service"), Hash("upgrade-helper"));
+    private static readonly byte[] InitialPayload = CanonicalPolicy(TargetIdentity, FlatService(), FlatHelper());
+    private static readonly byte[] ChangedPayload = CanonicalPolicy(TargetIdentity, FlatService(confirmation: true), FlatHelper(confirmation: true));
 
     [Fact]
     public void Canonical_v2_prepare_and_active_records_round_trip()
@@ -58,7 +58,8 @@ public sealed class PolicyGenerationJournalV2Tests
     {
         var correlation = Guid.Parse("00112233-4455-6677-8899-aabbccddeeff");
         var payloadHash = PolicyGenerationJournalV2RecordPayloadSha256(InitialPayload);
-        var projections = ProjectionPair(SourceIdentity, null, payloadHash);
+        var projections = ProjectionPair(SourceIdentity);
+        Assert.Equal(payloadHash, projections.CanonicalPolicyPayloadSha256);
         var snapshot = InstallerPreflightSnapshot.Fresh(
             correlation, PolicyGenerationJournalV2RecordPurpose.LegacyMigration, DateTimeOffset.UnixEpoch,
             SourceIdentity, UpgradeTargetIdentity, 1, InstallerPriorJournalState.Absent, null, null,
@@ -71,14 +72,19 @@ public sealed class PolicyGenerationJournalV2Tests
         Assert.NotEqual(digest, PolicyGenerationJournalV2PreflightCodec.ComputeSha256(snapshot with { TargetIdentity = TargetIdentity }));
         Assert.NotEqual(digest, PolicyGenerationJournalV2PreflightCodec.ComputeSha256(snapshot with
         {
-            Projections = ProjectionPair(SourceIdentity, null, Hash("different-canonical-policy"))
+            Projections = ProjectionPair(SourceIdentity,
+                helperBytes: FlatHelper(servicesJson:"[{\"id\":\"spooler\",\"serviceName\":\"Spooler\",\"enabledOperations\":[\"StartService\"]}]"))
+        }));
+        Assert.NotEqual(digest, PolicyGenerationJournalV2PreflightCodec.ComputeSha256(snapshot with
+        {
+            Projections = ProjectionPair(SourceIdentity, serviceBytes: FlatService(collectionInterval: 61))
         }));
 
         var changedSource = SourceIdentity with { ProductCode = Guid.NewGuid() };
         Assert.NotEqual(digest, PolicyGenerationJournalV2PreflightCodec.ComputeSha256(snapshot with
         {
             SourceIdentity = changedSource,
-            Projections = ProjectionPair(changedSource, null, payloadHash)
+            Projections = ProjectionPair(changedSource)
         }));
 
         var upgradeFrames = FreshInstallSuccess();
@@ -107,15 +113,20 @@ public sealed class PolicyGenerationJournalV2Tests
             PriorActiveRecordSha256 = Hash("different-active")
         }));
 
-        var serviceBytes = ProjectionBytes(SourceIdentity, null, payloadHash, service: true);
-        var helperBytes = ProjectionBytes(SourceIdentity, null, payloadHash, service: false);
+        var serviceBytes = FlatService(includeNetworkProbes: false);
+        var helperBytes = FlatHelper();
         var changedRawService = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(serviceBytes)
-            .Replace("\"configuration\":{", "\"configuration\":{ ", StringComparison.Ordinal));
+            .Replace("\"mode\":\"Shadow\"", "\"mode\": \"Shadow\"", StringComparison.Ordinal));
         var rawSnapshot = snapshot with
         {
-            Projections = InstallerPreflightSnapshot.CaptureProjections(changedRawService, helperBytes)
+            Projections = InstallerPreflightSnapshot.CaptureProjections(SourceIdentity, changedRawService, helperBytes)
         };
         Assert.NotEqual(digest, PolicyGenerationJournalV2PreflightCodec.ComputeSha256(rawSnapshot));
+        var operatorStylePair = ProjectionPair(SourceIdentity, serviceBytes: FlatService(includeNetworkProbes: true));
+        Assert.Equal(projections.CanonicalPolicyPayloadSha256, operatorStylePair.CanonicalPolicyPayloadSha256);
+        Assert.NotEqual(rawSnapshot.Projections.Service!.RawFileSha256, operatorStylePair.Service!.RawFileSha256);
+        var probesEnabledPair = ProjectionPair(SourceIdentity, serviceBytes: FlatService(includeNetworkProbes: true, enableNetworkProbes: true));
+        Assert.NotEqual(projections.CanonicalPolicyPayloadSha256, probesEnabledPair.CanonicalPolicyPayloadSha256);
         Assert.Throws<InvalidDataException>(() => PolicyGenerationJournalV2PreflightCodec.Encode(snapshot with { SchemaVersion = 2 }));
         Assert.Throws<InvalidDataException>(() => PolicyGenerationJournalV2PreflightCodec.Encode(upgradeSnapshot with
         {
@@ -131,7 +142,7 @@ public sealed class PolicyGenerationJournalV2Tests
         Assert.Throws<InvalidDataException>(() => EncodePreflight(emptyFresh with { SourceIdentity = SourceIdentity }));
         Assert.Throws<InvalidDataException>(() => EncodePreflight(emptyFresh with
         {
-            Projections = ProjectionPair(TargetIdentity, 1, PolicyGenerationJournalV2RecordPayloadSha256(InitialPayload))
+            Projections = ProjectionPair(TargetIdentity)
         }));
         Assert.Throws<InvalidDataException>(() => EncodePreflight(emptyFresh with
         {
@@ -180,31 +191,46 @@ public sealed class PolicyGenerationJournalV2Tests
     [Fact]
     public void Legacy_projection_pair_is_parsed_from_exact_bytes_and_requires_matching_typed_identity_and_policy()
     {
-        var serviceBytes = ProjectionBytes(SourceIdentity, null, PolicyGenerationJournalV2RecordPayloadSha256(InitialPayload), service: true);
-        var helperBytes = ProjectionBytes(SourceIdentity, null, PolicyGenerationJournalV2RecordPayloadSha256(InitialPayload), service: false);
+        var serviceBytes = FlatService(includeNetworkProbes: false);
+        var helperBytes = FlatHelper();
 
-        var pair = InstallerPreflightSnapshot.CaptureProjections(serviceBytes, helperBytes);
+        var pair = InstallerPreflightSnapshot.CaptureProjections(SourceIdentity, serviceBytes, helperBytes);
 
         Assert.Equal(SourceIdentity, pair.Service!.SourceIdentity);
+        Assert.Equal(1, pair.Service.SchemaVersion);
         Assert.Equal(Convert.ToHexString(SHA256.HashData(serviceBytes)), pair.Service.RawFileSha256);
         Assert.Equal(Convert.ToHexString(SHA256.HashData(helperBytes)), pair.Helper!.RawFileSha256);
-        Assert.Equal(PolicyGenerationJournalV2RecordPayloadSha256(InitialPayload), pair.Service.CanonicalPolicyPayloadSha256);
+        Assert.Equal(PolicyGenerationJournalV2RecordPayloadSha256(InitialPayload), pair.CanonicalPolicyPayloadSha256);
 
-        var inconsistent = ProjectionBytes(SourceIdentity with { ProductCode = Guid.NewGuid() }, null,
-            PolicyGenerationJournalV2RecordPayloadSha256(InitialPayload), service: false);
-        Assert.Throws<InvalidDataException>(() => InstallerPreflightSnapshot.CaptureProjections(serviceBytes, inconsistent));
-        var binaryMismatch = Encoding.UTF8.GetString(helperBytes).Replace(
-            SourceIdentity.HelperBinarySha256, Hash("other-helper"), StringComparison.Ordinal);
-        Assert.Throws<InvalidDataException>(() => InstallerPreflightSnapshot.CaptureProjections(serviceBytes, Encoding.UTF8.GetBytes(binaryMismatch)));
-        var payloadMismatch = Encoding.UTF8.GetString(helperBytes).Replace(
-            PolicyGenerationJournalV2RecordPayloadSha256(InitialPayload), Hash("other-payload"), StringComparison.Ordinal);
-        Assert.Throws<InvalidDataException>(() => InstallerPreflightSnapshot.CaptureProjections(serviceBytes, Encoding.UTF8.GetBytes(payloadMismatch)));
-        var generationMismatch = Encoding.UTF8.GetString(helperBytes).Replace("\"policyGeneration\":null", "\"policyGeneration\":1", StringComparison.Ordinal);
-        Assert.Throws<InvalidDataException>(() => InstallerPreflightSnapshot.CaptureProjections(serviceBytes, Encoding.UTF8.GetBytes(generationMismatch)));
-        var unsupportedSchema = Encoding.UTF8.GetString(serviceBytes).Replace("\"schemaVersion\":1", "\"schemaVersion\":2", StringComparison.Ordinal);
-        Assert.Throws<InvalidDataException>(() => InstallerPreflightSnapshot.CaptureProjections(Encoding.UTF8.GetBytes(unsupportedSchema), helperBytes));
-        Assert.Throws<InvalidDataException>(() => InstallerPreflightSnapshot.CaptureProjections(serviceBytes, Encoding.UTF8.GetBytes("{}")));
-        Assert.Throws<InvalidDataException>(() => InstallerPreflightSnapshot.CaptureProjections(serviceBytes, Array.Empty<byte>()));
+        var normalizedWhitespace = InstallerPreflightSnapshot.CaptureProjections(SourceIdentity,
+            Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(serviceBytes).Replace("\"mode\":\"Shadow\"", "\"mode\": \"Shadow\"", StringComparison.Ordinal)),
+            helperBytes);
+        Assert.Equal(pair.CanonicalPolicyPayloadSha256, normalizedWhitespace.CanonicalPolicyPayloadSha256);
+        Assert.NotEqual(pair.Service.RawFileSha256, normalizedWhitespace.Service!.RawFileSha256);
+
+        var allowlist = InstallerPreflightSnapshot.CaptureProjections(SourceIdentity, serviceBytes,
+            FlatHelper(servicesJson:"[{\"id\":\"spooler\",\"serviceName\":\"Spooler\",\"enabledOperations\":[\"StartService\"]}]"));
+        Assert.NotEqual(pair.CanonicalPolicyPayloadSha256, allowlist.CanonicalPolicyPayloadSha256);
+
+        Assert.Throws<InvalidDataException>(() => InstallerPreflightSnapshot.CaptureProjections(SourceIdentity,
+            FlatService(killSwitch: true), FlatHelper(killSwitch: false)));
+
+        var mismatchedIdentity = SourceIdentity with { ServiceBinarySha256 = Hash("other-service") };
+        Assert.Throws<InvalidDataException>(() => EncodePreflight(InstallerPreflightSnapshot.Fresh(
+            Guid.NewGuid(), PolicyGenerationJournalV2RecordPurpose.LegacyMigration, DateTimeOffset.UnixEpoch,
+            mismatchedIdentity, UpgradeTargetIdentity, 1, InstallerPriorJournalState.Absent, null, null,
+            null, 0, null, null, pair)));
+        Assert.Throws<InvalidDataException>(() => InstallerPreflightSnapshot.CaptureProjections(
+            SourceIdentity with { ProductCode = Guid.Empty }, serviceBytes, helperBytes));
+        Assert.Throws<InvalidDataException>(() => InstallerPreflightSnapshot.CaptureProjections(SourceIdentity,
+            Array.Empty<byte>(), helperBytes));
+
+        Assert.Throws<InvalidDataException>(() => InstallerPreflightSnapshot.CaptureProjections(SourceIdentity,
+            FlatService(confirmation: false, readOnly: false), FlatHelper(confirmation: false, readOnly: false)));
+        Assert.Throws<InvalidDataException>(() => InstallerPreflightSnapshot.CaptureProjections(SourceIdentity,
+            FlatService(confirmation: true, readOnly: true), FlatHelper(confirmation: true, readOnly: true)));
+        Assert.Throws<InvalidDataException>(() => InstallerPreflightSnapshot.CaptureProjections(SourceIdentity,
+            FlatService(confirmation: false), FlatHelper(confirmation: true)));
     }
 
     [Theory]
@@ -634,24 +660,54 @@ public sealed class PolicyGenerationJournalV2Tests
 
     private static InstallerProjectionPairSnapshot ProjectionPair(
         InstallerBinaryIdentity identity,
-        ulong? generation,
-        string payloadHash) => InstallerPreflightSnapshot.CaptureProjections(
-        ProjectionBytes(identity, generation, payloadHash, service: true),
-        ProjectionBytes(identity, generation, payloadHash, service: false));
+        byte[]? serviceBytes = null,
+        byte[]? helperBytes = null) => InstallerPreflightSnapshot.CaptureProjections(
+        identity, serviceBytes ?? FlatService(), helperBytes ?? FlatHelper());
 
-    private static byte[] ProjectionBytes(
+    private static byte[] CanonicalPolicy(
         InstallerBinaryIdentity identity,
-        ulong? generation,
-        string payloadHash,
-        bool service)
+        byte[] serviceBytes,
+        byte[] helperBytes) =>
+        ProjectionPair(identity, serviceBytes, helperBytes).CanonicalPolicyPayload.ToArray();
+
+    private static byte[] FlatService(
+        bool confirmation = false,
+        bool? readOnly = null,
+        bool killSwitch = false,
+        int collectionInterval = 60,
+        int heartbeatInterval = 60,
+        int requestTimeout = 10,
+        bool enablePushover = false,
+        bool enableHeartbeat = false,
+        bool includeNetworkProbes = true,
+        bool enableNetworkProbes = false)
     {
-        var productCode = identity.ProductCode.ToString("D").ToUpperInvariant();
-        var generationJson = generation is null ? "null" : generation.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var configuration = service
-            ? "{\"mode\":\"Shadow\",\"readOnly\":true,\"killSwitch\":false,\"collectionIntervalSeconds\":60,\"heartbeatIntervalSeconds\":60,\"requestTimeoutSeconds\":10,\"enablePushover\":false,\"enableHeartbeat\":false}"
-            : "{\"readOnly\":true,\"shadow\":true,\"killSwitch\":false,\"executionTimeoutSeconds\":15,\"services\":[],\"processes\":[],\"approverSids\":[]}";
-        var json = $"{{\"schemaVersion\":1,\"sourceProductCode\":\"{productCode}\",\"serviceBinarySha256\":\"{identity.ServiceBinarySha256}\",\"helperBinarySha256\":\"{identity.HelperBinarySha256}\",\"policyGeneration\":{generationJson},\"canonicalPolicyPayloadSha256\":\"{payloadHash}\",\"configuration\":{configuration}}}";
-        return Encoding.UTF8.GetBytes(json);
+        var mode = confirmation ? "Confirmation" : "Shadow";
+        var readOnlyValue = readOnly ?? !confirmation;
+        var probes = includeNetworkProbes ? $",\"enableNetworkProbes\":{enableNetworkProbes.ToString().ToLowerInvariant()}" : string.Empty;
+        return Encoding.UTF8.GetBytes(
+            $"{{\"mode\":\"{mode}\",\"readOnly\":{readOnlyValue.ToString().ToLowerInvariant()}," +
+            $"\"killSwitch\":{killSwitch.ToString().ToLowerInvariant()},\"collectionIntervalSeconds\":{collectionInterval}," +
+            $"\"heartbeatIntervalSeconds\":{heartbeatInterval},\"requestTimeoutSeconds\":{requestTimeout}," +
+            $"\"enablePushover\":{enablePushover.ToString().ToLowerInvariant()},\"enableHeartbeat\":{enableHeartbeat.ToString().ToLowerInvariant()}{probes}}}");
+    }
+
+    private static byte[] FlatHelper(
+        bool confirmation = false,
+        bool? readOnly = null,
+        bool killSwitch = false,
+        int executionTimeout = 15,
+        string? servicesJson = null,
+        string? processesJson = null,
+        string? approverSidsJson = null)
+    {
+        var readOnlyValue = readOnly ?? !confirmation;
+        var shadow = !confirmation;
+        return Encoding.UTF8.GetBytes(
+            $"{{\"readOnly\":{readOnlyValue.ToString().ToLowerInvariant()},\"shadow\":{shadow.ToString().ToLowerInvariant()}," +
+            $"\"killSwitch\":{killSwitch.ToString().ToLowerInvariant()},\"executionTimeoutSeconds\":{executionTimeout}," +
+            $"\"services\":{servicesJson ?? "[]"},\"processes\":{processesJson ?? "[]"}," +
+            $"\"approverSids\":{approverSidsJson ?? "[]"}}}");
     }
 
     private static string PolicyGenerationJournalV2RecordPayloadSha256(byte[] payload) =>
@@ -721,25 +777,21 @@ public sealed class PolicyGenerationJournalV2Tests
         ulong? target = isUpgrade ? null : state.PolicyGenerationHighWater + 1;
         var prior = isUpgrade ? state.EffectivePolicyGeneration : null;
         var effective = state.EffectivePolicyGeneration;
-        var payload = isUpgrade ? state.ActivePolicy!.CanonicalPolicyPayload.ToArray() : InitialPayload;
+        var payload = isUpgrade ? state.ActivePolicy!.CanonicalPolicyPayload.ToArray() :
+            isLegacy ? ProjectionPair(SourceIdentity).CanonicalPolicyPayload.ToArray() : InitialPayload;
         var payloadHash = PolicyGenerationJournalV2RecordPayloadSha256(payload);
         var sourceIdentity = purpose == PolicyGenerationJournalV2RecordPurpose.FreshInstall
             ? null
             : isUpgrade ? state.ActivePolicy!.InstalledIdentity ?? SourceIdentity : SourceIdentity;
         var targetIdentity = purpose == PolicyGenerationJournalV2RecordPurpose.FreshInstall ? TargetIdentity : UpgradeTargetIdentity;
-        var projectionGeneration = isUpgrade ? state.EffectivePolicyGeneration : target;
-        var service = isUpgrade
-            ? state.ActivePolicy!.ServiceProjectionSha256
-            : Convert.ToHexString(SHA256.HashData(ProjectionBytes(targetIdentity, projectionGeneration, payloadHash, service: true)));
-        var helper = isUpgrade
-            ? state.ActivePolicy!.HelperProjectionSha256
-            : Convert.ToHexString(SHA256.HashData(ProjectionBytes(targetIdentity, projectionGeneration, payloadHash, service: false)));
+        var targetProjections = ProjectionPair(targetIdentity);
+        var service = isUpgrade ? state.ActivePolicy!.ServiceProjectionSha256 : targetProjections.Service!.RawFileSha256;
+        var helper = isUpgrade ? state.ActivePolicy!.HelperProjectionSha256 : targetProjections.Helper!.RawFileSha256;
         InstallerProjectionPairSnapshot projections = purpose switch
         {
             PolicyGenerationJournalV2RecordPurpose.FreshInstall => InstallerProjectionPairSnapshot.BothAbsent(),
-            PolicyGenerationJournalV2RecordPurpose.Upgrade => ProjectionPair(sourceIdentity!, prior,
-                state.ActivePolicy!.CanonicalPolicyPayloadSha256),
-            _ => ProjectionPair(SourceIdentity, null, payloadHash)
+            PolicyGenerationJournalV2RecordPurpose.Upgrade => ProjectionPair(sourceIdentity!),
+            _ => ProjectionPair(SourceIdentity)
         };
         var snapshot = InstallerPreflightSnapshot.Fresh(
             correlationId, purpose, DateTimeOffset.UnixEpoch, sourceIdentity, targetIdentity, target,

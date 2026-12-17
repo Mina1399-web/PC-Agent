@@ -432,10 +432,8 @@ public static class PolicyGenerationJournalV2Validator
                     snapshot.Projections.State != InstallerProjectionPairState.BothPresentValidated ||
                     snapshot.Projections.Service!.RawFileSha256 != record.PriorServiceProjectionSha256 ||
                     snapshot.Projections.Helper!.RawFileSha256 != record.PriorHelperProjectionSha256 ||
-                    snapshot.Projections.Service.CanonicalPolicyPayloadSha256 != record.CanonicalPolicyPayloadSha256 ||
-                    snapshot.Projections.Helper.CanonicalPolicyPayloadSha256 != record.CanonicalPolicyPayloadSha256 ||
-                    snapshot.Projections.Service.PolicyGeneration != state.EffectivePolicyGeneration ||
-                    snapshot.Projections.Helper.PolicyGeneration != state.EffectivePolicyGeneration)
+                    snapshot.Projections.CanonicalPolicyPayloadSha256 != record.CanonicalPolicyPayloadSha256 ||
+                    !snapshot.Projections.CanonicalPolicyPayload.AsSpan().SequenceEqual(record.CanonicalPolicyPayload.AsSpan()))
                     throw InvalidRecord();
                 break;
             case PolicyGenerationJournalV2RecordPurpose.LegacyMigration:
@@ -443,8 +441,8 @@ public static class PolicyGenerationJournalV2Validator
                     snapshot.Projections.State != InstallerProjectionPairState.BothPresentValidated ||
                     snapshot.Projections.Service!.RawFileSha256 != record.PriorServiceProjectionSha256 ||
                     snapshot.Projections.Helper!.RawFileSha256 != record.PriorHelperProjectionSha256 ||
-                    snapshot.Projections.Service.CanonicalPolicyPayloadSha256 != record.CanonicalPolicyPayloadSha256 ||
-                    snapshot.Projections.Helper.CanonicalPolicyPayloadSha256 != record.CanonicalPolicyPayloadSha256)
+                    snapshot.Projections.CanonicalPolicyPayloadSha256 != record.CanonicalPolicyPayloadSha256 ||
+                    !snapshot.Projections.CanonicalPolicyPayload.AsSpan().SequenceEqual(record.CanonicalPolicyPayload.AsSpan()))
                     throw InvalidRecord();
                 break;
             case PolicyGenerationJournalV2RecordPurpose.FreshInstall:

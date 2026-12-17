@@ -1,5 +1,7 @@
+using System.Collections.Immutable;
 using System.Buffers.Binary;
 using System.Security.Cryptography;
+using System.Text;
 using HostAgent.Infrastructure.Security;
 
 namespace HostAgent.Infrastructure.Administration;
@@ -165,15 +167,15 @@ public static class PolicyGenerationJournalV2PreflightCodec
             case InstallerProjectionPairState.BothPresentValidated:
                 if (snapshot.Projections.Service is not { } service || snapshot.Projections.Helper is not { } helper ||
                     !ValidProjection(service) || !ValidProjection(helper) ||
-                    service.SchemaVersion != helper.SchemaVersion ||
-                    service.SourceIdentity != helper.SourceIdentity || service.SourceIdentity != snapshot.SourceIdentity ||
-                    service.PolicyGeneration != helper.PolicyGeneration ||
-                    service.CanonicalPolicyPayloadSha256 != helper.CanonicalPolicyPayloadSha256 ||
-                    service.Mode != helper.Mode || service.ReadOnly != helper.ReadOnly || service.KillSwitch != helper.KillSwitch)
+                    service.SourceIdentity != snapshot.SourceIdentity || helper.SourceIdentity != snapshot.SourceIdentity ||
+                    snapshot.Projections.CanonicalPolicyPayload.IsDefaultOrEmpty ||
+                    snapshot.Projections.CanonicalPolicyPayloadSha256 is not { } canonicalHash ||
+                    !PolicyGenerationJournalV2Validator.IsSha256(canonicalHash))
                     throw InvalidSnapshot();
-                if (snapshot.Purpose == PolicyGenerationJournalV2RecordPurpose.LegacyMigration && service.PolicyGeneration is not null ||
-                    snapshot.Purpose == PolicyGenerationJournalV2RecordPurpose.Upgrade &&
-                    service.PolicyGeneration != snapshot.PriorEffectivePolicyGeneration)
+                var validatedPair = InstallerProjectionPairSnapshot.Decode(
+                    InstallerProjectionPairState.BothPresentValidated, service, helper);
+                if (!validatedPair.CanonicalPolicyPayload.AsSpan().SequenceEqual(snapshot.Projections.CanonicalPolicyPayload.AsSpan()) ||
+                    validatedPair.CanonicalPolicyPayloadSha256 != canonicalHash)
                     throw InvalidSnapshot();
                 break;
             default:
@@ -182,10 +184,9 @@ public static class PolicyGenerationJournalV2PreflightCodec
     }
 
     private static bool ValidProjection(InstallerParsedProjection projection) =>
-        projection.SchemaVersion == 1 && ValidIdentity(projection.SourceIdentity) &&
-        (projection.PolicyGeneration is null or > 0) &&
-        PolicyGenerationJournalV2Validator.IsSha256(projection.CanonicalPolicyPayloadSha256) &&
-        Enum.IsDefined(projection.Mode) && PolicyGenerationJournalV2Validator.IsSha256(projection.RawFileSha256);
+        InstallerProjectionPairParser.IsValidProjection(projection) &&
+        ValidIdentity(projection.SourceIdentity) &&
+        PolicyGenerationJournalV2Validator.IsSha256(projection.RawFileSha256);
 
     internal static bool ValidIdentity(InstallerBinaryIdentity identity) =>
         identity.ProductCode != Guid.Empty &&
@@ -226,18 +227,67 @@ public static class PolicyGenerationJournalV2PreflightCodec
     private static void WriteProjection(Stream stream, InstallerParsedProjection projection)
     {
         stream.WriteByte(projection.SchemaVersion);
+        stream.WriteByte((byte)projection.Kind);
         WriteIdentity(stream, projection.SourceIdentity);
-        WriteOptionalUInt64(stream, projection.PolicyGeneration);
-        WriteHash(stream, projection.CanonicalPolicyPayloadSha256);
-        stream.WriteByte(projection.Mode switch
-        {
-            OperatingMode.Shadow => 0,
-            OperatingMode.Confirmation => 1,
-            _ => throw InvalidSnapshot()
-        });
-        stream.WriteByte(projection.ReadOnly ? (byte)1 : (byte)0);
-        stream.WriteByte(projection.KillSwitch ? (byte)1 : (byte)0);
         WriteHash(stream, projection.RawFileSha256);
+        switch (projection.Kind)
+        {
+            case InstallerProjectionKind.Service when projection.Service is { } service && projection.Helper is null:
+                stream.WriteByte((byte)service.Mode);
+                stream.WriteByte(service.ReadOnly ? (byte)1 : (byte)0);
+                stream.WriteByte(service.KillSwitch ? (byte)1 : (byte)0);
+                WriteInt32(stream, service.CollectionIntervalSeconds);
+                WriteInt32(stream, service.HeartbeatIntervalSeconds);
+                WriteInt32(stream, service.RequestTimeoutSeconds);
+                stream.WriteByte(service.EnablePushover ? (byte)1 : (byte)0);
+                stream.WriteByte(service.EnableHeartbeat ? (byte)1 : (byte)0);
+                stream.WriteByte(service.EnableNetworkProbes ? (byte)1 : (byte)0);
+                return;
+            case InstallerProjectionKind.Helper when projection.Helper is { } helper && projection.Service is null:
+                stream.WriteByte(helper.ReadOnly ? (byte)1 : (byte)0);
+                stream.WriteByte(helper.Shadow ? (byte)1 : (byte)0);
+                stream.WriteByte(helper.KillSwitch ? (byte)1 : (byte)0);
+                WriteInt32(stream, helper.ExecutionTimeoutSeconds);
+                WriteCount(stream, helper.Services.Length);
+                foreach (var registration in helper.Services.OrderBy(static item => item.Id, StringComparer.Ordinal))
+                {
+                    WriteString(stream, registration.Id);
+                    WriteString(stream, registration.ServiceName);
+                    WriteCount(stream, registration.EnabledOperations.Length);
+                    foreach (var operation in registration.EnabledOperations.Order(StringComparer.Ordinal))
+                        WriteString(stream, operation);
+                }
+                WriteCount(stream, helper.Processes.Length);
+                foreach (var registration in helper.Processes.OrderBy(static item => item.Id, StringComparer.Ordinal))
+                {
+                    WriteString(stream, registration.Id);
+                    WriteString(stream, registration.ExecutablePath);
+                    WriteString(stream, registration.Sha256);
+                    stream.WriteByte(registration.Enabled ? (byte)1 : (byte)0);
+                }
+                WriteCount(stream, helper.ApproverSids.Length);
+                foreach (var sid in helper.ApproverSids.Order(StringComparer.Ordinal))
+                    WriteString(stream, sid);
+                return;
+            default:
+                throw InvalidSnapshot();
+        }
+    }
+
+    private static void WriteCount(Stream stream, int count)
+    {
+        if (count is < 0 or > ushort.MaxValue) throw InvalidSnapshot();
+        Span<byte> bytes = stackalloc byte[sizeof(ushort)];
+        BinaryPrimitives.WriteUInt16BigEndian(bytes, (ushort)count);
+        stream.Write(bytes);
+    }
+
+    private static void WriteString(Stream stream, string value)
+    {
+        var bytes = Encoding.UTF8.GetBytes(value);
+        if (bytes.Length > 16_384) throw InvalidSnapshot();
+        WriteInt32(stream, bytes.Length);
+        stream.Write(bytes);
     }
 
     private static void WriteIdentity(Stream stream, InstallerBinaryIdentity identity)
@@ -283,6 +333,13 @@ public static class PolicyGenerationJournalV2PreflightCodec
         stream.Write(bytes);
     }
 
+    private static void WriteInt32(Stream stream, int value)
+    {
+        Span<byte> bytes = stackalloc byte[sizeof(int)];
+        BinaryPrimitives.WriteInt32BigEndian(bytes, value);
+        stream.Write(bytes);
+    }
+
     private static InvalidDataException InvalidSnapshot() => new("policy_generation_preflight_invalid");
 
     private ref struct SnapshotReader
@@ -307,6 +364,7 @@ public static class PolicyGenerationJournalV2PreflightCodec
 
         public ulong ReadUInt64() => BinaryPrimitives.ReadUInt64BigEndian(ReadBytes(sizeof(ulong)));
         public long ReadInt64() => BinaryPrimitives.ReadInt64BigEndian(ReadBytes(sizeof(long)));
+        public int ReadInt32() => BinaryPrimitives.ReadInt32BigEndian(ReadBytes(sizeof(int)));
 
         public ulong? ReadOptionalUInt64() => ReadOptionalMarker() switch
         {
@@ -335,19 +393,72 @@ public static class PolicyGenerationJournalV2PreflightCodec
         public InstallerParsedProjection ReadProjection()
         {
             var version = ReadByte();
-            var identity = ReadIdentity();
-            var generation = ReadOptionalUInt64();
-            var payloadHash = Convert.ToHexString(ReadBytes(32));
-            var mode = ReadByte() switch
+            var kind = ReadByte() switch
             {
-                0 => OperatingMode.Shadow,
-                1 => OperatingMode.Confirmation,
+                (byte)InstallerProjectionKind.Service => InstallerProjectionKind.Service,
+                (byte)InstallerProjectionKind.Helper => InstallerProjectionKind.Helper,
                 _ => throw InvalidSnapshot()
             };
-            var readOnly = ReadBoolean();
-            var killSwitch = ReadBoolean();
+            var identity = ReadIdentity();
             var rawHash = Convert.ToHexString(ReadBytes(32));
-            return new(version, identity, generation, payloadHash, mode, readOnly, killSwitch, rawHash);
+            InstallerServicePolicyProjection? service = null;
+            InstallerHelperPolicyProjection? helper = null;
+            if (kind == InstallerProjectionKind.Service)
+            {
+                var mode = ReadByte() switch
+                {
+                    (byte)OperatingMode.Shadow => OperatingMode.Shadow,
+                    (byte)OperatingMode.Confirmation => OperatingMode.Confirmation,
+                    _ => throw InvalidSnapshot()
+                };
+                service = new(mode, ReadBoolean(), ReadBoolean(), ReadInt32(), ReadInt32(), ReadInt32(),
+                    ReadBoolean(), ReadBoolean(), ReadBoolean());
+            }
+            else
+            {
+                var readOnly = ReadBoolean();
+                var shadow = ReadBoolean();
+                var killSwitch = ReadBoolean();
+                var timeout = ReadInt32();
+                var serviceCount = ReadCount(64);
+                var services = ImmutableArray.CreateBuilder<InstallerHelperServiceRegistration>(serviceCount);
+                for (var index = 0; index < serviceCount; index++)
+                {
+                    var id = ReadString();
+                    var name = ReadString();
+                    var operationCount = ReadCount(4);
+                    var operations = ImmutableArray.CreateBuilder<string>(operationCount);
+                    for (var operation = 0; operation < operationCount; operation++) operations.Add(ReadString());
+                    services.Add(new(id, name, operations.ToImmutable()));
+                }
+
+                var processCount = ReadCount(64);
+                var processes = ImmutableArray.CreateBuilder<InstallerHelperProcessRegistration>(processCount);
+                for (var index = 0; index < processCount; index++)
+                    processes.Add(new(ReadString(), ReadString(), ReadString(), ReadBoolean()));
+
+                var approverCount = ReadCount(16);
+                var approvers = ImmutableArray.CreateBuilder<string>(approverCount);
+                for (var index = 0; index < approverCount; index++) approvers.Add(ReadString());
+                helper = new(readOnly, shadow, killSwitch, timeout,
+                    services.ToImmutable(), processes.ToImmutable(), approvers.ToImmutable());
+            }
+
+            return new(version, kind, identity, service, helper, rawHash);
+        }
+
+        private int ReadCount(int maximum)
+        {
+            var count = BinaryPrimitives.ReadUInt16BigEndian(ReadBytes(sizeof(ushort)));
+            return count <= maximum ? count : throw InvalidSnapshot();
+        }
+
+        private string ReadString()
+        {
+            var length = ReadInt32();
+            if (length is < 0 or > 16_384) throw InvalidSnapshot();
+            try { return new UTF8Encoding(false, true).GetString(ReadBytes(length)); }
+            catch (DecoderFallbackException) { throw InvalidSnapshot(); }
         }
 
         private byte ReadOptionalMarker()
