@@ -463,37 +463,26 @@ internal sealed class MaintenanceWindow : Window
 
     private void UpdateActionLabels()
     {
-        if (_preview is not { } preview)
-        {
-            _quarantineButton.Content = T("MovePreviewToQuarantine");
-            _quarantineButton.IsEnabled = false;
-            _quarantineBlockReason.Text = T("CreatePreviewBeforeQuarantine");
-        }
-        else if (preview.Truncated)
-        {
-            _quarantineButton.Content = T("MovePreviewedFilesToQuarantine", preview.Items.Count);
-            _quarantineButton.IsEnabled = false;
-            _quarantineBlockReason.Text = T("IncompletePreviewBlocksQuarantine");
-        }
-        else if (DateTimeOffset.UtcNow >= preview.ExpiresAtUtc)
-        {
-            _quarantineButton.Content = T("MovePreviewedFilesToQuarantine", preview.Items.Count);
-            _quarantineButton.IsEnabled = false;
-            _quarantineBlockReason.Text = T("ExpiredPreviewBlocksQuarantine");
-        }
-        else if (preview.Items.Count == 0)
-        {
-            _quarantineButton.Content = T("MovePreviewedFilesToQuarantine", 0);
-            _quarantineButton.IsEnabled = false;
-            _quarantineBlockReason.Text = T("NoEligibleFilesToQuarantine");
-        }
-        else
-        {
-            _quarantineButton.Content = T("MovePreviewedFilesToQuarantine", preview.Items.Count);
-            _quarantineButton.IsEnabled = CanQuarantinePreview(preview, DateTimeOffset.UtcNow);
-            _quarantineBlockReason.Text = string.Empty;
-        }
+        var preview = _preview;
+        _quarantineButton.Content = preview is null
+            ? T("MovePreviewToQuarantine")
+            : T("MovePreviewedFilesToQuarantine", preview.Items.Count);
+        var blockReason = GetQuarantineBlockReasonResourceKey(
+            preview, DateTimeOffset.UtcNow, _maintenance.IsSelectedDirectory);
+        _quarantineButton.IsEnabled = blockReason.Length == 0;
+        _quarantineBlockReason.Text = blockReason.Length == 0 ? string.Empty : T(blockReason);
         UpdateRestoreTarget();
+    }
+
+    internal static string GetQuarantineBlockReasonResourceKey(MaintenancePreview? preview, DateTimeOffset now,
+        bool isSelectedDirectory)
+    {
+        if (preview is null) return "CreatePreviewBeforeQuarantine";
+        if (preview.Truncated) return "IncompletePreviewBlocksQuarantine";
+        if (now >= preview.ExpiresAtUtc) return "ExpiredPreviewBlocksQuarantine";
+        if (preview.Items.Count == 0) return "NoEligibleFilesToQuarantine";
+        if (isSelectedDirectory) return "SelectedFolderQuarantineUnavailable";
+        return CanQuarantinePreview(preview, now) ? string.Empty : "ExpiredPreviewBlocksQuarantine";
     }
 
     internal static bool CanQuarantinePreview(MaintenancePreview? preview, DateTimeOffset now)

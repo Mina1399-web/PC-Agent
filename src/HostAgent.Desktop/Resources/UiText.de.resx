@@ -1726,6 +1726,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="MaintenancePreviewScanNotCompleted" xml:space="preserve"><value>nicht abgeschlossen</value></data>
   <data name="MaintenanceReason_quarantine_busy" xml:space="preserve"><value>Ein anderer Wartungsvorgang verwendet die Quarantäne.</value></data>
   <data name="NoEligibleFilesToQuarantine" xml:space="preserve"><value>Es gibt keine geeigneten Dateien zum Verschieben.</value></data>
+  <data name="SelectedFolderQuarantineUnavailable" xml:space="preserve"><value>Für einen ausgewählten Ordner ist die Quarantäne nicht verfügbar. Verwenden Sie stattdessen den Temp-Ordner dieses Kontos.</value></data>
   <data name="QuarantineDoesNotFreeDiskSpace" xml:space="preserve"><value>Die Quarantäne ist umkehrbar und belässt Dateien auf demselben Laufwerk. Sie gibt keinen Speicherplatz frei.</value></data>
   <data name="PreviewComplete" xml:space="preserve"><value>vollständig</value></data>
   <data name="MaintenanceReason_service_not_approved" xml:space="preserve"><value>Der aktuelle Dienststatus erlaubt keine Änderungen.</value></data>
