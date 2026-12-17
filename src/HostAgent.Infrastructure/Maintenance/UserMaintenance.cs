@@ -58,6 +58,7 @@ public static class MaintenanceActionReasonCodes
     public const string OperationFailed = "operation_failed";
     public const string Cancelled = "cancelled";
     public const string OutcomeUnverified = "outcome_unverified";
+    public const string SelectedTargetBindingUnavailable = "selected_target_handle_operations_unavailable";
 }
 public sealed record QuarantineItem(string Id, string Name, long Bytes, DateTimeOffset CreatedAtUtc, string State);
 public sealed record MaintenanceActionItem(string Id, string Name, long Bytes, string SourcePath, string DestinationPath,
@@ -82,6 +83,8 @@ public sealed record MaintenanceSkippedItem(string Name, string ReasonCode);
 public sealed class UserMaintenance
 {
     private readonly string _source, _quarantine;
+    private readonly string? _legacyQuarantine;
+    private readonly Func<string, Exception?>? _legacyReadFailure;
     private readonly TimeProvider _clock;
     private readonly Func<CancellationToken, ValueTask<DashboardSnapshot?>> _stateReader;
     private readonly Action<string>? _afterDirectoryCreate;
@@ -114,7 +117,8 @@ public sealed class UserMaintenance
         Func<CancellationToken, ValueTask<DashboardSnapshot?>> stateReader, Action<string>? afterDirectoryCreate = null,
         Func<string, bool>? rejectJournalState = null, Action<string>? afterPrivateAcl = null, Action? beforeJournalHash = null,
         Action? beforeCandidateHash = null, bool selectedDirectory = false, Action? beforePreviewHash = null,
-        Action? afterQuarantineMove = null, Func<long?>? freeSpaceReader = null)
+        Action? afterQuarantineMove = null, Func<long?>? freeSpaceReader = null, string? legacyQuarantine = null,
+        Func<string, Exception?>? legacyReadFailure = null)
     {
         _source = Path.GetFullPath(source).TrimEnd(Path.DirectorySeparatorChar);
         _quarantine = Path.GetFullPath(quarantine).TrimEnd(Path.DirectorySeparatorChar);
@@ -123,11 +127,21 @@ public sealed class UserMaintenance
         _beforeCandidateHash = beforeCandidateHash; _beforePreviewHash = beforePreviewHash;
         _afterQuarantineMove = afterQuarantineMove;
         _freeSpaceReader = freeSpaceReader;
+        _legacyReadFailure = legacyReadFailure;
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var temp = Path.Combine(local, "Temp");
         _selectedDirectory = selectedDirectory;
-        if (!MaintenanceSecurity.NormalUser || !(selectedDirectory ? SafeSelectedDirectory(_source) : Within(_source, temp)) || !Within(_quarantine, local)
-            || Within(_quarantine, _source) || Within(_source, _quarantine)) throw new UnauthorizedAccessException("maintenance_scope");
+        if (selectedDirectory)
+        {
+            var expectedQuarantine = Path.Combine(_source, SelectedQuarantineDirectoryName(MaintenanceSecurity.UserSid));
+            if (!string.Equals(_quarantine, expectedQuarantine, StringComparison.OrdinalIgnoreCase))
+                throw new UnauthorizedAccessException("maintenance_scope");
+            _legacyQuarantine = Path.GetFullPath(legacyQuarantine ?? LegacySelectedQuarantinePath(_source)).TrimEnd(Path.DirectorySeparatorChar);
+        }
+        if (!MaintenanceSecurity.NormalUser || !(selectedDirectory ? SafeSelectedDirectory(_source) : Within(_source, temp))
+            || (!selectedDirectory && !Within(_quarantine, local))
+            || (!selectedDirectory && (Within(_quarantine, _source) || Within(_source, _quarantine))))
+            throw new UnauthorizedAccessException("maintenance_scope");
     }
 
     public static UserMaintenance CreateForCurrentUser(Func<CancellationToken, ValueTask<DashboardSnapshot?>> stateReader)
@@ -139,9 +153,17 @@ public sealed class UserMaintenance
     public static UserMaintenance CreateForSelectedDirectory(string directory, Func<CancellationToken, ValueTask<DashboardSnapshot?>> stateReader)
     {
         var source = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar);
+        return new UserMaintenance(source, Path.Combine(source, SelectedQuarantineDirectoryName(MaintenanceSecurity.UserSid)),
+            TimeProvider.System, stateReader, selectedDirectory: true);
+    }
+
+    internal static string SelectedQuarantineDirectoryName(string sid)
+        => ".HostAgentQuarantine-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(sid)));
+
+    private static string LegacySelectedQuarantinePath(string source)
+    {
         var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(source.ToUpperInvariant())));
-        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return new UserMaintenance(source, Path.Combine(local, "HostAgent", "SelectedQuarantine", key), TimeProvider.System, stateReader, selectedDirectory: true);
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HostAgent", "SelectedQuarantine", key);
     }
 
     private static bool SafeSelectedDirectory(string path)
@@ -183,6 +205,8 @@ public sealed class UserMaintenance
                     var opened = false;
                     try
                     {
+                        if (_selectedDirectory && string.Equals(name, Path.GetFileName(_quarantine), StringComparison.OrdinalIgnoreCase))
+                        { Skip(name, MaintenanceSkipReasonCodes.UnsafeName); continue; }
                         if (!MaintenanceSecurity.SafeName(name)) { Skip(name, MaintenanceSkipReasonCodes.UnsafeName); continue; }
                         using var file = PinnedFile.Open(path);
                         opened = true;
@@ -296,6 +320,11 @@ public sealed class UserMaintenance
                 cancelled = true;
                 return BlockAll("quarantine_cancelled", MaintenanceActionReasonCodes.Cancelled);
             }
+
+            // The selected-folder writer is intentionally closed until every create/open/rename
+            // is handle-relative. Do not fall back to path-based ACL repair or copy/delete.
+            if (_selectedDirectory)
+                return BlockAll("maintenance_target_binding_unavailable", MaintenanceActionReasonCodes.SelectedTargetBindingUnavailable);
 
             try { EnsurePrivateRoot(); }
             catch (Exception error) when (MaintenanceSecurity.Expected(error))
@@ -493,6 +522,7 @@ public sealed class UserMaintenance
         await _gate.WaitAsync(token);
         try
         {
+            if (_selectedDirectory) return ReadLegacySelectedEntries(token);
             if (!Directory.Exists(_quarantine)) return Array.Empty<QuarantineItem>();
             using var root = PinnedDirectory.Open(_quarantine, true);
             var result = new List<QuarantineItem>();
@@ -534,6 +564,13 @@ public sealed class UserMaintenance
         try
         {
             if (!Guid.TryParseExact(entryId, "N", out _) || !string.Equals(entryId, confirmation, StringComparison.Ordinal)) return Result("maintenance_confirmation_required");
+            if (_selectedDirectory)
+                return new MaintenanceResult("maintenance_target_binding_unavailable", 0, 0, 0)
+                {
+                    Items = Array.AsReadOnly(new[] { new MaintenanceActionItem(entryId, string.Empty, 0,
+                        string.Empty, string.Empty, MaintenanceActionStates.Blocked,
+                        MaintenanceActionReasonCodes.SelectedTargetBindingUnavailable) })
+                };
             JournalInventory inventory;
             try { inventory = ReadJournals(); }
             catch (Exception error) when (MaintenanceSecurity.Expected(error)) { return Result("maintenance_journal_integrity"); }
@@ -800,6 +837,94 @@ public sealed class UserMaintenance
         && journal.Identity.Length == 25 && journal.Identity[8] == ':'
         && journal.Identity.Where((_, index) => index != 8).All(Uri.IsHexDigit)
         && journal.State is "Intent" or "Quarantined" or "RestoreIntent" or "Restored" or "DeleteIntent" or "Deleted";
+
+    private IReadOnlyList<QuarantineItem> ReadLegacySelectedEntries(CancellationToken token)
+    {
+        var path = _legacyQuarantine!;
+        var result = new List<QuarantineItem>();
+        PinnedDirectory root;
+        try
+        {
+            if (_legacyReadFailure?.Invoke(path) is { } injectedFailure) throw injectedFailure;
+            root = PinnedDirectory.Open(path, true);
+        }
+        catch (Exception error) when (MaintenanceSecurity.Expected(error))
+        {
+            if (IsMissingDirectory(error)) return Array.Empty<QuarantineItem>();
+            return new[] { LegacyReviewSentinel("Legacy quarantine unavailable") };
+        }
+
+        using (root)
+        {
+            var incomplete = false;
+            var journals = new Dictionary<string, Journal>(StringComparer.OrdinalIgnoreCase);
+            var payloads = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string[] entries;
+            try
+            {
+                entries = Directory.EnumerateFileSystemEntries(path, "*", SearchOption.TopDirectoryOnly).Take(770).ToArray();
+                if (entries.Length > 769) incomplete = true;
+            }
+            catch (Exception error) when (MaintenanceSecurity.Expected(error))
+            {
+                return new[] { LegacyReviewSentinel("Legacy quarantine unreadable") };
+            }
+
+            foreach (var entryPath in entries)
+            {
+                token.ThrowIfCancellationRequested();
+                var name = Path.GetFileName(entryPath);
+                try
+                {
+                    var attributes = System.IO.File.GetAttributes(entryPath);
+                    if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.Device)) != 0)
+                    {
+                        incomplete = true;
+                        continue;
+                    }
+                    if (name == "maintenance.lock") continue;
+
+                    if (name.EndsWith(".payload", StringComparison.Ordinal))
+                    {
+                        var payloadId = name[..^".payload".Length];
+                        if (!Guid.TryParseExact(payloadId, "N", out _) || !payloads.Add(payloadId)) incomplete = true;
+                        continue;
+                    }
+
+                    if (!name.EndsWith(".json", StringComparison.Ordinal)) { incomplete = true; continue; }
+                    var fileId = Path.GetFileNameWithoutExtension(name);
+                    if (!Guid.TryParseExact(fileId, "N", out _)) { incomplete = true; continue; }
+                    using var file = PinnedFile.Open(entryPath);
+                    var journal = ParseJournal(file.ReadSmall(32768));
+                    if (!ValidJournal(journal) || !string.Equals(journal!.Id, fileId, StringComparison.OrdinalIgnoreCase)
+                        || !journals.TryAdd(fileId, journal))
+                    {
+                        incomplete = true;
+                        continue;
+                    }
+                    result.Add(new(journal.Id, journal.Name, journal.Bytes, journal.CreatedAtUtc, "NeedsReview"));
+                }
+                catch (Exception error) when (MaintenanceSecurity.Expected(error) || error is JsonException or NotSupportedException)
+                {
+                    incomplete = true;
+                }
+            }
+
+            foreach (var payloadId in payloads)
+                if (!journals.ContainsKey(payloadId)) incomplete = true;
+            foreach (var journal in journals.Values)
+                if (journal.State == "Quarantined" && !payloads.Contains(journal.Id)) incomplete = true;
+            if (incomplete) result.Add(LegacyReviewSentinel("Legacy quarantine inventory incomplete"));
+        }
+        return result.AsReadOnly();
+    }
+
+    private QuarantineItem LegacyReviewSentinel(string name)
+        => new("requires-review", name, 0, _clock.GetUtcNow(), "NeedsReview");
+
+    private static bool IsMissingDirectory(Exception error)
+        => error is DirectoryNotFoundException or FileNotFoundException
+            || error is Win32Exception win32 && win32.NativeErrorCode is 2 or 3;
 
     private static bool SameJournalPayload(Journal left, Journal right) => left.Id == right.Id && left.Name == right.Name
         && left.Bytes == right.Bytes && left.ModifiedAtUtc == right.ModifiedAtUtc && left.Sha256 == right.Sha256
