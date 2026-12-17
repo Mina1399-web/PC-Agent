@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using HostAgent.Infrastructure.Security;
 
 namespace HostAgent.Infrastructure.Administration;
 
@@ -12,15 +13,145 @@ public enum PolicyGenerationJournalV2RecordKind
 
 public enum PolicyGenerationJournalV2RecordPurpose
 {
-    PolicyChange,
-    PolicyChangeCommit,
-    Upgrade,
-    LegacyMigration,
-    FreshInstall,
-    InstallerCommit,
-    UpgradeRollback,
-    LegacyMigrationRollback,
-    FreshInstallRollback
+    PolicyChange = 0,
+    PolicyChangeCommit = 1,
+    Upgrade = 2,
+    LegacyMigration = 3,
+    FreshInstall = 4,
+    InstallerCommit = 5,
+    UpgradeRollback = 6,
+    LegacyMigrationRollback = 7,
+    FreshInstallRollback = 8
+}
+
+public enum InstallerPriorJournalState : byte
+{
+    Absent = 0,
+    VerifiedV1ReadOnly = 1,
+    VerifiedV2 = 2
+}
+
+public enum InstallerProjectionPairState : byte
+{
+    BothAbsent = 0,
+    BothPresentValidated = 1
+}
+
+/// <summary>Identity of one exact MSI product and its paired Service/Helper binaries.</summary>
+public sealed record InstallerBinaryIdentity(Guid ProductCode, string ServiceBinarySha256, string HelperBinarySha256);
+
+/// <summary>Parsed policy-bearing facts recovered from one captured compatibility projection.</summary>
+public sealed record InstallerParsedProjection
+{
+    internal InstallerParsedProjection(
+        byte schemaVersion,
+        InstallerBinaryIdentity sourceIdentity,
+        ulong? policyGeneration,
+        string canonicalPolicyPayloadSha256,
+        OperatingMode mode,
+        bool readOnly,
+        bool killSwitch,
+        string rawFileSha256)
+    {
+        SchemaVersion = schemaVersion;
+        SourceIdentity = sourceIdentity;
+        PolicyGeneration = policyGeneration;
+        CanonicalPolicyPayloadSha256 = canonicalPolicyPayloadSha256;
+        Mode = mode;
+        ReadOnly = readOnly;
+        KillSwitch = killSwitch;
+        RawFileSha256 = rawFileSha256;
+    }
+
+    public byte SchemaVersion { get; }
+    public InstallerBinaryIdentity SourceIdentity { get; }
+    public ulong? PolicyGeneration { get; }
+    public string CanonicalPolicyPayloadSha256 { get; }
+    public OperatingMode Mode { get; }
+    public bool ReadOnly { get; }
+    public bool KillSwitch { get; }
+    public string RawFileSha256 { get; }
+}
+
+/// <summary>Closed projection result: both files were absent, or both exact files parsed and agreed.</summary>
+public sealed record InstallerProjectionPairSnapshot
+{
+    private InstallerProjectionPairSnapshot(
+        InstallerProjectionPairState state,
+        InstallerParsedProjection? service,
+        InstallerParsedProjection? helper)
+    {
+        State = state;
+        Service = service;
+        Helper = helper;
+    }
+
+    public InstallerProjectionPairState State { get; }
+    public InstallerParsedProjection? Service { get; }
+    public InstallerParsedProjection? Helper { get; }
+
+    public static InstallerProjectionPairSnapshot BothAbsent() =>
+        new(InstallerProjectionPairState.BothAbsent, null, null);
+
+    internal static InstallerProjectionPairSnapshot BothPresentValidated(
+        InstallerParsedProjection service,
+        InstallerParsedProjection helper) =>
+        new(InstallerProjectionPairState.BothPresentValidated, service, helper);
+
+    internal static InstallerProjectionPairSnapshot Decode(
+        InstallerProjectionPairState state,
+        InstallerParsedProjection? service,
+        InstallerParsedProjection? helper) => new(state, service, helper);
+}
+
+/// <summary>
+/// Immutable installer preflight evidence. Present projections can be created only by parsing the same captured
+/// Service/Helper byte arrays through the bounded configuration parsers; raw file hashes bind the exact captures.
+/// The snapshot digest proves journaled evidence integrity, not current filesystem identity.
+/// </summary>
+public sealed record InstallerPreflightSnapshot(
+    byte SchemaVersion,
+    Guid CorrelationId,
+    PolicyGenerationJournalV2RecordPurpose Purpose,
+    DateTimeOffset CapturedAtUtc,
+    InstallerBinaryIdentity? SourceIdentity,
+    InstallerBinaryIdentity TargetIdentity,
+    ulong? TargetPolicyGeneration,
+    InstallerPriorJournalState PriorJournalState,
+    ulong? PriorJournalSequence,
+    string? PriorJournalTailSha256,
+    ulong? PriorEffectivePolicyGeneration,
+    ulong PriorPolicyGenerationHighWater,
+    ulong? PriorActiveJournalSequence,
+    string? PriorActiveRecordSha256,
+    InstallerProjectionPairSnapshot Projections)
+{
+    public const byte CurrentSchemaVersion = 1;
+
+    public static InstallerPreflightSnapshot Fresh(
+        Guid correlationId,
+        PolicyGenerationJournalV2RecordPurpose purpose,
+        DateTimeOffset capturedAtUtc,
+        InstallerBinaryIdentity? sourceIdentity,
+        InstallerBinaryIdentity targetIdentity,
+        ulong? targetPolicyGeneration,
+        InstallerPriorJournalState priorJournalState,
+        ulong? priorJournalSequence,
+        string? priorJournalTailSha256,
+        ulong? priorEffectivePolicyGeneration,
+        ulong priorPolicyGenerationHighWater,
+        ulong? priorActiveJournalSequence,
+        string? priorActiveRecordSha256,
+        InstallerProjectionPairSnapshot projections) =>
+        new(CurrentSchemaVersion, correlationId, purpose, capturedAtUtc.ToUniversalTime(), sourceIdentity,
+            targetIdentity, targetPolicyGeneration, priorJournalState, priorJournalSequence,
+            priorJournalTailSha256, priorEffectivePolicyGeneration, priorPolicyGenerationHighWater,
+            priorActiveJournalSequence, priorActiveRecordSha256, projections);
+
+    internal static InstallerProjectionPairSnapshot CaptureProjections(
+        ReadOnlyMemory<byte> serviceBytes,
+        ReadOnlyMemory<byte> helperBytes) =>
+        InstallerProjectionPairParser.Capture(serviceBytes, helperBytes);
 }
 
 /// <summary>A bounded immutable v2 journal event. This type has no persistence behavior.</summary>
@@ -46,6 +177,9 @@ public sealed class PolicyGenerationJournalV2Record
         ulong? relatedActiveJournalSequence,
         string? relatedActiveRecordSha256,
         ReadOnlyMemory<byte> canonicalPolicyPayload,
+        InstallerBinaryIdentity? sourceIdentity,
+        InstallerBinaryIdentity? targetIdentity,
+        InstallerPreflightSnapshot? preflightSnapshot,
         string serviceProjectionSha256,
         string helperProjectionSha256,
         string? priorServiceProjectionSha256,
@@ -75,6 +209,9 @@ public sealed class PolicyGenerationJournalV2Record
         CanonicalPolicyPayloadSha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(CanonicalPolicyPayload.AsSpan()));
         ServiceProjectionSha256 = serviceProjectionSha256;
         HelperProjectionSha256 = helperProjectionSha256;
+        SourceIdentity = sourceIdentity;
+        TargetIdentity = targetIdentity;
+        PreflightSnapshot = preflightSnapshot;
         PriorServiceProjectionSha256 = priorServiceProjectionSha256;
         PriorHelperProjectionSha256 = priorHelperProjectionSha256;
         PreflightSha256 = preflightSha256;
@@ -99,6 +236,9 @@ public sealed class PolicyGenerationJournalV2Record
     public string? RelatedActiveRecordSha256 { get; }
     public ImmutableArray<byte> CanonicalPolicyPayload { get; }
     public string CanonicalPolicyPayloadSha256 { get; }
+    public InstallerBinaryIdentity? SourceIdentity { get; }
+    public InstallerBinaryIdentity? TargetIdentity { get; }
+    public InstallerPreflightSnapshot? PreflightSnapshot { get; }
     public string ServiceProjectionSha256 { get; }
     public string HelperProjectionSha256 { get; }
     public string? PriorServiceProjectionSha256 { get; }
@@ -108,9 +248,15 @@ public sealed class PolicyGenerationJournalV2Record
 
 public sealed class PolicyGenerationJournalV2ActivePolicy
 {
-    internal PolicyGenerationJournalV2ActivePolicy(PolicyGenerationJournalV2Record source)
+    internal PolicyGenerationJournalV2ActivePolicy(
+        PolicyGenerationJournalV2Record source,
+        string recordSha256,
+        InstallerBinaryIdentity? installedIdentity = null)
     {
         PolicyGeneration = source.EffectivePolicyGeneration ?? throw new InvalidDataException("policy_generation_record_invalid");
+        JournalSequence = source.JournalSequence;
+        RecordSha256 = recordSha256;
+        InstalledIdentity = installedIdentity ?? source.TargetIdentity;
         CanonicalPolicyPayload = source.CanonicalPolicyPayload;
         CanonicalPolicyPayloadSha256 = source.CanonicalPolicyPayloadSha256;
         ServiceProjectionSha256 = source.ServiceProjectionSha256;
@@ -118,6 +264,9 @@ public sealed class PolicyGenerationJournalV2ActivePolicy
     }
 
     public ulong PolicyGeneration { get; }
+    public ulong JournalSequence { get; }
+    public string RecordSha256 { get; }
+    public InstallerBinaryIdentity? InstalledIdentity { get; }
     public ImmutableArray<byte> CanonicalPolicyPayload { get; }
     public string CanonicalPolicyPayloadSha256 { get; }
     public string ServiceProjectionSha256 { get; }

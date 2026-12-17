@@ -44,6 +44,7 @@ public static class PolicyGenerationJournalV2Validator
             state.JournalSequence = record.JournalSequence;
             state.FinalRecordSha256 = currentFrameHash;
             state.RecordHashes[record.JournalSequence] = currentFrameHash;
+            state.LastRecord = record;
         }
 
         return new PolicyGenerationJournalV2Chain(
@@ -59,18 +60,50 @@ public static class PolicyGenerationJournalV2Validator
     {
         ArgumentNullException.ThrowIfNull(chain);
         ArgumentNullException.ThrowIfNull(requestedRollback);
-        if (chain.Records.Count == 0 ||
+        if (chain.Records.Count == 0 || chain.RecoveryRequired || chain.PendingRecord is not null ||
+            chain.JournalSequence == ulong.MaxValue || chain.FinalRecordSha256 is null ||
             requestedRollback.RecordKind != PolicyGenerationJournalV2RecordKind.InstallerRollback ||
-            !IsRollbackPurpose(requestedRollback.RecordPurpose))
+            !IsRollbackPurpose(requestedRollback.RecordPurpose) ||
+            requestedRollback.JournalSequence != chain.JournalSequence + 1 ||
+            !string.Equals(requestedRollback.PreviousRecordSha256, chain.FinalRecordSha256, StringComparison.Ordinal))
             return false;
+
+        try
+        {
+            ValidateRecordShape(requestedRollback);
+        }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
 
         var last = chain.Records[^1];
         return last.RecordKind == PolicyGenerationJournalV2RecordKind.InstallerRollback &&
-            EncodeEquals(last, requestedRollback);
+            SameRollbackIntent(last, requestedRollback);
     }
 
-    private static bool EncodeEquals(PolicyGenerationJournalV2Record left, PolicyGenerationJournalV2Record right) =>
-        PolicyGenerationJournalV2Codec.Encode(left).AsSpan().SequenceEqual(PolicyGenerationJournalV2Codec.Encode(right));
+    private static bool SameRollbackIntent(PolicyGenerationJournalV2Record left, PolicyGenerationJournalV2Record right) =>
+        left.RecordKind == right.RecordKind && left.RecordPurpose == right.RecordPurpose &&
+        left.CorrelationId == right.CorrelationId &&
+        left.EffectivePolicyGeneration == right.EffectivePolicyGeneration &&
+        left.PolicyGenerationHighWater == right.PolicyGenerationHighWater &&
+        left.PriorPolicyGeneration == right.PriorPolicyGeneration &&
+        left.TargetPolicyGeneration == right.TargetPolicyGeneration &&
+        left.ReferencedRecordKind == right.ReferencedRecordKind &&
+        left.ReferencedJournalSequence == right.ReferencedJournalSequence &&
+        left.ReferencedRecordSha256 == right.ReferencedRecordSha256 &&
+        left.RelatedPendingJournalSequence == right.RelatedPendingJournalSequence &&
+        left.RelatedPendingRecordSha256 == right.RelatedPendingRecordSha256 &&
+        left.RelatedActiveJournalSequence == right.RelatedActiveJournalSequence &&
+        left.RelatedActiveRecordSha256 == right.RelatedActiveRecordSha256 &&
+        left.SourceIdentity == right.SourceIdentity && left.TargetIdentity == right.TargetIdentity &&
+        left.CanonicalPolicyPayloadSha256 == right.CanonicalPolicyPayloadSha256 &&
+        left.CanonicalPolicyPayload.AsSpan().SequenceEqual(right.CanonicalPolicyPayload.AsSpan()) &&
+        left.ServiceProjectionSha256 == right.ServiceProjectionSha256 &&
+        left.HelperProjectionSha256 == right.HelperProjectionSha256 &&
+        left.PriorServiceProjectionSha256 == right.PriorServiceProjectionSha256 &&
+        left.PriorHelperProjectionSha256 == right.PriorHelperProjectionSha256 &&
+        left.PreflightSha256 == right.PreflightSha256;
 
     internal static void ValidateRecordShape(PolicyGenerationJournalV2Record record)
     {
@@ -94,6 +127,45 @@ public static class PolicyGenerationJournalV2Validator
 
         _ = KindName(record.RecordKind);
         _ = PurposeName(record.RecordPurpose);
+        var installerEvent = record.RecordKind is PolicyGenerationJournalV2RecordKind.PendingInstaller or
+            PolicyGenerationJournalV2RecordKind.InstallerRollback ||
+            record.RecordKind == PolicyGenerationJournalV2RecordKind.Active &&
+            record.RecordPurpose == PolicyGenerationJournalV2RecordPurpose.InstallerCommit;
+        if (record.RecordKind == PolicyGenerationJournalV2RecordKind.PendingInstaller)
+        {
+            if (record.TargetIdentity is null || record.PreflightSnapshot is null ||
+                (record.RecordPurpose is PolicyGenerationJournalV2RecordPurpose.Upgrade or PolicyGenerationJournalV2RecordPurpose.LegacyMigration) && record.SourceIdentity is null ||
+                record.RecordPurpose == PolicyGenerationJournalV2RecordPurpose.FreshInstall && record.SourceIdentity is not null ||
+                record.PreflightSnapshot.CorrelationId != record.CorrelationId ||
+                record.PreflightSnapshot.Purpose != record.RecordPurpose ||
+                record.PreflightSnapshot.SourceIdentity != record.SourceIdentity ||
+                record.PreflightSnapshot.TargetIdentity != record.TargetIdentity ||
+                record.PreflightSnapshot.TargetPolicyGeneration != record.TargetPolicyGeneration ||
+                !string.Equals(record.PreflightSha256,
+                    PolicyGenerationJournalV2PreflightCodec.ComputeSha256(record.PreflightSnapshot), StringComparison.Ordinal))
+                throw InvalidRecord();
+        }
+        else if (record.PreflightSnapshot is not null)
+        {
+            throw InvalidRecord();
+        }
+
+        if (installerEvent)
+        {
+            if (record.TargetIdentity is null || !PolicyGenerationJournalV2PreflightCodec.ValidIdentity(record.TargetIdentity) ||
+                record.RecordPurpose is not (PolicyGenerationJournalV2RecordPurpose.FreshInstall or
+                    PolicyGenerationJournalV2RecordPurpose.FreshInstallRollback or
+                    PolicyGenerationJournalV2RecordPurpose.InstallerCommit) &&
+                (record.SourceIdentity is null || !PolicyGenerationJournalV2PreflightCodec.ValidIdentity(record.SourceIdentity)) ||
+                record.RecordKind != PolicyGenerationJournalV2RecordKind.PendingInstaller && !IsSha256(record.PreflightSha256))
+                throw InvalidRecord();
+        }
+        else if (record.SourceIdentity is not null || record.TargetIdentity is not null ||
+            record.PreflightSnapshot is not null || record.PreflightSha256 is not null)
+        {
+            throw InvalidRecord();
+        }
+
         if (!ReferenceShape(record.ReferencedRecordKind, record.ReferencedJournalSequence, record.ReferencedRecordSha256) ||
             !ReferenceShape(null, record.RelatedPendingJournalSequence, record.RelatedPendingRecordSha256) ||
             !ReferenceShape(null, record.RelatedActiveJournalSequence, record.RelatedActiveRecordSha256))
@@ -187,7 +259,8 @@ public static class PolicyGenerationJournalV2Validator
 
             state.EffectivePolicyGeneration = record.EffectivePolicyGeneration;
             state.PolicyGenerationHighWater = record.PolicyGenerationHighWater;
-            state.ActivePolicy = new PolicyGenerationJournalV2ActivePolicy(record);
+            state.ActivePolicy = new PolicyGenerationJournalV2ActivePolicy(
+                record, frameHash, state.PendingPriorActivePolicy?.InstalledIdentity);
             state.PendingRecord = null;
             state.PendingPriorActivePolicy = null;
             state.LastInstallerCommit = null;
@@ -201,6 +274,7 @@ public static class PolicyGenerationJournalV2Validator
             record.TargetPolicyGeneration != pending.TargetPolicyGeneration ||
             record.PolicyGenerationHighWater != pending.PolicyGenerationHighWater ||
             record.PreflightSha256 != pending.PreflightSha256 ||
+            record.SourceIdentity != pending.SourceIdentity || record.TargetIdentity != pending.TargetIdentity ||
             record.PriorServiceProjectionSha256 != pending.PriorServiceProjectionSha256 ||
             record.PriorHelperProjectionSha256 != pending.PriorHelperProjectionSha256 ||
             record.RelatedPendingJournalSequence is not null || record.RelatedActiveJournalSequence is not null)
@@ -217,9 +291,7 @@ public static class PolicyGenerationJournalV2Validator
 
         state.EffectivePolicyGeneration = installerEffective;
         state.PolicyGenerationHighWater = pending.PolicyGenerationHighWater;
-        state.ActivePolicy = pending.RecordPurpose == PolicyGenerationJournalV2RecordPurpose.Upgrade
-            ? state.PendingPriorActivePolicy
-            : new PolicyGenerationJournalV2ActivePolicy(record);
+        state.ActivePolicy = new PolicyGenerationJournalV2ActivePolicy(record, frameHash, record.TargetIdentity);
         state.PendingRecord = null;
         state.LastInstallerCommit = new InstallerCommit(pending, record, state.PendingPriorActivePolicy);
         state.PendingPriorActivePolicy = null;
@@ -233,17 +305,22 @@ public static class PolicyGenerationJournalV2Validator
             record.RelatedActiveJournalSequence is not null || !PolicyGenerationJournalV2Validator.IsSha256(record.PreflightSha256))
             throw InvalidRecord();
 
+        ValidatePreflightAgainstState(state, record);
+
         switch (record.RecordPurpose)
         {
             case PolicyGenerationJournalV2RecordPurpose.Upgrade:
                 if (state.ActivePolicy is null || state.EffectivePolicyGeneration is null ||
+                    record.SourceIdentity != state.ActivePolicy.InstalledIdentity ||
                     record.PriorPolicyGeneration != state.EffectivePolicyGeneration ||
                     record.TargetPolicyGeneration is not null ||
                     record.EffectivePolicyGeneration != state.EffectivePolicyGeneration ||
                     record.PolicyGenerationHighWater != state.PolicyGenerationHighWater ||
+                    record.ServiceProjectionSha256 != state.ActivePolicy.ServiceProjectionSha256 ||
+                    record.HelperProjectionSha256 != state.ActivePolicy.HelperProjectionSha256 ||
                     record.PriorServiceProjectionSha256 != state.ActivePolicy.ServiceProjectionSha256 ||
                     record.PriorHelperProjectionSha256 != state.ActivePolicy.HelperProjectionSha256 ||
-                    !SamePolicyContent(record, state.ActivePolicy))
+                    !SamePolicyPayload(record, state.ActivePolicy))
                     throw InvalidRecord();
                 break;
             case PolicyGenerationJournalV2RecordPurpose.LegacyMigration:
@@ -261,7 +338,6 @@ public static class PolicyGenerationJournalV2Validator
         state.ActivePolicy = null;
         state.EffectivePolicyGeneration = record.EffectivePolicyGeneration;
         state.PolicyGenerationHighWater = record.PolicyGenerationHighWater;
-        state.LastInstallerCommit = null;
         state.LastInstallerCommit = null;
     }
 
@@ -291,6 +367,7 @@ public static class PolicyGenerationJournalV2Validator
             record.PriorPolicyGeneration != pending.PriorPolicyGeneration ||
             record.TargetPolicyGeneration != pending.TargetPolicyGeneration ||
             record.PolicyGenerationHighWater != pending.PolicyGenerationHighWater ||
+            record.SourceIdentity != pending.SourceIdentity || record.TargetIdentity != pending.TargetIdentity ||
             record.PriorServiceProjectionSha256 != pending.PriorServiceProjectionSha256 ||
             record.PriorHelperProjectionSha256 != pending.PriorHelperProjectionSha256)
             throw InvalidRecord();
@@ -334,6 +411,53 @@ public static class PolicyGenerationJournalV2Validator
             throw InvalidRecord();
     }
 
+    private static void ValidatePreflightAgainstState(ChainState state, PolicyGenerationJournalV2Record record)
+    {
+        var snapshot = record.PreflightSnapshot ?? throw InvalidRecord();
+        if (snapshot.PriorJournalSequence != (state.JournalSequence == 0 ? null : state.JournalSequence) ||
+            snapshot.PriorJournalTailSha256 != state.FinalRecordSha256 ||
+            snapshot.PriorEffectivePolicyGeneration != state.EffectivePolicyGeneration ||
+            snapshot.PriorPolicyGenerationHighWater != state.PolicyGenerationHighWater ||
+            snapshot.PriorActiveJournalSequence != state.ActivePolicy?.JournalSequence ||
+            snapshot.PriorActiveRecordSha256 != state.ActivePolicy?.RecordSha256 ||
+            snapshot.PriorJournalState != (state.JournalSequence == 0
+                ? InstallerPriorJournalState.Absent
+                : InstallerPriorJournalState.VerifiedV2))
+            throw InvalidRecord();
+
+        switch (record.RecordPurpose)
+        {
+            case PolicyGenerationJournalV2RecordPurpose.Upgrade:
+                if (state.ActivePolicy is null || state.EffectivePolicyGeneration is null ||
+                    snapshot.Projections.State != InstallerProjectionPairState.BothPresentValidated ||
+                    snapshot.Projections.Service!.RawFileSha256 != record.PriorServiceProjectionSha256 ||
+                    snapshot.Projections.Helper!.RawFileSha256 != record.PriorHelperProjectionSha256 ||
+                    snapshot.Projections.Service.CanonicalPolicyPayloadSha256 != record.CanonicalPolicyPayloadSha256 ||
+                    snapshot.Projections.Helper.CanonicalPolicyPayloadSha256 != record.CanonicalPolicyPayloadSha256 ||
+                    snapshot.Projections.Service.PolicyGeneration != state.EffectivePolicyGeneration ||
+                    snapshot.Projections.Helper.PolicyGeneration != state.EffectivePolicyGeneration)
+                    throw InvalidRecord();
+                break;
+            case PolicyGenerationJournalV2RecordPurpose.LegacyMigration:
+                if (state.JournalSequence != 0 || state.ActivePolicy is not null ||
+                    snapshot.Projections.State != InstallerProjectionPairState.BothPresentValidated ||
+                    snapshot.Projections.Service!.RawFileSha256 != record.PriorServiceProjectionSha256 ||
+                    snapshot.Projections.Helper!.RawFileSha256 != record.PriorHelperProjectionSha256 ||
+                    snapshot.Projections.Service.CanonicalPolicyPayloadSha256 != record.CanonicalPolicyPayloadSha256 ||
+                    snapshot.Projections.Helper.CanonicalPolicyPayloadSha256 != record.CanonicalPolicyPayloadSha256)
+                    throw InvalidRecord();
+                break;
+            case PolicyGenerationJournalV2RecordPurpose.FreshInstall:
+                if (state.ActivePolicy is not null || state.EffectivePolicyGeneration is not null ||
+                    snapshot.Projections.State != InstallerProjectionPairState.BothAbsent ||
+                    state.JournalSequence != 0 && state.LastRecord?.RecordPurpose != PolicyGenerationJournalV2RecordPurpose.FreshInstallRollback)
+                    throw InvalidRecord();
+                break;
+            default:
+                throw InvalidRecord();
+        }
+    }
+
     private static void RequireStable(ChainState state)
     {
         if (state.PendingRecord is not null)
@@ -365,6 +489,10 @@ public static class PolicyGenerationJournalV2Validator
         left.CanonicalPolicyPayload.AsSpan().SequenceEqual(right.CanonicalPolicyPayload.AsSpan()) &&
         left.ServiceProjectionSha256 == right.ServiceProjectionSha256 &&
         left.HelperProjectionSha256 == right.HelperProjectionSha256;
+
+    private static bool SamePolicyPayload(PolicyGenerationJournalV2Record record, PolicyGenerationJournalV2ActivePolicy policy) =>
+        record.CanonicalPolicyPayloadSha256 == policy.CanonicalPolicyPayloadSha256 &&
+        record.CanonicalPolicyPayload.AsSpan().SequenceEqual(policy.CanonicalPolicyPayload.AsSpan());
 
     private static bool SamePolicyContent(PolicyGenerationJournalV2Record record, PolicyGenerationJournalV2ActivePolicy policy) =>
         record.CanonicalPolicyPayloadSha256 == policy.CanonicalPolicyPayloadSha256 &&
@@ -404,6 +532,7 @@ public static class PolicyGenerationJournalV2Validator
         public string? FinalRecordSha256 { get; set; }
         public ulong? EffectivePolicyGeneration { get; set; }
         public ulong PolicyGenerationHighWater { get; set; }
+        public PolicyGenerationJournalV2Record? LastRecord { get; set; }
         public PolicyGenerationJournalV2ActivePolicy? ActivePolicy { get; set; }
         public PolicyGenerationJournalV2Record? PendingRecord { get; set; }
         public PolicyGenerationJournalV2ActivePolicy? PendingPriorActivePolicy { get; set; }

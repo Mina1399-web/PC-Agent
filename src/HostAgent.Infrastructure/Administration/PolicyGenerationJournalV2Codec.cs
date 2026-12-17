@@ -20,6 +20,7 @@ public static class PolicyGenerationJournalV2Codec
         "targetPolicyGeneration", "referencedRecordKind", "referencedJournalSequence", "referencedRecordSha256",
         "relatedPendingJournalSequence", "relatedPendingRecordSha256", "relatedActiveJournalSequence",
         "relatedActiveRecordSha256", "canonicalPolicyPayload", "canonicalPolicyPayloadSha256",
+        "sourceIdentity", "targetIdentity", "preflightSnapshot",
         "serviceProjectionSha256", "helperProjectionSha256", "priorServiceProjectionSha256",
         "priorHelperProjectionSha256", "preflightSha256"
     ];
@@ -95,6 +96,9 @@ public static class PolicyGenerationJournalV2Codec
             var relatedActiveHash = OptionalString(root, "relatedActiveRecordSha256");
             var payloadText = RequiredString(root, "canonicalPolicyPayload");
             var payloadHash = RequiredString(root, "canonicalPolicyPayloadSha256");
+            var sourceIdentity = OptionalIdentity(root, "sourceIdentity");
+            var targetIdentity = OptionalIdentity(root, "targetIdentity");
+            var preflightSnapshot = OptionalPreflightSnapshot(root, "preflightSnapshot");
             var serviceHash = RequiredString(root, "serviceProjectionSha256");
             var helperHash = RequiredString(root, "helperProjectionSha256");
             var priorServiceHash = OptionalString(root, "priorServiceProjectionSha256");
@@ -118,7 +122,8 @@ public static class PolicyGenerationJournalV2Codec
             var record = new PolicyGenerationJournalV2Record(
                 kind, purpose, sequence, previousHash, correlationId, effective, highWater, prior, target,
                 referencedKind, referencedSequence, referencedHash, relatedPendingSequence, relatedPendingHash,
-                relatedActiveSequence, relatedActiveHash, payload, serviceHash, helperHash,
+                relatedActiveSequence, relatedActiveHash, payload, sourceIdentity, targetIdentity, preflightSnapshot,
+                serviceHash, helperHash,
                 priorServiceHash, priorHelperHash, preflightHash);
             if (format != PolicyGenerationJournalV2Record.CurrentFormatVersion ||
                 !string.Equals(record.CanonicalPolicyPayloadSha256, payloadHash, StringComparison.Ordinal))
@@ -219,6 +224,12 @@ public static class PolicyGenerationJournalV2Codec
             WriteNullableString(writer, "relatedActiveRecordSha256", record.RelatedActiveRecordSha256);
             writer.WriteBase64String("canonicalPolicyPayload", record.CanonicalPolicyPayload.AsSpan());
             writer.WriteString("canonicalPolicyPayloadSha256", record.CanonicalPolicyPayloadSha256);
+            WriteIdentity(writer, "sourceIdentity", record.SourceIdentity);
+            WriteIdentity(writer, "targetIdentity", record.TargetIdentity);
+            if (record.PreflightSnapshot is null)
+                writer.WriteNull("preflightSnapshot");
+            else
+                writer.WriteBase64String("preflightSnapshot", PolicyGenerationJournalV2PreflightCodec.Encode(record.PreflightSnapshot));
             writer.WriteString("serviceProjectionSha256", record.ServiceProjectionSha256);
             writer.WriteString("helperProjectionSha256", record.HelperProjectionSha256);
             WriteNullableString(writer, "priorServiceProjectionSha256", record.PriorServiceProjectionSha256);
@@ -283,6 +294,61 @@ public static class PolicyGenerationJournalV2Codec
         if (value.ValueKind == JsonValueKind.Null)
             return null;
         return value.ValueKind == JsonValueKind.String ? value.GetString() ?? throw InvalidRecord() : throw InvalidRecord();
+    }
+
+    private static InstallerBinaryIdentity? OptionalIdentity(JsonElement root, string name)
+    {
+        var value = root.GetProperty(name);
+        if (value.ValueKind == JsonValueKind.Null)
+            return null;
+        if (value.ValueKind != JsonValueKind.Object)
+            throw InvalidRecord();
+        var properties = value.EnumerateObject().ToArray();
+        if (properties.Length != 3 ||
+            !properties.Select(static property => property.Name).SequenceEqual(
+                ["productCode", "serviceBinarySha256", "helperBinarySha256"], StringComparer.Ordinal))
+            throw InvalidRecord();
+        var productCodeText = RequiredString(value, "productCode");
+        if (!Guid.TryParseExact(productCodeText, "D", out var productCode) ||
+            productCode == Guid.Empty || productCode.ToString("D").ToUpperInvariant() != productCodeText)
+            throw InvalidRecord();
+        var serviceHash = RequiredString(value, "serviceBinarySha256");
+        var helperHash = RequiredString(value, "helperBinarySha256");
+        if (!PolicyGenerationJournalV2PreflightCodec.ValidIdentity(new(productCode, serviceHash, helperHash)))
+            throw InvalidRecord();
+        return new(productCode, serviceHash, helperHash);
+    }
+
+    private static InstallerPreflightSnapshot? OptionalPreflightSnapshot(JsonElement root, string name)
+    {
+        var value = root.GetProperty(name);
+        if (value.ValueKind == JsonValueKind.Null)
+            return null;
+        if (value.ValueKind != JsonValueKind.String)
+            throw InvalidRecord();
+        byte[] bytes;
+        var text = value.GetString() ?? throw InvalidRecord();
+        try { bytes = Convert.FromBase64String(text); }
+        catch (FormatException) { throw InvalidRecord(); }
+        if (Convert.ToBase64String(bytes) != text)
+            throw InvalidRecord();
+        return PolicyGenerationJournalV2PreflightCodec.Decode(bytes);
+    }
+
+    private static void WriteIdentity(Utf8JsonWriter writer, string name, InstallerBinaryIdentity? identity)
+    {
+        if (identity is null)
+        {
+            writer.WriteNull(name);
+            return;
+        }
+        if (!PolicyGenerationJournalV2PreflightCodec.ValidIdentity(identity))
+            throw InvalidRecord();
+        writer.WriteStartObject(name);
+        writer.WriteString("productCode", identity.ProductCode.ToString("D").ToUpperInvariant());
+        writer.WriteString("serviceBinarySha256", identity.ServiceBinarySha256);
+        writer.WriteString("helperBinarySha256", identity.HelperBinarySha256);
+        writer.WriteEndObject();
     }
 
     private static void WriteNullableNumber(Utf8JsonWriter writer, string name, ulong? value)

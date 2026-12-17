@@ -10,6 +10,9 @@ public sealed class PolicyGenerationJournalV2Tests
     private static readonly string ZeroHash = new('0', 64);
     private static readonly byte[] InitialPayload = Encoding.UTF8.GetBytes("{\"mode\":\"Shadow\"}");
     private static readonly byte[] ChangedPayload = Encoding.UTF8.GetBytes("{\"mode\":\"Confirmation\"}");
+    private static readonly InstallerBinaryIdentity SourceIdentity = new(Guid.Parse("11111111-2222-3333-4444-555555555555"), Hash("source-service"), Hash("source-helper"));
+    private static readonly InstallerBinaryIdentity TargetIdentity = new(Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"), Hash("target-service"), Hash("target-helper"));
+    private static readonly InstallerBinaryIdentity UpgradeTargetIdentity = new(Guid.Parse("bbbbbbbb-cccc-dddd-eeee-ffffffffffff"), Hash("upgrade-service"), Hash("upgrade-helper"));
 
     [Fact]
     public void Canonical_v2_prepare_and_active_records_round_trip()
@@ -33,6 +36,238 @@ public sealed class PolicyGenerationJournalV2Tests
             Assert.Equal(record.ServiceProjectionSha256, decoded.ServiceProjectionSha256);
             Assert.Equal(record.HelperProjectionSha256, decoded.HelperProjectionSha256);
         }
+    }
+
+    [Fact]
+    public void Installer_preflight_uses_stable_domain_separated_digest_vector_and_round_trips()
+    {
+        var snapshot = InstallerPreflightSnapshot.Fresh(
+            Guid.Parse("00112233-4455-6677-8899-aabbccddeeff"),
+            PolicyGenerationJournalV2RecordPurpose.FreshInstall, DateTimeOffset.UnixEpoch,
+            null, TargetIdentity, 1, InstallerPriorJournalState.Absent, null, null,
+            null, 0, null, null, InstallerProjectionPairSnapshot.BothAbsent());
+
+        var canonical = PolicyGenerationJournalV2PreflightCodec.Encode(snapshot);
+        Assert.Equal("7034C3041293DBB1FD2E88BD193933D48FA9C79E6B9C9B027892948D120A62A1", Convert.ToHexString(SHA256.HashData(canonical)));
+        var decoded = PolicyGenerationJournalV2PreflightCodec.Decode(canonical);
+        Assert.Equal(canonical, PolicyGenerationJournalV2PreflightCodec.Encode(decoded));
+    }
+
+    [Fact]
+    public void Installer_preflight_digest_changes_when_bound_identity_time_generation_or_projection_changes()
+    {
+        var correlation = Guid.Parse("00112233-4455-6677-8899-aabbccddeeff");
+        var payloadHash = PolicyGenerationJournalV2RecordPayloadSha256(InitialPayload);
+        var projections = ProjectionPair(SourceIdentity, null, payloadHash);
+        var snapshot = InstallerPreflightSnapshot.Fresh(
+            correlation, PolicyGenerationJournalV2RecordPurpose.LegacyMigration, DateTimeOffset.UnixEpoch,
+            SourceIdentity, UpgradeTargetIdentity, 1, InstallerPriorJournalState.Absent, null, null,
+            null, 0, null, null, projections);
+        var digest = PolicyGenerationJournalV2PreflightCodec.ComputeSha256(snapshot);
+
+        Assert.NotEqual(digest, PolicyGenerationJournalV2PreflightCodec.ComputeSha256(snapshot with { CorrelationId = Guid.NewGuid() }));
+        Assert.NotEqual(digest, PolicyGenerationJournalV2PreflightCodec.ComputeSha256(snapshot with { CapturedAtUtc = DateTimeOffset.UnixEpoch.AddTicks(1) }));
+        Assert.NotEqual(digest, PolicyGenerationJournalV2PreflightCodec.ComputeSha256(snapshot with { TargetPolicyGeneration = 2 }));
+        Assert.NotEqual(digest, PolicyGenerationJournalV2PreflightCodec.ComputeSha256(snapshot with { TargetIdentity = TargetIdentity }));
+        Assert.NotEqual(digest, PolicyGenerationJournalV2PreflightCodec.ComputeSha256(snapshot with
+        {
+            Projections = ProjectionPair(SourceIdentity, null, Hash("different-canonical-policy"))
+        }));
+
+        var changedSource = SourceIdentity with { ProductCode = Guid.NewGuid() };
+        Assert.NotEqual(digest, PolicyGenerationJournalV2PreflightCodec.ComputeSha256(snapshot with
+        {
+            SourceIdentity = changedSource,
+            Projections = ProjectionPair(changedSource, null, payloadHash)
+        }));
+
+        var upgradeFrames = FreshInstallSuccess();
+        var upgrade = CreatePendingInstaller(upgradeFrames, PolicyGenerationJournalV2RecordPurpose.Upgrade);
+        var upgradeSnapshot = upgrade.PreflightSnapshot!;
+        var upgradeDigest = PolicyGenerationJournalV2PreflightCodec.ComputeSha256(upgradeSnapshot);
+        Assert.NotEqual(upgradeDigest, PolicyGenerationJournalV2PreflightCodec.ComputeSha256(upgradeSnapshot with
+        {
+            PriorJournalSequence = upgradeSnapshot.PriorJournalSequence + 1,
+            PriorJournalTailSha256 = Hash("different-tail")
+        }));
+        Assert.NotEqual(upgradeDigest, PolicyGenerationJournalV2PreflightCodec.ComputeSha256(upgradeSnapshot with
+        {
+            PriorJournalTailSha256 = Hash("different-tail")
+        }));
+        Assert.NotEqual(upgradeDigest, PolicyGenerationJournalV2PreflightCodec.ComputeSha256(upgradeSnapshot with
+        {
+            PriorPolicyGenerationHighWater = upgradeSnapshot.PriorPolicyGenerationHighWater + 1
+        }));
+        Assert.NotEqual(upgradeDigest, PolicyGenerationJournalV2PreflightCodec.ComputeSha256(upgradeSnapshot with
+        {
+            PriorActiveJournalSequence = upgradeSnapshot.PriorActiveJournalSequence - 1
+        }));
+        Assert.NotEqual(upgradeDigest, PolicyGenerationJournalV2PreflightCodec.ComputeSha256(upgradeSnapshot with
+        {
+            PriorActiveRecordSha256 = Hash("different-active")
+        }));
+
+        var serviceBytes = ProjectionBytes(SourceIdentity, null, payloadHash, service: true);
+        var helperBytes = ProjectionBytes(SourceIdentity, null, payloadHash, service: false);
+        var changedRawService = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(serviceBytes)
+            .Replace("\"configuration\":{", "\"configuration\":{ ", StringComparison.Ordinal));
+        var rawSnapshot = snapshot with
+        {
+            Projections = InstallerPreflightSnapshot.CaptureProjections(changedRawService, helperBytes)
+        };
+        Assert.NotEqual(digest, PolicyGenerationJournalV2PreflightCodec.ComputeSha256(rawSnapshot));
+        Assert.Throws<InvalidDataException>(() => PolicyGenerationJournalV2PreflightCodec.Encode(snapshot with { SchemaVersion = 2 }));
+        Assert.Throws<InvalidDataException>(() => PolicyGenerationJournalV2PreflightCodec.Encode(upgradeSnapshot with
+        {
+            PriorJournalState = InstallerPriorJournalState.VerifiedV1ReadOnly
+        }));
+    }
+
+    [Fact]
+    public void Installer_preflight_classification_and_nullability_combinations_fail_closed()
+    {
+        var emptyFresh = CreatePendingInstaller([], PolicyGenerationJournalV2RecordPurpose.FreshInstall).PreflightSnapshot!;
+        AssertValidPreflight(emptyFresh);
+        Assert.Throws<InvalidDataException>(() => EncodePreflight(emptyFresh with { SourceIdentity = SourceIdentity }));
+        Assert.Throws<InvalidDataException>(() => EncodePreflight(emptyFresh with
+        {
+            Projections = ProjectionPair(TargetIdentity, 1, PolicyGenerationJournalV2RecordPayloadSha256(InitialPayload))
+        }));
+        Assert.Throws<InvalidDataException>(() => EncodePreflight(emptyFresh with
+        {
+            PriorJournalState = InstallerPriorJournalState.VerifiedV1ReadOnly,
+            PriorJournalSequence = 1,
+            PriorJournalTailSha256 = Hash("v1-tail")
+        }));
+
+        var rollbackFrames = new List<byte[]>();
+        var pendingFresh = CreatePendingInstaller(rollbackFrames, PolicyGenerationJournalV2RecordPurpose.FreshInstall);
+        Append(rollbackFrames, pendingFresh);
+        Append(rollbackFrames, CreateRollback(rollbackFrames, pendingFresh, null));
+        var reinstalledFresh = CreatePendingInstaller(rollbackFrames, PolicyGenerationJournalV2RecordPurpose.FreshInstall).PreflightSnapshot!;
+        AssertValidPreflight(reinstalledFresh);
+        Assert.Throws<InvalidDataException>(() => EncodePreflight(reinstalledFresh with { PriorEffectivePolicyGeneration = 1 }));
+
+        var legacy = CreatePendingInstaller([], PolicyGenerationJournalV2RecordPurpose.LegacyMigration).PreflightSnapshot!;
+        AssertValidPreflight(legacy);
+        Assert.Throws<InvalidDataException>(() => EncodePreflight(legacy with { SourceIdentity = null }));
+        Assert.Throws<InvalidDataException>(() => EncodePreflight(legacy with { Projections = InstallerProjectionPairSnapshot.BothAbsent() }));
+        Assert.Throws<InvalidDataException>(() => EncodePreflight(legacy with
+        {
+            PriorJournalState = InstallerPriorJournalState.VerifiedV2,
+            PriorJournalSequence = 1,
+            PriorJournalTailSha256 = Hash("v2-tail"),
+            PriorPolicyGenerationHighWater = 1
+        }));
+
+        var upgradeFrames = FreshInstallSuccess();
+        var upgrade = CreatePendingInstaller(upgradeFrames, PolicyGenerationJournalV2RecordPurpose.Upgrade).PreflightSnapshot!;
+        AssertValidPreflight(upgrade);
+        Assert.Throws<InvalidDataException>(() => EncodePreflight(upgrade with { SourceIdentity = null }));
+        Assert.Throws<InvalidDataException>(() => EncodePreflight(upgrade with
+        {
+            PriorJournalState = InstallerPriorJournalState.Absent,
+            PriorJournalSequence = null,
+            PriorJournalTailSha256 = null,
+            PriorEffectivePolicyGeneration = null,
+            PriorPolicyGenerationHighWater = 0,
+            PriorActiveJournalSequence = null,
+            PriorActiveRecordSha256 = null
+        }));
+        Assert.Throws<InvalidDataException>(() => EncodePreflight(upgrade with { Projections = InstallerProjectionPairSnapshot.BothAbsent() }));
+    }
+
+    [Fact]
+    public void Legacy_projection_pair_is_parsed_from_exact_bytes_and_requires_matching_typed_identity_and_policy()
+    {
+        var serviceBytes = ProjectionBytes(SourceIdentity, null, PolicyGenerationJournalV2RecordPayloadSha256(InitialPayload), service: true);
+        var helperBytes = ProjectionBytes(SourceIdentity, null, PolicyGenerationJournalV2RecordPayloadSha256(InitialPayload), service: false);
+
+        var pair = InstallerPreflightSnapshot.CaptureProjections(serviceBytes, helperBytes);
+
+        Assert.Equal(SourceIdentity, pair.Service!.SourceIdentity);
+        Assert.Equal(Convert.ToHexString(SHA256.HashData(serviceBytes)), pair.Service.RawFileSha256);
+        Assert.Equal(Convert.ToHexString(SHA256.HashData(helperBytes)), pair.Helper!.RawFileSha256);
+        Assert.Equal(PolicyGenerationJournalV2RecordPayloadSha256(InitialPayload), pair.Service.CanonicalPolicyPayloadSha256);
+
+        var inconsistent = ProjectionBytes(SourceIdentity with { ProductCode = Guid.NewGuid() }, null,
+            PolicyGenerationJournalV2RecordPayloadSha256(InitialPayload), service: false);
+        Assert.Throws<InvalidDataException>(() => InstallerPreflightSnapshot.CaptureProjections(serviceBytes, inconsistent));
+        var binaryMismatch = Encoding.UTF8.GetString(helperBytes).Replace(
+            SourceIdentity.HelperBinarySha256, Hash("other-helper"), StringComparison.Ordinal);
+        Assert.Throws<InvalidDataException>(() => InstallerPreflightSnapshot.CaptureProjections(serviceBytes, Encoding.UTF8.GetBytes(binaryMismatch)));
+        var payloadMismatch = Encoding.UTF8.GetString(helperBytes).Replace(
+            PolicyGenerationJournalV2RecordPayloadSha256(InitialPayload), Hash("other-payload"), StringComparison.Ordinal);
+        Assert.Throws<InvalidDataException>(() => InstallerPreflightSnapshot.CaptureProjections(serviceBytes, Encoding.UTF8.GetBytes(payloadMismatch)));
+        var generationMismatch = Encoding.UTF8.GetString(helperBytes).Replace("\"policyGeneration\":null", "\"policyGeneration\":1", StringComparison.Ordinal);
+        Assert.Throws<InvalidDataException>(() => InstallerPreflightSnapshot.CaptureProjections(serviceBytes, Encoding.UTF8.GetBytes(generationMismatch)));
+        var unsupportedSchema = Encoding.UTF8.GetString(serviceBytes).Replace("\"schemaVersion\":1", "\"schemaVersion\":2", StringComparison.Ordinal);
+        Assert.Throws<InvalidDataException>(() => InstallerPreflightSnapshot.CaptureProjections(Encoding.UTF8.GetBytes(unsupportedSchema), helperBytes));
+        Assert.Throws<InvalidDataException>(() => InstallerPreflightSnapshot.CaptureProjections(serviceBytes, Encoding.UTF8.GetBytes("{}")));
+        Assert.Throws<InvalidDataException>(() => InstallerPreflightSnapshot.CaptureProjections(serviceBytes, Array.Empty<byte>()));
+    }
+
+    [Theory]
+    [InlineData("source_identity")]
+    [InlineData("target_identity")]
+    [InlineData("preflight_digest")]
+    [InlineData("purpose")]
+    public void Pending_installer_rejects_snapshot_identity_purpose_and_digest_mismatch(string mismatch)
+    {
+        var frames = new List<byte[]>();
+        var pending = CreatePendingInstaller(frames, PolicyGenerationJournalV2RecordPurpose.FreshInstall);
+        var changed = mismatch switch
+        {
+            "source_identity" => Rebuild(pending, sourceIdentity: SourceIdentity),
+            "target_identity" => Rebuild(pending, targetIdentity: UpgradeTargetIdentity),
+            "preflight_digest" => Rebuild(pending, preflight: Hash("bad-digest")),
+            "purpose" => Rebuild(pending, purpose: PolicyGenerationJournalV2RecordPurpose.Upgrade),
+            _ => throw new ArgumentOutOfRangeException(nameof(mismatch))
+        };
+
+        Assert.Throws<InvalidDataException>(() => PolicyGenerationJournalV2Codec.DecodeChain([Encode(changed)]));
+    }
+
+    [Fact]
+    public void Fresh_reinstall_after_verified_fresh_rollback_allocates_above_retained_high_water()
+    {
+        var frames = new List<byte[]>();
+        var pending = CreatePendingInstaller(frames, PolicyGenerationJournalV2RecordPurpose.FreshInstall);
+        Append(frames, pending);
+        Append(frames, CreateRollback(frames, pending, null));
+        var prior = PolicyGenerationJournalV2Codec.DecodeChain(frames);
+
+        var reinstall = CreatePendingInstaller(frames, PolicyGenerationJournalV2RecordPurpose.FreshInstall);
+
+        Assert.Equal(2UL, reinstall.TargetPolicyGeneration);
+        Assert.Equal(InstallerPriorJournalState.VerifiedV2, reinstall.PreflightSnapshot!.PriorJournalState);
+        Assert.Equal(1UL, reinstall.PreflightSnapshot.PriorPolicyGenerationHighWater);
+        Append(frames, reinstall);
+        var chain = PolicyGenerationJournalV2Codec.DecodeChain(frames);
+        Assert.True(chain.RecoveryRequired);
+        Assert.Null(chain.EffectivePolicyGeneration);
+        Assert.Equal(prior.PolicyGenerationHighWater + 1, chain.PolicyGenerationHighWater);
+        Assert.Null(chain.ActivePolicy);
+    }
+
+    [Theory]
+    [InlineData("commit")]
+    [InlineData("rollback")]
+    public void Installer_terminal_record_must_preserve_pending_identity_pair(string terminalKind)
+    {
+        var frames = new List<byte[]>();
+        var pending = CreatePendingInstaller(frames, PolicyGenerationJournalV2RecordPurpose.FreshInstall);
+        Append(frames, pending);
+
+        PolicyGenerationJournalV2Record terminal = terminalKind switch
+        {
+            "commit" => Rebuild(CreateInstallerActive(frames, pending), targetIdentity: UpgradeTargetIdentity),
+            "rollback" => Rebuild(CreateRollback(frames, pending, null), targetIdentity: UpgradeTargetIdentity),
+            _ => throw new ArgumentOutOfRangeException(nameof(terminalKind))
+        };
+        Append(frames, terminal);
+
+        Assert.Throws<InvalidDataException>(() => PolicyGenerationJournalV2Codec.DecodeChain(frames));
     }
 
     [Fact]
@@ -167,6 +402,11 @@ public sealed class PolicyGenerationJournalV2Tests
         Assert.Equal(original.ServiceProjectionSha256, chain.ActivePolicy!.ServiceProjectionSha256);
         Assert.Equal(original.HelperProjectionSha256, chain.ActivePolicy.HelperProjectionSha256);
         Assert.False(chain.RecoveryRequired);
+
+        var mismatchedFrames = FreshInstallSuccess();
+        var mismatchedPending = CreatePendingInstaller(mismatchedFrames, PolicyGenerationJournalV2RecordPurpose.Upgrade);
+        Append(mismatchedFrames, Rebuild(mismatchedPending, service: Hash("changed-service-projection")));
+        Assert.Throws<InvalidDataException>(() => PolicyGenerationJournalV2Codec.DecodeChain(mismatchedFrames));
     }
 
     [Theory]
@@ -271,13 +511,48 @@ public sealed class PolicyGenerationJournalV2Tests
         Append(frames, rollback);
         var chain = PolicyGenerationJournalV2Codec.DecodeChain(frames);
         var countBeforeRetry = chain.Records.Count;
+        var retry = CreateRollback(frames, pending, null);
 
-        Assert.True(PolicyGenerationJournalV2Validator.IsIdempotentRollback(chain, rollback));
+        Assert.Equal(chain.JournalSequence + 1, retry.JournalSequence);
+        Assert.Equal(chain.FinalRecordSha256, retry.PreviousRecordSha256);
+        Assert.True(PolicyGenerationJournalV2Validator.IsIdempotentRollback(chain, retry));
         Assert.False(PolicyGenerationJournalV2Validator.IsIdempotentRollback(
-            chain, Rebuild(rollback, correlationId: Guid.NewGuid())));
+            chain, Rebuild(retry, correlationId: Guid.NewGuid())));
+        Assert.False(PolicyGenerationJournalV2Validator.IsIdempotentRollback(
+            chain, Rebuild(retry, preflight: Hash("other-preflight"))));
+        Assert.False(PolicyGenerationJournalV2Validator.IsIdempotentRollback(
+            chain, Rebuild(retry, relatedPendingHash: Hash("other-pending"))));
+        Assert.False(PolicyGenerationJournalV2Validator.IsIdempotentRollback(
+            chain, Rebuild(retry, prior: 2)));
+        Assert.False(PolicyGenerationJournalV2Validator.IsIdempotentRollback(
+            chain, Rebuild(retry, effective: 1)));
+        Assert.False(PolicyGenerationJournalV2Validator.IsIdempotentRollback(
+            chain, Rebuild(retry, highWater: 2)));
+        Assert.False(PolicyGenerationJournalV2Validator.IsIdempotentRollback(
+            chain, Rebuild(retry, purpose: PolicyGenerationJournalV2RecordPurpose.LegacyMigrationRollback)));
+        Assert.False(PolicyGenerationJournalV2Validator.IsIdempotentRollback(
+            chain, Rebuild(retry, sourceIdentity: SourceIdentity)));
+        Assert.False(PolicyGenerationJournalV2Validator.IsIdempotentRollback(
+            chain, Rebuild(retry, targetIdentity: UpgradeTargetIdentity)));
+        Assert.False(PolicyGenerationJournalV2Validator.IsIdempotentRollback(
+            chain, Rebuild(retry, sequence: chain.JournalSequence)));
+        Assert.False(PolicyGenerationJournalV2Validator.IsIdempotentRollback(
+            chain, Rebuild(retry, previousHash: ZeroHash)));
+        Assert.False(PolicyGenerationJournalV2Validator.IsIdempotentRollback(
+            chain, Rebuild(retry, payload: ChangedPayload)));
+        Assert.False(PolicyGenerationJournalV2Validator.IsIdempotentRollback(
+            chain, Rebuild(retry, service: Hash("other-service"))));
+        Assert.False(PolicyGenerationJournalV2Validator.IsIdempotentRollback(
+            chain, Rebuild(retry, helper: Hash("other-helper"))));
+        Assert.False(PolicyGenerationJournalV2Validator.IsIdempotentRollback(
+            chain, Rebuild(retry, priorHelper: Hash("other-prior-helper"))));
         Assert.Equal(countBeforeRetry, chain.Records.Count);
+        Assert.Null(chain.EffectivePolicyGeneration);
+        Assert.Equal(1UL, chain.PolicyGenerationHighWater);
+        Assert.Null(chain.ActivePolicy);
 
         var duplicateRollback = CreateRollback(frames, pending, null);
+        Assert.True(PolicyGenerationJournalV2Validator.IsIdempotentRollback(chain, duplicateRollback));
         Assert.Throws<InvalidDataException>(() => PolicyGenerationJournalV2Codec.DecodeChain([.. frames, Encode(duplicateRollback)]));
 
         var nextPending = CreatePendingInstaller(frames, PolicyGenerationJournalV2RecordPurpose.FreshInstall);
@@ -287,6 +562,33 @@ public sealed class PolicyGenerationJournalV2Tests
         var nextAttempt = PolicyGenerationJournalV2Codec.DecodeChain(frames);
         Assert.Equal(2UL, nextAttempt.PolicyGenerationHighWater);
         Assert.Null(nextAttempt.ActivePolicy);
+    }
+
+    [Fact]
+    public void Upgrade_rollback_retry_matches_active_reference_but_rejects_conflicting_active_reference()
+    {
+        var frames = FreshInstallSuccess();
+        var pending = CreatePendingInstaller(frames, PolicyGenerationJournalV2RecordPurpose.Upgrade);
+        Append(frames, pending);
+        var active = CreateInstallerActive(frames, pending);
+        Append(frames, active);
+        var rollback = CreateRollback(frames, pending, active);
+        Append(frames, rollback);
+        var chain = PolicyGenerationJournalV2Codec.DecodeChain(frames);
+        var retry = CreateRollback(frames, pending, active);
+
+        Assert.True(PolicyGenerationJournalV2Validator.IsIdempotentRollback(chain, retry));
+        Assert.False(PolicyGenerationJournalV2Validator.IsIdempotentRollback(
+            chain, Rebuild(retry, relatedActiveHash: Hash("other-active"))));
+        Assert.False(PolicyGenerationJournalV2Validator.IsIdempotentRollback(
+            chain, Rebuild(retry, relatedActiveSequence: active.JournalSequence + 1)));
+        Assert.False(PolicyGenerationJournalV2Validator.IsIdempotentRollback(
+            chain, Rebuild(retry, relatedPendingSequence: pending.JournalSequence + 1)));
+        Assert.False(PolicyGenerationJournalV2Validator.IsIdempotentRollback(
+            chain, Rebuild(retry, priorService: Hash("other-prior-service"))));
+        Assert.Equal(1UL, chain.EffectivePolicyGeneration);
+        Assert.Equal(1UL, chain.ActivePolicy!.PolicyGeneration);
+        Assert.Equal(5, chain.Records.Count);
     }
 
     [Fact]
@@ -329,6 +631,31 @@ public sealed class PolicyGenerationJournalV2Tests
         Append(frames, CreateInstallerActive(frames, pending));
         return frames;
     }
+
+    private static InstallerProjectionPairSnapshot ProjectionPair(
+        InstallerBinaryIdentity identity,
+        ulong? generation,
+        string payloadHash) => InstallerPreflightSnapshot.CaptureProjections(
+        ProjectionBytes(identity, generation, payloadHash, service: true),
+        ProjectionBytes(identity, generation, payloadHash, service: false));
+
+    private static byte[] ProjectionBytes(
+        InstallerBinaryIdentity identity,
+        ulong? generation,
+        string payloadHash,
+        bool service)
+    {
+        var productCode = identity.ProductCode.ToString("D").ToUpperInvariant();
+        var generationJson = generation is null ? "null" : generation.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var configuration = service
+            ? "{\"mode\":\"Shadow\",\"readOnly\":true,\"killSwitch\":false,\"collectionIntervalSeconds\":60,\"heartbeatIntervalSeconds\":60,\"requestTimeoutSeconds\":10,\"enablePushover\":false,\"enableHeartbeat\":false}"
+            : "{\"readOnly\":true,\"shadow\":true,\"killSwitch\":false,\"executionTimeoutSeconds\":15,\"services\":[],\"processes\":[],\"approverSids\":[]}";
+        var json = $"{{\"schemaVersion\":1,\"sourceProductCode\":\"{productCode}\",\"serviceBinarySha256\":\"{identity.ServiceBinarySha256}\",\"helperBinarySha256\":\"{identity.HelperBinarySha256}\",\"policyGeneration\":{generationJson},\"canonicalPolicyPayloadSha256\":\"{payloadHash}\",\"configuration\":{configuration}}}";
+        return Encoding.UTF8.GetBytes(json);
+    }
+
+    private static string PolicyGenerationJournalV2RecordPayloadSha256(byte[] payload) =>
+        Convert.ToHexString(SHA256.HashData(payload));
 
     private static (PolicyGenerationJournalV2Record Prepare, PolicyGenerationJournalV2Record Active) AddOrdinaryPair(
         List<byte[]> frames,
@@ -395,16 +722,40 @@ public sealed class PolicyGenerationJournalV2Tests
         var prior = isUpgrade ? state.EffectivePolicyGeneration : null;
         var effective = state.EffectivePolicyGeneration;
         var payload = isUpgrade ? state.ActivePolicy!.CanonicalPolicyPayload.ToArray() : InitialPayload;
-        var service = isUpgrade ? state.ActivePolicy!.ServiceProjectionSha256 : Hash("service-new");
-        var helper = isUpgrade ? state.ActivePolicy!.HelperProjectionSha256 : Hash("helper-new");
+        var payloadHash = PolicyGenerationJournalV2RecordPayloadSha256(payload);
+        var sourceIdentity = purpose == PolicyGenerationJournalV2RecordPurpose.FreshInstall
+            ? null
+            : isUpgrade ? state.ActivePolicy!.InstalledIdentity ?? SourceIdentity : SourceIdentity;
+        var targetIdentity = purpose == PolicyGenerationJournalV2RecordPurpose.FreshInstall ? TargetIdentity : UpgradeTargetIdentity;
+        var projectionGeneration = isUpgrade ? state.EffectivePolicyGeneration : target;
+        var service = isUpgrade
+            ? state.ActivePolicy!.ServiceProjectionSha256
+            : Convert.ToHexString(SHA256.HashData(ProjectionBytes(targetIdentity, projectionGeneration, payloadHash, service: true)));
+        var helper = isUpgrade
+            ? state.ActivePolicy!.HelperProjectionSha256
+            : Convert.ToHexString(SHA256.HashData(ProjectionBytes(targetIdentity, projectionGeneration, payloadHash, service: false)));
+        InstallerProjectionPairSnapshot projections = purpose switch
+        {
+            PolicyGenerationJournalV2RecordPurpose.FreshInstall => InstallerProjectionPairSnapshot.BothAbsent(),
+            PolicyGenerationJournalV2RecordPurpose.Upgrade => ProjectionPair(sourceIdentity!, prior,
+                state.ActivePolicy!.CanonicalPolicyPayloadSha256),
+            _ => ProjectionPair(SourceIdentity, null, payloadHash)
+        };
+        var snapshot = InstallerPreflightSnapshot.Fresh(
+            correlationId, purpose, DateTimeOffset.UnixEpoch, sourceIdentity, targetIdentity, target,
+            state.JournalSequence == 0 ? InstallerPriorJournalState.Absent : InstallerPriorJournalState.VerifiedV2,
+            state.JournalSequence == 0 ? null : state.JournalSequence, state.FinalRecordSha256,
+            state.EffectivePolicyGeneration, state.PolicyGenerationHighWater,
+            state.ActivePolicy?.JournalSequence, state.ActivePolicy?.RecordSha256, projections);
+        var preflight = PolicyGenerationJournalV2PreflightCodec.ComputeSha256(snapshot);
         return NewRecord(
             PolicyGenerationJournalV2RecordKind.PendingInstaller, purpose,
             NextSequence(frames), LastHash(frames), correlationId, effective: effective,
             highWater: target ?? state.PolicyGenerationHighWater, prior: prior, target: target,
             payload: payload, service: service, helper: helper,
-            priorService: isUpgrade ? state.ActivePolicy!.ServiceProjectionSha256 : isLegacy ? Hash("legacy-service") : null,
-            priorHelper: isUpgrade ? state.ActivePolicy!.HelperProjectionSha256 : isLegacy ? Hash("legacy-helper") : null,
-            preflight: Hash("preflight-" + correlationId.ToString("N")));
+            priorService: isUpgrade ? state.ActivePolicy!.ServiceProjectionSha256 : isLegacy ? projections.Service!.RawFileSha256 : null,
+            priorHelper: isUpgrade ? state.ActivePolicy!.HelperProjectionSha256 : isLegacy ? projections.Helper!.RawFileSha256 : null,
+            preflight: preflight, sourceIdentity: sourceIdentity, targetIdentity: targetIdentity, preflightSnapshot: snapshot);
     }
 
     private static PolicyGenerationJournalV2Record CreateInstallerActive(
@@ -423,7 +774,8 @@ public sealed class PolicyGenerationJournalV2Tests
             refSequence: pending.JournalSequence, refHash: FrameHash(Encode(pending)),
             payload: pending.CanonicalPolicyPayload.ToArray(), service: pending.ServiceProjectionSha256,
             helper: pending.HelperProjectionSha256, priorService: pending.PriorServiceProjectionSha256,
-            priorHelper: pending.PriorHelperProjectionSha256, preflight: pending.PreflightSha256);
+            priorHelper: pending.PriorHelperProjectionSha256, preflight: pending.PreflightSha256,
+            sourceIdentity: pending.SourceIdentity, targetIdentity: pending.TargetIdentity);
     }
 
     private static PolicyGenerationJournalV2Record CreateRollback(
@@ -450,7 +802,8 @@ public sealed class PolicyGenerationJournalV2Tests
             relatedActiveSequence: active?.JournalSequence, relatedActiveHash: active is null ? null : FrameHash(Encode(active)),
             payload: pending.CanonicalPolicyPayload.ToArray(), service: pending.ServiceProjectionSha256,
             helper: pending.HelperProjectionSha256, priorService: pending.PriorServiceProjectionSha256,
-            priorHelper: pending.PriorHelperProjectionSha256, preflight: pending.PreflightSha256);
+            priorHelper: pending.PriorHelperProjectionSha256, preflight: pending.PreflightSha256,
+            sourceIdentity: pending.SourceIdentity, targetIdentity: pending.TargetIdentity);
     }
 
     private static PolicyGenerationJournalV2Record NewRecord(
@@ -475,25 +828,48 @@ public sealed class PolicyGenerationJournalV2Tests
         string? helper = null,
         string? priorService = null,
         string? priorHelper = null,
-        string? preflight = null) =>
+        string? preflight = null,
+        InstallerBinaryIdentity? sourceIdentity = null,
+        InstallerBinaryIdentity? targetIdentity = null,
+        InstallerPreflightSnapshot? preflightSnapshot = null) =>
         new(kind, purpose, sequence, previousHash, correlationId, effective, highWater, prior, target,
             refKind, refSequence, refHash, relatedPendingSequence, relatedPendingHash,
-            relatedActiveSequence, relatedActiveHash, payload ?? InitialPayload,
+            relatedActiveSequence, relatedActiveHash, payload ?? InitialPayload, sourceIdentity, targetIdentity, preflightSnapshot,
             service ?? Hash("service"), helper ?? Hash("helper"), priorService, priorHelper, preflight);
 
     private static PolicyGenerationJournalV2Record Rebuild(
         PolicyGenerationJournalV2Record record,
         ulong? sequence = null,
         string? previousHash = null,
-        Guid? correlationId = null) =>
-        NewRecord(record.RecordKind, record.RecordPurpose, sequence ?? record.JournalSequence,
-            previousHash ?? record.PreviousRecordSha256, correlationId ?? record.CorrelationId, record.EffectivePolicyGeneration,
-            record.PolicyGenerationHighWater, record.PriorPolicyGeneration, record.TargetPolicyGeneration,
+        Guid? correlationId = null,
+        ulong? prior = null,
+        ulong? effective = null,
+        ulong? highWater = null,
+        ulong? target = null,
+        ulong? relatedPendingSequence = null,
+        string? relatedPendingHash = null,
+        ulong? relatedActiveSequence = null,
+        string? relatedActiveHash = null,
+        string? preflight = null,
+        string? priorService = null,
+        string? priorHelper = null,
+        InstallerBinaryIdentity? sourceIdentity = null,
+        InstallerBinaryIdentity? targetIdentity = null,
+        InstallerPreflightSnapshot? preflightSnapshot = null,
+        PolicyGenerationJournalV2RecordPurpose? purpose = null,
+        byte[]? payload = null,
+        string? service = null,
+        string? helper = null) =>
+        NewRecord(record.RecordKind, purpose ?? record.RecordPurpose, sequence ?? record.JournalSequence,
+            previousHash ?? record.PreviousRecordSha256, correlationId ?? record.CorrelationId, effective ?? record.EffectivePolicyGeneration,
+            highWater ?? record.PolicyGenerationHighWater, prior ?? record.PriorPolicyGeneration, target ?? record.TargetPolicyGeneration,
             record.ReferencedRecordKind, record.ReferencedJournalSequence, record.ReferencedRecordSha256,
-            record.RelatedPendingJournalSequence, record.RelatedPendingRecordSha256,
-            record.RelatedActiveJournalSequence, record.RelatedActiveRecordSha256,
-            record.CanonicalPolicyPayload.ToArray(), record.ServiceProjectionSha256, record.HelperProjectionSha256,
-            record.PriorServiceProjectionSha256, record.PriorHelperProjectionSha256, record.PreflightSha256);
+            relatedPendingSequence ?? record.RelatedPendingJournalSequence, relatedPendingHash ?? record.RelatedPendingRecordSha256,
+            relatedActiveSequence ?? record.RelatedActiveJournalSequence, relatedActiveHash ?? record.RelatedActiveRecordSha256,
+            payload ?? record.CanonicalPolicyPayload.ToArray(), service ?? record.ServiceProjectionSha256, helper ?? record.HelperProjectionSha256,
+            priorService ?? record.PriorServiceProjectionSha256, priorHelper ?? record.PriorHelperProjectionSha256,
+            preflight ?? record.PreflightSha256, sourceIdentity ?? record.SourceIdentity,
+            targetIdentity ?? record.TargetIdentity, preflightSnapshot ?? record.PreflightSnapshot);
 
     private static void Append(List<byte[]> frames, PolicyGenerationJournalV2Record record) => frames.Add(Encode(record));
 
@@ -506,4 +882,10 @@ public sealed class PolicyGenerationJournalV2Tests
     private static string FrameHash(byte[] frame) => Convert.ToHexString(SHA256.HashData(frame));
 
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+
+    private static void AssertValidPreflight(InstallerPreflightSnapshot snapshot) =>
+        Assert.False(string.IsNullOrWhiteSpace(PolicyGenerationJournalV2PreflightCodec.ComputeSha256(snapshot)));
+
+    private static byte[] EncodePreflight(InstallerPreflightSnapshot snapshot) =>
+        PolicyGenerationJournalV2PreflightCodec.Encode(snapshot);
 }
