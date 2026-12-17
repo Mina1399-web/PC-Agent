@@ -610,14 +610,15 @@ public sealed class DashboardInteractionTests
 
     private static Task WithWindow(Action<MainWindow, FakeView> check,
         Func<WindowsArea, WindowsInventory>? readWindowsInventory = null,
-        Action<string>? launchExternalUri = null) => StaTest.RunAsync(() =>
+        Action<string>? launchExternalUri = null,
+        Func<DateTimeOffset>? utcNow = null) => StaTest.RunAsync(() =>
     {
         MainWindow? window = null;
         try
         {
             var view = new FakeView();
             window = new MainWindow(new DashboardController(view.Send), TestLocalization.Czech(), null,
-                readWindowsInventory ?? WindowsAdministration.Read, launchExternalUri: launchExternalUri);
+                readWindowsInventory ?? WindowsAdministration.Read, launchExternalUri: launchExternalUri, utcNow: utcNow);
             window.Show();
             PumpUntil(() => ((TextBlock)window.FindName("CpuText")).Text.Contains("42"));
             check(window, view);
@@ -1125,6 +1126,135 @@ public sealed class DashboardInteractionTests
         PumpUntil(() => status.Text.Contains(window.Localization.Text("InvestigationNoMatchesStale"), StringComparison.Ordinal));
         Assert.DoesNotContain(window.Localization.Text("InvestigationNoMatchesComplete"), status.Text);
     });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task Saved_investigation_ages_to_stale_without_another_request(bool refreshDashboard)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return WithWindow((window, view) =>
+        {
+            PumpUntil(() => ((Button)window.FindName("RefreshButton")).IsEnabled);
+            var tabs = Assert.IsType<TabControl>(window.FindName("DashboardTabs"));
+            tabs.SelectedItem = window.FindName("WindowsAdministrationTab");
+            var button = Assert.IsType<Button>(window.FindName("InvestigateButton"));
+            var status = Assert.IsType<TextBlock>(window.FindName("WindowsInvestigationStatus"));
+
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Single(view.InvestigationRequests);
+            view.InvestigationRequests[0].SetResult(AdminProtocol.Reply(true, "investigate", new ViewInvestigation(
+                now, [], [], "stored_metadata_only")
+            {
+                EventData = new("Windows Event Log", now, "available", null)
+            }));
+            var completeTemplate = window.Localization.Text("InvestigationNoMatchesComplete", "\u0001");
+            var completePrefix = completeTemplate[..completeTemplate.IndexOf('\u0001')];
+            PumpUntil(() => status.Text.StartsWith(completePrefix, StringComparison.Ordinal));
+
+            now = now.AddMinutes(20);
+            if (refreshDashboard)
+            {
+                Refresh(window);
+                PumpUntil(() => ((Button)window.FindName("RefreshButton")).IsEnabled);
+            }
+            else
+            {
+                tabs.SelectedIndex = 0;
+                tabs.SelectedItem = window.FindName("WindowsAdministrationTab");
+                Drain();
+            }
+
+            Assert.Contains(window.Localization.Text("InvestigationNoMatchesStale"), status.Text);
+            Assert.Single(view.InvestigationRequests);
+        }, readWindowsInventory: _ => new WindowsInventory([]), utcNow: () => now);
+    }
+
+    [Fact]
+    public Task Future_saved_investigation_sample_stays_unknown_after_clock_catches_up()
+    {
+        var now = DateTimeOffset.UtcNow;
+        return WithWindow((window, view) =>
+        {
+            PumpUntil(() => ((Button)window.FindName("RefreshButton")).IsEnabled);
+            ((TabControl)window.FindName("DashboardTabs")).SelectedItem = window.FindName("WindowsAdministrationTab");
+            var button = Assert.IsType<Button>(window.FindName("InvestigateButton"));
+            var status = Assert.IsType<TextBlock>(window.FindName("WindowsInvestigationStatus"));
+            var futureSample = now.AddMinutes(1);
+
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            view.InvestigationRequests[0].SetResult(AdminProtocol.Reply(true, "investigate", new ViewInvestigation(
+                now, [], [], "stored_metadata_only")
+            {
+                EventData = new("Windows Event Log", futureSample, "available", null)
+            }));
+            PumpUntil(() => status.Text.Contains(window.Localization.Text("InvestigationNoMatchesUnknown"), StringComparison.Ordinal));
+
+            now = futureSample.AddMinutes(1);
+            Refresh(window);
+            PumpUntil(() => ((Button)window.FindName("RefreshButton")).IsEnabled);
+            Assert.Contains(window.Localization.Text("InvestigationNoMatchesUnknown"), status.Text);
+            Assert.DoesNotContain(window.Localization.Text("InvestigationNoMatchesComplete"), status.Text);
+            Assert.DoesNotContain(window.Localization.Text("InvestigationNoMatchesStale"), status.Text);
+            Assert.Single(view.InvestigationRequests);
+        }, readWindowsInventory: _ => new WindowsInventory([]), utcNow: () => now);
+    }
+
+    [Fact]
+    public Task Saved_investigation_status_relocalizes_without_another_request()
+    {
+        var now = DateTimeOffset.UtcNow;
+        return WithWindow((window, view) =>
+        {
+            ((TabControl)window.FindName("DashboardTabs")).SelectedItem = window.FindName("WindowsAdministrationTab");
+            var button = Assert.IsType<Button>(window.FindName("InvestigateButton"));
+            var status = Assert.IsType<TextBlock>(window.FindName("WindowsInvestigationStatus"));
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            view.InvestigationRequests[0].SetResult(AdminProtocol.Reply(true, "investigate", new ViewInvestigation(
+                now, [], [], "stored_metadata_only")
+            {
+                EventData = new("Windows Event Log", now, "available", null)
+            }));
+            var czechTemplate = window.Localization.Text("InvestigationNoMatchesComplete", "\u0001");
+            PumpUntil(() => status.Text.StartsWith(czechTemplate[..czechTemplate.IndexOf('\u0001')], StringComparison.Ordinal));
+
+            window.Localization.SelectLanguage("en");
+            var englishTemplate = window.Localization.Text("InvestigationNoMatchesComplete", "\u0001");
+            PumpUntil(() => status.Text.StartsWith(englishTemplate[..englishTemplate.IndexOf('\u0001')], StringComparison.Ordinal));
+            Assert.Single(view.InvestigationRequests);
+        }, readWindowsInventory: _ => new WindowsInventory([]), utcNow: () => now);
+    }
+
+    [Fact]
+    public Task Future_system_sample_remains_unknown_in_lifecycle_detail_after_clock_catches_up()
+    {
+        var now = DateTimeOffset.UtcNow;
+        return WithWindow((window, view) =>
+        {
+            PumpUntil(() => ((Button)window.FindName("RefreshButton")).IsEnabled);
+            ((TabControl)window.FindName("DashboardTabs")).SelectedItem = window.FindName("WindowsAdministrationTab");
+            var button = Assert.IsType<Button>(window.FindName("InvestigateButton"));
+            var details = Assert.IsType<TextBlock>(window.FindName("WindowsInvestigationDetails"));
+            var futureSystemSample = now.AddMinutes(1);
+
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            view.InvestigationRequests[0].SetResult(AdminProtocol.Reply(true, "investigate", new ViewInvestigation(
+                now, [], [], "stored_metadata_only")
+            {
+                EventData = new("Windows Event Log", now, "available", null),
+                SystemData = new("System", futureSystemSample, "available", null)
+            }));
+            var unknownLifecycle = window.Localization.Text("InvestigationLastLifecycleEvent",
+                window.Localization.Text("InvestigationLifecycleUnavailable", window.Localization.Text("DataTrustUnknown")));
+            PumpUntil(() => details.Text.Contains(unknownLifecycle, StringComparison.Ordinal));
+
+            now = futureSystemSample.AddMinutes(1);
+            Refresh(window);
+            PumpUntil(() => ((Button)window.FindName("RefreshButton")).IsEnabled);
+            Assert.Contains(unknownLifecycle, details.Text);
+            Assert.Single(view.InvestigationRequests);
+        }, readWindowsInventory: _ => new WindowsInventory([]), utcNow: () => now);
+    }
 
     [Fact]
     public Task Saved_investigation_transport_failure_remains_visible_without_a_result_dialog() => WithWindow((window, view) =>
