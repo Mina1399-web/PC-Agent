@@ -388,11 +388,91 @@ public sealed class SituationSubsystemViewTests
         });
 
     [Fact]
+    public Task Network_rates_use_completion_time_for_delayed_responses_and_still_reject_future_samples() =>
+        StaTest.RunAsync(async () =>
+        {
+            var loc = TestLocalization.CzechStandard();
+            var view = new SituationSubsystemView();
+            var completionTime = Now;
+            view.NetworkRateClock = () => completionTime;
+            var pending = new TaskCompletionSource<ViewNetworkDiagnostics?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            view.LoadNetworkDiagnosticsAsync = _ => pending.Task;
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                view.Render(Snapshot(), loc, Now);
+                window.Show();
+                Choices(view, "SubsystemList")[4].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Contains(loc.Text("OrbitNetworkRateUnavailable"), Text(view, "NetworkRateStateText"));
+
+                completionTime = Now.AddSeconds(3);
+                pending.SetResult(new ViewNetworkDiagnostics(Available with { Source = "network" }, [], false, [])
+                {
+                    RateState = new("NetworkInterface.GetIPStatistics", Now.AddSeconds(2), "available", null),
+                    RateIdentityScope = "managed_windows_adapter_guid_and_ipv4_index",
+                    Rates = [new("Wi-Fi", "Up", Now.AddSeconds(2), TimeSpan.FromSeconds(2), 1024, 512, null)]
+                });
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                Assert.Contains(loc.Text("OrbitNetworkRateCurrent", "1 s"), Text(view, "NetworkRatesText"));
+
+                completionTime = Now.AddSeconds(3);
+                view.LoadNetworkDiagnosticsAsync = _ => Task.FromResult<ViewNetworkDiagnostics?>(new(
+                    Available with { Source = "network" }, [], false, [])
+                {
+                    RateState = new("NetworkInterface.GetIPStatistics", Now.AddSeconds(4), "available", null),
+                    Rates = [new("Wi-Fi", "Up", Now.AddSeconds(4), TimeSpan.FromSeconds(2), 1024, 512, null)]
+                });
+                Choices(view, "SubsystemList")[4].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                Assert.Contains(loc.Text("OrbitNetworkRateUnknown"), Text(view, "NetworkRatesText"));
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
+    public Task Network_radio_checked_and_click_start_one_load_while_pending_and_can_reopen_after_completion() =>
+        StaTest.RunAsync(async () =>
+        {
+            var loc = TestLocalization.CzechStandard();
+            var view = new SituationSubsystemView();
+            view.NetworkRateClock = () => Now;
+            var loads = 0;
+            var pending = new TaskCompletionSource<ViewNetworkDiagnostics?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            view.LoadNetworkDiagnosticsAsync = _ => { loads++; return pending.Task; };
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                view.Render(Snapshot(), loc, Now);
+                window.Show();
+                var network = Choices(view, "SubsystemList")[4];
+                network.RaiseEvent(new RoutedEventArgs(ToggleButton.CheckedEvent));
+                network.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Equal(1, loads);
+
+                pending.SetResult(new ViewNetworkDiagnostics(Available with { Source = "network" }, [], false, [])
+                {
+                    RateState = new("NetworkInterface.GetIPStatistics", Now, "available", null),
+                    Rates = []
+                });
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                network.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Equal(2, loads);
+                Assert.Contains(loc.Text("NetDetailLoading"), Text(view, "NetworkDiagnosticStateText"));
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
     public Task Network_rates_are_per_adapter_local_receive_and_send_with_collapsed_provenance() =>
         StaTest.RunAsync(() =>
         {
             var loc = TestLocalization.CzechStandard();
             var view = new SituationSubsystemView();
+            view.NetworkRateClock = () => Now;
             var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
             loc.Apply(window);
             OrbitTheme.ApplyToDialog(window, null);
@@ -444,6 +524,7 @@ public sealed class SituationSubsystemViewTests
         {
             var loc = TestLocalization.CzechStandard();
             var view = new SituationSubsystemView();
+            view.NetworkRateClock = () => Now;
             var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
             loc.Apply(window);
             OrbitTheme.ApplyToDialog(window, null);
@@ -486,6 +567,7 @@ public sealed class SituationSubsystemViewTests
         {
             var loc = TestLocalization.CzechStandard();
             var view = new SituationSubsystemView();
+            view.NetworkRateClock = () => Now;
             var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
             loc.Apply(window);
             OrbitTheme.ApplyToDialog(window, null);
@@ -516,6 +598,7 @@ public sealed class SituationSubsystemViewTests
         {
             var loc = TestLocalization.CzechStandard();
             var view = new SituationSubsystemView();
+            view.NetworkRateClock = () => Now;
             var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
             loc.Apply(window);
             OrbitTheme.ApplyToDialog(window, null);
@@ -551,6 +634,7 @@ public sealed class SituationSubsystemViewTests
         {
             var loc = TestLocalization.CzechStandard();
             var view = new SituationSubsystemView();
+            view.NetworkRateClock = () => Now;
             var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
             loc.Apply(window);
             OrbitTheme.ApplyToDialog(window, null);
