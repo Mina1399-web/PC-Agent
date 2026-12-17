@@ -80,6 +80,18 @@
                             </StackPanel>
                         </Border>
                     </Grid>
+                    <StackPanel Margin="8,8,8,0">
+                        <TextBlock x:Name="OrbitProductServiceText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                        <TextBlock x:Name="OrbitProductHelperText" Margin="0,4,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                        <TextBlock x:Name="OrbitProductHelperScope" Text="{DynamicResource Loc.OrbitProductHelperScope}" Margin="0,4,0,0"
+                                   Style="{DynamicResource Caption}" TextWrapping="Wrap"/>
+                        <Expander x:Name="OrbitProductTechnicalDetails" Header="{DynamicResource Loc.TechnicalDetails}" Margin="0,4,0,0">
+                            <StackPanel>
+                                <TextBlock x:Name="OrbitProductServiceDetails" Style="{DynamicResource Caption}" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="OrbitProductHelperDetails" Style="{DynamicResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
                     <TextBlock x:Name="ListHeading" Text="{DynamicResource Loc.SubsystemList}"
                                FontWeight="SemiBold" Margin="0,8,0,6"/>
                     <UniformGrid x:Name="SubsystemList" Columns="2" KeyboardNavigation.TabNavigation="Once"/>

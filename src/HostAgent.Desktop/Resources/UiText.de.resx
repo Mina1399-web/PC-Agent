@@ -2234,4 +2234,10 @@ Quarantäneordner: {1}</value></data>
   <data name="InvestigationLifecycleAvailable" xml:space="preserve"><value>Ereignis-ID {0} · Anbieter {1} · aufgetreten {2} (Ortszeit)</value></data>
   <data name="InvestigationLifecycleUnavailable" xml:space="preserve"><value>Nicht verfügbar · {0}</value></data>
   <data name="InvestigationLimitations" xml:space="preserve"><value>Diese gespeicherten Datensätze identifizieren keinen fehlerhaften Treiber und beweisen keine Absturzursache. Es wird kein Dump gesendet.</value></data>
+  <data name="OrbitProductServiceLine" xml:space="preserve"><value>HostAgent-Dienst · {0}</value></data>
+  <data name="OrbitProductHelperLine" xml:space="preserve"><value>HostAgent-Hilfsdienst · Windows-Status: {0}</value></data>
+  <data name="OrbitProductServiceResponding" xml:space="preserve"><value>Übersicht empfängt Daten</value></data>
+  <data name="OrbitProductServiceUnavailable" xml:space="preserve"><value>Übersicht empfängt keine Daten</value></data>
+  <data name="OrbitProductHelperScope" xml:space="preserve"><value>Der Windows-Dienststatus zeigt, ob der Hilfsdienst läuft. Ob er antwortet, wurde nicht geprüft.</value></data>
+  <data name="OrbitProductWindowsState" xml:space="preserve"><value>Windows-Dienststatus · {0}</value></data>
 </root>

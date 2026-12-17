@@ -44,6 +44,12 @@ public sealed record ViewServiceStateChange(
     string CurrentState,
     DateTimeOffset ObservedAtUtc);
 public sealed record ViewService(string Name, string State);
+public sealed record ViewProductServiceStates(ViewDataState Evidence,
+    HostServiceStatus? Service, HostServiceStatus? Helper)
+{
+    public const string ServiceName = "HostAgent";
+    public const string HelperName = "HostAgent.Helper";
+}
 public sealed record ViewIncident(string Id, string State, string Code, int Confidence, string Severity, DateTimeOffset AtUtc, int Recurrences)
 {
     public string? AffectedService { get; init; }
@@ -215,6 +221,8 @@ public sealed record DashboardSnapshot(DateTimeOffset GeneratedAtUtc, string Mod
     public ViewPhysicalMemory? PhysicalMemory { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool SupportsIncidentHistory {get;init;}
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ViewProductServiceStates? ProductServiceStates { get; init; }
     public bool KillSwitch {get;init;}
     public ViewDiskIoDiagnostics? DiskIoDiagnostics {get;init;}
     public ViewNetworkChecks? NetworkChecks {get;init;}

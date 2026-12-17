@@ -10,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using HostAgent.Core.Dashboard;
 using HostAgent.Core.Models.Security;
+using HostAgent.Core.Models.Telemetry;
 
 namespace HostAgent.Desktop;
 
@@ -172,6 +173,7 @@ public partial class SituationSubsystemView : UserControl
                 AutomationProperties.SetHelpText(choice, status);
             }
         }
+        RenderProductComponents(localization);
         RenderCenter(localization);
         RenderSelection();
         if (snapshotChanged && _selected == Subsystem.Memory) RequestRamProcessLoad();
@@ -380,6 +382,44 @@ public partial class SituationSubsystemView : UserControl
         Grid.SetColumn(Detail, sideBySide ? 1 : 0);
         Grid.SetRow(Detail, sideBySide ? 0 : 1);
         Detail.Margin = sideBySide ? new Thickness(16, 0, 0, 0) : new Thickness(0, 12, 0, 0);
+    }
+
+    private void RenderProductComponents(DesktopLocalization loc)
+    {
+        var overview = _snapshot is { } view && ViewFreshness.IsFresh(view.GeneratedAtUtc, _now) ? view : null;
+        var states = overview?.ProductServiceStates;
+        var evidence = states?.Evidence;
+        if (evidence is not null)
+        {
+            if (evidence.Source != ServiceStateCoverage.ServiceControllerSource || evidence.AtUtc > overview?.GeneratedAtUtc)
+                evidence = null;
+            else if (evidence.AtUtc is { } at && !ViewFreshness.IsFresh(at, _now))
+                evidence = evidence with { Status = "stale", Reason = "sample_expired" };
+        }
+
+        string WindowsState(HostServiceStatus? state) => evidence?.Status switch
+        {
+            "available" when evidence.AtUtc is not null && evidence.Reason is null && state is { } known
+                && known != HostServiceStatus.Unknown && Enum.IsDefined(known) => TechnicalText.Format(known.ToString(), loc.Culture),
+            "access_denied" => loc.Text("DataTrustAccessDenied"),
+            "stale" => loc.Text("DataTrustStale"),
+            "unavailable" => loc.Text("DataTrustUnavailable"),
+            _ => loc.Text(overview is null ? "DataTrustUnavailable" : "DataTrustUnknown")
+        };
+
+        OrbitProductServiceText.Text = loc.Text("OrbitProductServiceLine",
+            loc.Text(overview is null ? "OrbitProductServiceUnavailable" : "OrbitProductServiceResponding"));
+        OrbitProductHelperText.Text = loc.Text("OrbitProductHelperLine", WindowsState(states?.Helper));
+
+        var noTime = loc.Text("DataTrustNoTime");
+        OrbitProductServiceDetails.Text = ViewProductServiceStates.ServiceName + " · "
+            + loc.Text("DataTrustMeta", "overview", overview?.GeneratedAtUtc.ToLocalTime().ToString("G", loc.Culture) ?? noTime)
+            + "\n" + loc.Text("OrbitProductWindowsState", WindowsState(states?.Service));
+        OrbitProductHelperDetails.Text = ViewProductServiceStates.HelperName + " · "
+            + (evidence is null
+                ? loc.Text("DataTrustMeta", ServiceStateCoverage.ServiceControllerSource, noTime)
+                : DataTrustDisplay.Describe(loc, evidence.Status == "access_denied"
+                    ? evidence with { Status = "unavailable" } : evidence));
     }
 
     private void RenderCenter(DesktopLocalization loc)
