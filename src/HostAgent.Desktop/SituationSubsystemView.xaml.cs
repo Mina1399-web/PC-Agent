@@ -64,6 +64,7 @@ public partial class SituationSubsystemView : UserControl
     internal Action<DesktopRoute>? OrbitCenterRequested { get; set; }
     internal Action<WindowsArea>? WindowsAreaRequested { get; set; }
     internal Action? HardwareManagementRequested { get; set; }
+    internal Action? HardwareInventoryReadRequested { get; set; }
     internal Action? SecurityDetailsRequested { get; set; }
 
     internal bool CanOpenNetworkTools
@@ -92,10 +93,16 @@ public partial class SituationSubsystemView : UserControl
     public SituationSubsystemView()
     {
         InitializeComponent();
+        OrbitHardwareInventoryView.ReadRequested += (_, _) => HardwareInventoryReadRequested?.Invoke();
         RamHistoryChart.SizeChanged += (_, _) => RenderRamHistoryChart();
         _mapButtons = CreateChoices(Map, map: true);
         _listButtons = CreateChoices(SubsystemList, map: false);
         SyncChoices();
+    }
+
+    internal void PresentHardwareInventory(string current, string history, string historyHeader, bool hasHistory)
+    {
+        OrbitHardwareInventoryView.Present(current, history, historyHeader, hasHistory);
     }
 
     internal void SelectOrbitArea(int index)

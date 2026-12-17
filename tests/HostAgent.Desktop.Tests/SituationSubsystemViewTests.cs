@@ -26,6 +26,32 @@ public sealed class SituationSubsystemViewTests
     private static readonly ViewDataState Available = new("collector", Now, "available", null);
 
     [Fact]
+    public Task Orbit_hardware_inventory_is_embedded_and_load_is_explicitly_invoked() =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = new DesktopLocalization(new TranslationPreferences("en"), CultureInfo.GetCultureInfo("en"));
+            var view = new SituationSubsystemView();
+            var readRequests = 0;
+            view.HardwareInventoryReadRequested = () => readRequests++;
+            view.Render(Snapshot(), loc, Now);
+            view.SelectOrbitArea(6);
+            Assert.Equal(0, readRequests);
+
+            const string current = "Graphics adapters\nPCI-enumerated";
+            const string history = "Earlier adapter\nsource: Windows GPU inventory";
+            var header = loc.Text("HardwareInventoryHistoryHeader", 1);
+            view.PresentHardwareInventory(current, history, header, hasHistory: true);
+            var inventory = Assert.IsType<HardwareInventoryView>(view.FindName("OrbitHardwareInventoryView"));
+            Assert.Equal(current, inventory.CurrentTextElement.Text);
+            Assert.Equal(history, inventory.HistoryTextElement.Text);
+            Assert.Equal(header, inventory.HistoryExpanderElement.Header);
+            Assert.True(inventory.ReadButtonElement.IsEnabled);
+
+            inventory.ReadButtonElement.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(1, readRequests);
+        });
+
+    [Fact]
     public Task Orbit_product_components_keep_transport_and_windows_service_state_separate() =>
         StaTest.RunAsync(() =>
         {

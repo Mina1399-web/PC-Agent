@@ -763,12 +763,24 @@ public sealed class DashboardInteractionTests
         tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(tab => Equals(tab.Tag, DesktopRoute.System));
         window.UpdateLayout();
 
-        var button = Assert.IsType<Button>(window.FindName("HardwareInventoryRead"));
-        var output = Assert.IsType<TextBox>(window.FindName("HardwareInventoryText"));
-        var historyExpander = Assert.IsType<Expander>(window.FindName("HardwareInventoryHistoryExpander"));
-        var historyOutput = Assert.IsType<TextBox>(window.FindName("HardwareInventoryHistoryText"));
+        var systemView = Assert.IsType<HardwareInventoryView>(window.FindName("SystemHardwareInventoryView"));
+        var orbitView = Assert.IsType<HardwareInventoryView>(Assert.IsType<SituationSubsystemView>(window.FindName("SubsystemView")).FindName("OrbitHardwareInventoryView"));
+        var button = systemView.ReadButtonElement;
+        var output = systemView.CurrentTextElement;
+        var historyExpander = systemView.HistoryExpanderElement;
+        var historyOutput = systemView.HistoryTextElement;
+        var orbitOutput = orbitView.CurrentTextElement;
         Assert.True(button.IsVisible);
         Assert.Empty(view.HardwareInventoryRequests);
+        tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(tab => Equals(tab.Tag, DesktopRoute.Situation));
+        var subsystemView = Assert.IsType<SituationSubsystemView>(window.FindName("SubsystemView"));
+        subsystemView.SelectOrbitArea(6);
+        var hardwareAction = (Button)subsystemView.FindName("HardwareManagementAction");
+        hardwareAction.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Drain();
+        Assert.Empty(view.HardwareInventoryRequests);
+        tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(tab => Equals(tab.Tag, DesktopRoute.System));
+        window.UpdateLayout();
         var now = DateTimeOffset.UtcNow;
         const string rawGpuId = @"PCI\VEN_FF00\PRIVATE_GPU_INSTANCE";
         var slotHash = new string('a', 64);
@@ -805,12 +817,27 @@ public sealed class DashboardInteractionTests
             };
         }
         view.HardwareInventoryReply = Reply;
-
-        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(tab => Equals(tab.Tag, DesktopRoute.Situation));
+        subsystemView.SelectOrbitArea(6);
+        window.UpdateLayout();
+        var orbitReadButton = orbitView.ReadButtonElement;
+        var pendingInventory = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        view.PendingHardwareInventory = pendingInventory;
+        Assert.True(orbitReadButton.Focus());
+        orbitReadButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal(new[] { "cpu" }, view.HardwareInventoryRequests);
+        Assert.True(orbitReadButton.IsEnabled);
+        Assert.True(orbitReadButton.IsKeyboardFocused);
+        orbitReadButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal(new[] { "cpu" }, view.HardwareInventoryRequests);
+        Assert.True(orbitReadButton.IsKeyboardFocused);
+        pendingInventory.SetResult(AdminProtocol.Reply(true, "hardware-inventory", Reply("cpu")!));
+        PumpUntil(() => view.HardwareInventoryRequests.Count == 7);
+        tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(tab => Equals(tab.Tag, DesktopRoute.System));
+        window.UpdateLayout();
         PumpUntil(() => output.Text.Contains("Fixture GPU software", StringComparison.Ordinal));
         Assert.Equal(new[] { "cpu", "topology", "board", "bios", "firmware", "memory", "gpu" }, view.HardwareInventoryRequests);
-        Assert.Equal(window.Localization.Text("HardwareInventoryCurrentSnapshot"),
-            ((TextBlock)window.FindName("HardwareInventoryCurrentHeading")).Text);
+        Assert.Equal(output.Text, orbitOutput.Text);
         Assert.False(output.Text.Contains("Earlier BIOS", StringComparison.Ordinal));
         Assert.True(historyExpander.IsVisible);
         Assert.False(historyExpander.IsExpanded);
@@ -1393,6 +1420,7 @@ public sealed class DashboardInteractionTests
 
         public List<string> HardwareInventoryRequests { get; } = [];
         public Func<string, HardwareInventoryCategory?>? HardwareInventoryReply { get; set; }
+        public TaskCompletionSource<byte[]>? PendingHardwareInventory { get; set; }
         public int DeviceHealthRequests { get; private set; }
         public DeviceHealthReport? DeviceHealthReply { get; set; }
         public List<TaskCompletionSource<byte[]>> NetworkRequests { get; } = [];
@@ -1415,6 +1443,11 @@ public sealed class DashboardInteractionTests
             {
                 var category = request.Body.GetProperty("category").GetString()!;
                 HardwareInventoryRequests.Add(category);
+                if (PendingHardwareInventory is { } pending)
+                {
+                    PendingHardwareInventory = null;
+                    return new(pending.Task);
+                }
                 return ValueTask.FromResult(HardwareInventoryReply?.Invoke(category) is { } reply
                     ? AdminProtocol.Reply(true, "hardware-inventory", reply)
                     : AdminProtocol.Reply(false, "view_unavailable"));
