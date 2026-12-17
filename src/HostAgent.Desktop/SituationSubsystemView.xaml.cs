@@ -33,7 +33,6 @@ public partial class SituationSubsystemView : UserControl
     private ViewSecureBootStatus? _secureBootStatus;
     private DesktopLocalization? _localization;
     private DateTimeOffset _now;
-    private DateTimeOffset? _networkDiagnosticsCompletedAt;
     private bool _syncingChoices;
     private bool _settingDetailState;
     private ViewMetric[] _ramHistory = [];
@@ -152,7 +151,6 @@ public partial class SituationSubsystemView : UserControl
             {
                 _networkDiagnosticsRequestVersion++;
                 _networkDiagnostics = null;
-                _networkDiagnosticsCompletedAt = null;
                 _networkDiagnosticsRequested = false;
                 _networkDiagnosticsLoading = false;
             }
@@ -505,7 +503,6 @@ public partial class SituationSubsystemView : UserControl
         var version = ++_networkDiagnosticsRequestVersion;
         _networkDiagnosticsRequested = _networkDiagnosticsLoading = true;
         _networkDiagnostics = null;
-        _networkDiagnosticsCompletedAt = null;
         RenderNetworkDetails();
         _ = LoadNetworkDiagnosticsCore(load, snapshot, version);
     }
@@ -519,7 +516,6 @@ public partial class SituationSubsystemView : UserControl
         if (version != _networkDiagnosticsRequestVersion || _selected != Subsystem.Network
             || !ReferenceEquals(snapshot, _snapshot)) return;
         _networkDiagnostics = value;
-        _networkDiagnosticsCompletedAt = NetworkRateClock();
         _networkDiagnosticsLoading = false;
         RenderNetworkDetails();
     }
@@ -548,7 +544,7 @@ public partial class SituationSubsystemView : UserControl
                     : DataTrustDisplay.Describe(loc, CurrentState(_networkDiagnostics.Configuration, now));
 
         var report = _networkDiagnostics;
-        RenderNetworkRates(report, loc, _networkDiagnosticsCompletedAt ?? now);
+        RenderNetworkRates(report, loc, report is null ? now : NetworkRateClock());
         var configuration = CurrentState(report?.Configuration, now);
         if (report is null || configuration?.Status is not ("available" or "partial"))
             NetworkAdaptersText.Text = loc.Text("SubsystemNoCurrentValue");

@@ -417,6 +417,10 @@ public sealed class SituationSubsystemViewTests
                 await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                 Assert.Contains(loc.Text("OrbitNetworkRateCurrent", "1 s"), Text(view, "NetworkRatesText"));
 
+                completionTime = Now.AddSeconds(20);
+                view.Render(Snapshot(), loc, Now);
+                Assert.Contains(loc.Text("OrbitNetworkRateStale", "18 s"), Text(view, "NetworkRateStateText"));
+
                 completionTime = Now.AddSeconds(3);
                 view.LoadNetworkDiagnosticsAsync = _ => Task.FromResult<ViewNetworkDiagnostics?>(new(
                     Available with { Source = "network" }, [], false, [])
