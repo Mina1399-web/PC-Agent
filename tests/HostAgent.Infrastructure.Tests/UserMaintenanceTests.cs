@@ -12,14 +12,16 @@ public sealed class UserMaintenanceTests
     public async Task Selected_directory_preview_includes_recent_large_files_without_changing_them()
     {
         using var fixture = new Fixture();
+        SecureForCurrentUser(fixture.Source);
         var path = fixture.SizedFile("selected.tmp", 17 * 1024 * 1024);
         System.IO.File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
-        var service = new UserMaintenance(fixture.Source, fixture.Quarantine, TimeProvider.System,
+        var quarantine = Path.Combine(fixture.Source, UserMaintenance.SelectedQuarantineDirectoryName(MaintenanceSecurity.UserSid));
+        var service = new UserMaintenance(fixture.Source, quarantine, TimeProvider.System,
             _ => ValueTask.FromResult<DashboardSnapshot?>(null), selectedDirectory: true);
         var preview = await service.PreviewAsync();
         Assert.Single(preview.Items);
         Assert.Equal(fixture.Source, preview.ScopePath);
-        Assert.Equal(fixture.Quarantine, preview.QuarantinePath);
+        Assert.Equal(quarantine, preview.QuarantinePath);
         Assert.NotNull(preview.ScopeVolumeId);
         Assert.Equal(1, preview.InspectedFiles);
         Assert.True(preview.EligibilityLimits.TopLevelOnly);
@@ -32,7 +34,63 @@ public sealed class UserMaintenanceTests
         Assert.Equal(10L * 1024 * 1024 * 1024, preview.EligibilityLimits.MaximumTotalBytes);
         Assert.Equal(256, preview.EligibilityLimits.MaximumQuarantineEntries);
         Assert.True(System.IO.File.Exists(path));
-        Assert.False(Directory.Exists(fixture.Quarantine));
+        Assert.False(Directory.Exists(quarantine));
+    }
+
+    [Fact]
+    public async Task Selected_directory_action_fails_closed_without_handle_relative_storage_and_keeps_source()
+    {
+        using var fixture = new Fixture();
+        SecureForCurrentUser(fixture.Source);
+        var original = fixture.File("selected-safe.tmp", "must remain in place", 0);
+        var service = UserMaintenance.CreateForSelectedDirectory(fixture.Source,
+            _ => ValueTask.FromResult<DashboardSnapshot?>(new DashboardSnapshot(DateTimeOffset.UtcNow,
+                "Confirmation", false, false, null, null, null, [], [], [], null, [], [], [], []) { KillSwitch = false }));
+
+        var preview = await service.PreviewAsync();
+        var result = await service.QuarantineAsync(preview.Id, preview.Id);
+
+        Assert.Equal("maintenance_target_binding_unavailable", result.Code);
+        var item = Assert.Single(result.Items);
+        Assert.Equal(MaintenanceActionStates.Blocked, item.State);
+        Assert.Equal(MaintenanceActionReasonCodes.SelectedTargetBindingUnavailable, item.ReasonCode);
+        Assert.Equal(0, result.Moved);
+        Assert.True(System.IO.File.Exists(original));
+        Assert.False(Directory.Exists(preview.QuarantinePath));
+    }
+
+    [Fact]
+    public async Task Selected_directory_legacy_entries_are_listed_as_needs_review_and_never_restored()
+    {
+        using var fixture = new Fixture();
+        var legacy = Path.Combine(fixture.Root, "legacy-quarantine");
+        Directory.CreateDirectory(legacy);
+        var security = new DirectorySecurity();
+        security.SetOwner(new System.Security.Principal.SecurityIdentifier(MaintenanceSecurity.UserSid));
+        security.SetAccessRuleProtection(true, false);
+        foreach (var sid in new[] { MaintenanceSecurity.UserSid, "S-1-5-18", "S-1-5-32-544" })
+            security.AddAccessRule(new FileSystemAccessRule(new System.Security.Principal.SecurityIdentifier(sid), FileSystemRights.FullControl,
+                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        new DirectoryInfo(legacy).SetAccessControl(security);
+        var id = Guid.NewGuid().ToString("N");
+        var payload = Path.Combine(legacy, id + ".payload");
+        await System.IO.File.WriteAllTextAsync(payload, "legacy payload");
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("legacy payload")));
+        await System.IO.File.WriteAllTextAsync(Path.Combine(legacy, id + ".json"),
+            $$"""{"Id":"{{id}}","Name":"legacy.tmp","Bytes":14,"ModifiedAtUtc":"2026-12-01T00:00:00+00:00","Sha256":"{{hash}}","Identity":"00000001:0000000000000001","CreatedAtUtc":"2026-12-02T00:00:00+00:00","State":"Quarantined"}""");
+        var service = new UserMaintenance(fixture.Source,
+            Path.Combine(fixture.Source, UserMaintenance.SelectedQuarantineDirectoryName(MaintenanceSecurity.UserSid)),
+            TimeProvider.System, _ => ValueTask.FromResult<DashboardSnapshot?>(null), selectedDirectory: true, legacyQuarantine: legacy);
+
+        var listed = Assert.Single(await service.ListAsync());
+        var restore = await service.RestoreAsync(id, id);
+
+        Assert.Equal(id, listed.Id);
+        Assert.Equal("NeedsReview", listed.State);
+        Assert.Equal("maintenance_target_binding_unavailable", restore.Code);
+        Assert.Equal(MaintenanceActionStates.Blocked, Assert.Single(restore.Items).State);
+        Assert.True(System.IO.File.Exists(payload));
+        Assert.False(System.IO.File.Exists(Path.Combine(fixture.Source, "legacy.tmp")));
     }
 
     [Fact]
@@ -818,6 +876,17 @@ public sealed class UserMaintenanceTests
         using var process = Process.Start(info)!;
         await process.WaitForExitAsync();
         Assert.Equal(0, process.ExitCode);
+    }
+
+    private static void SecureForCurrentUser(string path)
+    {
+        var security = new DirectorySecurity();
+        security.SetOwner(new System.Security.Principal.SecurityIdentifier(MaintenanceSecurity.UserSid));
+        security.SetAccessRuleProtection(true, false);
+        foreach (var sid in new[] { MaintenanceSecurity.UserSid, "S-1-5-18", "S-1-5-32-544" })
+            security.AddAccessRule(new FileSystemAccessRule(new System.Security.Principal.SecurityIdentifier(sid), FileSystemRights.FullControl,
+                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        new DirectoryInfo(path).SetAccessControl(security);
     }
 
     private sealed class Fixture : IDisposable
