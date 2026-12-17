@@ -1,6 +1,8 @@
 using System.Net.NetworkInformation;
+using System.Diagnostics;
 using HostAgent.Infrastructure.Collectors;
 using Xunit;
+using Xunit.Abstractions;
 using Adapter = HostAgent.Infrastructure.Collectors.WindowsNetworkInterfaceRateReader.Adapter;
 
 namespace HostAgent.Infrastructure.Tests;
@@ -10,6 +12,9 @@ public sealed class WindowsNetworkInterfaceRateReaderTests
     private static readonly Guid First = new(1, 0, 0, new byte[8]);
     private static readonly Guid Second = new(2, 0, 0, new byte[8]);
     private static readonly DateTimeOffset Start = new(2026, 12, 6, 12, 0, 0, TimeSpan.Zero);
+    private readonly ITestOutputHelper _output;
+
+    public WindowsNetworkInterfaceRateReaderTests(ITestOutputHelper output) => _output = output;
 
     [Fact]
     public void Reads_each_adapter_once_and_calculates_independent_rates_from_monotonic_time()
@@ -303,24 +308,76 @@ public sealed class WindowsNetworkInterfaceRateReaderTests
         AssertUnavailable(Assert.Single(reader.Read().Interfaces), "waiting_for_second_sample");
     }
 
-    [Fact]
-    public void Bounds_counter_reads_and_reports_omitted_interfaces()
+    [Theory]
+    [InlineData(16, 16, 0)]
+    [InlineData(17, 17, 0)]
+    [InlineData(64, 64, 0)]
+    [InlineData(65, 64, 1)]
+    public void Bounds_counter_reads_and_reports_omitted_interfaces(int inputCount, int expectedCount, int expectedOmitted)
     {
         var clock = new TestClock();
         var reads = 0;
-        var adapters = Enumerable.Range(1, 19).Reverse().Select(index => new Adapter(
+        var adapters = Enumerable.Range(1, inputCount).Reverse().Select(index => new Adapter(
             new Guid(index, 0, 0, new byte[8]).ToString(), index, OperationalStatus.Up,
             () => { reads++; return new(0, 0); })).ToArray();
         var reader = new WindowsNetworkInterfaceRateReader(clock, () => adapters);
 
         var report = reader.Read();
 
+        // A first read is intentionally not a rate-bearing success: it is waiting for a second sample.
         Assert.Equal("partial", report.Status);
-        Assert.Equal("interface_limit", report.Reason);
-        Assert.Equal(16, report.Interfaces.Count);
-        Assert.Equal(16, reads);
-        Assert.Equal(Enumerable.Range(1, 16).Select(index => (int?)index),
+        Assert.Equal(expectedOmitted == 0 ? null : "interface_limit", report.Reason);
+        Assert.Equal(expectedOmitted, report.OmittedInterfaces);
+        Assert.Equal(expectedCount, report.Interfaces.Count);
+        Assert.Equal(expectedCount, reads);
+        Assert.Equal(Enumerable.Range(1, expectedCount).Select(index => (int?)index),
             report.Interfaces.Select(rate => rate.InterfaceIndex));
+    }
+
+    [Fact]
+    public void Adapter_names_are_control_free_and_limited_by_utf8_bytes()
+    {
+        var value = "a\u0001\u200B" + string.Concat(Enumerable.Repeat("界", 18));
+
+        var sanitized = WindowsNetworkInterfaceRateReader.SanitizeName(value);
+
+        Assert.NotNull(sanitized);
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(sanitized) <= 48);
+        Assert.DoesNotContain('\u0001', sanitized);
+        Assert.DoesNotContain('\u200B', sanitized);
+        Assert.EndsWith("界", sanitized);
+    }
+
+    [Fact]
+    public void Read_only_host_measurement_compares_reader_cost_at_16_and_64_interfaces()
+    {
+        if (Environment.GetEnvironmentVariable("HOSTAGENT_TEST_PASSIVE_NETWORK_RATE_COST") != "1") return;
+
+        using var process = Process.GetCurrentProcess();
+        foreach (var limit in new[] { 16, 64 })
+        {
+            var reader = new WindowsNetworkInterfaceRateReader(TimeProvider.System, limit);
+            var elapsed = new List<double>(10);
+            process.Refresh();
+            var cpuBefore = process.TotalProcessorTime;
+            var memoryBefore = process.WorkingSet64;
+            var maximumRows = 0;
+            for (var iteration = 0; iteration < 10; iteration++)
+            {
+                var timer = Stopwatch.StartNew();
+                var report = reader.Read();
+                timer.Stop();
+                elapsed.Add(timer.Elapsed.TotalMilliseconds);
+                maximumRows = Math.Max(maximumRows, report.Interfaces.Count);
+                Assert.InRange(report.Interfaces.Count, 0, limit);
+            }
+            process.Refresh();
+            var cpuDelta = (process.TotalProcessorTime - cpuBefore).TotalMilliseconds;
+            var memoryDelta = process.WorkingSet64 - memoryBefore;
+            elapsed.Sort();
+            _output.WriteLine($"limit={limit}; max_rows={maximumRows}; median_ms={elapsed[elapsed.Count / 2]:F3}; p95_ms={elapsed[^1]:F3}; max_ms={elapsed[^1]:F3}; cpu_ms={cpuDelta:F3}; working_set_delta_bytes={memoryDelta}");
+            Assert.All(elapsed, value => Assert.InRange(value, 0, 5_000));
+        }
     }
 
     private static void AssertUnavailable(NetworkInterfaceRate rate, string reason)

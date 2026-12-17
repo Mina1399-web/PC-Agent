@@ -11,7 +11,10 @@ public sealed record NetworkAdapterTelemetry(
     string Status,
     IReadOnlyList<string> IpAddresses,
     IReadOnlyList<string> Gateways,
-    IReadOnlyList<string> DnsServers);
+    IReadOnlyList<string> DnsServers)
+{
+    public int? Ipv4InterfaceIndex { get; init; }
+}
 
 public enum NetworkProbeKind
 {

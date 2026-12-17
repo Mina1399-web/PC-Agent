@@ -109,7 +109,10 @@ public sealed class WindowsNetworkCollector(bool enableProbes=false) : ITelemetr
                         .Distinct(StringComparer.OrdinalIgnoreCase), warnings),
                     LimitAddresses(properties.DnsAddresses
                         .Select(static address => address.ToString())
-                        .Distinct(StringComparer.OrdinalIgnoreCase), warnings)));
+                        .Distinct(StringComparer.OrdinalIgnoreCase), warnings))
+                {
+                    Ipv4InterfaceIndex = ReadIpv4Index(networkInterface, properties)
+                });
             }
             catch (NetworkInformationException error)
             {
@@ -122,6 +125,20 @@ public sealed class WindowsNetworkCollector(bool enableProbes=false) : ITelemetr
             warnings.Add("network_adapter_list_truncated");
 
         return adapters.AsReadOnly();
+    }
+
+    private static int? ReadIpv4Index(NetworkInterface adapter, IPInterfaceProperties properties)
+    {
+        try
+        {
+            var index = adapter.Supports(NetworkInterfaceComponent.IPv4) ? properties.GetIPv4Properties()?.Index : null;
+            return index is > 0 ? index : null;
+        }
+        catch (NetworkInformationException)
+        {
+            // An unavailable rate identity does not invalidate the other configuration fields.
+            return null;
+        }
     }
 
     internal static IReadOnlyList<string> LimitAddresses(IEnumerable<string> addresses, ICollection<string> warnings)

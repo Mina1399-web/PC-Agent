@@ -33,6 +33,7 @@ public partial class SituationSubsystemView : UserControl
     private ViewSecureBootStatus? _secureBootStatus;
     private DesktopLocalization? _localization;
     private DateTimeOffset _now;
+    private DateTimeOffset? _networkDiagnosticsCompletedAt;
     private bool _syncingChoices;
     private bool _settingDetailState;
     private ViewMetric[] _ramHistory = [];
@@ -52,6 +53,7 @@ public partial class SituationSubsystemView : UserControl
 
     internal Func<DashboardSnapshot, Task<ViewProcessLoad?>>? LoadRamProcessLoadAsync { get; set; }
     internal Func<DashboardSnapshot, Task<ViewNetworkDiagnostics?>>? LoadNetworkDiagnosticsAsync { get; set; }
+    internal Func<DateTimeOffset> NetworkRateClock { get; set; } = static () => DateTimeOffset.UtcNow;
     internal Func<Task<ViewDiskHistory?>>? LoadDiskHistoryAsync { get; set; }
     internal Action<string?>? IncidentEvidenceRequested { get; set; }
     internal Action<GuidedAction>? GuidedActionRequested { get; set; }
@@ -150,6 +152,7 @@ public partial class SituationSubsystemView : UserControl
             {
                 _networkDiagnosticsRequestVersion++;
                 _networkDiagnostics = null;
+                _networkDiagnosticsCompletedAt = null;
                 _networkDiagnosticsRequested = false;
                 _networkDiagnosticsLoading = false;
             }
@@ -268,6 +271,7 @@ public partial class SituationSubsystemView : UserControl
     {
         var restoreFocus = restoreFromComponent || Detail.IsKeyboardFocusWithin;
         _networkDiagnosticsRequestVersion++;
+        _networkDiagnosticsLoading = false;
         if (_selected == Subsystem.Disks)
         {
             _orbitDiskHistoryRequestVersion++;
@@ -496,9 +500,12 @@ public partial class SituationSubsystemView : UserControl
             return;
         }
 
+        if (_networkDiagnosticsLoading) return;
+
         var version = ++_networkDiagnosticsRequestVersion;
         _networkDiagnosticsRequested = _networkDiagnosticsLoading = true;
         _networkDiagnostics = null;
+        _networkDiagnosticsCompletedAt = null;
         RenderNetworkDetails();
         _ = LoadNetworkDiagnosticsCore(load, snapshot, version);
     }
@@ -512,6 +519,7 @@ public partial class SituationSubsystemView : UserControl
         if (version != _networkDiagnosticsRequestVersion || _selected != Subsystem.Network
             || !ReferenceEquals(snapshot, _snapshot)) return;
         _networkDiagnostics = value;
+        _networkDiagnosticsCompletedAt = NetworkRateClock();
         _networkDiagnosticsLoading = false;
         RenderNetworkDetails();
     }
@@ -540,7 +548,7 @@ public partial class SituationSubsystemView : UserControl
                     : DataTrustDisplay.Describe(loc, CurrentState(_networkDiagnostics.Configuration, now));
 
         var report = _networkDiagnostics;
-        RenderNetworkRates(report, loc, now);
+        RenderNetworkRates(report, loc, report is null ? now : NetworkRateClock(), _networkDiagnosticsCompletedAt);
         var configuration = CurrentState(report?.Configuration, now);
         if (report is null || configuration?.Status is not ("available" or "partial"))
             NetworkAdaptersText.Text = loc.Text("SubsystemNoCurrentValue");
@@ -634,7 +642,8 @@ public partial class SituationSubsystemView : UserControl
         }
     }
 
-    private void RenderNetworkRates(ViewNetworkDiagnostics? report, DesktopLocalization loc, DateTimeOffset now)
+    private void RenderNetworkRates(ViewNetworkDiagnostics? report, DesktopLocalization loc, DateTimeOffset now,
+        DateTimeOffset? completedAt)
     {
         var state = report?.RateState;
         var rates = report?.Rates;
@@ -657,13 +666,15 @@ public partial class SituationSubsystemView : UserControl
 
         if (rates.Count == 0)
         {
-            NetworkRateStateText.Text = RateReportState(state, now);
+            NetworkRateStateText.Text = RateReportState(state, now, completedAt);
             NetworkRatesText.Text = string.Empty;
         }
         else
         {
             var reportAge = state.AtUtc is { } reportAt ? now - reportAt : (TimeSpan?)null;
-            var reportFresh = reportAge is { } reportAgeValue
+            var reportWasFutureAtCompletion = state.AtUtc is { } completedReportAt && completedAt is { } completed
+                && completedReportAt > completed;
+            var reportFresh = !reportWasFutureAtCompletion && reportAge is { } reportAgeValue
                 && reportAgeValue >= TimeSpan.Zero && reportAgeValue <= NetworkRateFreshness;
             for (var index = 0; index < rates.Count; index++)
             {
@@ -673,7 +684,8 @@ public partial class SituationSubsystemView : UserControl
                     : rate.Name;
                 var age = now - rate.AtUtc;
                 var fresh = reportFresh && age >= TimeSpan.Zero && age <= NetworkRateFreshness;
-                var validRates = rate.Reason is null && fresh
+                var sampleWasFutureAtCompletion = completedAt is { } sampleCompletion && rate.AtUtc > sampleCompletion;
+                var validRates = rate.Reason is null && !sampleWasFutureAtCompletion && fresh
                     && rate.ReceivedBytesPerSecond is >= 0 and < double.PositiveInfinity
                     && rate.SentBytesPerSecond is >= 0 and < double.PositiveInfinity;
                 if (validRates)
@@ -687,7 +699,8 @@ public partial class SituationSubsystemView : UserControl
                 {
                     var reportIsFuture = reportAge is { } futureAge && futureAge < TimeSpan.Zero;
                     var reportIsStale = reportAge is { } staleAge && staleAge > NetworkRateFreshness;
-                    var reason = reportAge is null || reportIsFuture || age < TimeSpan.Zero ? "unknown"
+                    var reason = reportAge is null || reportIsFuture || reportWasFutureAtCompletion
+                        || sampleWasFutureAtCompletion || age < TimeSpan.Zero ? "unknown"
                         : reportIsStale || age > NetworkRateFreshness ? "stale" : rate.Reason;
                     var stateText = reason == "stale"
                         ? loc.Text("OrbitNetworkRateStale", FormatRateAge(reportIsStale ? reportAge!.Value : age, loc))
@@ -711,9 +724,10 @@ public partial class SituationSubsystemView : UserControl
 
         NetworkRateDetailsText.Text = string.Join("\n", details);
 
-        string RateReportState(ViewDataState value, DateTimeOffset currentTime)
+        string RateReportState(ViewDataState value, DateTimeOffset currentTime, DateTimeOffset? sampleCompletedAt)
         {
-            if (value.AtUtc is not { } observedAt)
+            if (value.AtUtc is not { } observedAt
+                || sampleCompletedAt is { } completed && observedAt > completed)
                 return loc.Text("OrbitNetworkRateUnknown");
             var age = currentTime - observedAt;
             if (age < TimeSpan.Zero) return loc.Text("OrbitNetworkRateUnknown");
@@ -745,6 +759,12 @@ public partial class SituationSubsystemView : UserControl
                 return localization.Text("OrbitNetworkRateStale", FormatRateAge(staleAge, localization));
             if (items.Any(item => currentTime < item.AtUtc))
                 return localization.Text("OrbitNetworkRateUnknown");
+            if (value.Status == "unavailable")
+                return localization.Text("OrbitNetworkRateUnavailable");
+            if (value.Status == "unknown")
+                return localization.Text("OrbitNetworkRateUnknown");
+            if (report?.RateTruncated == true)
+                return localization.Text("OrbitNetworkRatePartialOmitted", report.RateOmittedCount);
             if (items.All(item => item.Reason is "waiting_for_second_sample" or "invalid_interval"))
                 return localization.Text("OrbitNetworkRateWaiting");
             if (items.Any(item => item.Reason == "access_denied"))

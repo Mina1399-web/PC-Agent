@@ -146,7 +146,34 @@ public sealed record ViewNetworkDiagnostics(ViewDataState Configuration, IReadOn
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? RateIdentityScope { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool RateTruncated { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int RateOmittedCount { get; init; }
 }
+
+public sealed record ViewNetworkRatesReport(
+    [property: JsonPropertyName("source")] string Source,
+    [property: JsonPropertyName("scope")] string IdentityScope,
+    [property: JsonPropertyName("at")] DateTimeOffset ObservedAtUtc,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("reason"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reason,
+    [property: JsonPropertyName("truncated")] bool Truncated,
+    [property: JsonPropertyName("omitted")] int OmittedCount,
+    [property: JsonPropertyName("rows")] IReadOnlyList<ViewNetworkRateRow> Rows);
+
+public sealed record ViewNetworkRateRow(
+    [property: JsonPropertyName("name"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("at")] DateTimeOffset AtUtc,
+    [property: JsonPropertyName("interval"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TimeSpan? Interval,
+    [property: JsonPropertyName("receive"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? ReceivedBytesPerSecond,
+    [property: JsonPropertyName("sent"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? SentBytesPerSecond,
+    [property: JsonPropertyName("reason"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reason,
+    [property: JsonPropertyName("id"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AdapterId,
+    [property: JsonPropertyName("if"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? InterfaceIndex);
 public sealed record ViewNetworkInterfaceRate(string? Name, string Status, DateTimeOffset AtUtc,
     TimeSpan? Interval, double? ReceivedBytesPerSecond, double? SentBytesPerSecond, string? Reason)
 {
@@ -160,6 +187,9 @@ public sealed record ViewNetworkAdapter(string Status, int? GatewayCount, int? D
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? AdapterId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? InterfaceIndex { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? Ipv4GatewayCount { get; init; }

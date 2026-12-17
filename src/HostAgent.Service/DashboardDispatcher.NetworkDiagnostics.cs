@@ -22,7 +22,8 @@ public sealed partial class DashboardDispatcher
         _networkInterfaceRateReader = networkInterfaceRateReader;
     }
 
-    private async ValueTask<ViewNetworkDiagnostics> ReadNetworkDiagnostics(DateTimeOffset now, CancellationToken token)
+    private async ValueTask<ViewNetworkDiagnostics> ReadNetworkDiagnostics(DateTimeOffset now, CancellationToken token,
+        bool includeRates = true)
     {
         var sample = await Latest<NetworkTelemetry>("network", now, token);
         var configuration = sample.Describe("network");
@@ -48,7 +49,11 @@ public sealed partial class DashboardDispatcher
                     configuration = configuration with { Status = "partial", Reason = "incomplete_sample" };
                 rows.Add(new(status.ToString(), adapter.Gateways?.Count, adapter.DnsServers?.Count)
                 {
-                    AdapterId = string.IsNullOrWhiteSpace(adapter.AdapterId) ? null : adapter.AdapterId,
+                    AdapterId = includeRates
+                        ? string.IsNullOrWhiteSpace(adapter.AdapterId) ? null : adapter.AdapterId
+                        : CanonicalAdapterId(adapter.AdapterId),
+                    InterfaceIndex = !includeRates && adapter.Ipv4InterfaceIndex is > 0
+                        ? adapter.Ipv4InterfaceIndex : null,
                     Ipv4GatewayCount = gateways.Ipv4,
                     Ipv6GatewayCount = gateways.Ipv6,
                     Ipv4DnsCount = dns.Ipv4,
@@ -68,6 +73,10 @@ public sealed partial class DashboardDispatcher
             configuration = configuration with { Status = "unknown", Reason = "missing_sample" };
         }
 
+        if (!includeRates)
+            return new ViewNetworkDiagnostics(configuration, rows, adapterLimitReached,
+                Enum.GetValues<NetworkProbeKind>().Select(kind => NetworkProbe(sample, kind)).ToArray());
+
         var rateReport = _networkInterfaceRateReader.Read();
         var rates = rateReport.Interfaces.Select(rate => new ViewNetworkInterfaceRate(
             string.IsNullOrWhiteSpace(rate.Name) ? null : rate.Name,
@@ -84,8 +93,74 @@ public sealed partial class DashboardDispatcher
             RateState = new(NetworkInterfaceRateReport.Source, rateReport.ObservedAtUtc,
                 rateReport.Status, rateReport.Reason),
             Rates = rates,
-            RateIdentityScope = NetworkInterfaceRateReport.IdentityScope
+            RateIdentityScope = NetworkInterfaceRateReport.IdentityScope,
+            RateTruncated = rateReport.OmittedInterfaces > 0,
+            RateOmittedCount = rateReport.OmittedInterfaces
         };
+    }
+
+    private static string? CanonicalAdapterId(string? value) =>
+        Guid.TryParse(value, out var id) && id != Guid.Empty ? id.ToString("D") : null;
+
+    private byte[] ReplyNetworkRates()
+    {
+        var report = _networkInterfaceRateReader.Read();
+        var rows = report.Interfaces.OrderBy(rate => rate.AdapterId is null).ThenBy(rate => rate.AdapterId)
+            .Select(rate => new ViewNetworkRateRow(
+            rate.Name, rate.Status.ToString(), rate.ObservedAtUtc, rate.Interval,
+            rate.ReceivedBytesPerSecond, rate.SentBytesPerSecond, rate.Reason,
+            rate.AdapterId?.ToString("D"), rate.InterfaceIndex)).ToList();
+        var omitted = report.OmittedInterfaces;
+        var truncated = omitted > 0;
+        var status = report.Status;
+        var reason = report.Reason;
+        while (true)
+        {
+            var bounded = new ViewNetworkRatesReport(NetworkInterfaceRateReport.Source,
+                NetworkInterfaceRateReport.IdentityScope, report.ObservedAtUtc, status, reason,
+                truncated, omitted, rows.ToArray());
+            if (AdminProtocol.TryReply(true, "network-rates", bounded) is { } response
+                && response.Length <= 15_360)
+                return response;
+            if (rows.Count == 0)
+                return AdminProtocol.Reply(false, "control_response_limit");
+
+            rows.RemoveAt(rows.Count - 1);
+            omitted++;
+            truncated = true;
+            status = "partial";
+            reason = "response_limit";
+        }
+    }
+
+    private static byte[] ReplyNetworkDiagnostics(ViewNetworkDiagnostics diagnostics)
+    {
+        if (diagnostics.Rates is null)
+            return AdminProtocol.Reply(true, "network-diagnostics", diagnostics);
+
+        var rows = diagnostics.Rates.ToList();
+        var omitted = diagnostics.RateOmittedCount;
+        var truncated = diagnostics.RateTruncated;
+        while (true)
+        {
+            var bounded = diagnostics with
+            {
+                Rates = rows,
+                RateTruncated = truncated,
+                RateOmittedCount = omitted,
+                RateState = truncated && diagnostics.RateState is { } state
+                    ? state with { Status = "partial", Reason = state.Reason ?? "response_limit" }
+                    : diagnostics.RateState
+            };
+            if (AdminProtocol.TryReply(true, "network-diagnostics", bounded) is { } response)
+                return response;
+            if (rows.Count == 0)
+                return AdminProtocol.Reply(false, "control_response_limit");
+
+            rows.RemoveAt(rows.Count - 1);
+            omitted++;
+            truncated = true;
+        }
     }
 
     private static (int? Ipv4, int? Ipv6) CountAddressFamilies(IReadOnlyList<string>? addresses)

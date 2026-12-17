@@ -121,8 +121,12 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                         };
                     return Timed("serialize_overview", () => ReplyOverview(snapshot));
                 case "network-diagnostics":
-                    var diagnostics = await Timed("network_diagnostics", () => ReadNetworkDiagnostics(now, token));
-                    return Reply("serialize_network_diagnostics", true, "network-diagnostics", diagnostics);
+                    var includeRates = !request.Body.TryGetProperty("includeRates", out var includeRatesElement)
+                        || includeRatesElement.GetBoolean();
+                    var diagnostics = await Timed("network_diagnostics", () => ReadNetworkDiagnostics(now, token, includeRates));
+                    return Timed("serialize_network_diagnostics", () => ReplyNetworkDiagnostics(diagnostics));
+                case "network-rates":
+                    return Timed("serialize_network_rates", ReplyNetworkRates);
                 case "disk-history":
                     var group=request.Body.GetProperty("group").GetString()!;
                     var diskHistory=await Timed("disk_history",()=>ReadDiskHistory(group,now,token));

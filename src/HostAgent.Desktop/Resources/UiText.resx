@@ -2032,6 +2032,7 @@ Quarantine folder: {1}</value></data>
   <data name="OrbitNetworkRateUnavailable" xml:space="preserve"><value>Rate measurement is unavailable.</value></data>
   <data name="OrbitNetworkRateEmpty" xml:space="preserve"><value>No adapters were found to measure.</value></data>
   <data name="OrbitNetworkRatePartial" xml:space="preserve"><value>Some adapters have no valid measurement. The reason is shown for each one.</value></data>
+  <data name="OrbitNetworkRatePartialOmitted" xml:space="preserve"><value>Rate coverage is partial. The limits omitted {0} adapter measurements.</value></data>
   <data name="OrbitNetworkRateUnknown" xml:space="preserve"><value>The measurement state is not known yet.</value></data>
   <data name="OrbitNetworkRateNotConnected" xml:space="preserve"><value>The adapter is not connected.</value></data>
   <data name="OrbitNetworkRateReset" xml:space="preserve"><value>The counter was reset; waiting for a new measurement.</value></data>
