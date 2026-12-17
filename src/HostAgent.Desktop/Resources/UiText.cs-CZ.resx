@@ -1726,6 +1726,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="MaintenancePreviewScanNotCompleted" xml:space="preserve"><value>nedokončeno</value></data>
   <data name="MaintenanceReason_quarantine_busy" xml:space="preserve"><value>Karanténu používá jiná údržbová akce.</value></data>
   <data name="NoEligibleFilesToQuarantine" xml:space="preserve"><value>Není co přesunout do karantény.</value></data>
+  <data name="SelectedFolderQuarantineUnavailable" xml:space="preserve"><value>Karanténa pro vybranou složku není dostupná. Použijte místo ní složku Temp tohoto účtu.</value></data>
   <data name="QuarantineDoesNotFreeDiskSpace" xml:space="preserve"><value>Karanténa je vratná a ponechá soubory na stejném disku. Neuvolní místo.</value></data>
   <data name="PreviewComplete" xml:space="preserve"><value>úplný</value></data>
   <data name="MaintenanceReason_service_not_approved" xml:space="preserve"><value>Aktuální stav služby změny nepovoluje.</value></data>

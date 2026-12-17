@@ -1729,6 +1729,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="MaintenancePreviewScanNotCompleted" xml:space="preserve"><value>not completed</value></data>
   <data name="MaintenanceReason_quarantine_busy" xml:space="preserve"><value>Another maintenance operation is using the quarantine.</value></data>
   <data name="NoEligibleFilesToQuarantine" xml:space="preserve"><value>There are no eligible files to move.</value></data>
+  <data name="SelectedFolderQuarantineUnavailable" xml:space="preserve"><value>Quarantine is unavailable for a selected folder. Use this account's Temp folder instead.</value></data>
   <data name="QuarantineDoesNotFreeDiskSpace" xml:space="preserve"><value>Quarantine is reversible and keeps files on the same drive. It does not free disk space.</value></data>
   <data name="PreviewComplete" xml:space="preserve"><value>complete</value></data>
   <data name="MaintenanceReason_service_not_approved" xml:space="preserve"><value>The current service state does not allow changes.</value></data>

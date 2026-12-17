@@ -167,6 +167,35 @@ public sealed class MaintenanceUiTests
     }
 
     [Fact]
+    public void Quarantine_action_state_keeps_default_temp_available_and_blocks_selected_folder()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var item = new MaintenanceItem("item", "file.tmp", 1, now, new string('0', 64));
+        var valid = new MaintenancePreview("preview", now.AddMinutes(1), [item], 0, false);
+        var incomplete = valid with { Truncated = true };
+        var expired = valid with { ExpiresAtUtc = now.AddSeconds(-1) };
+        var empty = valid with { Items = Array.Empty<MaintenanceItem>() };
+
+        Assert.True(MaintenanceWindow.CanQuarantinePreview(valid, now));
+        Assert.Equal(string.Empty,
+            MaintenanceWindow.GetQuarantineBlockReasonResourceKey(valid, now, isSelectedDirectory: false));
+        Assert.Equal("SelectedFolderQuarantineUnavailable",
+            MaintenanceWindow.GetQuarantineBlockReasonResourceKey(valid, now, isSelectedDirectory: true));
+        Assert.Equal("IncompletePreviewBlocksQuarantine",
+            MaintenanceWindow.GetQuarantineBlockReasonResourceKey(incomplete, now, isSelectedDirectory: true));
+        Assert.Equal("ExpiredPreviewBlocksQuarantine",
+            MaintenanceWindow.GetQuarantineBlockReasonResourceKey(expired, now, isSelectedDirectory: true));
+        Assert.Equal("NoEligibleFilesToQuarantine",
+            MaintenanceWindow.GetQuarantineBlockReasonResourceKey(empty, now, isSelectedDirectory: true));
+        foreach (var culture in SupportedCultures())
+        {
+            var message = DesktopLocalization.Text(culture, "SelectedFolderQuarantineUnavailable");
+            Assert.NotEmpty(message);
+            Assert.DoesNotContain("SelectedFolderQuarantineUnavailable", message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void Preview_outcome_does_not_treat_blocked_or_incomplete_scans_as_empty_success()
     {
         var now = DateTimeOffset.UtcNow;
@@ -288,7 +317,7 @@ public sealed class MaintenanceUiTests
         {
             var resources = DesktopLocalization.Catalog.GetResourceSet(culture, true, false)!;
             foreach (var key in technicalKeys) Assert.NotNull(resources.GetObject(key, false));
-            foreach (var key in new[] { "CancelMaintenanceAction", "Unknown", "ShowExactLocation", "HideExactLocation", "MaintenancePreviewLocationDetails", "RestoreToOriginalLocation" })
+            foreach (var key in new[] { "CancelMaintenanceAction", "Unknown", "ShowExactLocation", "HideExactLocation", "MaintenancePreviewLocationDetails", "RestoreToOriginalLocation", "SelectedFolderQuarantineUnavailable" })
                 Assert.NotNull(resources.GetObject(key, false));
 
             var actionStates = new (string State, string ResourceKey)[]
