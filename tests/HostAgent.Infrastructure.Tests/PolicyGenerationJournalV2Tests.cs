@@ -5,7 +5,7 @@ using Xunit;
 
 namespace HostAgent.Infrastructure.Tests;
 
-public sealed class PolicyGenerationJournalV2Tests
+public sealed partial class PolicyGenerationJournalV2Tests
 {
     private static readonly string ZeroHash = new('0', 64);
     private static readonly InstallerBinaryIdentity SourceIdentity = new(Guid.Parse("11111111-2222-3333-4444-555555555555"), Hash("source-service"), Hash("source-helper"));
