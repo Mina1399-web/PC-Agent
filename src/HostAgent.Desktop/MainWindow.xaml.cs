@@ -27,6 +27,7 @@ public partial class MainWindow:Window
     private readonly IProcessIdentityReadbackReader _processIdentityReadbackReader;
     private readonly Func<WindowsArea, WindowsInventory> _readWindowsInventory;
     private readonly Action<string> _launchExternalUri;
+    private readonly Func<DateTimeOffset> _utcNow;
     private readonly SemaphoreSlim _windowsInventoryGate=new(1,1);
     private int _windowsInventoryRequest;
     private WindowsInventory? _windowsInventory;
@@ -69,7 +70,8 @@ public partial class MainWindow:Window
         : this(controller, localization, diskHealthReader, WindowsAdministration.Read) { }
     internal MainWindow(DashboardController controller, DesktopLocalization localization, IDiskHealthReader? diskHealthReader,
         Func<WindowsArea, WindowsInventory> readWindowsInventory, Func<bool>? confirmDeveloperMode=null,
-        IProcessIdentityReadbackReader? processIdentityReadbackReader=null, Action<string>? launchExternalUri=null)
+        IProcessIdentityReadbackReader? processIdentityReadbackReader=null, Action<string>? launchExternalUri=null,
+        Func<DateTimeOffset>? utcNow=null)
     {
         Localization=localization;
         _confirmDeveloperMode=confirmDeveloperMode;
@@ -80,6 +82,7 @@ public partial class MainWindow:Window
         _processIdentityReadbackReader = processIdentityReadbackReader ?? new WindowsProcessIdentityReadbackReader();
         _readWindowsInventory=readWindowsInventory;
         _launchExternalUri=launchExternalUri??LaunchExternalUri;
+        _utcNow=utcNow??(()=>DateTimeOffset.UtcNow);
         InitializeComponent();_controller=controller;
         SubsystemView.LoadRamProcessLoadAsync = async snapshot =>
         {
@@ -149,6 +152,8 @@ public partial class MainWindow:Window
         _tray.ContextMenuStrip.Items[1].Text=T("ExitDashboard");
         if(_hasRefreshed)RenderSnapshot(_renderedView,false);
         else SubsystemView.Render(null, Localization, DateTimeOffset.UtcNow);
+        _windowsInvestigationAnnouncementState = null;
+        RenderWindowsInvestigation();
         if(!_hasRefreshed)RenderHardwareInventory();
         if(_comparisonText is not null)ComparisonText.Text=_comparisonText();
         if(_smartText is not null)SmartResultText.Text=_smartText();
@@ -262,7 +267,12 @@ public partial class MainWindow:Window
         }
         catch(OperationCanceledException) when(_closing.IsCancellationRequested){}
         catch {_hasRefreshed=true;_refreshFailed=true;_renderedView=null;_renderedState=_controller.State;RenderSnapshot(null,false);}
-        finally {RefreshButton.IsEnabled=true;_reading.Release();}
+        finally
+        {
+            RefreshButton.IsEnabled=true;
+            _reading.Release();
+            RenderWindowsInvestigation();
+        }
         await RefreshVisibleProcessRanking();
     }
     private void RenderSnapshot(DashboardSnapshot? view,bool replaceRows)
@@ -1407,6 +1417,7 @@ public partial class MainWindow:Window
             if(selected is {} named && !DesktopModePolicy.IsDeveloperTab(named))_lastStandardTab=named;
             if(selected==DesktopRoute.Situation && ProcessRankingChoice is not null)
                 await RefreshVisibleProcessRanking();
+            if(selected==DesktopRoute.WindowsTools)RenderWindowsInvestigation();
             if(selected == DesktopRoute.Events) await LoadInitialIncidentHistoryAsync();
         }
         if(ReferenceEquals(e.Source,DashboardTabs)&&WindowsAdministrationTab?.IsSelected==true)

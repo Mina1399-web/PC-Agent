@@ -13,6 +13,8 @@ public partial class MainWindow
     private bool _windowsInvestigationRequested;
     private bool _windowsInvestigationLoading;
     private bool _windowsInvestigationFailed;
+    private string? _windowsInvestigationAnnouncementState;
+    private DateTimeOffset? _windowsInvestigationReceivedAtUtc;
 
     private async Task LoadWindowsInvestigation()
     {
@@ -20,10 +22,13 @@ public partial class MainWindow
         _windowsInvestigationLoading = true;
         _windowsInvestigationFailed = false;
         _windowsInvestigation = null;
+        _windowsInvestigationAnnouncementState = null;
+        _windowsInvestigationReceivedAtUtc = null;
         RenderWindowsInvestigation();
         try
         {
             var outcome = await _controller.ReadOutcomeAsync<ViewInvestigation>("investigate", new { }, _closing.Token);
+            _windowsInvestigationReceivedAtUtc = _utcNow();
             _windowsInvestigation = outcome.Value;
             _windowsInvestigationFailed = outcome.Failed;
         }
@@ -45,6 +50,7 @@ public partial class MainWindow
     {
         if (!_windowsInvestigationRequested)
         {
+            _windowsInvestigationAnnouncementState = null;
             WindowsInvestigationStatus.Text = "";
             WindowsInvestigationDetails.Text = "";
             WindowsInvestigationDetailsExpander.Visibility = Visibility.Collapsed;
@@ -53,6 +59,7 @@ public partial class MainWindow
 
         if (_windowsInvestigationLoading)
         {
+            _windowsInvestigationAnnouncementState = "loading";
             WindowsInvestigationStatus.Text = T("InvestigationLoading");
             WindowsInvestigationDetails.Text = "";
             WindowsInvestigationDetailsExpander.Visibility = Visibility.Collapsed;
@@ -61,6 +68,7 @@ public partial class MainWindow
 
         if (_windowsInvestigationFailed)
         {
+            _windowsInvestigationAnnouncementState = "failed";
             WindowsInvestigationStatus.Text = T("InvestigationFailed");
             WindowsInvestigationDetails.Text = "";
             WindowsInvestigationDetailsExpander.Visibility = Visibility.Collapsed;
@@ -69,14 +77,16 @@ public partial class MainWindow
 
         if (_windowsInvestigation is not { } result)
         {
+            _windowsInvestigationAnnouncementState = "unavailable";
             WindowsInvestigationStatus.Text = T("InvestigationUnavailable");
             WindowsInvestigationDetails.Text = T("InvestigationUnavailableNextStep");
             WindowsInvestigationDetailsExpander.Visibility = Visibility.Visible;
             return;
         }
 
-        var now = DateTimeOffset.UtcNow;
-        var eventState = SituationSubsystemView.CurrentState(result.EventData, now);
+        var now = _utcNow();
+        var eventState = InvestigationStateAt(result.EventData, now);
+        var systemState = result.SystemData is { } system ? InvestigationStateAt(system, now) : null;
         string outcomeKey;
         if (result.Events.Count > 0)
         {
@@ -99,17 +109,21 @@ public partial class MainWindow
             };
         }
 
-        WindowsInvestigationStatus.Text = T(outcomeKey, result.Events.Count,
-            LocalTime(result.AtUtc), CoverageText(eventState, now));
+        var announcementState = $"{outcomeKey}|{eventState?.Status}|{systemState?.Status}|{result.Events.Count}";
+        if (!string.Equals(_windowsInvestigationAnnouncementState, announcementState, StringComparison.Ordinal))
+        {
+            WindowsInvestigationStatus.Text = T(outcomeKey, result.Events.Count,
+                LocalTime(result.AtUtc), CoverageText(eventState));
+            _windowsInvestigationAnnouncementState = announcementState;
+        }
         var detailLines = new System.Collections.Generic.List<string>
         {
             T("InvestigationQueryTime", LocalTime(result.AtUtc)),
-            T("InvestigationEventCoverage", CoverageText(eventState, now)),
+            T("InvestigationEventCoverage", CoverageText(eventState)),
             eventState?.AtUtc is { } eventSample ? T("InvestigationEventSampleTime", LocalTime(eventSample), AgeText(eventSample, now))
                 : T("InvestigationEventSampleTimeUnknown"),
-            result.SystemData is { } systemData
-                ? T("InvestigationSystemEvidence", DataTrustDisplay.Describe(Localization,
-                    SituationSubsystemView.CurrentState(systemData, now)))
+            systemState is { } currentSystemState
+                ? T("InvestigationSystemEvidence", DataTrustDisplay.Describe(Localization, currentSystemState))
                 : T("InvestigationSystemEvidenceUnknown"),
             ""
         };
@@ -121,16 +135,23 @@ public partial class MainWindow
         detailLines.Add(T("InvestigationLastLifecycleEvent", result.LastSystemLifecycleEvent is { } lifecycle
             ? T("InvestigationLifecycleAvailable", lifecycle.EventId, lifecycle.Provider,
                 lifecycle.OccurredAtUtc is { } occurred ? LocalTime(occurred) : T("DataTrustUnknown"))
-            : T("InvestigationLifecycleUnavailable", result.SystemData is { } state
-                ? DataTrustDisplay.Describe(Localization, SituationSubsystemView.CurrentState(state, now))
+            : T("InvestigationLifecycleUnavailable", systemState is { } currentLifecycleState
+                ? DataTrustDisplay.Describe(Localization, currentLifecycleState)
                 : T("DataTrustUnknown"))));
         detailLines.Add(T("InvestigationLimitations"));
         WindowsInvestigationDetails.Text = string.Join(Environment.NewLine, detailLines);
         WindowsInvestigationDetailsExpander.Visibility = Visibility.Visible;
     }
 
-    private string CoverageText(ViewDataState? state, DateTimeOffset now) =>
-        DataTrustDisplay.Describe(Localization, state is null ? null : SituationSubsystemView.CurrentState(state, now));
+    private string CoverageText(ViewDataState? state) =>
+        DataTrustDisplay.Describe(Localization, state);
+
+    private ViewDataState? InvestigationStateAt(ViewDataState? state, DateTimeOffset now)
+    {
+        if (state?.AtUtc is { } sampledAt && _windowsInvestigationReceivedAtUtc is { } receivedAt && sampledAt > receivedAt)
+            return state with { Status = "unknown", Reason = "future_timestamp" };
+        return SituationSubsystemView.CurrentState(state, now);
+    }
 
     private string LocalTime(DateTimeOffset at) => at.ToLocalTime().ToString("G zzz", Localization.Culture);
 
