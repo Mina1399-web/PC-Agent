@@ -20,9 +20,6 @@ public partial class MainWindow
     private readonly Dictionary<string, HardwareInventoryCategory?> _hardwareInventory = new();
     private bool _hardwareInventoryLoading;
 
-    private async void ReadHardwareInventoryClick(object sender, RoutedEventArgs e)
-        => await LoadHardwareInventory();
-
     private async Task LoadHardwareInventory()
     {
         // Leave the button focusable while reading so keyboard focus does not move.
@@ -67,7 +64,6 @@ public partial class MainWindow
 
     private void RenderHardwareInventory()
     {
-        if (HardwareInventoryText is null) return;
         var now = DateTimeOffset.UtcNow;
         var currentLines = new List<string>();
         var historyLines = new List<string>();
@@ -110,17 +106,11 @@ public partial class MainWindow
             }
         }
         var currentText = string.Join(Environment.NewLine, currentLines);
-        if (HardwareInventoryText.Text != currentText) HardwareInventoryText.Text = currentText;
         var historyText = string.Join(Environment.NewLine, historyLines);
-        if (HardwareInventoryHistoryText.Text != historyText) HardwareInventoryHistoryText.Text = historyText;
         var hasHistory = historyCount > 0;
-        HardwareInventoryHistoryExpander.Visibility = hasHistory ? Visibility.Visible : Visibility.Collapsed;
-        if (hasHistory)
-        {
-            var historyHeader = T("HardwareInventoryHistoryHeader", historyCount);
-            HardwareInventoryHistoryExpander.Header = historyHeader;
-            System.Windows.Automation.AutomationProperties.SetName(HardwareInventoryHistoryExpander, historyHeader);
-        }
+        var historyHeader = hasHistory ? T("HardwareInventoryHistoryHeader", historyCount) : T("HardwareInventoryHistoryDetails");
+        SystemHardwareInventoryView.Present(currentText, historyText, historyHeader, _hardwareInventoryLoading, hasHistory);
+        SubsystemView.PresentHardwareInventory(currentText, historyText, historyHeader, _hardwareInventoryLoading, hasHistory);
     }
 
     // Match the inventory cache window, which is longer than live telemetry freshness.

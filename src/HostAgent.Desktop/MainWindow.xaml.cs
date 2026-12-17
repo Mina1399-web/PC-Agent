@@ -101,6 +101,8 @@ public partial class MainWindow:Window
         SubsystemView.OrbitCenterRequested = route => NavigateTo(route);
         SubsystemView.WindowsAreaRequested = OpenManagementArea;
         SubsystemView.HardwareManagementRequested = OpenHardwareDetails;
+        SubsystemView.HardwareInventoryReadRequested = () => _ = LoadHardwareInventory();
+        SystemHardwareInventoryView.ReadRequested += (_, _) => _ = LoadHardwareInventory();
         SubsystemView.SecurityDetailsRequested = OpenSecurityDetails;
         Localization.Apply(this);
         InitializeDesign();

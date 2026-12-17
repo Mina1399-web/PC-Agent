@@ -89,7 +89,15 @@ public partial class MainWindow
         SubsystemView.FocusSelectedArea();
     }
 
-    private void OpenHardwareDetails() => NavigateToSystemAndFocus(HardwareInventoryRead);
+    private void OpenHardwareDetails()
+    {
+        NavigateTo(DesktopRoute.System, focus: false);
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            SystemHardwareInventoryView.BringIntoView();
+            SystemHardwareInventoryView.FocusReadButton();
+        }), System.Windows.Threading.DispatcherPriority.Loaded);
+    }
 
     private void OpenSecurityDetails() => NavigateToSystemAndFocus(DefenderStatusText);
 
