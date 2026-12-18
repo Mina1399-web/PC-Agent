@@ -241,11 +241,20 @@ public sealed class SituationSubsystemViewTests
                 view.OrbitCenterRequested = routes.Add;
                 view.LoadNetworkDiagnosticsAsync = _ => { incidentalReads++; return Task.FromResult<ViewNetworkDiagnostics?>(null); };
                 view.Render(snapshot, loc, Now);
+                view.SelectOrbitArea(5);
+                Assert.Equal(Visibility.Visible, Find<WrapPanel>(view, "TopicManagementActions").Visibility);
+                Assert.Equal(Visibility.Visible, Find<Button>(view, "ServicesManagementAction").Visibility);
 
                 Find<Button>(view, "OrbitCenterIncidentsAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 
                 var rows = Find<StackPanel>(view, "OrbitCenterIncidentRows").Children.OfType<Button>().ToArray();
                 var history = Find<Button>(view, "OrbitCenterOpenIncidentHistoryAction");
+                Assert.Equal(Visibility.Collapsed, Find<WrapPanel>(view, "TopicManagementActions").Visibility);
+                Assert.Equal(Visibility.Collapsed, Find<StackPanel>(view, "HardwareContent").Visibility);
+                Assert.Equal(Visibility.Collapsed, Find<StackPanel>(view, "RamContent").Visibility);
+                Assert.Equal(Visibility.Collapsed, Find<StackPanel>(view, "NetworkContent").Visibility);
+                Assert.Equal(Visibility.Collapsed, Find<StackPanel>(view, "SecurityContent").Visibility);
+                Assert.Equal(Visibility.Collapsed, Find<StackPanel>(view, "DiskContent").Visibility);
                 Assert.Equal(5, rows.Length);
                 Assert.Contains("část dostupných", Text(view, "OrbitCenterIncidentSnapshotStatusText"));
                 Assert.Contains("Nedávné události", Text(view, "OrbitCenterIncidentScopeText"));

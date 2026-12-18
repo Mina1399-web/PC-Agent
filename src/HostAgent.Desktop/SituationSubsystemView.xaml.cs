@@ -493,11 +493,18 @@ public partial class SituationSubsystemView : UserControl
         NetworkContent.Visibility = _selected == Subsystem.Network ? Visibility.Visible : Visibility.Collapsed;
         SecurityContent.Visibility = _selected == Subsystem.Security ? Visibility.Visible : Visibility.Collapsed;
         DiskContent.Visibility = _selected == Subsystem.Disks ? Visibility.Visible : Visibility.Collapsed;
+        TopicManagementActions.Visibility = Visibility.Visible;
         OrbitCenterIncidentSummaryContent.Visibility = _showingOrbitIncidents ? Visibility.Visible : Visibility.Collapsed;
         DetailValue.Visibility = _selected is Subsystem.Memory or Subsystem.Network or Subsystem.Disks or Subsystem.Security
             ? Visibility.Collapsed : Visibility.Visible;
         if (_showingOrbitIncidents)
         {
+            HardwareContent.Visibility = Visibility.Collapsed;
+            RamContent.Visibility = Visibility.Collapsed;
+            NetworkContent.Visibility = Visibility.Collapsed;
+            SecurityContent.Visibility = Visibility.Collapsed;
+            DiskContent.Visibility = Visibility.Collapsed;
+            TopicManagementActions.Visibility = Visibility.Collapsed;
             ProcessesManagementAction.Visibility = Visibility.Collapsed;
             HardwareManagementAction.Visibility = Visibility.Collapsed;
             SecurityManagementAction.Visibility = Visibility.Collapsed;
