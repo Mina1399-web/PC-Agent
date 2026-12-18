@@ -2107,6 +2107,19 @@ Quarantine folder: {1}</value></data>
   <data name="OrbitDiskHistoryHeading" xml:space="preserve"><value>Disk activity · last 24 hours</value></data>
   <data name="OrbitCenterTitle" xml:space="preserve"><value>Orbit center</value></data>
   <data name="OrbitCenterIncidents" xml:space="preserve"><value>Incidents and evidence</value></data>
+  <data name="OrbitCenterIncidentScope" xml:space="preserve"><value>Recent incidents from the overview currently loaded by Host Agent. This list may be incomplete and is not the full incident history.</value></data>
+  <data name="OrbitCenterIncidentListName" xml:space="preserve"><value>Recent incidents</value></data>
+  <data name="OrbitCenterIncidentListHelp" xml:space="preserve"><value>Choose an incident to open its available evidence.</value></data>
+  <data name="OrbitCenterIncidentHistory" xml:space="preserve"><value>Open full incident history</value></data>
+  <data name="OrbitCenterIncidentUnavailable" xml:space="preserve"><value>No incident overview is available in the loaded data.</value></data>
+  <data name="OrbitCenterIncidentTimeUnknown" xml:space="preserve"><value>The overview time is unknown or invalid, so incident freshness cannot be confirmed.</value></data>
+  <data name="OrbitCenterIncidentSampled" xml:space="preserve"><value>Overview sampled {0}. The entries shown may be only part of the available incidents.</value></data>
+  <data name="OrbitCenterIncidentStale" xml:space="preserve"><value>Showing saved overview from {0}; it is older than three minutes and may be out of date.</value></data>
+  <data name="OrbitCenterIncidentEmpty" xml:space="preserve"><value>No incident entries are present in this loaded overview. This does not confirm that no other incidents exist.</value></data>
+  <data name="OrbitCenterIncidentRowCreated" xml:space="preserve"><value>recorded {0}</value></data>
+  <data name="OrbitCenterIncidentRowObserved" xml:space="preserve"><value>last observed {0}</value></data>
+  <data name="OrbitCenterIncidentRowTimeUnknown" xml:space="preserve"><value>time unknown</value></data>
+  <data name="OrbitCenterIncidentRowAccessible" xml:space="preserve"><value>Incident {0}, state {1}, {2}. Open available evidence.</value></data>
   <data name="OrbitCenterRecommendations" xml:space="preserve"><value>Recommendations</value></data>
   <data name="OrbitOpenProcessesManagement" xml:space="preserve"><value>Open process list</value></data>
   <data name="OrbitOpenHardwareManagement" xml:space="preserve"><value>Open hardware inventory</value></data>

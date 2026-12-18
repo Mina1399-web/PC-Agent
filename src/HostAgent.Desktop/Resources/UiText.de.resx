@@ -2104,6 +2104,19 @@ Quarantäneordner: {1}</value></data>
   <data name="OrbitDiskHistoryHeading" xml:space="preserve"><value>Datenträgeraktivität · letzte 24 Stunden</value></data>
   <data name="OrbitCenterTitle" xml:space="preserve"><value>Orbit-Zentrale</value></data>
   <data name="OrbitCenterIncidents" xml:space="preserve"><value>Vorfälle und Nachweise</value></data>
+  <data name="OrbitCenterIncidentScope" xml:space="preserve"><value>Aktuelle Vorfälle aus der Übersicht, die Host Agent geladen hat. Diese Liste kann unvollständig sein und enthält nicht den vollständigen Vorfallverlauf.</value></data>
+  <data name="OrbitCenterIncidentListName" xml:space="preserve"><value>Aktuelle Vorfälle</value></data>
+  <data name="OrbitCenterIncidentListHelp" xml:space="preserve"><value>Wählen Sie einen Vorfall, um die verfügbaren Nachweise zu öffnen.</value></data>
+  <data name="OrbitCenterIncidentHistory" xml:space="preserve"><value>Vollständigen Vorfallverlauf öffnen</value></data>
+  <data name="OrbitCenterIncidentUnavailable" xml:space="preserve"><value>In den geladenen Daten ist keine Vorfallübersicht verfügbar.</value></data>
+  <data name="OrbitCenterIncidentTimeUnknown" xml:space="preserve"><value>Der Zeitpunkt der Übersicht ist unbekannt oder ungültig. Die Aktualität der Vorfälle kann daher nicht bestätigt werden.</value></data>
+  <data name="OrbitCenterIncidentSampled" xml:space="preserve"><value>Übersicht erstellt am {0}. Die angezeigten Einträge können nur einen Teil der verfügbaren Vorfälle darstellen.</value></data>
+  <data name="OrbitCenterIncidentStale" xml:space="preserve"><value>Gespeicherte Übersicht vom {0}; sie ist älter als drei Minuten und möglicherweise nicht aktuell.</value></data>
+  <data name="OrbitCenterIncidentEmpty" xml:space="preserve"><value>In dieser geladenen Übersicht sind keine Vorfalleinträge vorhanden. Das bestätigt nicht, dass keine weiteren Vorfälle existieren.</value></data>
+  <data name="OrbitCenterIncidentRowCreated" xml:space="preserve"><value>erfasst {0}</value></data>
+  <data name="OrbitCenterIncidentRowObserved" xml:space="preserve"><value>zuletzt beobachtet {0}</value></data>
+  <data name="OrbitCenterIncidentRowTimeUnknown" xml:space="preserve"><value>Zeit unbekannt</value></data>
+  <data name="OrbitCenterIncidentRowAccessible" xml:space="preserve"><value>Vorfall {0}, Status {1}, {2}. Verfügbare Nachweise öffnen.</value></data>
   <data name="OrbitCenterRecommendations" xml:space="preserve"><value>Empfehlungen</value></data>
   <data name="OrbitOpenProcessesManagement" xml:space="preserve"><value>Prozessliste öffnen</value></data>
   <data name="OrbitOpenHardwareManagement" xml:space="preserve"><value>Hardwareinventar öffnen</value></data>
