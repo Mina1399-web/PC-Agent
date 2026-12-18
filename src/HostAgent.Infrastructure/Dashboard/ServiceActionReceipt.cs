@@ -49,6 +49,8 @@ public sealed record ServiceActionReceipt(
 
 public static class ServiceActionReceiptClient
 {
+    internal const PipeAccessRights RequiredAccessRights = PipeAccessRights.ReadData | PipeAccessRights.WriteData;
+
     public static async ValueTask SendAsync(string pipeName, ServiceActionReceipt receipt, CancellationToken token)
     {
         var bytes = JsonSerializer.SerializeToUtf8Bytes(receipt);
@@ -56,7 +58,7 @@ public static class ServiceActionReceiptClient
         try
         {
             using var client = new NamedPipeClientStream(".", pipeName,
-                PipeAccessRights.ReadData | PipeAccessRights.WriteData, PipeOptions.Asynchronous,
+                RequiredAccessRights, PipeOptions.Asynchronous,
                 TokenImpersonationLevel.Identification, HandleInheritability.None);
             await client.ConnectAsync(5000, token).ConfigureAwait(false);
             await client.WriteAsync(bytes, token).ConfigureAwait(false);

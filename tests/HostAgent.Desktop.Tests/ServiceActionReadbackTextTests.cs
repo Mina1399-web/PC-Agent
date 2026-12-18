@@ -142,6 +142,15 @@ public sealed class ServiceActionReadbackTextTests
         Assert.Equal(receipt, await receiving);
     }
 
+    [Fact]
+    public void Receipt_client_requests_no_pipe_instance_creation_right()
+    {
+        Assert.Equal(PipeAccessRights.ReadData | PipeAccessRights.WriteData,
+            ServiceActionReceiptClient.RequiredAccessRights);
+        Assert.Equal((PipeAccessRights)0,
+            ServiceActionReceiptClient.RequiredAccessRights & PipeAccessRights.CreateNewInstance);
+    }
+
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]
@@ -173,6 +182,39 @@ public sealed class ServiceActionReadbackTextTests
 
         Assert.Null(await receiving);
         Assert.Equal("child_exited_before_receipt", channel.LastFailure);
+    }
+
+    [Fact]
+    public async Task Remote_named_pipe_client_is_rejected()
+    {
+        using var channel = ServiceActionReceiptChannel.Create(TimeSpan.FromSeconds(2));
+        using var child = Process.GetCurrentProcess();
+        var receiving = channel.ReceiveAsync(child, Request, HelperOperation.StartService, "fixture-service",
+            Started, () => Now, CancellationToken.None);
+        using var remoteClient = new NamedPipeClientStream("localhost", channel.PipeName,
+            PipeAccessRights.WriteData, PipeOptions.Asynchronous, TokenImpersonationLevel.Identification,
+            HandleInheritability.None);
+        var connectFailure = await Record.ExceptionAsync(() => remoteClient.ConnectAsync(1000));
+        Assert.True(connectFailure is IOException or UnauthorizedAccessException or TimeoutException,
+            connectFailure?.ToString());
+        Assert.Null(await receiving);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Mismatched_or_late_receipt_is_unknown_and_gets_no_acknowledgement(bool late)
+    {
+        using var channel = ServiceActionReceiptChannel.Create(TimeSpan.FromSeconds(5));
+        using var child = Process.GetCurrentProcess();
+        var receipt = late ? Receipt() with { CompletedAtUtc = Now.AddSeconds(1) } : Receipt(request: Guid.NewGuid());
+        var receiving = channel.ReceiveAsync(child, Request, HelperOperation.StartService, "fixture-service",
+            Started, () => Now, CancellationToken.None);
+        var send = ServiceActionReceiptClient.SendAsync(channel.PipeName, receipt, CancellationToken.None).AsTask();
+
+        Assert.Null(await receiving);
+        Assert.Equal("receipt_invalid", channel.LastFailure);
+        await Assert.ThrowsAnyAsync<IOException>(() => send);
     }
 
     [Fact]
