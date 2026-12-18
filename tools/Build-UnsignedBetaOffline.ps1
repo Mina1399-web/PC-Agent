@@ -115,7 +115,7 @@ try {
         $exitCode = $LASTEXITCODE
         [pscustomobject]@{ Output = $output; ExitCode = $exitCode }
     }
-    if ($versionResult.ExitCode -ne 0 -or ($versionResult.Output -join ' ').Trim() -cne $pins.WixVersion) { throw 'beta_offline_wix_version_mismatch' }
+    $null = Assert-OfflineWixVersion -Output $versionResult.Output -ExitCode $versionResult.ExitCode -Pins $pins
     $restoreConfig = Join-Path $work 'NuGet.Config'
     $escapedSource = [Security.SecurityElement]::Escape([IO.Path]::GetFullPath($OfflineNuGetSource))
     $config = '<?xml version="1.0" encoding="utf-8"?><configuration><packageSources><clear/><add key="offline" value="' + $escapedSource + '" /></packageSources><fallbackPackageFolders><clear/></fallbackPackageFolders></configuration>'

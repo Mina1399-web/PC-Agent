@@ -1,6 +1,32 @@
 #requires -Version 7.0
 Set-StrictMode -Version Latest
 
+function Assert-OfflineWixVersion {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string[]]$Output,
+        [Parameter(Mandatory)][int]$ExitCode,
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Pins
+    )
+    $version = [string]$Pins.WixVersion
+    $sourceCommit = [string]$Pins.WixSourceCommit
+    if ($version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+$' -or
+        $null -eq $Pins.WixToolPackage -or [string]$Pins.WixToolPackage.Version -cne $version -or
+        $sourceCommit -cnotmatch '^[a-f0-9]{40}$') {
+        throw 'beta_offline_wix_pin_invalid'
+    }
+
+    # WiX reports an eight-character source revision. Bind that exact metadata
+    # to the full pinned source commit and the already hash-verified tool package.
+    $expectedOutput = $version + '+' + $sourceCommit.Substring(0, 8)
+    $actualOutput = ($Output -join ' ').Trim()
+    if ($ExitCode -ne 0 -or $actualOutput -cne $expectedOutput) {
+        throw 'beta_offline_wix_version_mismatch'
+    }
+
+    return [ordered]@{ ReportedVersion = $actualOutput; PinnedVersion = $version; PinnedSourceCommit = $sourceCommit }
+}
+
 function ConvertTo-OfflineWixRuntimeEvidence {
     [CmdletBinding()]
     param(
@@ -387,4 +413,4 @@ function Assert-OfflinePinnedDependencies {
     }
 }
 
-Export-ModuleMember -Function ConvertTo-OfflineWixRuntimeEvidence, Invoke-OfflineWixProcess, Assert-OfflineDevVmEvidence, Get-OfflineDevVmEvidence, Assert-OfflineSourceIdentity, Assert-OfflineSourceIdentityStable, Assert-OfflinePlainPath, Assert-OfflineLocalDirectory, Assert-OfflineLocalPath, Assert-OfflineNuGetSource, Assert-OfflineRestoredPackages, Assert-OfflineNupkg, Assert-OfflineRestrictedAclState, Assert-OfflineRestrictedDirectory, Assert-OfflinePackagePath, Assert-OfflinePinnedDependencies
+Export-ModuleMember -Function Assert-OfflineWixVersion, ConvertTo-OfflineWixRuntimeEvidence, Invoke-OfflineWixProcess, Assert-OfflineDevVmEvidence, Get-OfflineDevVmEvidence, Assert-OfflineSourceIdentity, Assert-OfflineSourceIdentityStable, Assert-OfflinePlainPath, Assert-OfflineLocalDirectory, Assert-OfflineLocalPath, Assert-OfflineNuGetSource, Assert-OfflineRestoredPackages, Assert-OfflineNupkg, Assert-OfflineRestrictedAclState, Assert-OfflineRestrictedDirectory, Assert-OfflinePackagePath, Assert-OfflinePinnedDependencies
