@@ -1,0 +1,188 @@
+#requires -Version 7.0
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
+$modulePath = Join-Path $root 'tools/signing/OfflineUnsignedBeta.psm1'
+$builderPath = Join-Path $root 'tools/Build-UnsignedBetaOffline.ps1'
+$validatorPath = Join-Path $root 'tools/Test-UnsignedBeta.ps1'
+$passed = 0
+function Assert-Offline([bool]$Condition, [string]$Code) { if (-not $Condition) { throw ('offline_unsigned_beta:' + $Code) } }
+function Pass-Offline([string]$Name) { $script:passed++; Write-Output ('PASS ' + $Name) }
+function Assert-Throws([scriptblock]$Action, [string]$Expected) {
+    try { & $Action; throw ('offline_unsigned_beta:expected_' + $Expected) }
+    catch { if ($_.Exception.Message -cnotmatch [regex]::Escape($Expected)) { throw } }
+}
+function New-TestNupkg([string]$LiteralPath, [string]$Id, [string]$Version, [string]$Payload) {
+    $stream = [IO.File]::Open($LiteralPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+    $archive = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create, $false)
+    try {
+        $nuspec = $archive.CreateEntry(($Id + '.nuspec'))
+        $nuspecStream = $nuspec.Open()
+        try {
+            $bytes = [Text.Encoding]::UTF8.GetBytes('<package><metadata><id>' + $Id + '</id><version>' + $Version + '</version></metadata></package>')
+            $nuspecStream.Write($bytes, 0, $bytes.Length)
+        } finally { $nuspecStream.Dispose() }
+        $asset = $archive.CreateEntry('lib/net8.0/payload.txt')
+        $assetStream = $asset.Open()
+        try { $bytes = [Text.Encoding]::UTF8.GetBytes($Payload); $assetStream.Write($bytes, 0, $bytes.Length) }
+        finally { $assetStream.Dispose() }
+    } finally { $archive.Dispose(); $stream.Dispose() }
+}
+function Get-TestPackagePin([string]$LiteralPath, [string]$Id, [string]$Version) {
+    $stream = [IO.File]::OpenRead($LiteralPath)
+    try { $contentHash = [Convert]::ToBase64String([Security.Cryptography.SHA512]::HashData($stream)) }
+    finally { $stream.Dispose() }
+    return [ordered]@{ id = $Id.ToLowerInvariant(); version = $Version; sha256 = (Get-FileHash -LiteralPath $LiteralPath -Algorithm SHA256).Hash; contentHash = $contentHash }
+}
+try {
+    foreach ($path in @($modulePath, $builderPath, $validatorPath)) {
+        $tokens = $null; $errors = $null
+        [Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$errors) | Out-Null
+        Assert-Offline ($errors.Count -eq 0) ('powershell_parse_' + [IO.Path]::GetFileName($path))
+    }
+    Pass-Offline 'offline builder and validator PowerShell parse'
+
+    Import-Module $modulePath -Force
+    $validVm = [ordered]@{
+        ComputerName = 'AGENTPC'; Model = 'VirtualBox'; ProductUuid = '290c26ce-ad00-4c3d-8b7a-e1f88dc2086c'
+        VBoxServiceStatus = 'Running'; UserName = 'AgentPC\vmdev'; IsAdministrator = $false
+    }
+    Assert-OfflineDevVmEvidence $validVm
+    Pass-Offline 'approved VM identity is accepted'
+    foreach ($mutation in @(
+        @{ Key = 'ComputerName'; Value = 'MINAPC' },
+        @{ Key = 'Model'; Value = 'Physical' },
+        @{ Key = 'ProductUuid'; Value = '0bb543d1-7bb0-43ed-9c94-596d63ef3310' },
+        @{ Key = 'VBoxServiceStatus'; Value = 'Stopped' },
+        @{ Key = 'UserName'; Value = 'AgentPC\other' },
+        @{ Key = 'IsAdministrator'; Value = $true }
+    )) {
+        $candidate = [ordered]@{}; foreach ($key in $validVm.Keys) { $candidate[$key] = $validVm[$key] }
+        $candidate[$mutation.Key] = $mutation.Value
+        Assert-Throws { Assert-OfflineDevVmEvidence $candidate } 'beta_offline_dev_vm_required'
+    }
+    Pass-Offline 'wrong machine, UUID, account, service state or elevation fails closed'
+
+    $shaA = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+    $shaB = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+    Assert-OfflineSourceIdentity -ExpectedCommit $shaA -ExpectedTree $shaB -ActualCommit $shaA -ActualTree $shaB -Status ''
+    $identityCalls = 0
+    $identityReader = { $script:identityCalls++; [pscustomobject]@{ Commit = $shaA; Tree = $shaB; Status = '' } }
+    $stableIdentity = Assert-OfflineSourceIdentityStable -ExpectedCommit $shaA -ExpectedTree $shaB -IdentityReader $identityReader
+    Assert-Offline ($stableIdentity.Commit -ceq $shaA -and $identityCalls -eq 1) 'final source identity reader is invoked and checked'
+    $movedIdentityReader = { [pscustomobject]@{ Commit = $shaA; Tree = $shaA; Status = '' } }
+    Assert-Throws { Assert-OfflineSourceIdentityStable -ExpectedCommit $shaA -ExpectedTree $shaB -IdentityReader $movedIdentityReader } 'beta_offline_source_identity_invalid'
+    Assert-Throws { Assert-OfflineSourceIdentity -ExpectedCommit $shaA -ExpectedTree $shaB -ActualCommit $shaB -ActualTree $shaB -Status '' } 'beta_offline_source_identity_invalid'
+    Assert-Throws { Assert-OfflineSourceIdentity -ExpectedCommit $shaA -ExpectedTree $shaB -ActualCommit $shaA -ActualTree $shaB -Status '?? untracked.txt' } 'beta_offline_source_identity_invalid'
+    Assert-Throws { Assert-OfflineSourceIdentity -ExpectedCommit 'not-a-sha' -ExpectedTree $shaB -ActualCommit $shaA -ActualTree $shaB -Status '' } 'beta_offline_source_identity_invalid'
+    Pass-Offline 'commit, tree and complete clean-status pins are required'
+
+    $currentSid = 'S-1-5-21-1-2-3-1001'
+    $fullControl = [int][Security.AccessControl.FileSystemRights]::FullControl
+    $rules = @(
+        @{ Sid = $currentSid; Rights = $fullControl; AccessControlType = 'Allow' },
+        @{ Sid = 'S-1-5-18'; Rights = $fullControl; AccessControlType = 'Allow' },
+        @{ Sid = 'S-1-5-32-544'; Rights = $fullControl; AccessControlType = 'Allow' }
+    )
+    Assert-OfflineRestrictedAclState -State ([ordered]@{ OwnerSid = $currentSid; Protected = $true; Rules = $rules }) -CurrentSid $currentSid -RequireProtectedDacl
+    Assert-Throws { Assert-OfflineRestrictedAclState -State ([ordered]@{ OwnerSid = $currentSid; Protected = $false; Rules = $rules }) -CurrentSid $currentSid -RequireProtectedDacl } 'beta_offline_output_acl_invalid'
+    $broadRules = @($rules) + @{ Sid = 'S-1-1-0'; Rights = $fullControl; AccessControlType = 'Allow' }
+    Assert-Throws { Assert-OfflineRestrictedAclState -State ([ordered]@{ OwnerSid = $currentSid; Protected = $true; Rules = $broadRules }) -CurrentSid $currentSid -RequireProtectedDacl } 'beta_offline_output_acl_invalid'
+    $denyRules = @($rules) + @{ Sid = $currentSid; Rights = $fullControl; AccessControlType = 'Deny' }
+    Assert-Throws { Assert-OfflineRestrictedAclState -State ([ordered]@{ OwnerSid = $currentSid; Protected = $true; Rules = $denyRules }) -CurrentSid $currentSid -RequireProtectedDacl } 'beta_offline_output_acl_invalid'
+    $missingGrant = @($rules | Where-Object Sid -ne 'S-1-5-32-544')
+    Assert-Throws { Assert-OfflineRestrictedAclState -State ([ordered]@{ OwnerSid = $currentSid; Protected = $true; Rules = $missingGrant }) -CurrentSid $currentSid -RequireProtectedDacl } 'beta_offline_output_acl_invalid'
+    Pass-Offline 'output ACL requires protected owner-only/SYSTEM/Administrators allow rules'
+
+    $fixture = Join-Path ([IO.Path]::GetTempPath()) ('hostagent-offline-guard-' + [guid]::NewGuid().ToString('N'))
+    $null = New-Item -ItemType Directory -Path $fixture
+    try {
+        $source = Join-Path $fixture 'source'; $rootPath = Join-Path $fixture 'output'
+        $null = New-Item -ItemType Directory -Path $source
+        $null = New-Item -ItemType Directory -Path $rootPath
+        $nugetSource = Join-Path $fixture 'nuget'
+        $null = New-Item -ItemType Directory -Path $nugetSource
+        $package = Join-Path $rootPath 'HostAgent-1.2.20-review'
+        Assert-OfflinePackagePath -PackagePath $package -OutputRoot $rootPath -SourcePath $source
+        Assert-Throws { Assert-OfflinePackagePath -PackagePath (Join-Path $fixture 'HostAgent-outside') -OutputRoot $rootPath -SourcePath $source } 'beta_offline_output_path_invalid'
+        Assert-Throws { Assert-OfflinePackagePath -PackagePath $source -OutputRoot $rootPath -SourcePath $source } 'beta_offline_output_path_invalid'
+        $null = New-Item -ItemType Directory -Path $package
+        Assert-Throws { Assert-OfflinePackagePath -PackagePath $package -OutputRoot $rootPath -SourcePath $source } 'beta_offline_output_path_invalid'
+        Assert-OfflineLocalDirectory -LiteralPath $rootPath
+        Assert-Throws { Assert-OfflineNuGetSource -LiteralPath $nugetSource -Allowlist ([ordered]@{ format = 1; feed = 'https://api.nuget.org/v3/index.json'; packages = @() }) } 'beta_offline_nuget_allowlist_invalid'
+        $samplePackage = Join-Path $nugetSource 'sample.package.1.0.0.nupkg'
+        New-TestNupkg -LiteralPath $samplePackage -Id 'sample.package' -Version '1.0.0' -Payload 'pinned-content'
+        $samplePin = Get-TestPackagePin -LiteralPath $samplePackage -Id 'sample.package' -Version '1.0.0'
+        $allowlist = [ordered]@{ format = 1; feed = 'https://api.nuget.org/v3/index.json'; packages = @($samplePin) }
+        $sourceCount = Assert-OfflineNuGetSource -LiteralPath $nugetSource -Allowlist $allowlist
+        Assert-Offline ($sourceCount.PackageCount -eq 1 -and $sourceCount.Packages[0].sha256 -ceq $samplePin.sha256) 'offline feed package identity and content hashes match allowlist'
+        $assetHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes('pinned-content')))
+        $wixLikePin = [ordered]@{ Id = 'sample.package'; Version = '1.0.0'; Sha256 = $samplePin.sha256; Assets = @(@{ Path = 'lib/net8.0/payload.txt'; Sha256 = $assetHash }) }
+        $verifiedPackage = Assert-OfflineNupkg -LiteralPath $samplePackage -Pin $wixLikePin
+        Assert-Offline ($verifiedPackage.packageSha256 -ceq $samplePin.sha256) 'versioned package and named tool assets are hash-verified'
+        $wrongPin = [ordered]@{ Id = 'sample.package'; Version = '1.0.0'; Sha256 = ('A' * 64); Assets = @() }
+        Assert-Throws { Assert-OfflineNupkg -LiteralPath $samplePackage -Pin $wrongPin } 'beta_dependency_hash_mismatch'
+        $restoreRoot = Join-Path $fixture 'restore-root'
+        $packageCache = Join-Path $fixture 'isolated-cache'
+        $assetsDirectory = Join-Path $restoreRoot 'src/project/obj'
+        $cachedPackageDirectory = Join-Path $packageCache 'sample.package/1.0.0'
+        $null = New-Item -ItemType Directory -Path $assetsDirectory -Force
+        $null = New-Item -ItemType Directory -Path $cachedPackageDirectory -Force
+        Copy-Item -LiteralPath $samplePackage -Destination (Join-Path $cachedPackageDirectory 'sample.package.1.0.0.nupkg')
+        [IO.File]::WriteAllText((Join-Path $cachedPackageDirectory 'sample.package.1.0.0.nupkg.sha512'), $samplePin.contentHash, [Text.UTF8Encoding]::new($false))
+        $assetsPath = Join-Path $assetsDirectory 'project.assets.json'
+        $assets = [ordered]@{ packageFolders = [ordered]@{ (([IO.Path]::GetFullPath($packageCache).TrimEnd('\', '/') + '\')) = [ordered]@{} }; libraries = [ordered]@{ 'sample.package/1.0.0' = [ordered]@{ type = 'package'; sha512 = $samplePin.contentHash } } }
+        [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
+        $restoreResult = Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist
+        Assert-Offline ($restoreResult.PackageCount -eq 1) 'restored package assets must use isolated allowlisted hashes'
+        $assets.libraries['sample.package/1.0.0'].sha512 = ('A' * 88)
+        [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist } 'beta_offline_restore_package_unapproved'
+        $unapprovedPackage = Join-Path $nugetSource 'unexpected.package.1.0.0.nupkg'
+        New-TestNupkg -LiteralPath $unapprovedPackage -Id 'unexpected.package' -Version '1.0.0' -Payload 'unexpected'
+        Assert-Throws { Assert-OfflineNuGetSource -LiteralPath $nugetSource -Allowlist $allowlist } 'beta_offline_nuget_package_unapproved'
+        Remove-Item -LiteralPath $unapprovedPackage -Force
+        Remove-Item -LiteralPath $samplePackage -Force
+        New-TestNupkg -LiteralPath $samplePackage -Id 'sample.package' -Version '1.0.0' -Payload 'changed-content'
+        Assert-Throws { Assert-OfflineNuGetSource -LiteralPath $nugetSource -Allowlist $allowlist } 'beta_offline_nuget_hash_mismatch'
+        $toolPins = Import-PowerShellDataFile (Join-Path $root 'tools/signing/SubmissionInputs.psd1')
+        foreach ($pin in @($toolPins.WixToolPackage, $toolPins.WixSdkPackage, $toolPins.WixUtilExtensionPackage)) {
+            Assert-Offline ($pin.Version -ceq '5.0.2' -and $pin.Sha256 -match '^[A-F0-9]{64}$' -and $pin.Assets.Count -gt 0) ('complete_wix_asset_pin_' + $pin.Id)
+        }
+    } finally { Remove-Item -LiteralPath $fixture -Recurse -Force }
+    Pass-Offline 'package output must be a new direct child of an existing local directory'
+
+    $builder = Get-Content -LiteralPath $builderPath -Raw
+    foreach ($term in @('Get-OfflineDevVmEvidence','Assert-OfflineSourceIdentity','Assert-OfflineSourceIdentityStable','Assert-OfflineRestoredPackages','Assert-OfflineRestrictedDirectory','Assert-OfflinePinnedDependencies','ExpectedSourceCommit','ExpectedSourceTree','--source','--no-restore','dependencyInventorySha256','nugetAllowlistSha256','installerExecuted = $false','uploaded = $false','released = $false')) {
+        Assert-Offline ($builder.Contains($term, [StringComparison]::Ordinal)) ('builder_missing_' + $term)
+    }
+    $module = Get-Content -LiteralPath $modulePath -Raw
+    Assert-Offline ($module.Contains('downloads/', [StringComparison]::Ordinal) -and $module.Contains('dtfPackageNugetHashes', [StringComparison]::Ordinal) -and $module.Contains('wixToolPackage', [StringComparison]::Ordinal) -and $module.Contains('wixSdkPackage', [StringComparison]::Ordinal) -and $module.Contains('wixUtilExtensionPackage', [StringComparison]::Ordinal)) 'complete_wix_tool_sdk_and_extension_package_hashes_are_verified_and_reported'
+    $allowlistPath = Join-Path $root 'tools/signing/OfflineNuGetAllowlist.json'
+    $allowlist = Get-Content -LiteralPath $allowlistPath -Raw | ConvertFrom-Json -AsHashtable
+    Assert-Offline ($allowlist.format -eq 1 -and $allowlist.feed -ceq 'https://api.nuget.org/v3/index.json' -and @($allowlist.packages).Count -ge 1 -and @($allowlist.packages | Where-Object { $_.sha256 -notmatch '^[A-F0-9]{64}$' -or $_.contentHash -notmatch '^[A-Za-z0-9+/]{86}==$' }).Count -eq 0) 'checked_in_nuget_allowlist_pins_identity_version_and_both_content_hashes'
+    Assert-Offline ($builder -notmatch '(?i)GITHUB_SHA|GITHUB_REPOSITORY|GITHUB_RUN_ID|RUNNER_OS|Set-AuthenticodeSignature|Start-Process|msiexec|upload-artifact|gh release create') 'no_hosted_identity_spoof_signing_install_or_publish'
+    Assert-Offline ($builder -notmatch '(?i)https?://') 'offline_builder_has_no_remote_package_source'
+    Assert-Offline ($builder.Contains('<packageSources><clear/><add key="offline"', [StringComparison]::Ordinal) -and $builder.Contains('<fallbackPackageFolders><clear/>', [StringComparison]::Ordinal) -and $builder.Contains('--configfile $restoreConfig', [StringComparison]::Ordinal) -and $builder -notmatch '(?i)\.nuget[/\\]packages') 'restore_is_single_local_source_with_no_fallback_or_shared_global_cache'
+    $vmIndex = $builder.IndexOf('Get-OfflineDevVmEvidence', [StringComparison]::Ordinal)
+    $sourceIndex = $builder.IndexOf('Assert-OfflineSourceIdentity', [StringComparison]::Ordinal)
+    $aclIndex = $builder.IndexOf('Assert-OfflineRestrictedDirectory -LiteralPath $OutputRoot', [StringComparison]::Ordinal)
+    $workspaceIndex = $builder.IndexOf('New-Item -ItemType Directory -Path $work', [StringComparison]::Ordinal)
+    Assert-Offline ($vmIndex -ge 0 -and $sourceIndex -gt $vmIndex -and $aclIndex -gt $sourceIndex -and $workspaceIndex -gt $aclIndex) 'all_preflight_gates_precede_build_workspace'
+    $hostedBuilder = (& git -C $root diff --quiet dc3c3ab2a7f1745b692394a13af89bdd373e5cc9 -- tools/Build-UnsignedBeta.ps1 .github/workflows/unsigned-beta.yml)
+    Assert-Offline ($LASTEXITCODE -eq 0) 'hosted_builder_and_workflow_unchanged'
+    $receiptHashIndex = $builder.IndexOf('$receiptSha =', [StringComparison]::Ordinal)
+    $finalIdentityIndex = $builder.IndexOf('Assert-OfflineSourceIdentityStable', [StringComparison]::Ordinal)
+    Assert-Offline ($receiptHashIndex -ge 0 -and $finalIdentityIndex -gt $receiptHashIndex) 'exact_head_tree_and_clean_status_rechecked_after_manifest_archive_and_receipt'
+    Pass-Offline 'WiX, allowlisted NuGet restore and final source identity are pinned'
+    $validator = Get-Content -LiteralPath $validatorPath -Raw
+    Assert-Offline ($validator.Contains('[switch]$OfflineDevVm', [StringComparison]::Ordinal) -and $validator.Contains('$json.buildMode -cne ''offline-dev-vm''', [StringComparison]::Ordinal) -and $validator.Contains('$json.workflowRunId -notmatch', [StringComparison]::Ordinal)) 'offline_and_hosted_manifest_schemas_are_separate'
+    Assert-Offline ($validator.Contains('nugetAllowlistSha256', [StringComparison]::Ordinal) -and $validator.Contains('nugetRestoredPackageCount', [StringComparison]::Ordinal) -and $validator.Contains('$pins.WixSdkPackage', [StringComparison]::Ordinal) -and $validator.Contains('$pins.WixUtilExtensionPackage', [StringComparison]::Ordinal)) 'offline_manifest_verifies_allowlist_and_full_wix_pins'
+    Pass-Offline 'offline path uses a separate manifest schema and leaves hosted guard/workflow intact'
+
+    Write-Output ('OfflineUnsignedBetaTests=' + $passed)
+    exit 0
+} catch {
+    [Console]::Error.WriteLine($_.Exception.Message)
+    exit 1
+}

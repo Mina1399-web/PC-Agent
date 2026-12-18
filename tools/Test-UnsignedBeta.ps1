@@ -4,7 +4,8 @@ param(
     [Parameter(Mandatory)][string]$ExpectedSourceCommit,
     [Parameter(Mandatory)][string]$ExpectedSourceTree,
     [Parameter(Mandatory)][string]$ExpectedManifestSha256,
-    [string]$ArchivePath
+    [string]$ArchivePath,
+    [switch]$OfflineDevVm
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -35,12 +36,71 @@ try {
     Assert-UniqueBetaJsonProperties $document.RootElement
     $json = [Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json -AsHashtable
     $document.Dispose()
-    $expectedKeys = @('format','channel','signed','prerelease','version','repository','sourceRef','sourceCommit','sourceTree','workflow','workflowRunId','workflowRunAttempt','files')
-    if (@($json.Keys | Sort-Object) -join '|' -cne (@($expectedKeys | Sort-Object) -join '|') -or
-        $json.format -ne 1 -or $json.channel -cne 'unsigned-beta' -or $json.signed -ne $false -or $json.prerelease -ne $true -or
-        $json.version -cne '1.2.20' -or $json.repository -cne 'Mina1399-web/PC-Agent' -or $json.sourceRef -cne 'refs/heads/main' -or
-        $json.sourceCommit -cne $ExpectedSourceCommit -or $json.sourceTree -cne $ExpectedSourceTree -or
-        $json.workflow -cne 'HostAgent unsigned beta package' -or $json.workflowRunId -notmatch '^\d+$' -or $json.workflowRunAttempt -notmatch '^\d+$') { throw 'beta_manifest_identity_invalid' }
+    if ($OfflineDevVm) {
+        $expectedKeys = @('format','channel','signed','prerelease','version','buildMode','sourceCommit','sourceTree','sdkVersion','dependencyInventorySha256','nugetAllowlistSha256','nugetSourcePackageCount','nugetRestoredPackageCount','toolPins','files')
+        if (@($json.Keys | Sort-Object) -join '|' -cne (@($expectedKeys | Sort-Object) -join '|') -or
+            $json.format -ne 2 -or $json.channel -cne 'unsigned-beta' -or $json.signed -ne $false -or $json.prerelease -ne $true -or
+            $json.version -cne '1.2.20' -or $json.buildMode -cne 'offline-dev-vm' -or
+            $json.sourceCommit -cne $ExpectedSourceCommit -or $json.sourceTree -cne $ExpectedSourceTree -or
+            $json.sdkVersion -notmatch '^10\.0\.[0-9]+$' -or $json.dependencyInventorySha256 -cnotmatch '^[A-Fa-f0-9]{64}$' -or
+            $json.nugetAllowlistSha256 -cnotmatch '^[A-Fa-f0-9]{64}$' -or
+            ($json.nugetSourcePackageCount -isnot [int] -and $json.nugetSourcePackageCount -isnot [long]) -or $json.nugetSourcePackageCount -lt 1 -or
+            ($json.nugetRestoredPackageCount -isnot [int] -and $json.nugetRestoredPackageCount -isnot [long]) -or $json.nugetRestoredPackageCount -lt 1 -or $json.nugetRestoredPackageCount -gt $json.nugetSourcePackageCount -or
+            $json.toolPins -isnot [Collections.IDictionary]) { throw 'beta_manifest_identity_invalid' }
+        $pinsPath = Join-Path $PSScriptRoot 'signing/SubmissionInputs.psd1'
+        if (-not (Test-Path -LiteralPath $pinsPath -PathType Leaf)) { throw 'beta_manifest_tool_pins_missing' }
+        $pins = Import-PowerShellDataFile $pinsPath
+        $toolPins = $json.toolPins
+        $expectedToolPinKeys = @('wixVersion','wixToolPackage','wixSdkPackage','wixUtilExtensionPackage','dtfPackageSfxCaSha256','dtfWindowsInstallerSha256','dtfPackageNugetHashes','wixSourceCommit','wixSourceSha256')
+        if (@($toolPins.Keys | Sort-Object) -join '|' -cne (@($expectedToolPinKeys | Sort-Object) -join '|')) { throw 'beta_manifest_tool_pins_invalid' }
+        if ($toolPins.wixVersion -cne $pins.WixVersion -or
+            $toolPins.dtfPackageSfxCaSha256 -cne $pins.SfxCaSha256 -or
+            $toolPins.dtfWindowsInstallerSha256 -cne $pins.DtfAssemblySha256 -or
+            $toolPins.wixSourceCommit -cne $pins.WixSourceCommit -or
+            $toolPins.wixSourceSha256 -cne $pins.WixSourceSha256) { throw 'beta_manifest_tool_pins_invalid' }
+        foreach ($spec in @(
+            @{ Manifest = $toolPins.wixToolPackage; Pin = $pins.WixToolPackage },
+            @{ Manifest = $toolPins.wixSdkPackage; Pin = $pins.WixSdkPackage },
+            @{ Manifest = $toolPins.wixUtilExtensionPackage; Pin = $pins.WixUtilExtensionPackage }
+        )) {
+            $actual = $spec.Manifest
+            $expected = $spec.Pin
+            if ($actual -isnot [Collections.IDictionary] -or (@($actual.Keys | Sort-Object) -join '|') -cne 'assets|id|packageSha256|version' -or
+                $actual.id -cne $expected.Id -or $actual.version -cne $expected.Version -or $actual.packageSha256 -cne $expected.Sha256 -or
+                @($actual.assets).Count -ne @($expected.Assets).Count) { throw 'beta_manifest_tool_pins_invalid' }
+            $expectedAssets = @($expected.Assets | ForEach-Object { $_.Path + '|' + $_.Sha256 } | Sort-Object) -join "`n"
+            $actualAssets = @($actual.assets | ForEach-Object {
+                if ($_ -isnot [Collections.IDictionary] -or (@($_.Keys | Sort-Object) -join '|') -cne 'path|sha256') { throw 'beta_manifest_tool_pins_invalid' }
+                $_.path + '|' + $_.sha256
+            } | Sort-Object) -join "`n"
+            if ($actualAssets -cne $expectedAssets) { throw 'beta_manifest_tool_pins_invalid' }
+        }
+        $expectedDtfPins = @($pins.DtfPackages | ForEach-Object { $_.Id + '|' + $_.Version + '|' + $_.Sha256 } | Sort-Object) -join "`n"
+        $manifestDtfPins = @($toolPins.dtfPackageNugetHashes)
+        foreach ($dtfPin in $manifestDtfPins) {
+            if ($dtfPin -isnot [Collections.IDictionary] -or (@($dtfPin.Keys | Sort-Object) -join '|') -cne 'id|sha256|version') { throw 'beta_manifest_tool_pins_invalid' }
+        }
+        $actualDtfPins = @($manifestDtfPins | ForEach-Object { $_.id + '|' + $_.version + '|' + $_.sha256 } | Sort-Object) -join "`n"
+        if ($actualDtfPins -cne $expectedDtfPins) { throw 'beta_manifest_tool_pins_invalid' }
+        $inventoryName = 'dependency-inventory-' + $ExpectedSourceCommit.Substring(0,12) + '.json'
+        $inventoryPath = Join-Path $root ('docs/legal/' + $inventoryName)
+        if (-not (Test-Path -LiteralPath $inventoryPath -PathType Leaf) -or
+            (Get-FileHash -LiteralPath $inventoryPath -Algorithm SHA256).Hash -cne $json.dependencyInventorySha256.ToUpperInvariant()) {
+            throw 'beta_manifest_dependency_inventory_hash_invalid'
+        }
+        $allowlistPath = Join-Path $root 'tools/signing/OfflineNuGetAllowlist.json'
+        if (-not (Test-Path -LiteralPath $allowlistPath -PathType Leaf) -or
+            (Get-FileHash -LiteralPath $allowlistPath -Algorithm SHA256).Hash -cne $json.nugetAllowlistSha256.ToUpperInvariant()) {
+            throw 'beta_manifest_nuget_allowlist_hash_invalid'
+        }
+    } else {
+        $expectedKeys = @('format','channel','signed','prerelease','version','repository','sourceRef','sourceCommit','sourceTree','workflow','workflowRunId','workflowRunAttempt','files')
+        if (@($json.Keys | Sort-Object) -join '|' -cne (@($expectedKeys | Sort-Object) -join '|') -or
+            $json.format -ne 1 -or $json.channel -cne 'unsigned-beta' -or $json.signed -ne $false -or $json.prerelease -ne $true -or
+            $json.version -cne '1.2.20' -or $json.repository -cne 'Mina1399-web/PC-Agent' -or $json.sourceRef -cne 'refs/heads/main' -or
+            $json.sourceCommit -cne $ExpectedSourceCommit -or $json.sourceTree -cne $ExpectedSourceTree -or
+            $json.workflow -cne 'HostAgent unsigned beta package' -or $json.workflowRunId -notmatch '^\d+$' -or $json.workflowRunAttempt -notmatch '^\d+$') { throw 'beta_manifest_identity_invalid' }
+    }
     $expected = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::OrdinalIgnoreCase)
     [long]$totalPayloadLength = 0
     $archiveLimits = Get-UnsignedBetaArchiveLimits
@@ -119,7 +179,9 @@ try {
             if ($null -ne $archiveStream) { $archiveStream.Dispose() }
         }
     }
-    @{ status='PASS'; channel='unsigned-beta'; version=$json.version; sourceCommit=$json.sourceCommit; sourceTree=$json.sourceTree; files=$expected.Count; manifestSha256=$ExpectedManifestSha256.ToUpperInvariant(); archiveChecked=[bool]$ArchivePath; installerExecuted=$false } | ConvertTo-Json -Compress
+    $result = [ordered]@{ status='PASS'; channel='unsigned-beta'; version=$json.version; sourceCommit=$json.sourceCommit; sourceTree=$json.sourceTree; files=$expected.Count; manifestSha256=$ExpectedManifestSha256.ToUpperInvariant(); archiveChecked=[bool]$ArchivePath; installerExecuted=$false }
+    if ($OfflineDevVm) { $result.buildMode = 'offline-dev-vm' }
+    $result | ConvertTo-Json -Compress
     exit 0
 } catch {
     $code = [string]$_.Exception.Message
