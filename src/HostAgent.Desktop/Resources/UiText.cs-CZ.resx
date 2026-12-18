@@ -1439,7 +1439,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data xml:space="preserve" name="SmartPredictionPartial"><value>Pokrytí SMART predikce je částečné; nedostupná zařízení nejsou zobrazena jako bez závad.</value></data>
   <data xml:space="preserve" name="DiskIoEvidenceSource"><value>Zdroj: čítače výkonu Windows</value></data>
   <data xml:space="preserve" name="DiskIoEvidenceNativeSource"><value>Nativní zdroj: Windows Performance Data Helper (PDH)</value></data>
-  <data xml:space="preserve" name="DiskIoEvidenceAvailable"><value>Diagnostika I/O disku je aktuální a dostupná. {0}; měřeno {1} místního času. Nejde o údaj o zdraví disku.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceAvailable"><value>Aktuální údaje o čtení a zápisu disku jsou dostupné. {0}; poslední vzorek {1} místního času. Z těchto údajů nelze poznat, zda je disk v pořádku.</value></data>
   <data xml:space="preserve" name="DiskIoEvidenceNotRecorded"><value>Nativní diagnostické záznamy nebyly pořízeny. {0}; čas vzorku {1} místního času. Nejde o údaj o zdraví disku.</value></data>
   <data xml:space="preserve" name="DiskIoEvidenceInvalid"><value>Vzorek obsahuje neplatné diagnostické údaje. {0}; čas vzorku {1} místního času. Nejde o údaj o zdraví disku.</value></data>
   <data xml:space="preserve" name="DiskIoEvidenceUnavailable"><value>Vzorek I/O disku není dostupný. {0} Zdraví disku není známo.</value></data>

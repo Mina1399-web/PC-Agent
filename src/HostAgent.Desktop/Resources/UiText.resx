@@ -1442,7 +1442,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data xml:space="preserve" name="SmartPredictionPartial"><value>SMART prediction coverage is partial; unavailable devices are not shown as healthy.</value></data>
   <data xml:space="preserve" name="DiskIoEvidenceSource"><value>Source: Windows performance counters</value></data>
   <data xml:space="preserve" name="DiskIoEvidenceNativeSource"><value>Native source: Windows Performance Data Helper (PDH)</value></data>
-  <data xml:space="preserve" name="DiskIoEvidenceAvailable"><value>Current Disk I/O collector diagnostics are available. {0}; sampled {1} local time. This does not indicate disk health.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceAvailable"><value>Recent disk read and write information is available. {0}; sampled {1} local time. This does not show whether the disk is healthy.</value></data>
   <data xml:space="preserve" name="DiskIoEvidenceNotRecorded"><value>No native diagnostics were recorded. {0}; sample time {1} local time. This does not indicate disk health.</value></data>
   <data xml:space="preserve" name="DiskIoEvidenceInvalid"><value>The sample contains invalid diagnostics. {0}; sample time {1} local time. This does not indicate disk health.</value></data>
   <data xml:space="preserve" name="DiskIoEvidenceUnavailable"><value>No Disk I/O sample is available. {0} Disk health is unknown.</value></data>
