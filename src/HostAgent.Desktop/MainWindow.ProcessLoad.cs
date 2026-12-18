@@ -41,6 +41,7 @@ public partial class MainWindow
     private void RenderProcessRanking(DashboardSnapshot? view, bool replaceRows, ViewProcess? preferred = null)
     {
         var cpu = ProcessRankingChoice.SelectedIndex == 1;
+        ProcessMemoryMetricDefinition.Visibility = cpu ? Visibility.Collapsed : Visibility.Visible;
         var data = view is null ? null : _controller.ProcessLoad;
         var state = cpu ? data?.CpuState : data?.RamState ?? view?.DataState?.Processes;
         var now = DateTimeOffset.UtcNow;
