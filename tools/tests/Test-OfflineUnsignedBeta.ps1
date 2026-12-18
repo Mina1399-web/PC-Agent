@@ -19,6 +19,9 @@ function Assert-IOFailure([scriptblock]$Action, [string]$Code) {
     catch [UnauthorizedAccessException] { $blocked = $true }
     Assert-Offline $blocked $Code
 }
+function Restore-TestSnapshotFixture([object]$Lease) {
+    [OfflineNuGetSnapshotFixtureRecovery]::Restore($Lease)
+}
 function New-TestNupkg([string]$LiteralPath, [string]$Id, [string]$Version, [string]$Payload) {
     $stream = [IO.File]::Open($LiteralPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
     $archive = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create, $false)
@@ -64,6 +67,10 @@ try {
     Pass-Offline 'offline builder and validator PowerShell parse'
 
     Import-Module $modulePath -Force
+    Add-Type -Path (Join-Path $PSScriptRoot 'OfflineNuGetSnapshotFixtureRecovery.cs') -ErrorAction Stop
+    $publicLeaseMethods = ([HostAgent.OfflineBuild.OfflineNuGetSnapshotLease]).GetMethods([Reflection.BindingFlags]::Instance -bor [Reflection.BindingFlags]::Public)
+    Assert-Offline (@($publicLeaseMethods | Where-Object Name -ceq 'RestoreFixtureDescriptorsForTest').Count -eq 0) 'production_loaded_lease_exposes_no_fixture_acl_recovery_method'
+    Pass-Offline 'test fixture recovery is external to the production-loaded lease API'
     $runtimeRoot = [IO.Path]::GetFullPath((Join-Path $env:TEMP 'offline-wix-runtime-test'))
     $runtimeFolder = [IO.Path]::GetFullPath((Join-Path $runtimeRoot 'shared/Microsoft.NETCore.App'))
     $runtimeInfo = ConvertTo-OfflineWixRuntimeEvidence -DotNetRoot $runtimeRoot -RuntimeOutput @(
@@ -232,7 +239,7 @@ try {
             $partialRelockRestoreState.Count -eq 1 -and $snapshot.Lease.LockAttempted -and -not $snapshot.Lease.FullyLockedAndVerified -and $snapshot.Lease.RetainWork -and -not $snapshot.Lease.SecurityRestored) 'failed relock after partial original restore remains explicitly unverified and retained'
         Assert-Throws { $snapshot.Lease.VerifyLockedSnapshot() } 'beta_offline_nuget_snapshot_not_locked'
         Assert-Offline (Test-Path -LiteralPath $snapshotPackagePath -PathType Leaf) 'unverified relock failure preserves the unique snapshot without automatic deletion'
-        $snapshot.Lease.RestoreFixtureDescriptorsForTest()
+        Restore-TestSnapshotFixture $snapshot.Lease
         Assert-Offline ($snapshot.Lease.SecurityRestored -and -not $snapshot.Lease.FullyLockedAndVerified -and -not $snapshot.Lease.RetainWork) 'test-only fixture recovery restores descriptors after unverified relock failure'
         Pass-Offline 'partial restore and relock failure remain surfaced and fixture-only recovery is explicit'
 
@@ -250,7 +257,7 @@ try {
         try { $finalVerifySnapshot.Lease.RestoreOriginalSecurityForTest([Action[string]]$finalVerifyOriginalHook, $null, [Action]$finalVerifyHook) } catch { $finalVerifyFailure = $_.Exception }
         Assert-Offline ($null -ne $finalVerifyFailure -and $finalVerifyFailure.Message -match 'beta_offline_nuget_snapshot_acl_restore_failed_relock_unverified' -and
             $finalVerifySnapshot.Lease.LockAttempted -and -not $finalVerifySnapshot.Lease.FullyLockedAndVerified -and $finalVerifySnapshot.Lease.RetainWork -and -not $finalVerifySnapshot.Lease.SecurityRestored) 'final full-tree verification failure after relock is surfaced as unverified'
-        $finalVerifySnapshot.Lease.RestoreFixtureDescriptorsForTest()
+        Restore-TestSnapshotFixture $finalVerifySnapshot.Lease
         $finalVerifySnapshot.Lease.Dispose()
         $snapshot.Lease.Dispose()
         Pass-Offline 'final lock verification failure preserves an unverified snapshot'
@@ -280,7 +287,7 @@ try {
         Assert-Throws { $lockFailureLease.VerifyLockedSnapshot() } 'beta_offline_nuget_snapshot_not_locked'
         Assert-Throws { $lockFailureLease.RestoreOriginalSecurity() } 'beta_offline_nuget_snapshot_restore_state_invalid'
         Assert-Offline (Test-Path -LiteralPath (Join-Path $lockFailureSnapshot 'sample.package.1.0.0.nupkg') -PathType Leaf) 'partial freeze failure neither restores nor deletes the snapshot'
-        $lockFailureLease.RestoreFixtureDescriptorsForTest()
+        Restore-TestSnapshotFixture $lockFailureLease
         $lockFailureLease.Dispose()
         Pass-Offline 'partial freeze failure remains unverified, retained, and unavailable to restore'
         [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::AssertCopyBounds([HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumPackageBytes, 0, 0, 2, [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumPackageBytes, [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumTotalBytes)
@@ -322,9 +329,10 @@ try {
         }
         Pass-Offline 'reparse attribute gate rejects root, ancestor, nested-directory and file entries'
         $assetHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes('pinned-content')))
-        $wixLikePin = [ordered]@{ Id = 'sample.package'; Version = '1.0.0'; Sha256 = $samplePin.sha256; Assets = @(@{ Path = 'lib/net8.0/payload.txt'; Sha256 = $assetHash }) }
+        $currentPackagePin = Get-TestPackagePin -LiteralPath $samplePackage -Id 'sample.package' -Version '1.0.0'
+        $wixLikePin = [ordered]@{ Id = 'sample.package'; Version = '1.0.0'; Sha256 = $currentPackagePin.sha256; Assets = @(@{ Path = 'lib/net8.0/payload.txt'; Sha256 = $assetHash }) }
         $verifiedPackage = Assert-OfflineNupkg -LiteralPath $samplePackage -Pin $wixLikePin
-        Assert-Offline ($verifiedPackage.packageSha256 -ceq $samplePin.sha256) 'versioned package and named tool assets are hash-verified'
+        Assert-Offline ($verifiedPackage.packageSha256 -ceq $currentPackagePin.sha256) 'versioned package and named tool assets are hash-verified'
         $wrongPin = [ordered]@{ Id = 'sample.package'; Version = '1.0.0'; Sha256 = ('A' * 64); Assets = @() }
         Assert-Throws { Assert-OfflineNupkg -LiteralPath $samplePackage -Pin $wrongPin } 'beta_dependency_hash_mismatch'
         $restoreRoot = Join-Path $fixture 'restore-root'
@@ -356,7 +364,7 @@ try {
         }
     } finally {
         foreach ($testLease in $testSnapshotLeases) {
-            if ($testLease.LockAttempted -and -not $testLease.SecurityRestored) { $testLease.RestoreFixtureDescriptorsForTest() }
+            if ($testLease.LockAttempted -and -not $testLease.SecurityRestored) { Restore-TestSnapshotFixture $testLease }
             $testLease.Dispose()
         }
         Remove-Item -LiteralPath $fixture -Recurse -Force
@@ -397,14 +405,18 @@ try {
         $snapshotSource.Contains('state.RestrictedDaclApplied = true', [StringComparison]::Ordinal) -and
         $snapshotSource.Contains('lease.FullyLockedAndVerified = true', [StringComparison]::Ordinal) -and
         $snapshotSource.Contains('lease.RetainWork = true', [StringComparison]::Ordinal) -and
-        $snapshotSource.Contains('RestoreFixtureDescriptorsForTest', [StringComparison]::Ordinal) -and
         $snapshotSource.Contains('AggregateException(ex, relockFailure)', [StringComparison]::Ordinal) -and
+        -not $snapshotSource.Contains('FixtureDescriptorsForTest', [StringComparison]::Ordinal) -and
         -not $snapshotSource.Contains('catch { }', [StringComparison]::Ordinal) -and
         $snapshotSource.Contains('FreezeDestinationDirectories(directories', [StringComparison]::Ordinal) -and
         $snapshotSource.Contains('FileShareDelete', [StringComparison]::Ordinal) -eq $false -and
         $snapshotSource.Contains('MaximumPackageBytes = 64L * 1024L * 1024L', [StringComparison]::Ordinal) -and
         $snapshotSource.Contains('MaximumTotalBytes = 1024L * 1024L * 1024L', [StringComparison]::Ordinal) -and
         -not $snapshotSource.Contains('File.Copy(', [StringComparison]::Ordinal)) 'snapshot uses pinned handles, identity checks and hard byte bounds without path-copy helper'
+    $fixtureRecoverySource = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'OfflineNuGetSnapshotFixtureRecovery.cs') -Raw
+    Assert-Offline ($fixtureRecoverySource.Contains('public static void Restore(object lease)', [StringComparison]::Ordinal) -and
+        $fixtureRecoverySource.Contains('GetField("securityStates"', [StringComparison]::Ordinal) -and
+        -not $snapshotSource.Contains('RestoreFixtureDescriptorsForTest', [StringComparison]::Ordinal)) 'fixture ACL recovery exists only in test helper and is absent from production-loaded API'
     Assert-Offline ($builder.Contains("NewGuid().ToString('N')", [StringComparison]::Ordinal) -and
         $builder.Contains('New-Item -ItemType Directory -Path $nugetPackages', [StringComparison]::Ordinal) -and
         $builder.Contains('--packages $nugetPackages', [StringComparison]::Ordinal) -and
