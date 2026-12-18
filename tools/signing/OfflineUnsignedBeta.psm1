@@ -1,6 +1,53 @@
 #requires -Version 7.0
 Set-StrictMode -Version Latest
 
+function ConvertTo-OfflineWixRuntimeEvidence {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$DotNetRoot,
+        [Parameter(Mandatory)][string[]]$RuntimeOutput
+    )
+    $trimChars = [char[]]@([char]92, [char]47)
+    $root = [IO.Path]::GetFullPath($DotNetRoot).TrimEnd($trimChars)
+    $expectedRuntimePath = [IO.Path]::GetFullPath((Join-Path $root 'shared/Microsoft.NETCore.App')).TrimEnd($trimChars)
+    $runtimes = @(
+        foreach ($line in $RuntimeOutput) {
+            if ($line -match '^Microsoft\.NETCore\.App\s+([0-9]+\.[0-9]+\.[0-9]+)\s+\[(.+)\]$') {
+                $version = [version]$Matches[1]
+                $path = [IO.Path]::GetFullPath($Matches[2]).TrimEnd($trimChars)
+                if ($path -ine $expectedRuntimePath -or $version.Major -ne 10) { throw 'beta_offline_wix_runtime_invalid' }
+                [pscustomobject]@{ Version = $version; VersionText = $Matches[1] }
+            }
+        }
+    )
+    if ($runtimes.Count -lt 1) { throw 'beta_offline_wix_runtime_invalid' }
+    $selected = $runtimes | Sort-Object -Property Version -Descending | Select-Object -First 1
+    return [pscustomobject]@{
+        DotNetRoot = $root
+        Framework = 'Microsoft.NETCore.App'
+        RuntimeVersion = $selected.VersionText
+        RollForward = 'Major'
+    }
+}
+
+function Invoke-OfflineWixProcess {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$DotNetRoot,
+        [Parameter(Mandatory)][scriptblock]$Invocation
+    )
+    $priorDotnetRoot = $env:DOTNET_ROOT
+    $priorDotnetRollForward = $env:DOTNET_ROLL_FORWARD
+    try {
+        $env:DOTNET_ROOT = $DotNetRoot
+        $env:DOTNET_ROLL_FORWARD = 'Major'
+        return (& $Invocation)
+    } finally {
+        if ($null -eq $priorDotnetRoot) { Remove-Item Env:DOTNET_ROOT -ErrorAction SilentlyContinue } else { $env:DOTNET_ROOT = $priorDotnetRoot }
+        if ($null -eq $priorDotnetRollForward) { Remove-Item Env:DOTNET_ROLL_FORWARD -ErrorAction SilentlyContinue } else { $env:DOTNET_ROLL_FORWARD = $priorDotnetRollForward }
+    }
+}
+
 function Assert-OfflineDevVmEvidence {
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Evidence)
@@ -340,4 +387,4 @@ function Assert-OfflinePinnedDependencies {
     }
 }
 
-Export-ModuleMember -Function Assert-OfflineDevVmEvidence, Get-OfflineDevVmEvidence, Assert-OfflineSourceIdentity, Assert-OfflineSourceIdentityStable, Assert-OfflinePlainPath, Assert-OfflineLocalDirectory, Assert-OfflineLocalPath, Assert-OfflineNuGetSource, Assert-OfflineRestoredPackages, Assert-OfflineNupkg, Assert-OfflineRestrictedAclState, Assert-OfflineRestrictedDirectory, Assert-OfflinePackagePath, Assert-OfflinePinnedDependencies
+Export-ModuleMember -Function ConvertTo-OfflineWixRuntimeEvidence, Invoke-OfflineWixProcess, Assert-OfflineDevVmEvidence, Get-OfflineDevVmEvidence, Assert-OfflineSourceIdentity, Assert-OfflineSourceIdentityStable, Assert-OfflinePlainPath, Assert-OfflineLocalDirectory, Assert-OfflineLocalPath, Assert-OfflineNuGetSource, Assert-OfflineRestoredPackages, Assert-OfflineNupkg, Assert-OfflineRestrictedAclState, Assert-OfflineRestrictedDirectory, Assert-OfflinePackagePath, Assert-OfflinePinnedDependencies
