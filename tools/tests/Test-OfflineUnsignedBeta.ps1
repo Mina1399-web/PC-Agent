@@ -34,6 +34,20 @@ function Get-TestPackagePin([string]$LiteralPath, [string]$Id, [string]$Version)
     finally { $stream.Dispose() }
     return [ordered]@{ id = $Id.ToLowerInvariant(); version = $Version; sha256 = (Get-FileHash -LiteralPath $LiteralPath -Algorithm SHA256).Hash; contentHash = $contentHash }
 }
+function Set-TestRestrictedDirectoryAcl([string]$LiteralPath) {
+    $currentSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $acl = Get-Acl -LiteralPath $LiteralPath
+    $acl.SetAccessRuleProtection($true, $false)
+    $acl.SetOwner([Security.Principal.SecurityIdentifier]::new($currentSid))
+    foreach ($sidText in @($currentSid, 'S-1-5-18', 'S-1-5-32-544')) {
+        $sid = [Security.Principal.SecurityIdentifier]::new($sidText)
+        $inheritance = [Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit
+        $rule = [Security.AccessControl.FileSystemAccessRule]::new($sid, [Security.AccessControl.FileSystemRights]::FullControl, $inheritance,
+            [Security.AccessControl.PropagationFlags]::None, [Security.AccessControl.AccessControlType]::Allow)
+        $null = $acl.AddAccessRule($rule)
+    }
+    Set-Acl -LiteralPath $LiteralPath -AclObject $acl
+}
 try {
     foreach ($path in @($modulePath, $builderPath, $validatorPath)) {
         $tokens = $null; $errors = $null
@@ -128,8 +142,10 @@ try {
     Assert-Throws { Assert-OfflineRestrictedAclState -State ([ordered]@{ OwnerSid = $currentSid; Protected = $true; Rules = $missingGrant }) -CurrentSid $currentSid -RequireProtectedDacl } 'beta_offline_output_acl_invalid'
     Pass-Offline 'output ACL requires protected owner-only/SYSTEM/Administrators allow rules'
 
+    $snapshot = $null
     $fixture = Join-Path ([IO.Path]::GetTempPath()) ('hostagent-offline-guard-' + [guid]::NewGuid().ToString('N'))
     $null = New-Item -ItemType Directory -Path $fixture
+    Set-TestRestrictedDirectoryAcl -LiteralPath $fixture
     try {
         $source = Join-Path $fixture 'source'; $rootPath = Join-Path $fixture 'output'
         $null = New-Item -ItemType Directory -Path $source
@@ -147,9 +163,59 @@ try {
         $samplePackage = Join-Path $nugetSource 'sample.package.1.0.0.nupkg'
         New-TestNupkg -LiteralPath $samplePackage -Id 'sample.package' -Version '1.0.0' -Payload 'pinned-content'
         $samplePin = Get-TestPackagePin -LiteralPath $samplePackage -Id 'sample.package' -Version '1.0.0'
-        $allowlist = [ordered]@{ format = 1; feed = 'https://api.nuget.org/v3/index.json'; packages = @($samplePin) }
+        $nestedFeed = Join-Path $nugetSource 'nested'
+        $null = New-Item -ItemType Directory -Path $nestedFeed
+        $nestedPackage = Join-Path $nestedFeed 'nested.package.1.0.0.nupkg'
+        New-TestNupkg -LiteralPath $nestedPackage -Id 'nested.package' -Version '1.0.0' -Payload 'nested-pinned-content'
+        $nestedPin = Get-TestPackagePin -LiteralPath $nestedPackage -Id 'nested.package' -Version '1.0.0'
+        $allowlist = [ordered]@{ format = 1; feed = 'https://api.nuget.org/v3/index.json'; packages = @($samplePin, $nestedPin) }
         $sourceCount = Assert-OfflineNuGetSource -LiteralPath $nugetSource -Allowlist $allowlist
-        Assert-Offline ($sourceCount.PackageCount -eq 1 -and $sourceCount.Packages[0].sha256 -ceq $samplePin.sha256) 'offline feed package identity and content hashes match allowlist'
+        $nestedMatches = @($sourceCount.Packages | Where-Object { $_.sha256 -ceq $nestedPin.sha256 }).Count
+        Assert-Offline ($sourceCount.PackageCount -eq 2 -and $nestedMatches -eq 1) 'offline feed package identity and content hashes match allowlist across nested feed'
+        $snapshotParent = Join-Path $fixture 'snapshot-work'
+        $null = New-Item -ItemType Directory -Path $snapshotParent
+        $snapshot = Copy-OfflineNuGetSourceSnapshot -SourcePath $nugetSource -SnapshotPath (Join-Path $snapshotParent 'verified-nuget') -Allowlist $allowlist -CurrentSid ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+        $snapshotPath = $snapshot.Path
+        $snapshotInventory = $snapshot.Inventory
+        Assert-Offline ($snapshotInventory.PackageCount -eq 2 -and (Test-Path -LiteralPath (Join-Path $snapshotPath 'nested/nested.package.1.0.0.nupkg') -PathType Leaf)) 'handle-copied snapshot preserves a verified nested package and identity'
+        [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::AssertCopyBounds([HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumPackageBytes, 0, 0, 2, [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumPackageBytes, [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumTotalBytes)
+        Assert-Throws { [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::AssertCopyBounds(([HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumPackageBytes + 1), 0, 0, 2, [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumPackageBytes, [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumTotalBytes) } 'beta_offline_nuget_source_limit'
+        [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::AssertCopyBounds(1, ([HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumTotalBytes - 1), 0, 2, [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumPackageBytes, [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumTotalBytes)
+        Assert-Throws { [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::AssertCopyBounds(2, ([HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumTotalBytes - 1), 0, 2, [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumPackageBytes, [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumTotalBytes) } 'beta_offline_nuget_source_limit'
+        Assert-Throws { [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::AssertCopyBounds(1, [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumTotalBytes, 0, 2, [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumPackageBytes, [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumTotalBytes) } 'beta_offline_nuget_source_limit'
+        [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::AssertCopyBounds(1, 0, 0, 1, [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumPackageBytes, [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumTotalBytes)
+        Assert-Throws { [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::AssertCopyBounds(1, 0, 1, 1, [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumPackageBytes, [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumTotalBytes) } 'beta_offline_nuget_source_limit'
+        Pass-Offline 'snapshot enforces exact per-file and total byte bounds'
+        Remove-Item -LiteralPath $samplePackage -Force
+        New-TestNupkg -LiteralPath $samplePackage -Id 'sample.package' -Version '1.0.0' -Payload 'changed-after-snapshot'
+        $snapshotAfterSourceMutation = Assert-OfflineNuGetSource -LiteralPath $snapshotPath -Allowlist $allowlist
+        Assert-Offline ($snapshotAfterSourceMutation.Packages[0].sha256 -ceq $samplePin.sha256) 'restore snapshot is unaffected by subsequent source feed mutation'
+        Remove-Item -LiteralPath $samplePackage -Force
+        New-TestNupkg -LiteralPath $samplePackage -Id 'sample.package' -Version '1.0.0' -Payload 'pinned-content'
+        Pass-Offline 'verified feed snapshot is isolated from later source mutation'
+
+        $replacementSnapshot = Join-Path $snapshotParent 'replacement-check'
+        $replacementHook = {
+            param($relativePath)
+            if ($relativePath -ceq 'sample.package.1.0.0.nupkg' -and (Test-Path -LiteralPath $samplePackage)) {
+                Remove-Item -LiteralPath $samplePackage -Force
+                New-TestNupkg -LiteralPath $samplePackage -Id 'sample.package' -Version '1.0.0' -Payload 'replaced-between-enumeration-and-open'
+            }
+        }.GetNewClosure()
+        Assert-Throws { Copy-OfflineNuGetSourceSnapshot -SourcePath $nugetSource -SnapshotPath $replacementSnapshot -Allowlist $allowlist -CurrentSid ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value) -AfterEnumerationForTest $replacementHook } 'beta_offline_nuget_source_identity_changed'
+        Remove-Item -LiteralPath $samplePackage -Force
+        New-TestNupkg -LiteralPath $samplePackage -Id 'sample.package' -Version '1.0.0' -Payload 'pinned-content'
+        Pass-Offline 'replacement between enumeration and same-handle open fails closed'
+
+        foreach ($fixtureCase in @(
+            @{ Scope = 'root'; Attributes = [uint]0x410 },
+            @{ Scope = 'ancestor'; Attributes = [uint]0x410 },
+            @{ Scope = 'nested-directory'; Attributes = [uint]0x410 },
+            @{ Scope = 'package-file'; Attributes = [uint]0x400 }
+        )) {
+            Assert-Throws { [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::AssertNoReparsePoint($fixtureCase.Attributes, $fixtureCase.Scope) } 'beta_offline_reparse_point'
+        }
+        Pass-Offline 'reparse attribute gate rejects root, ancestor, nested-directory and file entries'
         $assetHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes('pinned-content')))
         $wixLikePin = [ordered]@{ Id = 'sample.package'; Version = '1.0.0'; Sha256 = $samplePin.sha256; Assets = @(@{ Path = 'lib/net8.0/payload.txt'; Sha256 = $assetHash }) }
         $verifiedPackage = Assert-OfflineNupkg -LiteralPath $samplePackage -Pin $wixLikePin
@@ -183,13 +249,38 @@ try {
         foreach ($pin in @($toolPins.WixToolPackage, $toolPins.WixSdkPackage, $toolPins.WixUtilExtensionPackage)) {
             Assert-Offline ($pin.Version -ceq '5.0.2' -and $pin.Sha256 -match '^[A-F0-9]{64}$' -and $pin.Assets.Count -gt 0) ('complete_wix_asset_pin_' + $pin.Id)
         }
-    } finally { Remove-Item -LiteralPath $fixture -Recurse -Force }
+    } finally {
+        if ($null -ne $snapshot -and $null -ne $snapshot.Lease) { $snapshot.Lease.Dispose() }
+        Remove-Item -LiteralPath $fixture -Recurse -Force
+    }
     Pass-Offline 'package output must be a new direct child of an existing local directory'
 
     $builder = Get-Content -LiteralPath $builderPath -Raw
     foreach ($term in @('Get-OfflineDevVmEvidence','Assert-OfflineSourceIdentity','Assert-OfflineSourceIdentityStable','Assert-OfflineRestoredPackages','Assert-OfflineRestrictedDirectory','Assert-OfflinePinnedDependencies','ExpectedSourceCommit','ExpectedSourceTree','Invoke-OfflineWixProcess','wixRuntime = [ordered]@','--source','--no-restore','dependencyInventorySha256','nugetAllowlistSha256','installerExecuted = $false','uploaded = $false','released = $false')) {
         Assert-Offline ($builder.Contains($term, [StringComparison]::Ordinal)) ('builder_missing_' + $term)
     }
+    Assert-Offline ($builder.Contains('Copy-OfflineNuGetSourceSnapshot', [StringComparison]::Ordinal) -and
+        $builder.Contains('Assert-OfflineNuGetSource -LiteralPath $verifiedNugetSource', [StringComparison]::Ordinal) -and
+        $builder.Contains('--source $verifiedNugetSource', [StringComparison]::Ordinal) -and
+        -not $builder.Contains('--source ([IO.Path]::GetFullPath($OfflineNuGetSource))', [StringComparison]::Ordinal)) 'offline restore uses a validated private feed snapshot'
+    $snapshotInventoryIndex = $builder.IndexOf('$restoreSourceInventory = Assert-OfflineNuGetSource', [StringComparison]::Ordinal)
+    $restoreCommandIndex = $builder.IndexOf('& dotnet restore', [StringComparison]::Ordinal)
+    Assert-Offline ($snapshotInventoryIndex -ge 0 -and $snapshotInventoryIndex -lt $restoreCommandIndex -and $builder.Contains('$nugetSnapshot.Lease.Dispose()', [StringComparison]::Ordinal)) 'snapshot inventory is revalidated immediately before restore and held through restore'
+    $snapshotSource = Get-Content -LiteralPath (Join-Path $root 'tools/signing/OfflineNuGetFeedSnapshot.cs') -Raw
+    Assert-Offline ($snapshotSource.Contains('EntryPoint = "CreateFileW"', [StringComparison]::Ordinal) -and
+        $snapshotSource.Contains('FileFlagOpenReparsePoint', [StringComparison]::Ordinal) -and
+        $snapshotSource.Contains('FileIdExtdDirectoryRestartInfo', [StringComparison]::Ordinal) -and
+        $snapshotSource.Contains('GetIdentity(sourceFile)', [StringComparison]::Ordinal) -and
+        $snapshotSource.Contains('CopyAndHash(sourceFile, destinationFile', [StringComparison]::Ordinal) -and
+        $snapshotSource.Contains('FileShareDelete', [StringComparison]::Ordinal) -eq $false -and
+        $snapshotSource.Contains('MaximumPackageBytes = 64L * 1024L * 1024L', [StringComparison]::Ordinal) -and
+        $snapshotSource.Contains('MaximumTotalBytes = 1024L * 1024L * 1024L', [StringComparison]::Ordinal) -and
+        -not $snapshotSource.Contains('File.Copy(', [StringComparison]::Ordinal)) 'snapshot uses pinned handles, identity checks and hard byte bounds without path-copy helper'
+    Assert-Offline ($builder.Contains("NewGuid().ToString('N')", [StringComparison]::Ordinal) -and
+        $builder.Contains('New-Item -ItemType Directory -Path $nugetPackages', [StringComparison]::Ordinal) -and
+        $builder.Contains('--packages $nugetPackages', [StringComparison]::Ordinal) -and
+        $builder.Contains('<fallbackPackageFolders><clear/></fallbackPackageFolders>', [StringComparison]::Ordinal)) 'restore uses a new per-attempt cache without fallback package folders'
+    Pass-Offline 'restore is bound to the verified feed and isolated per-attempt package cache'
     Assert-Offline ([regex]::Matches($builder, 'Invoke-OfflineWixProcess -DotNetRoot \$wixRuntime\.DotNetRoot').Count -eq 2 -and $builder -notmatch '\$env:DOTNET_(ROOT|ROLL_FORWARD)\s*=') 'only_wix_subprocesses_receive_runtime_roll_forward'
     $module = Get-Content -LiteralPath $modulePath -Raw
     Assert-Offline ($module.Contains('downloads/', [StringComparison]::Ordinal) -and $module.Contains('dtfPackageNugetHashes', [StringComparison]::Ordinal) -and $module.Contains('wixToolPackage', [StringComparison]::Ordinal) -and $module.Contains('wixSdkPackage', [StringComparison]::Ordinal) -and $module.Contains('wixUtilExtensionPackage', [StringComparison]::Ordinal)) 'complete_wix_tool_sdk_and_extension_package_hashes_are_verified_and_reported'
