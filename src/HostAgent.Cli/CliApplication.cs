@@ -10,9 +10,12 @@ namespace HostAgent.Cli;
 public sealed class CliApplication(Func<byte[],CancellationToken,ValueTask<byte[]>> send,
     Func<CancellationToken,ValueTask<string?>> readSecret,Func<string,CancellationToken,ValueTask<string?>> confirm,
     Func<HelperOperationRequest,CancellationToken,ValueTask<OperationApproval>> approve,TextWriter output,string proposalDirectory,
-    SecurityIdentifier? directoryIdentity=null,Func<HelperOperationRequest,CancellationToken,ValueTask<string>>? describe=null)
+    SecurityIdentifier? directoryIdentity=null,Func<HelperOperationRequest,CancellationToken,ValueTask<string>>? describe=null,
+    Func<HelperOperationRequest,HelperResult,DateTimeOffset,CancellationToken,ValueTask>? serviceReceipt=null)
 {
     private Guid? _savedProposal;
+    private HelperOperationRequest? _savedRequest;
+    private readonly Func<HelperOperationRequest,HelperResult,DateTimeOffset,CancellationToken,ValueTask>? _serviceReceipt=serviceReceipt;
     public const string Usage="""
         Host Agent V1 local operator CLI (run as administrator except --help)
           --help
@@ -118,6 +121,12 @@ public sealed class CliApplication(Func<byte[],CancellationToken,ValueTask<byte[
                     await output.WriteLineAsync("operation_result_unverified");
                     return 1;
                 }
+                    if(_savedRequest is { Operation: HelperOperation.StartService or HelperOperation.StopService or HelperOperation.RestartService } serviceRequest
+                        && _serviceReceipt is not null)
+                    {
+                        var helperResult=Enum.Parse<HelperResult>(data.GetProperty("result").GetString()!,false);
+                        await _serviceReceipt(serviceRequest,helperResult,DateTimeOffset.UtcNow,token);
+                    }
             }
             if(args[0]=="propose"&&ok)
             {
@@ -132,7 +141,7 @@ public sealed class CliApplication(Func<byte[],CancellationToken,ValueTask<byte[
                 await using var file=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None);
                 await file.WriteAsync(HelperProtocol.SerializeRequest(request),token);file.Flush(true);
                 await output.WriteLineAsync("Proposal: "+request.RequestId.ToString("D"));
-                _savedProposal=request.RequestId;
+                _savedProposal=request.RequestId;_savedRequest=request;
             }
             // Secret operations expose only fixed codes, even if a transport returns unexpected data.
             if(args[0]=="secret-set")await output.WriteLineAsync(ok?"secret_saved":"secret_save_failed");

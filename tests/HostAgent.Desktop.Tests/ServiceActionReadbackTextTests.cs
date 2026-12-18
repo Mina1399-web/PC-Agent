@@ -1,0 +1,206 @@
+using System;
+using System.Security.Principal;
+using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
+using System.IO;
+using System.IO.Pipes;
+using System.Security.AccessControl;
+using HostAgent.Core.Dashboard;
+using HostAgent.Core.Models.Remediation;
+using HostAgent.Infrastructure.Dashboard;
+using Xunit;
+
+namespace HostAgent.Desktop.Tests;
+
+public sealed class ServiceActionReadbackTextTests
+{
+    private static readonly DateTimeOffset Completed = DateTimeOffset.Parse("2026-12-19T12:00:00Z");
+    private static readonly DateTimeOffset Started = Completed.AddSeconds(-10);
+    private static readonly DateTimeOffset Now = Completed.AddSeconds(15);
+    private static readonly Guid Request = Guid.Parse("d12f46a7-b934-4aa1-813f-40bbff445a68");
+    private static ServiceActionReceipt Receipt(string service = "Fixture.Service", Guid? request = null) =>
+        new(1, request ?? Request, HelperOperation.StartService, "fixture-service", service,
+            request ?? Request, HelperResult.Succeeded, Completed);
+
+    private static DashboardSnapshot Snapshot(DateTimeOffset sampleAt, string serviceName = "Fixture.Service", string status = "available") =>
+        new(Now, "Confirmation", false, false, null, null, null, [], [], [new(serviceName, "Running")], null, [], [], [], [])
+        {
+            DataState = new(new("cpu", Now, "available", null), new("memory", Now, "available", null),
+                new("uptime", Now, "available", null), new("disk", Now, "available", null),
+                new("process", Now, "available", null), new("System.ServiceProcess.ServiceController", sampleAt, status, null),
+                new("network", Now, "available", null))
+        };
+
+    [Theory]
+    [InlineData("cs-CZ")]
+    [InlineData("en")]
+    [InlineData("de")]
+    public void Matching_receipt_and_fresh_post_completion_exact_service_sample_are_reported_separately(string language)
+    {
+        var localization = TestLocalization.Czech();
+        localization.SelectLanguage(language);
+        var text = ServiceActionReadbackText.Describe(Receipt(), Snapshot(Completed.AddSeconds(5)), Request,
+            HelperOperation.StartService, "fixture-service", Started, Completed, Now, localization);
+        Assert.False(string.IsNullOrWhiteSpace(text));
+        Assert.DoesNotContain("StartService", text, StringComparison.Ordinal);
+        if (language != "en") Assert.DoesNotContain("Running", text, StringComparison.Ordinal);
+        if (language == "cs-CZ")
+        {
+            Assert.Contains("požadavek", text, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("Spuštěno", text, StringComparison.Ordinal);
+            Assert.Contains("nepotvrzuje", text, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Theory]
+    [InlineData("partial")]
+    [InlineData("unavailable")]
+    [InlineData("denied")]
+    public void Incomplete_or_unavailable_service_sample_is_unknown(string status)
+    {
+        Assert.Equal(TestLocalization.Czech().Text("ServiceActionResultUnavailable"),
+            ServiceActionReadbackText.Describe(Receipt(), Snapshot(Completed.AddSeconds(5), status: status), Request,
+                HelperOperation.StartService, "fixture-service", Started, Completed, Now, TestLocalization.Czech()));
+    }
+
+    [Fact]
+    public void Stale_future_pre_completion_wrong_service_and_mismatched_receipt_are_unknown()
+    {
+        var localization = TestLocalization.Czech();
+        var expected = localization.Text("ServiceActionResultUnavailable");
+        Assert.Equal(expected, Describe(Snapshot(Completed)));
+        Assert.Equal(expected, Describe(Snapshot(Now.AddSeconds(1))));
+        Assert.Equal(expected, Describe(Snapshot(Now - TimeSpan.FromMinutes(4))));
+        Assert.Equal(expected, Describe(Snapshot(Completed.AddSeconds(1), "Other.Service")));
+        Assert.Equal(expected, ServiceActionReadbackText.Describe(Receipt(request: Guid.NewGuid()), Snapshot(Now), Request,
+            HelperOperation.StartService, "fixture-service", Started, Completed, Now, localization));
+
+        string Describe(DashboardSnapshot snapshot) => ServiceActionReadbackText.Describe(Receipt(), snapshot, Request,
+            HelperOperation.StartService, "fixture-service", Started, Completed, Now, localization);
+    }
+
+    [Fact]
+    public void Receipt_parser_rejects_malformed_and_oversized_messages()
+    {
+        Assert.False(ServiceActionReceipt.TryParse("{"u8, out _));
+        Assert.False(ServiceActionReceipt.TryParse(new byte[ServiceActionReceipt.MaximumMessageBytes + 1], out _));
+        Assert.False(ServiceActionReceipt.TryParse("{}"u8, out _));
+    }
+
+    [Fact]
+    public void Pipe_client_identity_requires_live_child_pid_and_matching_user_sid()
+    {
+        var sid = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null);
+        Assert.True(ServiceActionReceiptChannel.IsExpectedClient(42, 42, false, sid, sid));
+        Assert.False(ServiceActionReceiptChannel.IsExpectedClient(43, 42, false, sid, sid));
+        Assert.False(ServiceActionReceiptChannel.IsExpectedClient(42, 42, true, sid, sid));
+        Assert.False(ServiceActionReceiptChannel.IsExpectedClient(42, 42, false, null, sid));
+        Assert.False(ServiceActionReceiptChannel.IsExpectedClient(42, 42, false,
+            new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), sid));
+    }
+
+    [Fact]
+    public async Task Missing_receipt_times_out_as_unknown_without_cancelling_or_repeating_child()
+    {
+        using var channel = ServiceActionReceiptChannel.Create(TimeSpan.FromMilliseconds(20));
+        using var child = Process.GetCurrentProcess();
+        var receipt = await channel.ReceiveAsync(child, Request, HelperOperation.StartService, "fixture-service",
+            Started, () => Now, CancellationToken.None);
+        Assert.Null(receipt);
+        Assert.False(child.HasExited);
+    }
+
+    [Fact]
+    public async Task Explicit_restricted_access_client_waits_for_receipt_acknowledgement()
+    {
+        using var channel = ServiceActionReceiptChannel.Create(TimeSpan.FromSeconds(8));
+        using var child = Process.GetCurrentProcess();
+        var receiptValidated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseAcknowledgement = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var receiving = channel.ReceiveAsync(child, Request, HelperOperation.StartService, "fixture-service",
+            Started, () =>
+            {
+                receiptValidated.TrySetResult();
+                releaseAcknowledgement.Task.GetAwaiter().GetResult();
+                return Now;
+            }, CancellationToken.None);
+        var receipt = Receipt();
+        var send = ServiceActionReceiptClient.SendAsync(channel.PipeName, receipt, CancellationToken.None);
+        try
+        {
+            await receiptValidated.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.False(send.IsCompleted);
+            releaseAcknowledgement.TrySetResult();
+            await send;
+        }
+        catch (Exception exception)
+        {
+            _ = await receiving;
+            throw new InvalidOperationException(channel.LastFailure, exception);
+        }
+        Assert.Equal(receipt, await receiving);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Wrong_pipe_client_pid_or_sid_receives_no_acknowledgement(bool wrongPid, bool wrongSid)
+    {
+        using var channel = ServiceActionReceiptChannel.Create(TimeSpan.FromSeconds(5));
+        using var child = Process.GetCurrentProcess();
+        using var identity = WindowsIdentity.GetCurrent();
+        var expectedPid = (uint)child.Id + (wrongPid ? 1u : 0u);
+        var expectedSid = wrongSid ? new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null) : identity.User!;
+        var receiving = channel.ReceiveAsyncForIdentityTest(child, expectedPid, expectedSid, Request,
+            HelperOperation.StartService, "fixture-service", Started, () => Now, CancellationToken.None);
+        var send = ServiceActionReceiptClient.SendAsync(channel.PipeName, Receipt(), CancellationToken.None).AsTask();
+
+        Assert.Null(await receiving);
+        Assert.Equal("client_identity_mismatch", channel.LastFailure);
+        await Assert.ThrowsAnyAsync<IOException>(() => send);
+    }
+
+    [Fact]
+    public async Task Child_exit_before_receipt_returns_unknown_without_acknowledgement()
+    {
+        using var channel = ServiceActionReceiptChannel.Create(TimeSpan.FromSeconds(5));
+        using var child = Process.GetCurrentProcess();
+        using var identity = WindowsIdentity.GetCurrent();
+        var receiving = channel.ReceiveAsyncForIdentityTest(child, (uint)child.Id, identity.User!, Request,
+            HelperOperation.StartService, "fixture-service", Started, () => Now, CancellationToken.None,
+            simulatedChildExit: Task.CompletedTask);
+
+        Assert.Null(await receiving);
+        Assert.Equal("child_exited_before_receipt", channel.LastFailure);
+    }
+
+    [Fact]
+    public void Single_instance_limit_rejects_a_second_concurrent_server_instance()
+    {
+        using var channel = ServiceActionReceiptChannel.Create(TimeSpan.FromSeconds(2));
+        using var identity = WindowsIdentity.GetCurrent();
+        var security = new PipeSecurity();
+        security.SetAccessRuleProtection(true, false);
+        security.AddAccessRule(new PipeAccessRule(identity.User!,
+            PipeAccessRights.ReadData | PipeAccessRights.WriteData | PipeAccessRights.CreateNewInstance, AccessControlType.Allow));
+        security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
+            PipeAccessRights.FullControl, AccessControlType.Allow));
+        var secondInstanceError = Record.Exception(() => NamedPipeServerStreamAcl.Create(channel.PipeName, PipeDirection.InOut, 1,
+            PipeTransmissionMode.Message, PipeOptions.Asynchronous, 0, ServiceActionReceipt.MaximumMessageBytes + 1,
+            security, HandleInheritability.None, (PipeAccessRights)0));
+        Assert.True(secondInstanceError is IOException or UnauthorizedAccessException, secondInstanceError?.ToString());
+    }
+
+    [Fact]
+    public void Receipt_requires_exact_request_action_and_alias()
+    {
+        var receipt = Receipt();
+        Assert.True(receipt.Matches(Request, HelperOperation.StartService, "fixture-service", Started, Now));
+        Assert.False(receipt.Matches(Guid.NewGuid(), HelperOperation.StartService, "fixture-service", Started, Now));
+        Assert.False(receipt.Matches(Request, HelperOperation.StopService, "fixture-service", Started, Now));
+        Assert.False(receipt.Matches(Request, HelperOperation.StartService, "other-alias", Started, Now));
+        Assert.False(receipt.Matches(Request, HelperOperation.StartService, "fixture-service", Completed.AddSeconds(1), Now));
+        Assert.False(receipt.Matches(Request, HelperOperation.StartService, "fixture-service", Started, Completed.AddSeconds(-1)));
+    }
+}

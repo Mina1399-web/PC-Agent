@@ -5,9 +5,17 @@ using HostAgent.Cli;
 using HostAgent.Core.Dashboard;
 using HostAgent.Core.Models.Remediation;
 using HostAgent.Infrastructure.Administration;
+using HostAgent.Infrastructure.Dashboard;
 using HostAgent.Infrastructure.Security;
 using HostAgent.Infrastructure.Storage;
 
+string? serviceResultPipe=null;
+if(args.Length>=2&&args[^2]=="--result-pipe")
+{
+    serviceResultPipe=args[^1];args=args[..^2];
+    if(serviceResultPipe.Length is <1 or >180||!serviceResultPipe.StartsWith("HostAgent.Result.",StringComparison.Ordinal)
+        ||!serviceResultPipe.All(c=>char.IsAsciiLetterOrDigit(c)||c is '.' or '-'))return 2;
+}
 if(args.Length==0||args is ["--help"]){Console.WriteLine(CliApplication.Usage);return 0;}
 using var identity=WindowsIdentity.GetCurrent();
 if(args is ["--installer-bootstrap"])
@@ -149,7 +157,16 @@ try
         displayedTarget=new(binding.ServiceName,binding.ExecutablePath,binding.Sha256);displayedRequestId=request.RequestId;
         return ValueTask.FromResult("Resolved local target: "+System.Text.Json.JsonSerializer.Serialize(binding));
     }
-    var app=new CliApplication(client.SendAsync,ReadSecret,Confirm,Approve,Console.Out,Path.Combine(programData,"HostAgent.Operator"),describe:Describe);
+    async ValueTask PublishServiceReceipt(HelperOperationRequest request,HelperResult result,DateTimeOffset completedAt,CancellationToken token)
+    {
+        if(serviceResultPipe is null||request.Parameters is not ServiceParameters service||request.RequestId==Guid.Empty
+            ||displayedRequestId!=request.RequestId||displayedTarget?.ServiceName is not { Length: > 0 } canonicalServiceName)return;
+        var receipt=new ServiceActionReceipt(ServiceActionReceipt.CurrentSchemaVersion,request.RequestId,request.Operation,
+            service.ServiceId,canonicalServiceName,request.RequestId,result,completedAt);
+        await ServiceActionReceiptClient.SendAsync(serviceResultPipe,receipt,token);
+    }
+    var app=new CliApplication(client.SendAsync,ReadSecret,Confirm,Approve,Console.Out,Path.Combine(programData,"HostAgent.Operator"),
+        describe:Describe,serviceReceipt:PublishServiceReceipt);
     return await app.RunAsync(args,cancellation.Token);
 }
 catch{Console.Error.WriteLine("operator_startup_failed");return 1;}

@@ -5,6 +5,7 @@ using HostAgent.Infrastructure.Administration;
 using HostAgent.Infrastructure.Pipes;
 using HostAgent.Infrastructure.Security;
 using HostAgent.Infrastructure.Storage;
+using HostAgent.Infrastructure.Dashboard;
 using HostAgent.Cli;
 using HostAgent.Service;
 using Xunit;
@@ -40,6 +41,55 @@ public sealed class CliTests
         Assert.Equal("propose", command);
         Assert.Equal(generatedId, receivedId);
         Assert.Contains(generatedId.ToString("D"), fixture.Output.ToString());
+    }
+
+    [Fact]
+    public async Task Service_request_id_flows_from_proposal_through_helper_result_into_typed_receipt()
+    {
+        await using var fixture = new OperatorFixture();
+        var requestId = Guid.Parse("d12f46a7-b934-4aa1-813f-40bbff445a68");
+        var template = Task3Fixture.Request() with
+        {
+            RequestId = requestId,
+            Operation = HelperOperation.StartService,
+            Parameters = new ServiceParameters("test-service")
+        };
+        var sid = WindowsIdentity.GetCurrent().User!;
+        ServiceActionReceipt? receipt = null;
+        var app = new CliApplication((bytes, _) =>
+        {
+            var message = AdminProtocol.Parse(bytes);
+            if (message.Command == "propose")
+            {
+                Assert.Equal(requestId, message.Body.GetProperty("requestId").GetGuid());
+                return ValueTask.FromResult(AdminProtocol.Reply(true, "confirmation_required",
+                    JsonSerializer.Deserialize<JsonElement>(HelperProtocol.SerializeRequest(template))));
+            }
+            var execution = AdminProtocol.Execution(message.Body);
+            Assert.Equal(requestId, execution.Request.RequestId);
+            Assert.Equal(requestId, execution.Approval.RequestId);
+            return ValueTask.FromResult(AdminProtocol.Reply(true, "succeeded",
+                new { result = HelperResult.Succeeded.ToString(), requestId }));
+        }, _ => ValueTask.FromResult<string?>(null), (id, _) => ValueTask.FromResult<string?>(id),
+            (request, _) => ValueTask.FromResult(new OperationApproval(Guid.NewGuid(), request.RequestId,
+                request.IncidentId, request.DiagnosisId, request.Operation, HelperProtocol.Digest(request), sid.Value,
+                DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddMinutes(1))
+                { Target = new ApprovedTarget("Fixture.Service", null, null) }), fixture.Output, fixture.Directory, sid,
+            serviceReceipt: (request, result, completed, _) =>
+            {
+                Assert.Equal(requestId, request.RequestId);
+                Assert.Equal(HelperResult.Succeeded, result);
+                receipt = new(ServiceActionReceipt.CurrentSchemaVersion, request.RequestId, request.Operation,
+                    "test-service", "Fixture.Service", request.RequestId, result, completed);
+                return ValueTask.CompletedTask;
+            });
+
+        Assert.True(await app.RunAsync(["propose-and-review", template.IncidentId, "StartService", "test-service", requestId.ToString("D")], default) == 0,
+            fixture.Output.ToString());
+        Assert.NotNull(receipt);
+        Assert.Equal(requestId, receipt!.RequestId);
+        Assert.Equal(requestId, receipt.HelperRequestId);
+        Assert.Equal("Fixture.Service", receipt.ServiceName);
     }
 
     [Fact]

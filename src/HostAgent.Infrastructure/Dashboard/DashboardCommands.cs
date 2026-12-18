@@ -26,12 +26,30 @@ public static class DashboardCommands
                 args.Add(requestGuid.ToString("D"));
             }
         }
-        else if(pid is not null||ticks is not null||requestId is not null)throw new InvalidDataException("desktop_operation_invalid");
+        else
+        {
+            if(pid is not null||ticks is not null)throw new InvalidDataException("desktop_operation_invalid");
+            if(requestId is not { } serviceRequestId||serviceRequestId==Guid.Empty)
+                throw new InvalidDataException("desktop_request_id_required");
+            args.Add(serviceRequestId.ToString("D"));
+        }
         return args.ToArray();
     }
     public static Process? Propose(DashboardSnapshot snapshot,string incidentId,HelperOperation operation,string alias,
         int? pid=null,long? ticks=null,Guid? requestId=null)
         =>LaunchCli(ProposalArguments(snapshot,incidentId,operation,alias,pid,ticks,requestId));
+    public static Process? ProposeWithServiceReceipt(DashboardSnapshot snapshot,string incidentId,HelperOperation operation,string alias,
+        Guid requestId,string pipeName)
+        =>LaunchCli(ProposeWithServiceReceiptArguments(snapshot,incidentId,operation,alias,requestId,pipeName));
+    public static string[] ProposeWithServiceReceiptArguments(DashboardSnapshot snapshot,string incidentId,HelperOperation operation,string alias,
+        Guid requestId,string pipeName)
+    {
+        if(operation is not (HelperOperation.StartService or HelperOperation.StopService or HelperOperation.RestartService)
+            ||pipeName.Length is <1 or >200||pipeName.Any(char.IsWhiteSpace))throw new InvalidDataException("desktop_service_receipt_invalid");
+        var args=ProposalArguments(snapshot,incidentId,operation,alias,requestId:requestId).ToList();
+        args.Add("--result-pipe");args.Add(pipeName);
+        return args.ToArray();
+    }
     public static Process? BlockRepairs()=>LaunchCli(["kill-switch","on"]);
     public static bool CanReviewServiceRecovery(DashboardSnapshot snapshot,ViewIncident incident,DateTimeOffset now)
         =>snapshot.Mode=="Confirmation"&&!snapshot.ReadOnly&&!snapshot.KillSwitch

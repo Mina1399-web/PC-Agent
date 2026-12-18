@@ -275,6 +275,8 @@ Ukončení procesu nebo zastavení služby může přerušit práci. Uložte sv�
     <value>CLI finished. Wait for a new measurement and use the comparison; improvement has not yet been verified.</value>
     <comment>Source (cs-CZ): CLI dokončeno. Počkejte na nové měření a použijte porovnání; zlepšení zatím není ověřeno.</comment>
   </data>
+  <data xml:space="preserve" name="ServiceActionResultUnavailable"><value>The service action result or a fresh matching status could not be verified.</value></data>
+  <data xml:space="preserve" name="ServiceActionResultObserved"><value>The {0} request was confirmed. The next status sample for the approved service is {1}; this does not establish that the original issue is resolved.</value></data>
   <data xml:space="preserve" name="ProcessIdentityStillPresentAfterAction">
     <value>The selected program is still running. This does not confirm that its issue is resolved.</value>
     <comment>Source (cs-CZ): Vybraný program je stále spuštěný. To nepotvrzuje, že jeho problém je vyřešen.</comment>
