@@ -1,0 +1,341 @@
+#requires -Version 7.0
+Set-StrictMode -Version Latest
+
+function Assert-OfflineDevVmEvidence {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Evidence)
+    if ($Evidence.ComputerName -ine 'AGENTPC' -or $Evidence.Model -cne 'VirtualBox' -or
+        $Evidence.ProductUuid -ine '290c26ce-ad00-4c3d-8b7a-e1f88dc2086c' -or
+        $Evidence.VBoxServiceStatus -cne 'Running' -or $Evidence.UserName -ine 'AgentPC\vmdev' -or
+        $Evidence.IsAdministrator) { throw 'beta_offline_dev_vm_required' }
+}
+
+function Get-OfflineDevVmEvidence {
+    [CmdletBinding()]
+    param()
+    $computer = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop
+    $product = Get-CimInstance -ClassName Win32_ComputerSystemProduct -ErrorAction Stop
+    $service = Get-Service -Name VBoxService -ErrorAction Stop
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = [Security.Principal.WindowsPrincipal]::new($identity)
+    $evidence = [ordered]@{
+        ComputerName = [string]$computer.Name
+        Model = [string]$computer.Model
+        ProductUuid = ([string]$product.UUID).ToLowerInvariant()
+        VBoxServiceStatus = [string]$service.Status
+        UserName = [string]$identity.Name
+        IsAdministrator = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    }
+    Assert-OfflineDevVmEvidence $evidence
+    return $evidence
+}
+
+function Assert-OfflineSourceIdentity {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$ExpectedCommit,
+        [Parameter(Mandatory)][string]$ExpectedTree,
+        [Parameter(Mandatory)][string]$ActualCommit,
+        [Parameter(Mandatory)][string]$ActualTree,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Status
+    )
+    if ($ExpectedCommit -cnotmatch '^[a-f0-9]{40}$' -or $ExpectedTree -cnotmatch '^[a-f0-9]{40}$' -or
+        $ActualCommit -cne $ExpectedCommit -or $ActualTree -cne $ExpectedTree -or $Status.Length -ne 0) {
+        throw 'beta_offline_source_identity_invalid'
+    }
+}
+
+function Assert-OfflineSourceIdentityStable {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$ExpectedCommit,
+        [Parameter(Mandatory)][string]$ExpectedTree,
+        [Parameter(Mandatory)][scriptblock]$IdentityReader
+    )
+    $current = & $IdentityReader
+    if ($null -eq $current -or $null -eq $current.Commit -or $null -eq $current.Tree -or $null -eq $current.Status) {
+        throw 'beta_offline_source_identity_invalid'
+    }
+    Assert-OfflineSourceIdentity -ExpectedCommit $ExpectedCommit -ExpectedTree $ExpectedTree -ActualCommit ([string]$current.Commit) -ActualTree ([string]$current.Tree) -Status ([string]$current.Status)
+    return $current
+}
+
+function Assert-OfflinePlainPath {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$LiteralPath, [switch]$AllowMissingLeaf)
+    $full = [IO.Path]::GetFullPath($LiteralPath)
+    $itemPath = if ($AllowMissingLeaf -and -not (Test-Path -LiteralPath $full)) { [IO.Path]::GetDirectoryName($full) } else { $full }
+    if (-not (Test-Path -LiteralPath $itemPath)) { throw 'beta_offline_path_missing' }
+    $item = Get-Item -LiteralPath $itemPath -Force -ErrorAction Stop
+    while ($null -ne $item) {
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'beta_offline_reparse_point' }
+        if ($item -is [IO.FileInfo]) { $item = $item.Directory } else { $item = $item.Parent }
+    }
+}
+
+function Assert-OfflineRestrictedAclState {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$State, [Parameter(Mandatory)][string]$CurrentSid, [switch]$RequireProtectedDacl)
+    if ($State.OwnerSid -cne $CurrentSid -or ($RequireProtectedDacl -and -not $State.Protected)) { throw 'beta_offline_output_acl_invalid' }
+    $allowed = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $null = $allowed.Add($CurrentSid)
+    $null = $allowed.Add('S-1-5-18')
+    $null = $allowed.Add('S-1-5-32-544')
+    $fullControl = [int][Security.AccessControl.FileSystemRights]::FullControl
+    $grants = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($rule in $State.Rules) {
+        if ($rule.Sid -isnot [string] -or -not $allowed.Contains($rule.Sid) -or $rule.AccessControlType -cne 'Allow' -or
+            ([int]$rule.Rights -band $fullControl) -ne $fullControl) { throw 'beta_offline_output_acl_invalid' }
+        $null = $grants.Add($rule.Sid)
+    }
+    if (-not $grants.Contains($CurrentSid) -or -not $grants.Contains('S-1-5-18') -or -not $grants.Contains('S-1-5-32-544')) {
+        throw 'beta_offline_output_acl_invalid'
+    }
+}
+
+function Assert-OfflineRestrictedDirectory {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$LiteralPath, [Parameter(Mandatory)][string]$CurrentSid, [switch]$RequireProtectedDacl)
+    Assert-OfflinePlainPath -LiteralPath $LiteralPath
+    $item = Get-Item -LiteralPath $LiteralPath -Force -ErrorAction Stop
+    if (-not $item.PSIsContainer) { throw 'beta_offline_output_acl_invalid' }
+    $driveRoot = [IO.Path]::GetPathRoot([IO.Path]::GetFullPath($item.FullName))
+    if ([string]::IsNullOrWhiteSpace($driveRoot) -or $driveRoot.StartsWith('\\', [StringComparison]::Ordinal)) { throw 'beta_offline_output_not_local' }
+    $drive = [IO.DriveInfo]::new($driveRoot)
+    if ($drive.DriveType -ne [IO.DriveType]::Fixed) { throw 'beta_offline_output_not_fixed' }
+
+    $acl = Get-Acl -LiteralPath $item.FullName -ErrorAction Stop
+    $rules = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | ForEach-Object {
+        [ordered]@{ Sid = $_.IdentityReference.Value; Rights = [int]$_.FileSystemRights; AccessControlType = [string]$_.AccessControlType }
+    })
+    Assert-OfflineRestrictedAclState -State ([ordered]@{ OwnerSid = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value; Protected = [bool]$acl.AreAccessRulesProtected; Rules = $rules }) -CurrentSid $CurrentSid -RequireProtectedDacl:$RequireProtectedDacl
+}
+
+function Assert-OfflineLocalDirectory {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$LiteralPath)
+    Assert-OfflinePlainPath -LiteralPath $LiteralPath
+    $item = Get-Item -LiteralPath $LiteralPath -Force -ErrorAction Stop
+    if (-not $item.PSIsContainer) { throw 'beta_offline_path_not_directory' }
+    $driveRoot = [IO.Path]::GetPathRoot([IO.Path]::GetFullPath($item.FullName))
+    if ([string]::IsNullOrWhiteSpace($driveRoot) -or $driveRoot.StartsWith('\\', [StringComparison]::Ordinal) -or
+        [IO.DriveInfo]::new($driveRoot).DriveType -ne [IO.DriveType]::Fixed) { throw 'beta_offline_path_not_local' }
+}
+
+function Assert-OfflineLocalPath {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$LiteralPath)
+    Assert-OfflinePlainPath -LiteralPath $LiteralPath
+    $full = [IO.Path]::GetFullPath($LiteralPath)
+    $driveRoot = [IO.Path]::GetPathRoot($full)
+    if ([string]::IsNullOrWhiteSpace($driveRoot) -or $driveRoot.StartsWith('\\', [StringComparison]::Ordinal) -or
+        [IO.DriveInfo]::new($driveRoot).DriveType -ne [IO.DriveType]::Fixed) { throw 'beta_offline_path_not_local' }
+}
+
+function Get-OfflineNupkgIdentity {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$LiteralPath)
+    $stream = [IO.File]::OpenRead($LiteralPath)
+    $archive = $null
+    try {
+        $archive = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Read, $false)
+        $nuspecs = @($archive.Entries | Where-Object { $_.FullName -match '^[^/\\]+\.nuspec$' })
+        if ($nuspecs.Count -ne 1) { throw 'beta_offline_nupkg_identity_invalid' }
+        $nuspecStream = $nuspecs[0].Open()
+        try {
+            $settings = [Xml.XmlReaderSettings]::new()
+            $settings.DtdProcessing = [Xml.DtdProcessing]::Prohibit
+            $settings.XmlResolver = $null
+            $reader = [Xml.XmlReader]::Create($nuspecStream, $settings)
+            try {
+                $document = [Xml.XmlDocument]::new()
+                $document.XmlResolver = $null
+                $document.Load($reader)
+            } finally { $reader.Dispose() }
+        } finally { $nuspecStream.Dispose() }
+        $id = $document.SelectSingleNode('//*[local-name()="metadata"]/*[local-name()="id"]')
+        $version = $document.SelectSingleNode('//*[local-name()="metadata"]/*[local-name()="version"]')
+        if ($null -eq $id -or $null -eq $version -or $id.InnerText -cnotmatch '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$' -or
+            $version.InnerText -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$') {
+            throw 'beta_offline_nupkg_identity_invalid'
+        }
+        return [pscustomobject]@{ Id = $id.InnerText.ToLowerInvariant(); Version = $version.InnerText; Archive = $archive }
+    } catch {
+        if ($archive) { $archive.Dispose() } else { $stream.Dispose() }
+        throw
+    }
+}
+
+function Get-OfflineNupkgFileHash {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$LiteralPath, [Parameter(Mandatory)][string]$EntryPath)
+    $archive = [IO.Compression.ZipFile]::OpenRead($LiteralPath)
+    try {
+        $entry = $archive.GetEntry($EntryPath)
+        if ($null -eq $entry -or $entry.Length -gt 64MB) { throw 'beta_dependency_asset_missing' }
+        $stream = $entry.Open()
+        try { return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)) }
+        finally { $stream.Dispose() }
+    } finally { $archive.Dispose() }
+}
+
+function Assert-OfflineNupkg {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$LiteralPath, [Parameter(Mandatory)][System.Collections.IDictionary]$Pin)
+    Assert-OfflineLocalPath -LiteralPath $LiteralPath
+    $info = Get-OfflineNupkgIdentity -LiteralPath $LiteralPath
+    try {
+        if ($info.Id -cne ([string]$Pin.Id).ToLowerInvariant() -or $info.Version -cne [string]$Pin.Version -or
+            (Get-FileHash -LiteralPath $LiteralPath -Algorithm SHA256).Hash -cne [string]$Pin.Sha256) {
+            throw 'beta_dependency_hash_mismatch'
+        }
+        foreach ($asset in $Pin.Assets) {
+            if ((Get-OfflineNupkgFileHash -LiteralPath $LiteralPath -EntryPath ([string]$asset.Path)) -cne [string]$asset.Sha256) {
+                throw 'beta_dependency_asset_hash_mismatch'
+            }
+        }
+        return [ordered]@{ id = [string]$Pin.Id; version = [string]$Pin.Version; packageSha256 = [string]$Pin.Sha256; assets = @($Pin.Assets | ForEach-Object { [ordered]@{ path = [string]$_.Path; sha256 = [string]$_.Sha256 } }) }
+    } finally { $info.Archive.Dispose() }
+}
+
+function Assert-OfflineNuGetSource {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$LiteralPath, [Parameter(Mandatory)][System.Collections.IDictionary]$Allowlist)
+    Assert-OfflineLocalDirectory -LiteralPath $LiteralPath
+    if ($Allowlist.format -ne 1 -or $Allowlist.feed -cne 'https://api.nuget.org/v3/index.json' -or $Allowlist.packages.Count -eq 0) {
+        throw 'beta_offline_nuget_allowlist_invalid'
+    }
+    $approved = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($pin in $Allowlist.packages) {
+        if ($pin.id -cnotmatch '^[a-z0-9][a-z0-9._-]{0,99}$' -or $pin.version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$' -or
+            $pin.sha256 -cnotmatch '^[A-F0-9]{64}$' -or $pin.contentHash -cnotmatch '^[A-Za-z0-9+/]{86}==$') { throw 'beta_offline_nuget_allowlist_invalid' }
+        $key = $pin.id.ToLowerInvariant() + '/' + [string]$pin.version
+        if ($approved.ContainsKey($key)) { throw 'beta_offline_nuget_allowlist_invalid' }
+        $approved.Add($key, $pin)
+    }
+    $pending = [Collections.Generic.Stack[string]]::new()
+    $pending.Push([IO.Path]::GetFullPath($LiteralPath))
+    $directories = 0
+    $files = 0
+    $packages = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $observed = [Collections.Generic.List[object]]::new()
+    while ($pending.Count) {
+        $directory = $pending.Pop()
+        if (++$directories -gt 4096) { throw 'beta_offline_nuget_source_limit' }
+        foreach ($item in Get-ChildItem -LiteralPath $directory -Force -ErrorAction Stop) {
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'beta_offline_reparse_point' }
+            if ($item.PSIsContainer) { $pending.Push($item.FullName); continue }
+            if (++$files -gt 100000) { throw 'beta_offline_nuget_source_limit' }
+            if ($item.Extension -cne '.nupkg') { throw 'beta_offline_nuget_unexpected_file' }
+            $info = Get-OfflineNupkgIdentity -LiteralPath $item.FullName
+            try {
+                $key = $info.Id + '/' + $info.Version
+                if (-not $approved.ContainsKey($key)) { throw 'beta_offline_nuget_package_unapproved' }
+                if (-not $packages.Add($key)) { throw 'beta_offline_nuget_duplicate_package' }
+                $pin = $approved[$key]
+                $sha256 = (Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash
+                $stream = [IO.File]::OpenRead($item.FullName)
+                try { $contentHash = [Convert]::ToBase64String([Security.Cryptography.SHA512]::HashData($stream)) }
+                finally { $stream.Dispose() }
+                if ($sha256 -cne [string]$pin.sha256 -or $contentHash -cne [string]$pin.contentHash) { throw 'beta_offline_nuget_hash_mismatch' }
+                $observed.Add([ordered]@{ id = $info.Id; version = $info.Version; sha256 = $sha256; contentHash = $contentHash })
+            } finally { $info.Archive.Dispose() }
+        }
+    }
+    if ($packages.Count -eq 0) { throw 'beta_offline_nuget_source_empty' }
+    return [pscustomobject]@{ PackageCount = $packages.Count; FileCount = $files; DirectoryCount = $directories; Packages = @($observed | Sort-Object id, version) }
+}
+
+function Assert-OfflineRestoredPackages {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$SourceRoot, [Parameter(Mandatory)][string]$PackageCache, [Parameter(Mandatory)][System.Collections.IDictionary]$Allowlist)
+    $approved = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($pin in $Allowlist.packages) { $approved.Add($pin.id.ToLowerInvariant() + '/' + [string]$pin.version, $pin) }
+    $expectedCache = [IO.Path]::GetFullPath($PackageCache).TrimEnd('\', '/')
+    $assetsFiles = @(Get-ChildItem -LiteralPath $SourceRoot -Filter 'project.assets.json' -File -Recurse -ErrorAction Stop)
+    if ($assetsFiles.Count -eq 0) { throw 'beta_offline_restore_assets_missing' }
+    $resolved = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($file in $assetsFiles) {
+        $assets = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json -AsHashtable
+        $folders = @($assets.packageFolders.Keys | ForEach-Object { [IO.Path]::GetFullPath($_).TrimEnd('\', '/') } | Sort-Object -Unique)
+        if ($folders.Count -ne 1 -or $folders[0] -ine $expectedCache) { throw 'beta_offline_restore_cache_invalid' }
+        foreach ($library in $assets.libraries.GetEnumerator()) {
+            if ($library.Value.type -cne 'package') { continue }
+            $separator = $library.Key.LastIndexOf('/')
+            if ($separator -lt 1) { throw 'beta_offline_restore_package_invalid' }
+            $id = $library.Key.Substring(0, $separator).ToLowerInvariant()
+            $version = $library.Key.Substring($separator + 1)
+            $key = $id + '/' + $version
+            if (-not $approved.ContainsKey($key) -or [string]$library.Value.sha512 -cne [string]$approved[$key].contentHash) {
+                throw 'beta_offline_restore_package_unapproved'
+            }
+            $resolved[$key] = $approved[$key]
+        }
+    }
+    foreach ($pair in $resolved.GetEnumerator()) {
+        $pin = $pair.Value
+        $directory = Join-Path (Join-Path $expectedCache $pin.id) $pin.version
+        $nupkg = Join-Path $directory ($pin.id + '.' + $pin.version + '.nupkg')
+        $shaPath = $nupkg + '.sha512'
+        if (-not (Test-Path -LiteralPath $nupkg -PathType Leaf) -or -not (Test-Path -LiteralPath $shaPath -PathType Leaf) -or
+            (Get-FileHash -LiteralPath $nupkg -Algorithm SHA256).Hash -cne [string]$pin.sha256 -or
+            (Get-Content -LiteralPath $shaPath -Raw).Trim() -cne [string]$pin.contentHash) { throw 'beta_offline_restore_cache_hash_mismatch' }
+    }
+    return [pscustomobject]@{ PackageCount = $resolved.Count; PackageKeys = @($resolved.Keys | Sort-Object) }
+}
+
+function Assert-OfflinePackagePath {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$PackagePath, [Parameter(Mandatory)][string]$OutputRoot, [Parameter(Mandatory)][string]$SourcePath)
+    $root = [IO.Path]::GetFullPath($OutputRoot).TrimEnd('\', '/')
+    $source = [IO.Path]::GetFullPath($SourcePath).TrimEnd('\', '/')
+    $output = [IO.Path]::GetFullPath($PackagePath).TrimEnd('\', '/')
+    if ([IO.Path]::GetDirectoryName($output).TrimEnd('\', '/') -ine $root -or
+        $output -eq $source -or $output.StartsWith($source + '\', [StringComparison]::OrdinalIgnoreCase) -or
+        [IO.Path]::GetFileName($output) -cnotmatch '^HostAgent-[A-Za-z0-9.-]{1,80}$' -or
+        (Test-Path -LiteralPath $output) -or (Test-Path -LiteralPath ($output + '.zip')) -or
+        (Test-Path -LiteralPath ($output + '-receipt.json'))) { throw 'beta_offline_output_path_invalid' }
+}
+
+function Assert-OfflinePinnedDependencies {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$WixToolPackagePath,
+        [Parameter(Mandatory)][string]$WixSdkPackagePath,
+        [Parameter(Mandatory)][string]$WixUtilExtensionPackagePath,
+        [Parameter(Mandatory)][string]$DtfRoot,
+        [Parameter(Mandatory)][string]$WixSourceArchive,
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Pins
+    )
+    foreach ($path in @($DtfRoot, $WixSourceArchive)) { Assert-OfflineLocalPath -LiteralPath $path }
+    $wixTool = Assert-OfflineNupkg -LiteralPath $WixToolPackagePath -Pin $Pins.WixToolPackage
+    $wixSdk = Assert-OfflineNupkg -LiteralPath $WixSdkPackagePath -Pin $Pins.WixSdkPackage
+    $wixUtil = Assert-OfflineNupkg -LiteralPath $WixUtilExtensionPackagePath -Pin $Pins.WixUtilExtensionPackage
+    $inputs = @{
+        (Join-Path $DtfRoot 'wixtoolset.dtf.customaction/tools/x64/SfxCA.dll') = $Pins.SfxCaSha256
+        (Join-Path $DtfRoot 'wixtoolset.dtf.windowsinstaller/lib/net20/WixToolset.Dtf.WindowsInstaller.dll') = $Pins.DtfAssemblySha256
+        $WixSourceArchive = $Pins.WixSourceSha256
+    }
+    foreach ($package in $Pins.DtfPackages) {
+        $inputs[(Join-Path $DtfRoot ('downloads/' + $package.Id + '.' + $package.Version + '.nupkg'))] = $package.Sha256
+    }
+    foreach ($path in $inputs.Keys) {
+        Assert-OfflineLocalPath -LiteralPath $path
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -cne $inputs[$path]) {
+            throw 'beta_dependency_hash_mismatch'
+        }
+    }
+    return [ordered]@{
+        wixVersion = [string]$Pins.WixVersion
+        wixToolPackage = $wixTool
+        wixSdkPackage = $wixSdk
+        wixUtilExtensionPackage = $wixUtil
+        dtfPackageSfxCaSha256 = [string]$Pins.SfxCaSha256
+        dtfWindowsInstallerSha256 = [string]$Pins.DtfAssemblySha256
+        dtfPackageNugetHashes = @($Pins.DtfPackages | Sort-Object Id | ForEach-Object { [ordered]@{ id = [string]$_.Id; version = [string]$_.Version; sha256 = [string]$_.Sha256 } })
+        wixSourceCommit = [string]$Pins.WixSourceCommit
+        wixSourceSha256 = [string]$Pins.WixSourceSha256
+    }
+}
+
+Export-ModuleMember -Function Assert-OfflineDevVmEvidence, Get-OfflineDevVmEvidence, Assert-OfflineSourceIdentity, Assert-OfflineSourceIdentityStable, Assert-OfflinePlainPath, Assert-OfflineLocalDirectory, Assert-OfflineLocalPath, Assert-OfflineNuGetSource, Assert-OfflineRestoredPackages, Assert-OfflineNupkg, Assert-OfflineRestrictedAclState, Assert-OfflineRestrictedDirectory, Assert-OfflinePackagePath, Assert-OfflinePinnedDependencies

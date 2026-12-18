@@ -1,5 +1,26 @@
 @{
     WixVersion = '5.0.2'
+    WixToolPackage = @{
+        Id = 'wix'; Version = '5.0.2'; Sha256 = 'F30EF0C74E2A986126539C5780BE93AC24E8136EAF723B1937B26272703AE173'
+        Assets = @(
+            @{ Path = 'tools/net6.0/any/wix.exe'; Sha256 = '8F76D8C2119853F2FA98E52A92AF689B1ECAA1EBC42D47199265B1FA1B5C9560' }
+            @{ Path = 'tools/net6.0/any/wix.dll'; Sha256 = '3E7E0BB70C7D945F2ADA2E902DDB5F36E99075A7B065DE5499B9CD92AA6DB117' }
+        )
+    }
+    WixSdkPackage = @{
+        Id = 'wixtoolset.sdk'; Version = '5.0.2'; Sha256 = 'E0F1F6003BABB38772E5791B0F41705DD324C74DCED9DA5F6E67D20A411867D8'
+        Assets = @(
+            @{ Path = 'Sdk/Sdk.props'; Sha256 = '16098F61EA6D86FCD1876688E685917FECD8FFA55A6A9DA54BF40CCD65F5560B' }
+            @{ Path = 'Sdk/Sdk.targets'; Sha256 = '49A801018F9A891066348F0ABC4F4DBAA044A3433FE6125D88413DDEC9F0C180' }
+            @{ Path = 'build/WixToolset.Sdk.targets'; Sha256 = '1038A80E758732DA79A017AB983ADE635D66D512E251FED48BC5F6130C977CD1' }
+        )
+    }
+    WixUtilExtensionPackage = @{
+        Id = 'wixtoolset.util.wixext'; Version = '5.0.2'; Sha256 = 'DDA1CC1B4D3B2305B1246F167C6AF6FCDED5000BE84B3BBFF3DDA4F442BF4740'
+        Assets = @(
+            @{ Path = 'wixext5/WixToolset.Util.wixext.dll'; Sha256 = 'C76CD00E8800CF785FF3CFFD2ED3475915B487C7A3D441A266175CDC326912EB' }
+        )
+    }
     WixSourceCommit = 'aa65968c419420d32e3e1b647aea0082f5ca5b78'
     WixSourceSha256 = 'AC593BF21864D9AD4B44720A702DAE3651A51D199CFD5AEE080AAA1286AB72F1'
     DtfPackages = @(
