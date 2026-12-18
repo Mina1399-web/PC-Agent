@@ -43,16 +43,19 @@ try {
     Pass-Offline 'offline builder and validator PowerShell parse'
 
     Import-Module $modulePath -Force
+    $hostVmUuid = '290c26ce-ad00-4c3d-8b7a-e1f88dc2086c'
+    $guestHardwareUuid = '0bb543d1-7bb0-43ed-9c94-596d63ef3310'
+    Assert-Offline ($hostVmUuid -cne $guestHardwareUuid) 'virtualbox_vm_uuid_differs_from_guest_hardware_uuid'
     $validVm = [ordered]@{
-        ComputerName = 'AGENTPC'; Model = 'VirtualBox'; ProductUuid = '290c26ce-ad00-4c3d-8b7a-e1f88dc2086c'
+        ComputerName = 'AGENTPC'; Model = 'VirtualBox'; ProductUuid = $guestHardwareUuid
         VBoxServiceStatus = 'Running'; UserName = 'AgentPC\vmdev'; IsAdministrator = $false
     }
     Assert-OfflineDevVmEvidence $validVm
-    Pass-Offline 'approved VM identity is accepted'
+    Pass-Offline 'approved guest hardware UUID is accepted'
     foreach ($mutation in @(
         @{ Key = 'ComputerName'; Value = 'MINAPC' },
         @{ Key = 'Model'; Value = 'Physical' },
-        @{ Key = 'ProductUuid'; Value = '0bb543d1-7bb0-43ed-9c94-596d63ef3310' },
+        @{ Key = 'ProductUuid'; Value = $hostVmUuid },
         @{ Key = 'VBoxServiceStatus'; Value = 'Stopped' },
         @{ Key = 'UserName'; Value = 'AgentPC\other' },
         @{ Key = 'IsAdministrator'; Value = $true }
@@ -61,7 +64,7 @@ try {
         $candidate[$mutation.Key] = $mutation.Value
         Assert-Throws { Assert-OfflineDevVmEvidence $candidate } 'beta_offline_dev_vm_required'
     }
-    Pass-Offline 'wrong machine, UUID, account, service state or elevation fails closed'
+    Pass-Offline 'host VM UUID cannot substitute for guest hardware UUID; other identity guards fail closed'
 
     $shaA = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
     $shaB = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'

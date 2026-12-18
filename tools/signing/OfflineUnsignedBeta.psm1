@@ -5,7 +5,9 @@ function Assert-OfflineDevVmEvidence {
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Evidence)
     if ($Evidence.ComputerName -ine 'AGENTPC' -or $Evidence.Model -cne 'VirtualBox' -or
-        $Evidence.ProductUuid -ine '290c26ce-ad00-4c3d-8b7a-e1f88dc2086c' -or
+        # Win32_ComputerSystemProduct.UUID is VirtualBox's guest hardware UUID.
+        # It can differ from the host-side VirtualBox VM UUID.
+        $Evidence.ProductUuid -ine '0bb543d1-7bb0-43ed-9c94-596d63ef3310' -or
         $Evidence.VBoxServiceStatus -cne 'Running' -or $Evidence.UserName -ine 'AgentPC\vmdev' -or
         $Evidence.IsAdministrator) { throw 'beta_offline_dev_vm_required' }
 }
