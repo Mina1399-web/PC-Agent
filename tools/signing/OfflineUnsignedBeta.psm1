@@ -1,6 +1,10 @@
 #requires -Version 7.0
 Set-StrictMode -Version Latest
 
+if ($null -eq ('HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot' -as [type])) {
+    Add-Type -Path (Join-Path $PSScriptRoot 'OfflineNuGetFeedSnapshot.cs') -ErrorAction Stop
+}
+
 function Assert-OfflineWixVersion {
     [CmdletBinding()]
     param(
@@ -186,6 +190,22 @@ function Assert-OfflineRestrictedDirectory {
     Assert-OfflineRestrictedAclState -State ([ordered]@{ OwnerSid = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value; Protected = [bool]$acl.AreAccessRulesProtected; Rules = $rules }) -CurrentSid $CurrentSid -RequireProtectedDacl:$RequireProtectedDacl
 }
 
+function Assert-OfflineRestrictedFile {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$LiteralPath, [Parameter(Mandatory)][string]$CurrentSid)
+    Assert-OfflinePlainPath -LiteralPath $LiteralPath
+    $item = Get-Item -LiteralPath $LiteralPath -Force -ErrorAction Stop
+    if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'beta_offline_output_acl_invalid' }
+    $driveRoot = [IO.Path]::GetPathRoot([IO.Path]::GetFullPath($item.FullName))
+    if ([string]::IsNullOrWhiteSpace($driveRoot) -or $driveRoot.StartsWith('\\', [StringComparison]::Ordinal) -or
+        [IO.DriveInfo]::new($driveRoot).DriveType -ne [IO.DriveType]::Fixed) { throw 'beta_offline_output_not_fixed' }
+    $acl = Get-Acl -LiteralPath $item.FullName -ErrorAction Stop
+    $rules = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | ForEach-Object {
+        [ordered]@{ Sid = $_.IdentityReference.Value; Rights = [int]$_.FileSystemRights; AccessControlType = [string]$_.AccessControlType }
+    })
+    Assert-OfflineRestrictedAclState -State ([ordered]@{ OwnerSid = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value; Protected = [bool]$acl.AreAccessRulesProtected; Rules = $rules }) -CurrentSid $CurrentSid
+}
+
 function Assert-OfflineLocalDirectory {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$LiteralPath)
@@ -321,6 +341,70 @@ function Assert-OfflineNuGetSource {
     return [pscustomobject]@{ PackageCount = $packages.Count; FileCount = $files; DirectoryCount = $directories; Packages = @($observed | Sort-Object id, version) }
 }
 
+function Copy-OfflineNuGetSourceSnapshot {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$SourcePath,
+        [Parameter(Mandatory)][string]$SnapshotPath,
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Allowlist,
+        [Parameter(Mandatory)][string]$CurrentSid,
+        [scriptblock]$AfterEnumerationForTest,
+        [scriptblock]$AfterLockForTest
+    )
+    Assert-OfflineLocalDirectory -LiteralPath $SourcePath
+    $sourceRoot = [IO.Path]::GetFullPath($SourcePath).TrimEnd('\', '/')
+    $snapshot = [IO.Path]::GetFullPath($SnapshotPath)
+    if (Test-Path -LiteralPath $snapshot) { throw 'beta_offline_nuget_snapshot_exists' }
+    $directoryValidator = [Action[string]]{
+        param($path)
+        Assert-OfflineRestrictedDirectory -LiteralPath $path -CurrentSid $CurrentSid
+    }
+    $fileValidator = [Action[string]]{
+        param($path)
+        Assert-OfflineRestrictedFile -LiteralPath $path -CurrentSid $CurrentSid
+    }
+    $testCallback = $null
+    if ($AfterEnumerationForTest) { $testCallback = [Action[string]]$AfterEnumerationForTest }
+    $lockCallback = $null
+    if ($AfterLockForTest) { $lockCallback = [Action[string]]$AfterLockForTest }
+    try {
+        $lease = [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::CopySnapshot(
+            $sourceRoot,
+            $snapshot,
+            [int]$Allowlist.packages.Count,
+            $directoryValidator,
+            $fileValidator,
+            $testCallback,
+            $lockCallback,
+            [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumPackageBytes,
+            [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumTotalBytes,
+            $CurrentSid)
+    } catch [HostAgent.OfflineBuild.OfflineNuGetSnapshotException] {
+        $failedLease = $_.Exception.Lease
+        if ($AfterLockForTest) { throw }
+        if ($null -ne $failedLease -and $failedLease.RetainWork) {
+            $retainedMarker = Join-Path ([IO.Path]::GetDirectoryName($snapshot)) ('.retain-' + [IO.Path]::GetFileName($snapshot))
+            $retentionState = if ($failedLease.FullyLockedAndVerified) { 'verified locked snapshot retained for controlled recovery' } else { 'unverified failed snapshot retained for controlled recovery' }
+            [IO.File]::WriteAllText($retainedMarker, $retentionState, [Text.UTF8Encoding]::new($false))
+            $failedLease.Dispose()
+        }
+        throw
+    }
+    try {
+        $inventory = Assert-OfflineNuGetSource -LiteralPath $lease.SnapshotPath -Allowlist $Allowlist
+        if ($inventory.PackageCount -gt $Allowlist.packages.Count) { throw 'beta_offline_nuget_source_limit' }
+        return [pscustomobject]@{ Path = $lease.SnapshotPath; Lease = $lease; Inventory = $inventory }
+    } catch {
+        if ($lease.RetainWork) {
+            $retainedMarker = Join-Path ([IO.Path]::GetDirectoryName($snapshot)) ('.retain-' + [IO.Path]::GetFileName($snapshot))
+            $retentionState = if ($lease.FullyLockedAndVerified) { 'verified locked snapshot retained for controlled recovery' } else { 'unverified failed snapshot retained for controlled recovery' }
+            [IO.File]::WriteAllText($retainedMarker, $retentionState, [Text.UTF8Encoding]::new($false))
+        }
+        $lease.Dispose()
+        throw
+    }
+}
+
 function Assert-OfflineRestoredPackages {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$SourceRoot, [Parameter(Mandatory)][string]$PackageCache, [Parameter(Mandatory)][System.Collections.IDictionary]$Allowlist)
@@ -413,4 +497,4 @@ function Assert-OfflinePinnedDependencies {
     }
 }
 
-Export-ModuleMember -Function Assert-OfflineWixVersion, ConvertTo-OfflineWixRuntimeEvidence, Invoke-OfflineWixProcess, Assert-OfflineDevVmEvidence, Get-OfflineDevVmEvidence, Assert-OfflineSourceIdentity, Assert-OfflineSourceIdentityStable, Assert-OfflinePlainPath, Assert-OfflineLocalDirectory, Assert-OfflineLocalPath, Assert-OfflineNuGetSource, Assert-OfflineRestoredPackages, Assert-OfflineNupkg, Assert-OfflineRestrictedAclState, Assert-OfflineRestrictedDirectory, Assert-OfflinePackagePath, Assert-OfflinePinnedDependencies
+Export-ModuleMember -Function Assert-OfflineWixVersion, ConvertTo-OfflineWixRuntimeEvidence, Invoke-OfflineWixProcess, Assert-OfflineDevVmEvidence, Get-OfflineDevVmEvidence, Assert-OfflineSourceIdentity, Assert-OfflineSourceIdentityStable, Assert-OfflinePlainPath, Assert-OfflineLocalDirectory, Assert-OfflineLocalPath, Assert-OfflineNuGetSource, Copy-OfflineNuGetSourceSnapshot, Assert-OfflineRestoredPackages, Assert-OfflineNupkg, Assert-OfflineRestrictedAclState, Assert-OfflineRestrictedDirectory, Assert-OfflinePackagePath, Assert-OfflinePinnedDependencies
