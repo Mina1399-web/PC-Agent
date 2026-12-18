@@ -382,9 +382,10 @@ function Copy-OfflineNuGetSourceSnapshot {
     } catch [HostAgent.OfflineBuild.OfflineNuGetSnapshotException] {
         $failedLease = $_.Exception.Lease
         if ($AfterLockForTest) { throw }
-        if ($null -ne $failedLease -and $failedLease.PreserveLockedSnapshot) {
+        if ($null -ne $failedLease -and $failedLease.RetainWork) {
             $retainedMarker = Join-Path ([IO.Path]::GetDirectoryName($snapshot)) ('.retain-' + [IO.Path]::GetFileName($snapshot))
-            [IO.File]::WriteAllText($retainedMarker, 'locked snapshot retained for controlled recovery', [Text.UTF8Encoding]::new($false))
+            $retentionState = if ($failedLease.FullyLockedAndVerified) { 'verified locked snapshot retained for controlled recovery' } else { 'unverified failed snapshot retained for controlled recovery' }
+            [IO.File]::WriteAllText($retainedMarker, $retentionState, [Text.UTF8Encoding]::new($false))
             $failedLease.Dispose()
         }
         throw
@@ -394,9 +395,10 @@ function Copy-OfflineNuGetSourceSnapshot {
         if ($inventory.PackageCount -gt $Allowlist.packages.Count) { throw 'beta_offline_nuget_source_limit' }
         return [pscustomobject]@{ Path = $lease.SnapshotPath; Lease = $lease; Inventory = $inventory }
     } catch {
-        if ($lease.PreserveLockedSnapshot) {
+        if ($lease.RetainWork) {
             $retainedMarker = Join-Path ([IO.Path]::GetDirectoryName($snapshot)) ('.retain-' + [IO.Path]::GetFileName($snapshot))
-            [IO.File]::WriteAllText($retainedMarker, 'locked snapshot retained for controlled recovery', [Text.UTF8Encoding]::new($false))
+            $retentionState = if ($lease.FullyLockedAndVerified) { 'verified locked snapshot retained for controlled recovery' } else { 'unverified failed snapshot retained for controlled recovery' }
+            [IO.File]::WriteAllText($retainedMarker, $retentionState, [Text.UTF8Encoding]::new($false))
         }
         $lease.Dispose()
         throw

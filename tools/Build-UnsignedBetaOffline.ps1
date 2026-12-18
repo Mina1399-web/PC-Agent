@@ -262,13 +262,13 @@ This local artifact has not been published or approved for installation. Treat t
     [ordered]@{ status = $receipt.status; buildMode = $receipt.buildMode; version = $Version; sourceCommit = $commit; sourceTree = $tree; sdkVersion = $dotnetVersion; wixRuntime = $receipt.wixRuntime; verifiedVm = $receipt.verifiedVm; dependencyInventorySha256 = $receipt.dependencyInventorySha256; nugetAllowlistSha256 = $receipt.nugetAllowlistSha256; nugetSourcePackageCount = $receipt.nugetSourcePackageCount; nugetRestoredPackageCount = $receipt.nugetRestoredPackageCount; manifestSha256 = $manifestSha; msiSha256 = $receipt.msiSha256; zipSha256 = $receipt.zipSha256; receiptPath = $receiptPath; receiptSha256 = $receiptSha; installerExecuted = $false; uploaded = $false; released = $false } | ConvertTo-Json -Compress
 } catch {
     if ($_.Exception.GetType().FullName -ceq 'HostAgent.OfflineBuild.OfflineNuGetSnapshotException' -and
-        $null -ne $_.Exception.Lease -and $_.Exception.Lease.PreserveLockedSnapshot) { $preserveLockedWork = $true }
+        $null -ne $_.Exception.Lease -and $_.Exception.Lease.RetainWork) { $preserveLockedWork = $true }
     $code = [string]$_.Exception.Message
     if ($code -notmatch '^(beta_|submission_)[a-z_]+$') { $code = 'beta_offline_build_failed' }
     [Console]::Error.WriteLine($code + ':stage=' + $stage)
     exit 1
 } finally {
-    if ($null -ne $nugetSnapshot -and $null -ne $nugetSnapshot.Lease -and $nugetSnapshot.Lease.PreserveLockedSnapshot) { $preserveLockedWork = $true }
+    if ($null -ne $nugetSnapshot -and $null -ne $nugetSnapshot.Lease -and $nugetSnapshot.Lease.RetainWork) { $preserveLockedWork = $true }
     if ($work -and (Test-Path -LiteralPath (Join-Path $work 'verified-nuget-feed')) -and
         ($null -eq $nugetSnapshot -or $null -eq $nugetSnapshot.Lease -or -not $nugetSnapshot.Lease.SecurityRestored)) { $preserveLockedWork = $true }
     if ($null -ne $nugetSnapshot -and $null -ne $nugetSnapshot.Lease) { $nugetSnapshot.Lease.Dispose() }

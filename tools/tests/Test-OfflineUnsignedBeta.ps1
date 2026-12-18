@@ -150,6 +150,7 @@ try {
     Pass-Offline 'output ACL requires protected owner-only/SYSTEM/Administrators allow rules'
 
     $snapshot = $null
+    $testSnapshotLeases = [Collections.Generic.List[object]]::new()
     $fixture = Join-Path ([IO.Path]::GetTempPath()) ('hostagent-offline-guard-' + [guid]::NewGuid().ToString('N'))
     $null = New-Item -ItemType Directory -Path $fixture
     Set-TestRestrictedDirectoryAcl -LiteralPath $fixture
@@ -182,6 +183,7 @@ try {
         $snapshotParent = Join-Path $fixture 'snapshot-work'
         $null = New-Item -ItemType Directory -Path $snapshotParent
         $snapshot = Copy-OfflineNuGetSourceSnapshot -SourcePath $nugetSource -SnapshotPath (Join-Path $snapshotParent 'verified-nuget') -Allowlist $allowlist -CurrentSid ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+        $testSnapshotLeases.Add($snapshot.Lease)
         $snapshotPath = $snapshot.Path
         $snapshotInventory = $snapshot.Inventory
         Assert-Offline ($snapshotInventory.PackageCount -eq 2 -and (Test-Path -LiteralPath (Join-Path $snapshotPath 'nested/nested.package.1.0.0.nupkg') -PathType Leaf)) 'handle-copied snapshot preserves a verified nested package and identity'
@@ -202,30 +204,85 @@ try {
         $afterBlockedWrites = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([IO.File]::ReadAllBytes($snapshotPackagePath)))
         Assert-Offline ($snapshotFiles.Count -eq 2 -and $beforeBlockedWrites -ceq $afterBlockedWrites) 'snapshot remains readable/enumerable while add/write/rename/delete are blocked'
         Pass-Offline 'snapshot protected DACL permits reads while denying add, write, rename, delete and ACL changes'
-        $restoreFailureHook = { param($relativePath) throw 'injected_snapshot_acl_restore_failure' }.GetNewClosure()
+        $restoreFailureState = @{ Count = 0 }
+        $restoreFailureHook = {
+            param($relativePath)
+            $restoreFailureState.Count++
+            if ($restoreFailureState.Count -eq 1) { throw 'injected_after_original_dacl_restored' }
+        }.GetNewClosure()
         $restoreFailure = $null
-        try { $snapshot.Lease.RestoreOriginalSecurityForTest([Action[string]]$restoreFailureHook) } catch { $restoreFailure = $_.Exception }
-        Assert-Offline ($null -ne $restoreFailure -and $restoreFailure.Message -match 'beta_offline_nuget_snapshot_acl_restore_failed') 'restore failure is surfaced as a fail-closed result'
-        Pass-Offline 'restore failure surfaced'
+        try { $snapshot.Lease.RestoreOriginalSecurityForTest([Action[string]]$restoreFailureHook, $null, $null) } catch { $restoreFailure = $_.Exception }
+        Assert-Offline ($null -ne $restoreFailure -and $restoreFailure.Message -match 'beta_offline_nuget_snapshot_acl_restore_failed_relocked_verified' -and
+            $restoreFailureState.Count -eq 1 -and $snapshot.Lease.LockAttempted -and $snapshot.Lease.FullyLockedAndVerified -and $snapshot.Lease.RetainWork -and -not $snapshot.Lease.SecurityRestored) 'partial original ACL restore is surfaced after a verified relock'
+        Pass-Offline 'partial original ACL restore relocked and verified'
         $snapshot.Lease.VerifyLockedSnapshot()
-        Pass-Offline 'snapshot remains verified locked after restore failure'
         Assert-IOFailure { [IO.File]::WriteAllText((Join-Path $snapshotPath 'still-locked.nupkg'), 'unapproved') } 'snapshot_restore_failure_keeps_dacl_locked'
-        Pass-Offline 'snapshot mutation remains denied after restore failure'
-        $snapshot.Lease.RestoreOriginalSecurity()
-        Pass-Offline 'original DACL restoration completed'
-        Assert-Offline ($snapshot.Lease.SecurityRestored -and -not $snapshot.Lease.PreserveLockedSnapshot) 'snapshot restores exact original DACLs and protection state after successful restore'
-        Pass-Offline 'snapshot descriptor restoration is exact and restore failure retains the locked snapshot'
+        Pass-Offline 'snapshot remains verified and immutable after partial restore failure'
+
+        $partialRelockRestoreState = @{ Count = 0 }
+        $partialRelockOriginalHook = {
+            param($relativePath)
+            $partialRelockRestoreState.Count++
+            if ($partialRelockRestoreState.Count -eq 1) { throw 'injected_after_original_dacl_restored_before_relock' }
+        }.GetNewClosure()
+        $partialRelockHook = { param($relativePath) throw 'injected_relock_failure_after_dacl_applied' }.GetNewClosure()
+        $partialRelockFailure = $null
+        try { $snapshot.Lease.RestoreOriginalSecurityForTest([Action[string]]$partialRelockOriginalHook, [Action[string]]$partialRelockHook, $null) } catch { $partialRelockFailure = $_.Exception }
+        Assert-Offline ($null -ne $partialRelockFailure -and $partialRelockFailure.Message -match 'beta_offline_nuget_snapshot_acl_restore_failed_relock_unverified' -and
+            $partialRelockRestoreState.Count -eq 1 -and $snapshot.Lease.LockAttempted -and -not $snapshot.Lease.FullyLockedAndVerified -and $snapshot.Lease.RetainWork -and -not $snapshot.Lease.SecurityRestored) 'failed relock after partial original restore remains explicitly unverified and retained'
+        Assert-Throws { $snapshot.Lease.VerifyLockedSnapshot() } 'beta_offline_nuget_snapshot_not_locked'
+        Assert-Offline (Test-Path -LiteralPath $snapshotPackagePath -PathType Leaf) 'unverified relock failure preserves the unique snapshot without automatic deletion'
+        $snapshot.Lease.RestoreFixtureDescriptorsForTest()
+        Assert-Offline ($snapshot.Lease.SecurityRestored -and -not $snapshot.Lease.FullyLockedAndVerified -and -not $snapshot.Lease.RetainWork) 'test-only fixture recovery restores descriptors after unverified relock failure'
+        Pass-Offline 'partial restore and relock failure remain surfaced and fixture-only recovery is explicit'
+
+        $finalVerifySnapshotPath = Join-Path $snapshotParent 'final-verify-failure'
+        $finalVerifySnapshot = Copy-OfflineNuGetSourceSnapshot -SourcePath $nugetSource -SnapshotPath $finalVerifySnapshotPath -Allowlist $allowlist -CurrentSid ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+        $testSnapshotLeases.Add($finalVerifySnapshot.Lease)
+        $finalVerifyOriginalState = @{ Count = 0 }
+        $finalVerifyOriginalHook = {
+            param($relativePath)
+            $finalVerifyOriginalState.Count++
+            if ($finalVerifyOriginalState.Count -eq 1) { throw 'injected_partial_original_restore_before_final_verify' }
+        }.GetNewClosure()
+        $finalVerifyHook = { throw 'injected_final_locked_tree_verification_failure' }.GetNewClosure()
+        $finalVerifyFailure = $null
+        try { $finalVerifySnapshot.Lease.RestoreOriginalSecurityForTest([Action[string]]$finalVerifyOriginalHook, $null, [Action]$finalVerifyHook) } catch { $finalVerifyFailure = $_.Exception }
+        Assert-Offline ($null -ne $finalVerifyFailure -and $finalVerifyFailure.Message -match 'beta_offline_nuget_snapshot_acl_restore_failed_relock_unverified' -and
+            $finalVerifySnapshot.Lease.LockAttempted -and -not $finalVerifySnapshot.Lease.FullyLockedAndVerified -and $finalVerifySnapshot.Lease.RetainWork -and -not $finalVerifySnapshot.Lease.SecurityRestored) 'final full-tree verification failure after relock is surfaced as unverified'
+        $finalVerifySnapshot.Lease.RestoreFixtureDescriptorsForTest()
+        $finalVerifySnapshot.Lease.Dispose()
+        $snapshot.Lease.Dispose()
+        Pass-Offline 'final lock verification failure preserves an unverified snapshot'
+
+        $successfulRestoreSnapshotPath = Join-Path $snapshotParent 'successful-restore'
+        $successfulRestoreSnapshot = Copy-OfflineNuGetSourceSnapshot -SourcePath $nugetSource -SnapshotPath $successfulRestoreSnapshotPath -Allowlist $allowlist -CurrentSid ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+        $testSnapshotLeases.Add($successfulRestoreSnapshot.Lease)
+        $successfulRestoreSnapshot.Lease.RestoreOriginalSecurity()
+        Assert-Offline ($successfulRestoreSnapshot.Lease.SecurityRestored -and -not $successfulRestoreSnapshot.Lease.FullyLockedAndVerified -and -not $successfulRestoreSnapshot.Lease.RetainWork) 'successful restoration clears lock verification and retention state'
+        $successfulRestoreSnapshot.Lease.Dispose()
+        Pass-Offline 'original DACL restoration completes only with exact successful state'
         $lockFailureSnapshot = Join-Path $snapshotParent 'lock-failure-check'
-        $lockFailureHook = { param($relativePath) throw 'injected_snapshot_lock_failure' }.GetNewClosure()
+        $lockFailureState = @{ Count = 0 }
+        $lockFailureHook = {
+            param($relativePath)
+            $lockFailureState.Count++
+            if ($lockFailureState.Count -eq 1) { throw 'injected_snapshot_lock_failure_after_dacl_applied' }
+        }.GetNewClosure()
         $lockFailureLease = $null
         try { Copy-OfflineNuGetSourceSnapshot -SourcePath $nugetSource -SnapshotPath $lockFailureSnapshot -Allowlist $allowlist -CurrentSid ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value) -AfterLockForTest $lockFailureHook | Out-Null }
         catch [HostAgent.OfflineBuild.OfflineNuGetSnapshotException] { $lockFailureLease = $_.Exception.Lease }
-        Assert-Offline ($null -ne $lockFailureLease -and $lockFailureLease.PreserveLockedSnapshot) 'lock failure returns a retained locked snapshot lease'
-        $lockFailureLease.VerifyLockedSnapshot()
-        Assert-IOFailure { [IO.File]::WriteAllText((Join-Path $lockFailureSnapshot 'unexpected.nupkg'), 'unapproved') } 'snapshot_lock_failure_keeps_dacl_locked'
-        $lockFailureLease.RestoreOriginalSecurity()
+        if ($null -ne $lockFailureLease) { $testSnapshotLeases.Add($lockFailureLease) }
+        Assert-Offline ($null -ne $lockFailureLease -and $lockFailureState.Count -eq 1 -and $lockFailureLease.LockAttempted -and -not $lockFailureLease.FullyLockedAndVerified -and $lockFailureLease.RetainWork -and -not $lockFailureLease.SecurityRestored) 'partial freeze failure returns retained but unverified lease after an actual DACL change'
+        $partialLockAcl = Get-Acl -LiteralPath $lockFailureSnapshot -ErrorAction Stop
+        $partialOwnerRights = @($partialLockAcl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | Where-Object { $_.IdentityReference.Value -ceq 'S-1-3-4' -and $_.AccessControlType -eq [Security.AccessControl.AccessControlType]::Deny })
+        Assert-Offline ($partialLockAcl.AreAccessRulesProtected -and $partialLockAcl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ceq [Security.Principal.WindowsIdentity]::GetCurrent().User.Value -and $partialOwnerRights.Count -eq 1) 'partial freeze failure follows a verified actual DACL application'
+        Assert-Throws { $lockFailureLease.VerifyLockedSnapshot() } 'beta_offline_nuget_snapshot_not_locked'
+        Assert-Throws { $lockFailureLease.RestoreOriginalSecurity() } 'beta_offline_nuget_snapshot_restore_state_invalid'
+        Assert-Offline (Test-Path -LiteralPath (Join-Path $lockFailureSnapshot 'sample.package.1.0.0.nupkg') -PathType Leaf) 'partial freeze failure neither restores nor deletes the snapshot'
+        $lockFailureLease.RestoreFixtureDescriptorsForTest()
         $lockFailureLease.Dispose()
-        Pass-Offline 'lock failure leaves the unique snapshot locked and prevents normal cleanup'
+        Pass-Offline 'partial freeze failure remains unverified, retained, and unavailable to restore'
         [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::AssertCopyBounds([HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumPackageBytes, 0, 0, 2, [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumPackageBytes, [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumTotalBytes)
         Assert-Throws { [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::AssertCopyBounds(([HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumPackageBytes + 1), 0, 0, 2, [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumPackageBytes, [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumTotalBytes) } 'beta_offline_nuget_source_limit'
         [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::AssertCopyBounds(1, ([HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumTotalBytes - 1), 0, 2, [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumPackageBytes, [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumTotalBytes)
@@ -298,7 +355,10 @@ try {
             Assert-Offline ($pin.Version -ceq '5.0.2' -and $pin.Sha256 -match '^[A-F0-9]{64}$' -and $pin.Assets.Count -gt 0) ('complete_wix_asset_pin_' + $pin.Id)
         }
     } finally {
-        if ($null -ne $snapshot -and $null -ne $snapshot.Lease) { $snapshot.Lease.Dispose() }
+        foreach ($testLease in $testSnapshotLeases) {
+            if ($testLease.LockAttempted -and -not $testLease.SecurityRestored) { $testLease.RestoreFixtureDescriptorsForTest() }
+            $testLease.Dispose()
+        }
         Remove-Item -LiteralPath $fixture -Recurse -Force
     }
     Pass-Offline 'package output must be a new direct child of an existing local directory'
@@ -333,6 +393,13 @@ try {
         $snapshotSource.Contains('(A;;FA;;;SY)(A;;FA;;;BA)', [StringComparison]::Ordinal) -and
         $snapshotSource.Contains('VerifyRestrictedDescriptor(state)', [StringComparison]::Ordinal) -and
         $snapshotSource.Contains('RestoreOriginalSecurity', [StringComparison]::Ordinal) -and
+        $snapshotSource.Contains('lease.LockAttempted = true', [StringComparison]::Ordinal) -and
+        $snapshotSource.Contains('state.RestrictedDaclApplied = true', [StringComparison]::Ordinal) -and
+        $snapshotSource.Contains('lease.FullyLockedAndVerified = true', [StringComparison]::Ordinal) -and
+        $snapshotSource.Contains('lease.RetainWork = true', [StringComparison]::Ordinal) -and
+        $snapshotSource.Contains('RestoreFixtureDescriptorsForTest', [StringComparison]::Ordinal) -and
+        $snapshotSource.Contains('AggregateException(ex, relockFailure)', [StringComparison]::Ordinal) -and
+        -not $snapshotSource.Contains('catch { }', [StringComparison]::Ordinal) -and
         $snapshotSource.Contains('FreezeDestinationDirectories(directories', [StringComparison]::Ordinal) -and
         $snapshotSource.Contains('FileShareDelete', [StringComparison]::Ordinal) -eq $false -and
         $snapshotSource.Contains('MaximumPackageBytes = 64L * 1024L * 1024L', [StringComparison]::Ordinal) -and

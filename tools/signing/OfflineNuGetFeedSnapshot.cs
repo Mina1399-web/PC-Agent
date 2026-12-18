@@ -18,7 +18,9 @@ namespace HostAgent.OfflineBuild
         public string SnapshotPath { get; internal set; }
         public int PackageCount { get; internal set; }
         public long TotalBytes { get; internal set; }
-        public bool PreserveLockedSnapshot { get; internal set; }
+        public bool LockAttempted { get; internal set; }
+        public bool FullyLockedAndVerified { get; internal set; }
+        public bool RetainWork { get; internal set; }
         public bool SecurityRestored { get; internal set; }
 
         internal void Keep(SafeFileHandle handle)
@@ -43,9 +45,12 @@ namespace HostAgent.OfflineBuild
 
         public void VerifyLockedSnapshot() => OfflineNuGetFeedSnapshot.VerifyLockedSnapshot(this);
 
-        public void RestoreOriginalSecurity() => OfflineNuGetFeedSnapshot.RestoreOriginalSecurity(this, null);
+        public void RestoreOriginalSecurity() => OfflineNuGetFeedSnapshot.RestoreOriginalSecurity(this, null, null, null);
 
-        public void RestoreOriginalSecurityForTest(Action<string> beforeRestoreForTest) => OfflineNuGetFeedSnapshot.RestoreOriginalSecurity(this, beforeRestoreForTest);
+        public void RestoreOriginalSecurityForTest(Action<string> afterOriginalDaclRestored, Action<string> afterRelockDaclApplied, Action beforeFinalVerificationForTest) =>
+            OfflineNuGetFeedSnapshot.RestoreOriginalSecurity(this, afterOriginalDaclRestored, afterRelockDaclApplied, beforeFinalVerificationForTest);
+
+        public void RestoreFixtureDescriptorsForTest() => OfflineNuGetFeedSnapshot.RestoreFixtureDescriptorsForTest(this);
 
         public void Dispose()
         {
@@ -80,6 +85,8 @@ namespace HostAgent.OfflineBuild
         internal byte[] OriginalOwnerSid;
         internal byte[] OriginalGroupSid;
         internal byte[] RestrictedDacl;
+        internal bool RestrictedDaclApplied;
+        internal bool OriginalDaclApplied;
         internal List<OfflineNuGetFeedSnapshot.Entry> ExpectedEntries;
         internal byte[] ExpectedSha256;
         internal long ExpectedLength;
@@ -461,7 +468,7 @@ namespace HostAgent.OfflineBuild
             {
                 foreach (SafeFileHandle handle in sourceFileHandles) handle.Dispose();
                 foreach (SafeFileHandle handle in sourceHandles) handle.Dispose();
-                if (lease.PreserveLockedSnapshot)
+                if (lease.LockAttempted && lease.RetainWork)
                 {
                     throw new OfflineNuGetSnapshotException("beta_offline_nuget_snapshot_retained", lease, ex);
                 }
@@ -565,28 +572,42 @@ namespace HostAgent.OfflineBuild
                 lease.KeepSecurityState(state);
             }
 
-            // A partial ACL lock is never eligible for package restore or automatic cleanup.
-            lease.PreserveLockedSnapshot = true;
+            // From the first ACL operation onward, retain the attempt unless a later explicit
+            // restore has verified every original descriptor. A partial lock is never reusable.
+            lease.LockAttempted = true;
+            lease.RetainWork = true;
             foreach (OfflineNuGetSnapshotSecurityState state in directoryStates)
             {
                 SetDacl(state.Handle, state.RestrictedDacl, true);
+                state.RestrictedDaclApplied = true;
                 VerifyRestrictedDescriptor(state);
+                if (afterLockForTest != null) afterLockForTest(state.RelativePath);
             }
             foreach (OfflineNuGetSnapshotSecurityState state in files)
             {
                 SetDacl(state.Handle, state.RestrictedDacl, true);
+                state.RestrictedDaclApplied = true;
                 VerifyRestrictedDescriptor(state);
+                if (afterLockForTest != null) afterLockForTest(state.RelativePath);
             }
-            if (afterLockForTest != null) afterLockForTest(String.Empty);
-            VerifyLockedSnapshot(lease);
+            ValidateLockedSnapshot(lease);
         }
 
         internal static void VerifyLockedSnapshot(OfflineNuGetSnapshotLease lease)
         {
-            if (lease == null || !lease.PreserveLockedSnapshot || lease.SecurityRestored || lease.SecurityStates.Count == 0)
+            if (lease == null || !lease.FullyLockedAndVerified)
                 throw new InvalidDataException("beta_offline_nuget_snapshot_not_locked");
+            ValidateLockedSnapshot(lease);
+        }
+
+        private static void ValidateLockedSnapshot(OfflineNuGetSnapshotLease lease)
+        {
+            if (lease == null || !lease.LockAttempted || !lease.RetainWork || lease.SecurityRestored || lease.SecurityStates.Count == 0)
+                throw new InvalidDataException("beta_offline_nuget_snapshot_not_locked");
+            lease.FullyLockedAndVerified = false;
             foreach (OfflineNuGetSnapshotSecurityState state in lease.SecurityStates)
             {
+                if (!state.RestrictedDaclApplied) throw new InvalidDataException("beta_offline_nuget_snapshot_lock_incomplete:" + state.RelativePath);
                 VerifyRestrictedDescriptor(state);
                 VerifyIdentity(state.Handle, state.VolumeSerial, state.FileId, state.RelativePath);
                 if (state.IsDirectory)
@@ -606,24 +627,31 @@ namespace HostAgent.OfflineBuild
                         throw new InvalidDataException("beta_offline_nuget_snapshot_hash_mismatch:" + state.RelativePath);
                 }
             }
+            lease.FullyLockedAndVerified = true;
         }
 
-        internal static void RestoreOriginalSecurity(OfflineNuGetSnapshotLease lease, Action<string> beforeRestoreForTest)
+        internal static void RestoreOriginalSecurity(
+            OfflineNuGetSnapshotLease lease,
+            Action<string> afterOriginalDaclRestoredForTest,
+            Action<string> afterRelockDaclAppliedForTest,
+            Action beforeFinalVerificationForTest)
         {
-            if (lease == null || !lease.PreserveLockedSnapshot || lease.SecurityRestored)
+            if (lease == null || !lease.LockAttempted || !lease.RetainWork || !lease.FullyLockedAndVerified || lease.SecurityRestored)
                 throw new InvalidDataException("beta_offline_nuget_snapshot_restore_state_invalid");
-            VerifyLockedSnapshot(lease);
             List<OfflineNuGetSnapshotSecurityState> restoreOrder = new List<OfflineNuGetSnapshotSecurityState>(lease.SecurityStates);
             restoreOrder.Sort((left, right) => GetDepth(right.RelativePath, right.IsDirectory).CompareTo(GetDepth(left.RelativePath, left.IsDirectory)));
             try
             {
+                VerifyLockedSnapshot(lease);
+                lease.FullyLockedAndVerified = false;
                 // Restore original ACL bytes child-first while keeping each descriptor protected.
                 // This avoids inheriting the still-restricted parent DACL during the first pass.
                 foreach (OfflineNuGetSnapshotSecurityState state in restoreOrder)
                 {
-                    if (beforeRestoreForTest != null) beforeRestoreForTest(state.RelativePath);
                     SetDacl(state.Handle, state.OriginalDacl, true);
+                    state.OriginalDaclApplied = true;
                     VerifyDescriptor(state, state.OriginalDaclProtectedVersion, true);
+                    if (afterOriginalDaclRestoredForTest != null) afterOriginalDaclRestoredForTest(state.RelativePath);
                 }
 
                 // Restore the root last in the descriptor pass, then restore inherited/protected
@@ -642,14 +670,19 @@ namespace HostAgent.OfflineBuild
                 foreach (OfflineNuGetSnapshotSecurityState state in stateRestoreOrder)
                 {
                     SetDacl(state.Handle, state.OriginalDacl, state.OriginalDaclProtected);
+                    state.OriginalDaclApplied = true;
                     VerifyOriginalDescriptor(state);
                 }
                 lease.SecurityRestored = true;
-                lease.PreserveLockedSnapshot = false;
+                lease.FullyLockedAndVerified = false;
+                lease.RetainWork = false;
             }
             catch (Exception ex)
             {
-                lease.PreserveLockedSnapshot = true;
+                lease.RetainWork = true;
+                lease.FullyLockedAndVerified = false;
+                lease.SecurityRestored = false;
+                Exception relockFailure = null;
                 try
                 {
                     // Re-lock root first, then descendants, so a failed restoration remains private.
@@ -658,13 +691,56 @@ namespace HostAgent.OfflineBuild
                     foreach (OfflineNuGetSnapshotSecurityState state in relockOrder)
                     {
                         SetDacl(state.Handle, state.RestrictedDacl, true);
+                        state.RestrictedDaclApplied = true;
                         VerifyRestrictedDescriptor(state);
+                        if (afterRelockDaclAppliedForTest != null) afterRelockDaclAppliedForTest(state.RelativePath);
                     }
-                    VerifyLockedSnapshot(lease);
+                    if (beforeFinalVerificationForTest != null) beforeFinalVerificationForTest();
+                    ValidateLockedSnapshot(lease);
                 }
-                catch { }
-                throw new InvalidDataException("beta_offline_nuget_snapshot_acl_restore_failed", ex);
+                catch (Exception relockEx)
+                {
+                    relockFailure = relockEx;
+                    lease.FullyLockedAndVerified = false;
+                }
+                if (relockFailure == null)
+                    throw new InvalidDataException("beta_offline_nuget_snapshot_acl_restore_failed_relocked_verified", ex);
+                throw new InvalidDataException("beta_offline_nuget_snapshot_acl_restore_failed_relock_unverified", new AggregateException(ex, relockFailure));
             }
+        }
+
+        // Test-fixture recovery only. Production code never calls this escape hatch; it exists so
+        // injected partial-lock/relock failures can restore disposable fixture ACLs after assertions.
+        internal static void RestoreFixtureDescriptorsForTest(OfflineNuGetSnapshotLease lease)
+        {
+            if (lease == null || !lease.LockAttempted || lease.SecurityRestored || lease.SecurityStates.Count == 0)
+                throw new InvalidDataException("beta_offline_nuget_snapshot_fixture_recovery_state_invalid");
+            List<OfflineNuGetSnapshotSecurityState> protectedOrder = new List<OfflineNuGetSnapshotSecurityState>(lease.SecurityStates);
+            protectedOrder.Sort((left, right) => GetDepth(right.RelativePath, right.IsDirectory).CompareTo(GetDepth(left.RelativePath, left.IsDirectory)));
+            foreach (OfflineNuGetSnapshotSecurityState state in protectedOrder)
+            {
+                VerifyIdentity(state.Handle, state.VolumeSerial, state.FileId, state.RelativePath);
+                SetDacl(state.Handle, state.OriginalDacl, true);
+                VerifyDescriptor(state, state.OriginalDaclProtectedVersion, true);
+            }
+            OfflineNuGetSnapshotSecurityState root = null;
+            foreach (OfflineNuGetSnapshotSecurityState state in lease.SecurityStates)
+                if (state.IsDirectory && String.IsNullOrEmpty(state.RelativePath)) { root = state; break; }
+            if (root == null) throw new InvalidDataException("beta_offline_nuget_snapshot_root_missing");
+            SetDacl(root.Handle, root.OriginalDacl, root.OriginalDaclProtected);
+            VerifyOriginalDescriptor(root);
+            List<OfflineNuGetSnapshotSecurityState> stateRestoreOrder = new List<OfflineNuGetSnapshotSecurityState>();
+            foreach (OfflineNuGetSnapshotSecurityState state in lease.SecurityStates)
+                if (!Object.ReferenceEquals(state, root)) stateRestoreOrder.Add(state);
+            stateRestoreOrder.Sort((left, right) => GetDepth(left.RelativePath, left.IsDirectory).CompareTo(GetDepth(right.RelativePath, right.IsDirectory)));
+            foreach (OfflineNuGetSnapshotSecurityState state in stateRestoreOrder)
+            {
+                SetDacl(state.Handle, state.OriginalDacl, state.OriginalDaclProtected);
+                VerifyOriginalDescriptor(state);
+            }
+            lease.FullyLockedAndVerified = false;
+            lease.RetainWork = false;
+            lease.SecurityRestored = true;
         }
 
         private static int GetDepth(string relativePath, bool isDirectory)
