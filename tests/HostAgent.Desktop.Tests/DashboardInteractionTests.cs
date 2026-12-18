@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Threading;
 using HostAgent.Core.Dashboard;
@@ -16,6 +17,56 @@ namespace HostAgent.Desktop.Tests;
 
 public sealed class DashboardInteractionTests
 {
+    [Fact]
+    public Task Orbit_is_the_only_visible_navigation_and_reaches_existing_routes() => WithWindow((window, view) =>
+    {
+        var tabs = Assert.IsType<TabControl>(window.FindName("DashboardTabs"));
+        tabs.ApplyTemplate();
+        var headerPanel = Assert.IsType<TabPanel>(tabs.Template.FindName("HeaderPanel", tabs));
+        Assert.Equal(Visibility.Collapsed, headerPanel.Visibility);
+        Assert.All(tabs.Items.OfType<TabItem>(), tab =>
+        {
+            Assert.False(tab.IsTabStop);
+            Assert.False(tab.Focusable);
+        });
+
+        var orbitHome = Assert.IsType<Button>(window.FindName("OrbitHomeButton"));
+        Assert.Equal(Visibility.Collapsed, orbitHome.Visibility);
+        var AssertRoute = (DesktopRoute route) =>
+        {
+            Assert.Same(tabs.Items.OfType<TabItem>().Single(tab => Equals(tab.Tag, route)), tabs.SelectedItem);
+            Assert.Equal(Visibility.Visible, orbitHome.Visibility);
+        };
+        var ReturnToOrbit = () =>
+        {
+            orbitHome.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Same(tabs.Items.OfType<TabItem>().Single(tab => Equals(tab.Tag, DesktopRoute.Situation)), tabs.SelectedItem);
+            Assert.Equal(Visibility.Collapsed, orbitHome.Visibility);
+        };
+
+        var subsystem = Assert.IsType<SituationSubsystemView>(window.FindName("SubsystemView"));
+        subsystem.SelectOrbitArea(7);
+        ((Button)subsystem.FindName("SecurityManagementAction")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        AssertRoute(DesktopRoute.System);
+        ReturnToOrbit();
+
+        ((Button)subsystem.FindName("OrbitCenterIncidentsAction")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        ((Button)subsystem.FindName("OrbitCenterOpenIncidentHistoryAction")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        AssertRoute(DesktopRoute.Events);
+        ReturnToOrbit();
+
+        ((Button)subsystem.FindName("OrbitCenterRecommendationsAction")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        AssertRoute(DesktopRoute.Recommendations);
+        ReturnToOrbit();
+
+        subsystem.SelectOrbitArea(5);
+        ((Button)subsystem.FindName("ProcessesManagementAction")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        AssertRoute(DesktopRoute.WindowsTools);
+        Assert.Equal("Processes", ((System.Windows.Controls.ComboBoxItem)
+            ((System.Windows.Controls.ComboBox)window.FindName("WindowsInventoryArea")).SelectedItem).Tag);
+        ReturnToOrbit();
+    });
+
     [Fact]
     public Task System_card_renders_truthful_Defender_states() => WithWindow((window, view) =>
     {
