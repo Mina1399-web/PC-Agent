@@ -12,6 +12,13 @@ function Assert-Throws([scriptblock]$Action, [string]$Expected) {
     try { & $Action; throw ('offline_unsigned_beta:expected_' + $Expected) }
     catch { if ($_.Exception.Message -cnotmatch [regex]::Escape($Expected)) { throw } }
 }
+function Assert-IOFailure([scriptblock]$Action, [string]$Code) {
+    $blocked = $false
+    try { & $Action }
+    catch [IO.IOException] { $blocked = $true }
+    catch [UnauthorizedAccessException] { $blocked = $true }
+    Assert-Offline $blocked $Code
+}
 function New-TestNupkg([string]$LiteralPath, [string]$Id, [string]$Version, [string]$Payload) {
     $stream = [IO.File]::Open($LiteralPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
     $archive = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create, $false)
@@ -178,6 +185,47 @@ try {
         $snapshotPath = $snapshot.Path
         $snapshotInventory = $snapshot.Inventory
         Assert-Offline ($snapshotInventory.PackageCount -eq 2 -and (Test-Path -LiteralPath (Join-Path $snapshotPath 'nested/nested.package.1.0.0.nupkg') -PathType Leaf)) 'handle-copied snapshot preserves a verified nested package and identity'
+        $snapshot.Lease.VerifyLockedSnapshot()
+        $snapshotFiles = @(Get-ChildItem -LiteralPath $snapshotPath -File -Recurse -ErrorAction Stop)
+        $snapshotPackagePath = Join-Path $snapshotPath 'sample.package.1.0.0.nupkg'
+        $nestedSnapshotPath = Join-Path $snapshotPath 'nested/nested.package.1.0.0.nupkg'
+        $beforeBlockedWrites = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([IO.File]::ReadAllBytes($snapshotPackagePath)))
+        Assert-IOFailure { [IO.File]::WriteAllText((Join-Path $snapshotPath 'unexpected.nupkg'), 'unapproved') } 'snapshot_add_entry_blocked'
+        Assert-IOFailure { $null = [IO.Directory]::CreateDirectory((Join-Path $snapshotPath 'unexpected-directory')) } 'snapshot_add_directory_blocked'
+        Assert-IOFailure { $null = [IO.Directory]::CreateDirectory((Join-Path (Join-Path $snapshotPath 'nested') 'unexpected-directory')) } 'snapshot_nested_add_directory_blocked'
+        Assert-IOFailure { $stream = [IO.File]::Open($snapshotPackagePath, [IO.FileMode]::Open, [IO.FileAccess]::Write, [IO.FileShare]::Read); $stream.Dispose() } 'snapshot_package_write_blocked'
+        Assert-IOFailure { $stream = [IO.File]::Open($nestedSnapshotPath, [IO.FileMode]::Open, [IO.FileAccess]::Write, [IO.FileShare]::Read); $stream.Dispose() } 'snapshot_nested_package_write_blocked'
+        Assert-IOFailure { [IO.File]::Move($snapshotPackagePath, ($snapshotPackagePath + '.renamed')) } 'snapshot_package_rename_blocked'
+        Assert-IOFailure { [IO.File]::Delete($snapshotPackagePath) } 'snapshot_package_delete_blocked'
+        $lockedAcl = Get-Acl -LiteralPath $snapshotPackagePath -ErrorAction Stop
+        Assert-IOFailure { Set-Acl -LiteralPath $snapshotPackagePath -AclObject $lockedAcl -ErrorAction Stop } 'snapshot_package_acl_change_blocked'
+        $afterBlockedWrites = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([IO.File]::ReadAllBytes($snapshotPackagePath)))
+        Assert-Offline ($snapshotFiles.Count -eq 2 -and $beforeBlockedWrites -ceq $afterBlockedWrites) 'snapshot remains readable/enumerable while add/write/rename/delete are blocked'
+        Pass-Offline 'snapshot protected DACL permits reads while denying add, write, rename, delete and ACL changes'
+        $restoreFailureHook = { param($relativePath) throw 'injected_snapshot_acl_restore_failure' }.GetNewClosure()
+        $restoreFailure = $null
+        try { $snapshot.Lease.RestoreOriginalSecurityForTest([Action[string]]$restoreFailureHook) } catch { $restoreFailure = $_.Exception }
+        Assert-Offline ($null -ne $restoreFailure -and $restoreFailure.Message -match 'beta_offline_nuget_snapshot_acl_restore_failed') 'restore failure is surfaced as a fail-closed result'
+        Pass-Offline 'restore failure surfaced'
+        $snapshot.Lease.VerifyLockedSnapshot()
+        Pass-Offline 'snapshot remains verified locked after restore failure'
+        Assert-IOFailure { [IO.File]::WriteAllText((Join-Path $snapshotPath 'still-locked.nupkg'), 'unapproved') } 'snapshot_restore_failure_keeps_dacl_locked'
+        Pass-Offline 'snapshot mutation remains denied after restore failure'
+        $snapshot.Lease.RestoreOriginalSecurity()
+        Pass-Offline 'original DACL restoration completed'
+        Assert-Offline ($snapshot.Lease.SecurityRestored -and -not $snapshot.Lease.PreserveLockedSnapshot) 'snapshot restores exact original DACLs and protection state after successful restore'
+        Pass-Offline 'snapshot descriptor restoration is exact and restore failure retains the locked snapshot'
+        $lockFailureSnapshot = Join-Path $snapshotParent 'lock-failure-check'
+        $lockFailureHook = { param($relativePath) throw 'injected_snapshot_lock_failure' }.GetNewClosure()
+        $lockFailureLease = $null
+        try { Copy-OfflineNuGetSourceSnapshot -SourcePath $nugetSource -SnapshotPath $lockFailureSnapshot -Allowlist $allowlist -CurrentSid ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value) -AfterLockForTest $lockFailureHook | Out-Null }
+        catch [HostAgent.OfflineBuild.OfflineNuGetSnapshotException] { $lockFailureLease = $_.Exception.Lease }
+        Assert-Offline ($null -ne $lockFailureLease -and $lockFailureLease.PreserveLockedSnapshot) 'lock failure returns a retained locked snapshot lease'
+        $lockFailureLease.VerifyLockedSnapshot()
+        Assert-IOFailure { [IO.File]::WriteAllText((Join-Path $lockFailureSnapshot 'unexpected.nupkg'), 'unapproved') } 'snapshot_lock_failure_keeps_dacl_locked'
+        $lockFailureLease.RestoreOriginalSecurity()
+        $lockFailureLease.Dispose()
+        Pass-Offline 'lock failure leaves the unique snapshot locked and prevents normal cleanup'
         [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::AssertCopyBounds([HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumPackageBytes, 0, 0, 2, [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumPackageBytes, [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumTotalBytes)
         Assert-Throws { [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::AssertCopyBounds(([HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumPackageBytes + 1), 0, 0, 2, [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumPackageBytes, [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumTotalBytes) } 'beta_offline_nuget_source_limit'
         [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::AssertCopyBounds(1, ([HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumTotalBytes - 1), 0, 2, [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumPackageBytes, [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumTotalBytes)
@@ -265,13 +313,27 @@ try {
         -not $builder.Contains('--source ([IO.Path]::GetFullPath($OfflineNuGetSource))', [StringComparison]::Ordinal)) 'offline restore uses a validated private feed snapshot'
     $snapshotInventoryIndex = $builder.IndexOf('$restoreSourceInventory = Assert-OfflineNuGetSource', [StringComparison]::Ordinal)
     $restoreCommandIndex = $builder.IndexOf('& dotnet restore', [StringComparison]::Ordinal)
-    Assert-Offline ($snapshotInventoryIndex -ge 0 -and $snapshotInventoryIndex -lt $restoreCommandIndex -and $builder.Contains('$nugetSnapshot.Lease.Dispose()', [StringComparison]::Ordinal)) 'snapshot inventory is revalidated immediately before restore and held through restore'
+    Assert-Offline ($snapshotInventoryIndex -ge 0 -and $snapshotInventoryIndex -lt $restoreCommandIndex -and
+        $builder.Contains('$nugetSnapshot.Lease.VerifyLockedSnapshot()', [StringComparison]::Ordinal) -and
+        $builder.Contains('$nugetSnapshot.Lease.RestoreOriginalSecurity()', [StringComparison]::Ordinal) -and
+        $builder.Contains('$nugetSnapshot.Lease.Dispose()', [StringComparison]::Ordinal) -and
+        $builder.Contains('$preserveLockedWork', [StringComparison]::Ordinal)) 'snapshot is revalidated while locked before restore and original ACLs restore only after successful restore'
     $snapshotSource = Get-Content -LiteralPath (Join-Path $root 'tools/signing/OfflineNuGetFeedSnapshot.cs') -Raw
     Assert-Offline ($snapshotSource.Contains('EntryPoint = "CreateFileW"', [StringComparison]::Ordinal) -and
         $snapshotSource.Contains('FileFlagOpenReparsePoint', [StringComparison]::Ordinal) -and
         $snapshotSource.Contains('FileIdExtdDirectoryRestartInfo', [StringComparison]::Ordinal) -and
         $snapshotSource.Contains('GetIdentity(sourceFile)', [StringComparison]::Ordinal) -and
         $snapshotSource.Contains('CopyAndHash(sourceFile, destinationFile', [StringComparison]::Ordinal) -and
+        $snapshotSource.Contains('OpenDirectory(directory.DestinationPath, expectedIdentity.VolumeSerial, false, true)', [StringComparison]::Ordinal) -and
+        $snapshotSource.Contains('uint shareMode = ShareRead | (allowWriteShare ? ShareWrite : 0);', [StringComparison]::Ordinal) -and
+        $snapshotSource.Contains('ConvertStringSecurityDescriptorToSecurityDescriptorW', [StringComparison]::Ordinal) -and
+        $snapshotSource.Contains('ProtectedDaclSecurityInformation', [StringComparison]::Ordinal) -and
+        $snapshotSource.Contains('(D;;0x000D0156;;;', [StringComparison]::Ordinal) -and
+        $snapshotSource.Contains('(D;;WDWO;;;OW)', [StringComparison]::Ordinal) -and
+        $snapshotSource.Contains('(A;;FA;;;SY)(A;;FA;;;BA)', [StringComparison]::Ordinal) -and
+        $snapshotSource.Contains('VerifyRestrictedDescriptor(state)', [StringComparison]::Ordinal) -and
+        $snapshotSource.Contains('RestoreOriginalSecurity', [StringComparison]::Ordinal) -and
+        $snapshotSource.Contains('FreezeDestinationDirectories(directories', [StringComparison]::Ordinal) -and
         $snapshotSource.Contains('FileShareDelete', [StringComparison]::Ordinal) -eq $false -and
         $snapshotSource.Contains('MaximumPackageBytes = 64L * 1024L * 1024L', [StringComparison]::Ordinal) -and
         $snapshotSource.Contains('MaximumTotalBytes = 1024L * 1024L * 1024L', [StringComparison]::Ordinal) -and

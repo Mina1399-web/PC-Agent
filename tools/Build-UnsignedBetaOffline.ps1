@@ -51,6 +51,7 @@ function Get-OfflineSourceState {
 
 $work = $null
 $nugetSnapshot = $null
+$preserveLockedWork = $false
 $stage = 'offline_preflight'
 $priorDotnetTelemetry = $env:DOTNET_CLI_TELEMETRY_OPTOUT
 $priorDotnetNoLogo = $env:DOTNET_NOLOGO
@@ -95,7 +96,7 @@ try {
     Assert-OfflineRestrictedDirectory -LiteralPath $nugetPackages -CurrentSid $currentSid
     $nugetSnapshot = Copy-OfflineNuGetSourceSnapshot -SourcePath $OfflineNuGetSource -SnapshotPath (Join-Path $work 'verified-nuget-feed') -Allowlist $nugetAllowlist -CurrentSid $currentSid
     $verifiedNugetSource = $nugetSnapshot.Path
-    Assert-OfflineRestrictedDirectory -LiteralPath $verifiedNugetSource -CurrentSid $currentSid
+    $nugetSnapshot.Lease.VerifyLockedSnapshot()
     $verifiedNugetInventory = $nugetSnapshot.Inventory
     $originalPackages = @($nugetSourceInventory.Packages | ForEach-Object { ([string]$_.id).ToLowerInvariant() + '/' + [string]$_.version + '/' + [string]$_.sha256 + '/' + [string]$_.contentHash } | Sort-Object)
     $verifiedPackages = @($verifiedNugetInventory.Packages | ForEach-Object { ([string]$_.id).ToLowerInvariant() + '/' + [string]$_.version + '/' + [string]$_.sha256 + '/' + [string]$_.contentHash } | Sort-Object)
@@ -140,6 +141,8 @@ try {
     & dotnet restore (Join-Path $source 'HostAgent.sln') --nologo --verbosity minimal --packages $nugetPackages --source $verifiedNugetSource --configfile $restoreConfig
     if ($LASTEXITCODE -ne 0) { throw 'beta_offline_restore_failed' }
     $restoreInventory = Assert-OfflineRestoredPackages -SourceRoot $source -PackageCache $nugetPackages -Allowlist $nugetAllowlist
+    $nugetSnapshot.Lease.VerifyLockedSnapshot()
+    $nugetSnapshot.Lease.RestoreOriginalSecurity()
 
     $stage = 'publish'
     $payload = Join-Path $work 'release-payload'
@@ -258,16 +261,22 @@ This local artifact has not been published or approved for installation. Treat t
     $null = Assert-OfflineSourceIdentityStable -ExpectedCommit $commit -ExpectedTree $tree -IdentityReader { Get-OfflineSourceState -SourceRoot $source }
     [ordered]@{ status = $receipt.status; buildMode = $receipt.buildMode; version = $Version; sourceCommit = $commit; sourceTree = $tree; sdkVersion = $dotnetVersion; wixRuntime = $receipt.wixRuntime; verifiedVm = $receipt.verifiedVm; dependencyInventorySha256 = $receipt.dependencyInventorySha256; nugetAllowlistSha256 = $receipt.nugetAllowlistSha256; nugetSourcePackageCount = $receipt.nugetSourcePackageCount; nugetRestoredPackageCount = $receipt.nugetRestoredPackageCount; manifestSha256 = $manifestSha; msiSha256 = $receipt.msiSha256; zipSha256 = $receipt.zipSha256; receiptPath = $receiptPath; receiptSha256 = $receiptSha; installerExecuted = $false; uploaded = $false; released = $false } | ConvertTo-Json -Compress
 } catch {
+    if ($_.Exception.GetType().FullName -ceq 'HostAgent.OfflineBuild.OfflineNuGetSnapshotException' -and
+        $null -ne $_.Exception.Lease -and $_.Exception.Lease.PreserveLockedSnapshot) { $preserveLockedWork = $true }
     $code = [string]$_.Exception.Message
     if ($code -notmatch '^(beta_|submission_)[a-z_]+$') { $code = 'beta_offline_build_failed' }
     [Console]::Error.WriteLine($code + ':stage=' + $stage)
     exit 1
 } finally {
+    if ($null -ne $nugetSnapshot -and $null -ne $nugetSnapshot.Lease -and $nugetSnapshot.Lease.PreserveLockedSnapshot) { $preserveLockedWork = $true }
+    if ($work -and (Test-Path -LiteralPath (Join-Path $work 'verified-nuget-feed')) -and
+        ($null -eq $nugetSnapshot -or $null -eq $nugetSnapshot.Lease -or -not $nugetSnapshot.Lease.SecurityRestored)) { $preserveLockedWork = $true }
     if ($null -ne $nugetSnapshot -and $null -ne $nugetSnapshot.Lease) { $nugetSnapshot.Lease.Dispose() }
     if ($null -eq $priorDotnetTelemetry) { Remove-Item Env:DOTNET_CLI_TELEMETRY_OPTOUT -ErrorAction SilentlyContinue } else { $env:DOTNET_CLI_TELEMETRY_OPTOUT = $priorDotnetTelemetry }
     if ($null -eq $priorDotnetNoLogo) { Remove-Item Env:DOTNET_NOLOGO -ErrorAction SilentlyContinue } else { $env:DOTNET_NOLOGO = $priorDotnetNoLogo }
     if ($null -eq $priorDotnetFirstRun) { Remove-Item Env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE -ErrorAction SilentlyContinue } else { $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE = $priorDotnetFirstRun }
-    if ($work -and (Test-Path -LiteralPath $work)) {
+    if ($work -and (Test-Path -LiteralPath $work) -and -not $preserveLockedWork -and
+        -not (Test-Path -LiteralPath (Join-Path $work '.retain-verified-nuget-feed'))) {
         $fullRoot = [IO.Path]::GetFullPath($OutputRoot).TrimEnd('\', '/')
         $fullWork = [IO.Path]::GetFullPath($work)
         if ([IO.Path]::GetDirectoryName($fullWork).TrimEnd('\', '/') -ieq $fullRoot -and

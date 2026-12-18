@@ -348,7 +348,8 @@ function Copy-OfflineNuGetSourceSnapshot {
         [Parameter(Mandatory)][string]$SnapshotPath,
         [Parameter(Mandatory)][System.Collections.IDictionary]$Allowlist,
         [Parameter(Mandatory)][string]$CurrentSid,
-        [scriptblock]$AfterEnumerationForTest
+        [scriptblock]$AfterEnumerationForTest,
+        [scriptblock]$AfterLockForTest
     )
     Assert-OfflineLocalDirectory -LiteralPath $SourcePath
     $sourceRoot = [IO.Path]::GetFullPath($SourcePath).TrimEnd('\', '/')
@@ -364,20 +365,39 @@ function Copy-OfflineNuGetSourceSnapshot {
     }
     $testCallback = $null
     if ($AfterEnumerationForTest) { $testCallback = [Action[string]]$AfterEnumerationForTest }
-    $lease = [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::CopySnapshot(
-        $sourceRoot,
-        $snapshot,
-        [int]$Allowlist.packages.Count,
-        $directoryValidator,
-        $fileValidator,
-        $testCallback,
-        [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumPackageBytes,
-        [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumTotalBytes)
+    $lockCallback = $null
+    if ($AfterLockForTest) { $lockCallback = [Action[string]]$AfterLockForTest }
+    try {
+        $lease = [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::CopySnapshot(
+            $sourceRoot,
+            $snapshot,
+            [int]$Allowlist.packages.Count,
+            $directoryValidator,
+            $fileValidator,
+            $testCallback,
+            $lockCallback,
+            [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumPackageBytes,
+            [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::MaximumTotalBytes,
+            $CurrentSid)
+    } catch [HostAgent.OfflineBuild.OfflineNuGetSnapshotException] {
+        $failedLease = $_.Exception.Lease
+        if ($AfterLockForTest) { throw }
+        if ($null -ne $failedLease -and $failedLease.PreserveLockedSnapshot) {
+            $retainedMarker = Join-Path ([IO.Path]::GetDirectoryName($snapshot)) ('.retain-' + [IO.Path]::GetFileName($snapshot))
+            [IO.File]::WriteAllText($retainedMarker, 'locked snapshot retained for controlled recovery', [Text.UTF8Encoding]::new($false))
+            $failedLease.Dispose()
+        }
+        throw
+    }
     try {
         $inventory = Assert-OfflineNuGetSource -LiteralPath $lease.SnapshotPath -Allowlist $Allowlist
         if ($inventory.PackageCount -gt $Allowlist.packages.Count) { throw 'beta_offline_nuget_source_limit' }
         return [pscustomobject]@{ Path = $lease.SnapshotPath; Lease = $lease; Inventory = $inventory }
     } catch {
+        if ($lease.PreserveLockedSnapshot) {
+            $retainedMarker = Join-Path ([IO.Path]::GetDirectoryName($snapshot)) ('.retain-' + [IO.Path]::GetFileName($snapshot))
+            [IO.File]::WriteAllText($retainedMarker, 'locked snapshot retained for controlled recovery', [Text.UTF8Encoding]::new($false))
+        }
         $lease.Dispose()
         throw
     }
