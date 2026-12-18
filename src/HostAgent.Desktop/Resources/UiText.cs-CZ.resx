@@ -2104,6 +2104,19 @@ Složka karantény: {1}</value></data>
   <data name="OrbitDiskHistoryHeading" xml:space="preserve"><value>Disková aktivita · posledních 24 hodin</value></data>
   <data name="OrbitCenterTitle" xml:space="preserve"><value>Centrum událostí a doporučení</value></data>
   <data name="OrbitCenterIncidents" xml:space="preserve"><value>Události a důkazy</value></data>
+  <data name="OrbitCenterIncidentScope" xml:space="preserve"><value>Nedávné události z přehledu, který má Host Agent právě načtený. Seznam může být neúplný a neobsahuje celou historii událostí.</value></data>
+  <data name="OrbitCenterIncidentListName" xml:space="preserve"><value>Nedávné události</value></data>
+  <data name="OrbitCenterIncidentListHelp" xml:space="preserve"><value>Výběrem události otevřete dostupné důkazy.</value></data>
+  <data name="OrbitCenterIncidentHistory" xml:space="preserve"><value>Otevřít úplnou historii událostí</value></data>
+  <data name="OrbitCenterIncidentUnavailable" xml:space="preserve"><value>V načtených datech není přehled událostí k dispozici.</value></data>
+  <data name="OrbitCenterIncidentTimeUnknown" xml:space="preserve"><value>Čas přehledu není známý nebo platný, proto nelze potvrdit aktuálnost událostí.</value></data>
+  <data name="OrbitCenterIncidentSampled" xml:space="preserve"><value>Přehled byl pořízen {0}. Zobrazené položky mohou představovat jen část dostupných událostí.</value></data>
+  <data name="OrbitCenterIncidentStale" xml:space="preserve"><value>Zobrazen uložený přehled z {0}; je starší než tři minuty a může být neaktuální.</value></data>
+  <data name="OrbitCenterIncidentEmpty" xml:space="preserve"><value>V tomto načteném přehledu nejsou žádné položky událostí. To nepotvrzuje, že jiné události neexistují.</value></data>
+  <data name="OrbitCenterIncidentRowCreated" xml:space="preserve"><value>zaznamenáno {0}</value></data>
+  <data name="OrbitCenterIncidentRowObserved" xml:space="preserve"><value>naposledy zjištěno {0}</value></data>
+  <data name="OrbitCenterIncidentRowTimeUnknown" xml:space="preserve"><value>čas není známý</value></data>
+  <data name="OrbitCenterIncidentRowAccessible" xml:space="preserve"><value>Událost {0}, stav {1}, {2}. Otevřít dostupné důkazy.</value></data>
   <data name="OrbitCenterRecommendations" xml:space="preserve"><value>Doporučení</value></data>
   <data name="OrbitOpenProcessesManagement" xml:space="preserve"><value>Otevřít přehled procesů</value></data>
   <data name="OrbitOpenHardwareManagement" xml:space="preserve"><value>Otevřít inventář hardwaru</value></data>

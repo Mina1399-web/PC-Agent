@@ -49,6 +49,7 @@ public partial class SituationSubsystemView : UserControl
     private long _orbitDiskHistoryRequestVersion;
     private bool _canOpenNetworkTools;
     private bool _canOpenDiskCleanup;
+    private bool _showingOrbitIncidents;
     private Window? _layoutWindow;
     private ScrollViewer? _viewport;
 
@@ -118,7 +119,19 @@ public partial class SituationSubsystemView : UserControl
         if (choices.Length > (int)_selected) choices[(int)_selected].Focus();
     }
 
-    private void OpenOrbitCenterIncidents(object sender, RoutedEventArgs e) =>
+    private void OpenOrbitCenterIncidents(object sender, RoutedEventArgs e)
+    {
+        _showingOrbitIncidents = true;
+        _opener = sender as FrameworkElement;
+        RenderSelection();
+        SetDetailToggle(true);
+        Detail.Visibility = Visibility.Visible;
+        ArrangeLayout();
+        Detail.UpdateLayout();
+        OrbitCenterOpenIncidentHistoryAction.Focus();
+    }
+
+    private void OpenOrbitCenterIncidentHistory(object sender, RoutedEventArgs e) =>
         OrbitCenterRequested?.Invoke(DesktopRoute.Events);
 
     private void OpenOrbitCenterRecommendations(object sender, RoutedEventArgs e) =>
@@ -234,6 +247,7 @@ public partial class SituationSubsystemView : UserControl
 
     private void Open(Subsystem id, FrameworkElement opener, bool focusDetail = false)
     {
+        _showingOrbitIncidents = false;
         if (_selected != id) _ramProcessRequestVersion++;
         if (_selected != id) _networkDiagnosticsRequestVersion++;
         if (_selected != id && _selected == Subsystem.Disks)
@@ -288,6 +302,7 @@ public partial class SituationSubsystemView : UserControl
             _orbitDiskHistoryRequested = _orbitDiskHistoryLoading = false;
         }
         SetDetailToggle(false);
+        _showingOrbitIncidents = false;
         var visibleChoices = Map.Visibility == Visibility.Visible ? _mapButtons : _listButtons;
         if (restoreFocus && !(_opener is { IsVisible: true, IsEnabled: true } && _opener.Focus())
             && !visibleChoices[(int)_selected].Focus())
@@ -463,7 +478,7 @@ public partial class SituationSubsystemView : UserControl
     private void RenderSelection()
     {
         if (_localization is not { } loc) return;
-        DetailTitle.Text = Label(_selected, loc);
+        DetailTitle.Text = _showingOrbitIncidents ? loc.Text("OrbitCenterIncidents") : Label(_selected, loc);
         var processesAreaSelected = _selected == Subsystem.Processes;
         var processesAreaActionVisibility = processesAreaSelected ? Visibility.Visible : Visibility.Collapsed;
         ProcessesManagementAction.Visibility = processesAreaActionVisibility;
@@ -478,8 +493,20 @@ public partial class SituationSubsystemView : UserControl
         NetworkContent.Visibility = _selected == Subsystem.Network ? Visibility.Visible : Visibility.Collapsed;
         SecurityContent.Visibility = _selected == Subsystem.Security ? Visibility.Visible : Visibility.Collapsed;
         DiskContent.Visibility = _selected == Subsystem.Disks ? Visibility.Visible : Visibility.Collapsed;
+        OrbitCenterIncidentSummaryContent.Visibility = _showingOrbitIncidents ? Visibility.Visible : Visibility.Collapsed;
         DetailValue.Visibility = _selected is Subsystem.Memory or Subsystem.Network or Subsystem.Disks or Subsystem.Security
             ? Visibility.Collapsed : Visibility.Visible;
+        if (_showingOrbitIncidents)
+        {
+            ProcessesManagementAction.Visibility = Visibility.Collapsed;
+            HardwareManagementAction.Visibility = Visibility.Collapsed;
+            SecurityManagementAction.Visibility = Visibility.Collapsed;
+            WindowsEventsManagementAction.Visibility = Visibility.Collapsed;
+            DetailValue.Visibility = Visibility.Collapsed;
+            DetailStatus.Text = string.Empty;
+            RenderOrbitCenterIncidents(loc, _now);
+            return;
+        }
         if (_selected == Subsystem.Security)
         {
             DetailStatus.Text = loc.Text("OrbitSecurityScope");
@@ -529,6 +556,67 @@ public partial class SituationSubsystemView : UserControl
         var reading = ReadArea(_selected, loc);
         DetailStatus.Text = DataTrustDisplay.Describe(loc, reading.State);
         DetailValue.Text = reading.Value ?? loc.Text("SubsystemNoCurrentValue");
+    }
+
+    private void RenderOrbitCenterIncidents(DesktopLocalization loc, DateTimeOffset now)
+    {
+        OrbitCenterIncidentRows.Children.Clear();
+        OrbitCenterOpenIncidentHistoryAction.Content = loc.Text("OrbitCenterIncidentHistory");
+
+        if (_snapshot is not { } snapshot)
+        {
+            OrbitCenterIncidentSnapshotStatusText.Text = loc.Text("OrbitCenterIncidentUnavailable");
+            return;
+        }
+
+        var generatedAt = snapshot.GeneratedAtUtc;
+        if (generatedAt == default || generatedAt > now)
+        {
+            OrbitCenterIncidentSnapshotStatusText.Text = loc.Text("OrbitCenterIncidentTimeUnknown");
+            return;
+        }
+
+        var stale = !ViewFreshness.IsFresh(generatedAt, now);
+        OrbitCenterIncidentSnapshotStatusText.Text = stale
+            ? loc.Text("OrbitCenterIncidentStale", generatedAt.ToLocalTime().ToString("G", loc.Culture))
+            : loc.Text("OrbitCenterIncidentSampled", generatedAt.ToLocalTime().ToString("G", loc.Culture));
+
+        var incidents = (snapshot.Incidents ?? Array.Empty<ViewIncident>())
+            .OrderByDescending(IncidentSortTime)
+            .Take(5)
+            .ToArray();
+        if (incidents.Length == 0)
+        {
+            var empty = new TextBlock { Name = "OrbitCenterIncidentEmptyText", Text = loc.Text("OrbitCenterIncidentEmpty"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
+            OrbitCenterIncidentRows.Children.Add(empty);
+            return;
+        }
+
+        foreach (var incident in incidents)
+        {
+            var incidentTime = IncidentSortTime(incident);
+            var timeText = incidentTime == DateTimeOffset.MinValue || incidentTime > now
+                ? loc.Text("OrbitCenterIncidentRowTimeUnknown")
+                : loc.Text(incident.CreatedAtUtc is { } created && created <= now ? "OrbitCenterIncidentRowCreated" : "OrbitCenterIncidentRowObserved",
+                    incidentTime.ToLocalTime().ToString("G", loc.Culture));
+            var button = new Button
+            {
+                Content = $"{incident.Code} · {incident.State} · {timeText}",
+                Tag = incident.Id,
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(0, 6, 0, 0),
+                MinHeight = 36
+            };
+            AutomationProperties.SetName(button, loc.Text("OrbitCenterIncidentRowAccessible", incident.Code, incident.State, timeText));
+            button.Click += (_, _) => IncidentEvidenceRequested?.Invoke(incident.Id);
+            OrbitCenterIncidentRows.Children.Add(button);
+        }
+    }
+
+    private static DateTimeOffset IncidentSortTime(ViewIncident incident)
+    {
+        if (incident.CreatedAtUtc is { } created && created != default) return created;
+        return incident.AtUtc == default ? DateTimeOffset.MinValue : incident.AtUtc;
     }
 
     private void RequestNetworkDiagnostics()

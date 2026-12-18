@@ -176,6 +176,9 @@ public sealed class SituationSubsystemViewTests
                 view.DiskMaintenanceRequested = () => maintenanceRequested = true;
 
                 Find<Button>(view, "OrbitCenterIncidentsAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Empty(centerRoutes);
+                Assert.Equal(Visibility.Visible, Find<StackPanel>(view, "OrbitCenterIncidentSummaryContent").Visibility);
+                Find<Button>(view, "OrbitCenterOpenIncidentHistoryAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 Find<Button>(view, "OrbitCenterRecommendationsAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 Assert.Equal(new[] { DesktopRoute.Events, DesktopRoute.Recommendations }, centerRoutes);
 
@@ -211,6 +214,73 @@ public sealed class SituationSubsystemViewTests
                 Assert.True(securityRequested);
             }
             finally { window.Close(); }
+        });
+
+    [Fact]
+    public Task Orbit_center_incidents_uses_only_loaded_partial_snapshot_and_routes_to_evidence() =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = TestLocalization.CzechStandard();
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                window.Show();
+                var incidents = Enumerable.Range(1, 7).Select(index => new ViewIncident(
+                    $"incident-{index}", "Detected", $"CODE{index}", 90, "warning", Now.AddMinutes(-index), index)
+                {
+                    CreatedAtUtc = Now.AddMinutes(-index)
+                }).ToArray();
+                var snapshot = Snapshot() with { Incidents = incidents, SupportsIncidentHistory = true };
+                var evidenceIds = new List<string?>();
+                var routes = new List<DesktopRoute>();
+                var incidentalReads = 0;
+                view.IncidentEvidenceRequested = evidenceIds.Add;
+                view.OrbitCenterRequested = routes.Add;
+                view.LoadNetworkDiagnosticsAsync = _ => { incidentalReads++; return Task.FromResult<ViewNetworkDiagnostics?>(null); };
+                view.Render(snapshot, loc, Now);
+
+                Find<Button>(view, "OrbitCenterIncidentsAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+                var rows = Find<StackPanel>(view, "OrbitCenterIncidentRows").Children.OfType<Button>().ToArray();
+                var history = Find<Button>(view, "OrbitCenterOpenIncidentHistoryAction");
+                Assert.Equal(5, rows.Length);
+                Assert.Contains("část dostupných", Text(view, "OrbitCenterIncidentSnapshotStatusText"));
+                Assert.Contains("Nedávné události", Text(view, "OrbitCenterIncidentScopeText"));
+                Assert.Empty(routes);
+                Assert.Equal(0, incidentalReads);
+                Assert.True(history.IsEnabled);
+                Assert.Same(history, Keyboard.FocusedElement);
+                Assert.False(string.IsNullOrWhiteSpace(AutomationProperties.GetName(rows[0])));
+                rows[0].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Equal(new[] { "incident-1" }, evidenceIds);
+                Assert.Empty(routes);
+
+                history.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Equal(new[] { DesktopRoute.Events }, routes);
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
+    public Task Orbit_center_incidents_keeps_empty_stale_and_unknown_snapshots_explicit() =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = TestLocalization.CzechStandard();
+            var view = new SituationSubsystemView();
+            view.Render(Snapshot() with { Incidents = [] }, loc, Now);
+            Find<Button>(view, "OrbitCenterIncidentsAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Assert.Contains("nepotvrzuje", Assert.IsType<TextBlock>(Find<StackPanel>(view, "OrbitCenterIncidentRows").Children[0]).Text);
+
+            view.Render(Snapshot() with { GeneratedAtUtc = Now.AddMinutes(-4), Incidents = [new("old", "Active", "OLD", 50, "info", Now.AddMinutes(-5), 1)] }, loc, Now);
+            Assert.Contains("může být neaktuální", Text(view, "OrbitCenterIncidentSnapshotStatusText"));
+            Assert.Single(Find<StackPanel>(view, "OrbitCenterIncidentRows").Children.OfType<Button>());
+
+            view.Render(Snapshot() with { GeneratedAtUtc = Now.AddSeconds(1), Incidents = [new("future", "Active", "FUTURE", 50, "info", Now.AddMinutes(-5), 1)] }, loc, Now);
+            Assert.Contains("nelze potvrdit aktuálnost", Text(view, "OrbitCenterIncidentSnapshotStatusText"));
+            Assert.Empty(Find<StackPanel>(view, "OrbitCenterIncidentRows").Children);
         });
 
     [Theory]
