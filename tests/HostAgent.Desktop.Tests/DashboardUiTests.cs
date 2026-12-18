@@ -202,7 +202,7 @@ public sealed class DashboardUiTests
                 Assert.Equal(((TextBlock)window.FindName("MemoryText")).Text,((TextBlock)window.FindName("SystemMemoryText")).Text);
                 Assert.Contains("místní služby Host Agent",((TextBlock)window.FindName("SystemEvidenceMetaText")).Text);
                 Assert.Single(((DataGrid)window.FindName("DisksGrid")).Items.Cast<object>());
-                Assert.Contains("Diagnostika I/O disku", ((TextBlock)window.FindName("DiskIoEvidenceText")).Text);
+                Assert.Contains("Aktuální údaje o čtení a zápisu disku jsou dostupné", ((TextBlock)window.FindName("DiskIoEvidenceText")).Text);
                 Assert.Single(((DataGrid)window.FindName("ServicesGrid")).Items.Cast<object>());
                 PumpUntil(()=>((Canvas)window.FindName("Chart")).Children.OfType<Polyline>().Count()==4);
                 var chartLines=((Canvas)window.FindName("Chart")).Children.OfType<Polyline>().ToArray();
