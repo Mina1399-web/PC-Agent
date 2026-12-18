@@ -88,8 +88,9 @@ public sealed class DashboardUiTests
                 PumpUntil(() => evidence.Text.Contains("Windows") && details.Text.Contains("stav dat 7"));
                 Assert.DoesNotContain("PDH", evidence.Text);
                 Assert.Contains(fresh.AtUtc!.Value.ToLocalTime().ToString("g", TestLocalization.Czech().Culture), evidence.Text);
-                Assert.Contains("aktuální", evidence.Text);
-                Assert.Contains("zdraví disku", evidence.Text);
+                Assert.Contains("čtení a zápisu disku", evidence.Text);
+                Assert.Contains("nelze poznat, zda je disk v pořádku", evidence.Text);
+                Assert.DoesNotContain("diagnostika I/O", evidence.Text);
                 Assert.DoesNotContain("stav dat 7", evidence.Text);
                 Assert.DoesNotContain("nativní stav", evidence.Text);
                 Assert.Contains("PDH", details.Text);
@@ -201,7 +202,7 @@ public sealed class DashboardUiTests
                 Assert.Equal(((TextBlock)window.FindName("MemoryText")).Text,((TextBlock)window.FindName("SystemMemoryText")).Text);
                 Assert.Contains("místní služby Host Agent",((TextBlock)window.FindName("SystemEvidenceMetaText")).Text);
                 Assert.Single(((DataGrid)window.FindName("DisksGrid")).Items.Cast<object>());
-                Assert.Contains("Diagnostika I/O disku", ((TextBlock)window.FindName("DiskIoEvidenceText")).Text);
+                Assert.Contains("Aktuální údaje o čtení a zápisu disku jsou dostupné", ((TextBlock)window.FindName("DiskIoEvidenceText")).Text);
                 Assert.Single(((DataGrid)window.FindName("ServicesGrid")).Items.Cast<object>());
                 PumpUntil(()=>((Canvas)window.FindName("Chart")).Children.OfType<Polyline>().Count()==4);
                 var chartLines=((Canvas)window.FindName("Chart")).Children.OfType<Polyline>().ToArray();

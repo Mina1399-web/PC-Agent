@@ -1439,7 +1439,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data xml:space="preserve" name="SmartPredictionPartial"><value>Die SMART-Prognoseabdeckung ist unvollständig; nicht verfügbare Geräte werden nicht als fehlerfrei angezeigt.</value></data>
   <data xml:space="preserve" name="DiskIoEvidenceSource"><value>Quelle: Windows-Leistungsindikatoren</value></data>
   <data xml:space="preserve" name="DiskIoEvidenceNativeSource"><value>Native Quelle: Windows Performance Data Helper (PDH)</value></data>
-  <data xml:space="preserve" name="DiskIoEvidenceAvailable"><value>Die Datenträger-I/O-Diagnose ist aktuell und verfügbar. {0}; erfasst am {1} Ortszeit. Dies sagt nichts über den Datenträgerzustand aus.</value></data>
+  <data xml:space="preserve" name="DiskIoEvidenceAvailable"><value>Aktuelle Informationen zu Lese- und Schreibvorgängen auf dem Datenträger sind verfügbar. {0}; zuletzt erfasst um {1} Ortszeit. Daraus lässt sich nicht erkennen, ob der Datenträger in Ordnung ist.</value></data>
   <data xml:space="preserve" name="DiskIoEvidenceNotRecorded"><value>Es wurden keine nativen Diagnosedatensätze aufgezeichnet. {0}; Stichprobenzeit {1} Ortszeit. Dies sagt nichts über den Datenträgerzustand aus.</value></data>
   <data xml:space="preserve" name="DiskIoEvidenceInvalid"><value>Die Stichprobe enthält ungültige Diagnosedaten. {0}; Stichprobenzeit {1} Ortszeit. Dies sagt nichts über den Datenträgerzustand aus.</value></data>
   <data xml:space="preserve" name="DiskIoEvidenceUnavailable"><value>Keine Datenträger-I/O-Stichprobe verfügbar. {0} Der Datenträgerzustand ist unbekannt.</value></data>
