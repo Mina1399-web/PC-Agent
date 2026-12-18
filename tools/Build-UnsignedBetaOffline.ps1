@@ -77,8 +77,14 @@ try {
     $nugetAllowlistSha = (Get-FileHash -LiteralPath $nugetAllowlistPath -Algorithm SHA256).Hash
     $nugetSourceInventory = Assert-OfflineNuGetSource -LiteralPath $OfflineNuGetSource -Allowlist $nugetAllowlist
     $toolPins = Assert-OfflinePinnedDependencies -WixToolPackagePath $WixToolPackagePath -WixSdkPackagePath $WixSdkPackagePath -WixUtilExtensionPackagePath $WixUtilExtensionPackagePath -DtfRoot $DtfRoot -WixSourceArchive $WixSourceArchive -Pins $pins
-    $dotnetVersion = (& dotnet --version).Trim()
+    $dotnetCommand = Get-Command dotnet -CommandType Application -ErrorAction Stop | Select-Object -First 1
+    $dotnetPath = [IO.Path]::GetFullPath($dotnetCommand.Source)
+    $dotnetRoot = [IO.Path]::GetDirectoryName($dotnetPath)
+    $dotnetVersion = (& $dotnetPath --version).Trim()
     if ($LASTEXITCODE -ne 0 -or $dotnetVersion -notmatch '^10\.0\.[0-9]+$') { throw 'beta_offline_sdk_invalid' }
+    $dotnetRuntimeOutput = @(& $dotnetPath --list-runtimes 2>&1)
+    if ($LASTEXITCODE -ne 0) { throw 'beta_offline_wix_runtime_invalid' }
+    $wixRuntime = ConvertTo-OfflineWixRuntimeEvidence -DotNetRoot $dotnetRoot -RuntimeOutput $dotnetRuntimeOutput
 
     $work = Join-Path ([IO.Path]::GetFullPath($OutputRoot)) ('.HostAgent-offline-work-' + [guid]::NewGuid().ToString('N'))
     $null = New-Item -ItemType Directory -Path $work
@@ -104,8 +110,12 @@ try {
             if (-not (Test-Path -LiteralPath $assetPath -PathType Leaf) -or (Get-FileHash -LiteralPath $assetPath -Algorithm SHA256).Hash -cne $asset.Sha256) { throw 'beta_dependency_asset_hash_mismatch' }
         }
     }
-    $versionOutput = @(& $wixPath --version 2>&1)
-    if ($LASTEXITCODE -ne 0 -or ($versionOutput -join ' ').Trim() -cne $pins.WixVersion) { throw 'beta_offline_wix_version_mismatch' }
+    $versionResult = Invoke-OfflineWixProcess -DotNetRoot $wixRuntime.DotNetRoot -Invocation {
+        $output = @(& $wixPath --version 2>&1)
+        $exitCode = $LASTEXITCODE
+        [pscustomobject]@{ Output = $output; ExitCode = $exitCode }
+    }
+    if ($versionResult.ExitCode -ne 0 -or ($versionResult.Output -join ' ').Trim() -cne $pins.WixVersion) { throw 'beta_offline_wix_version_mismatch' }
     $restoreConfig = Join-Path $work 'NuGet.Config'
     $escapedSource = [Security.SecurityElement]::Escape([IO.Path]::GetFullPath($OfflineNuGetSource))
     $config = '<?xml version="1.0" encoding="utf-8"?><configuration><packageSources><clear/><add key="offline" value="' + $escapedSource + '" /></packageSources><fallbackPackageFolders><clear/></fallbackPackageFolders></configuration>'
@@ -159,8 +169,13 @@ try {
     $xml = New-HostAgentInstallerSource -PackageRoot $PackagePath -Version $Version -EmbeddedActionPath $action.EmbeddedPath -Channel UnsignedBeta
     $wxs = Join-Path $work 'Product.wxs'
     [IO.File]::WriteAllText($wxs, $xml, [Text.UTF8Encoding]::new($false))
-    & $wixPath build $wxs -arch x64 -ext $wixUtilExtensionPath -pdbtype none -out (Join-Path $PackagePath 'HostAgent.msi')
-    if ($LASTEXITCODE -ne 0) { throw 'beta_msi_build_failed' }
+    $wixBuildResult = Invoke-OfflineWixProcess -DotNetRoot $wixRuntime.DotNetRoot -Invocation {
+        $output = @(& $wixPath build $wxs -arch x64 -ext $wixUtilExtensionPath -pdbtype none -out (Join-Path $PackagePath 'HostAgent.msi') 2>&1)
+        $exitCode = $LASTEXITCODE
+        [pscustomobject]@{ Output = $output; ExitCode = $exitCode }
+    }
+    foreach ($line in $wixBuildResult.Output) { Write-Output $line }
+    if ($wixBuildResult.ExitCode -ne 0) { throw 'beta_msi_build_failed' }
 
     $tools = Join-Path $PackagePath 'tools'
     $null = New-Item -ItemType Directory -Path $tools
@@ -214,6 +229,7 @@ This local artifact has not been published or approved for installation. Treat t
     $receipt = [ordered]@{
         format = 2; status = 'UNSIGNED_BETA_ARTIFACT_CANDIDATE'; channel = 'unsigned-beta'; buildMode = 'offline-dev-vm'; signed = $false; prerelease = $true
         version = $Version; sourceCommit = $commit; sourceTree = $tree; sdkVersion = $dotnetVersion
+        wixRuntime = [ordered]@{ dotnetRoot = $wixRuntime.DotNetRoot; framework = $wixRuntime.Framework; runtimeVersion = $wixRuntime.RuntimeVersion; rollForward = $wixRuntime.RollForward }
         verifiedVm = [ordered]@{ computerName = $vm.ComputerName; model = $vm.Model; productUuid = $vm.ProductUuid; guestServiceStatus = $vm.VBoxServiceStatus; elevated = [bool]$vm.IsAdministrator }
         dependencyInventorySha256 = [string]$inventory.sha256; nugetAllowlistSha256 = $nugetAllowlistSha
         nugetSourcePackageCount = [int]$nugetSourceInventory.PackageCount; nugetRestoredPackageCount = [int]$restoreInventory.PackageCount; manifestSha256 = $manifestSha
@@ -225,7 +241,7 @@ This local artifact has not been published or approved for installation. Treat t
     [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
     $receiptSha = (Get-FileHash -LiteralPath $receiptPath -Algorithm SHA256).Hash
     $null = Assert-OfflineSourceIdentityStable -ExpectedCommit $commit -ExpectedTree $tree -IdentityReader { Get-OfflineSourceState -SourceRoot $source }
-    [ordered]@{ status = $receipt.status; buildMode = $receipt.buildMode; version = $Version; sourceCommit = $commit; sourceTree = $tree; sdkVersion = $dotnetVersion; verifiedVm = $receipt.verifiedVm; dependencyInventorySha256 = $receipt.dependencyInventorySha256; nugetAllowlistSha256 = $receipt.nugetAllowlistSha256; nugetSourcePackageCount = $receipt.nugetSourcePackageCount; nugetRestoredPackageCount = $receipt.nugetRestoredPackageCount; manifestSha256 = $manifestSha; msiSha256 = $receipt.msiSha256; zipSha256 = $receipt.zipSha256; receiptPath = $receiptPath; receiptSha256 = $receiptSha; installerExecuted = $false; uploaded = $false; released = $false } | ConvertTo-Json -Compress
+    [ordered]@{ status = $receipt.status; buildMode = $receipt.buildMode; version = $Version; sourceCommit = $commit; sourceTree = $tree; sdkVersion = $dotnetVersion; wixRuntime = $receipt.wixRuntime; verifiedVm = $receipt.verifiedVm; dependencyInventorySha256 = $receipt.dependencyInventorySha256; nugetAllowlistSha256 = $receipt.nugetAllowlistSha256; nugetSourcePackageCount = $receipt.nugetSourcePackageCount; nugetRestoredPackageCount = $receipt.nugetRestoredPackageCount; manifestSha256 = $manifestSha; msiSha256 = $receipt.msiSha256; zipSha256 = $receipt.zipSha256; receiptPath = $receiptPath; receiptSha256 = $receiptSha; installerExecuted = $false; uploaded = $false; released = $false } | ConvertTo-Json -Compress
 } catch {
     $code = [string]$_.Exception.Message
     if ($code -notmatch '^(beta_|submission_)[a-z_]+$') { $code = 'beta_offline_build_failed' }

@@ -43,6 +43,37 @@ try {
     Pass-Offline 'offline builder and validator PowerShell parse'
 
     Import-Module $modulePath -Force
+    $runtimeRoot = [IO.Path]::GetFullPath((Join-Path $env:TEMP 'offline-wix-runtime-test'))
+    $runtimeFolder = [IO.Path]::GetFullPath((Join-Path $runtimeRoot 'shared/Microsoft.NETCore.App'))
+    $runtimeInfo = ConvertTo-OfflineWixRuntimeEvidence -DotNetRoot $runtimeRoot -RuntimeOutput @(
+        ('Microsoft.NETCore.App 10.0.10 [' + $runtimeFolder + ']'),
+        ('Microsoft.NETCore.App 10.0.12 [' + $runtimeFolder + ']'),
+        ('Microsoft.WindowsDesktop.App 10.0.12 [' + [IO.Path]::GetFullPath((Join-Path $runtimeRoot 'shared/Microsoft.WindowsDesktop.App')) + ']')
+    )
+    Assert-Offline ($runtimeInfo.RuntimeVersion -ceq '10.0.12' -and $runtimeInfo.Framework -ceq 'Microsoft.NETCore.App' -and $runtimeInfo.DotNetRoot -ceq $runtimeRoot -and $runtimeInfo.RollForward -ceq 'Major') 'wix_runtime_evidence_records_selected_runtime_and_roll_forward'
+    Assert-Throws { ConvertTo-OfflineWixRuntimeEvidence -DotNetRoot $runtimeRoot -RuntimeOutput @('Microsoft.NETCore.App 6.0.33 [' + $runtimeFolder + ']') } 'beta_offline_wix_runtime_invalid'
+    Assert-Throws { ConvertTo-OfflineWixRuntimeEvidence -DotNetRoot $runtimeRoot -RuntimeOutput @('Microsoft.NETCore.App 10.0.12 [C:\other\shared\Microsoft.NETCore.App]') } 'beta_offline_wix_runtime_invalid'
+    $previousRoot = $env:DOTNET_ROOT
+    $previousRollForward = $env:DOTNET_ROLL_FORWARD
+    try {
+        $env:DOTNET_ROOT = 'C:\prior-dotnet-root'
+        $env:DOTNET_ROLL_FORWARD = 'LatestPatch'
+        $observed = Invoke-OfflineWixProcess -DotNetRoot $runtimeRoot -Invocation { [pscustomobject]@{ DotNetRoot = $env:DOTNET_ROOT; RollForward = $env:DOTNET_ROLL_FORWARD } }
+        Assert-Offline ($observed.DotNetRoot -ceq $runtimeRoot -and $observed.RollForward -ceq 'Major') 'wix_process_receives_pinned_runtime_environment'
+        Assert-Offline ($env:DOTNET_ROOT -ceq 'C:\prior-dotnet-root' -and $env:DOTNET_ROLL_FORWARD -ceq 'LatestPatch') 'wix_process_environment_is_restored'
+        Remove-Item Env:DOTNET_ROOT -ErrorAction SilentlyContinue
+        Remove-Item Env:DOTNET_ROLL_FORWARD -ErrorAction SilentlyContinue
+        $observed = Invoke-OfflineWixProcess -DotNetRoot $runtimeRoot -Invocation { [pscustomobject]@{ DotNetRoot = $env:DOTNET_ROOT; RollForward = $env:DOTNET_ROLL_FORWARD } }
+        Assert-Offline ($observed.DotNetRoot -ceq $runtimeRoot -and $observed.RollForward -ceq 'Major' -and $null -eq $env:DOTNET_ROOT -and $null -eq $env:DOTNET_ROLL_FORWARD) 'wix_process_environment_returns_to_unset_state'
+        $env:DOTNET_ROOT = 'C:\prior-dotnet-root'
+        $env:DOTNET_ROLL_FORWARD = 'LatestPatch'
+        Assert-Throws { Invoke-OfflineWixProcess -DotNetRoot $runtimeRoot -Invocation { throw 'synthetic_wix_failure' } } 'synthetic_wix_failure'
+        Assert-Offline ($env:DOTNET_ROOT -ceq 'C:\prior-dotnet-root' -and $env:DOTNET_ROLL_FORWARD -ceq 'LatestPatch') 'wix_process_environment_is_restored_after_failure'
+    } finally {
+        if ($null -eq $previousRoot) { Remove-Item Env:DOTNET_ROOT -ErrorAction SilentlyContinue } else { $env:DOTNET_ROOT = $previousRoot }
+        if ($null -eq $previousRollForward) { Remove-Item Env:DOTNET_ROLL_FORWARD -ErrorAction SilentlyContinue } else { $env:DOTNET_ROLL_FORWARD = $previousRollForward }
+    }
+    Pass-Offline 'WiX runtime roll-forward is scoped to the child process and recorded'
     $hostVmUuid = '290c26ce-ad00-4c3d-8b7a-e1f88dc2086c'
     $guestHardwareUuid = '0bb543d1-7bb0-43ed-9c94-596d63ef3310'
     Assert-Offline ($hostVmUuid -cne $guestHardwareUuid) 'virtualbox_vm_uuid_differs_from_guest_hardware_uuid'
@@ -156,9 +187,10 @@ try {
     Pass-Offline 'package output must be a new direct child of an existing local directory'
 
     $builder = Get-Content -LiteralPath $builderPath -Raw
-    foreach ($term in @('Get-OfflineDevVmEvidence','Assert-OfflineSourceIdentity','Assert-OfflineSourceIdentityStable','Assert-OfflineRestoredPackages','Assert-OfflineRestrictedDirectory','Assert-OfflinePinnedDependencies','ExpectedSourceCommit','ExpectedSourceTree','--source','--no-restore','dependencyInventorySha256','nugetAllowlistSha256','installerExecuted = $false','uploaded = $false','released = $false')) {
+    foreach ($term in @('Get-OfflineDevVmEvidence','Assert-OfflineSourceIdentity','Assert-OfflineSourceIdentityStable','Assert-OfflineRestoredPackages','Assert-OfflineRestrictedDirectory','Assert-OfflinePinnedDependencies','ExpectedSourceCommit','ExpectedSourceTree','Invoke-OfflineWixProcess','wixRuntime = [ordered]@','--source','--no-restore','dependencyInventorySha256','nugetAllowlistSha256','installerExecuted = $false','uploaded = $false','released = $false')) {
         Assert-Offline ($builder.Contains($term, [StringComparison]::Ordinal)) ('builder_missing_' + $term)
     }
+    Assert-Offline ([regex]::Matches($builder, 'Invoke-OfflineWixProcess -DotNetRoot \$wixRuntime\.DotNetRoot').Count -eq 2 -and $builder -notmatch '\$env:DOTNET_(ROOT|ROLL_FORWARD)\s*=') 'only_wix_subprocesses_receive_runtime_roll_forward'
     $module = Get-Content -LiteralPath $modulePath -Raw
     Assert-Offline ($module.Contains('downloads/', [StringComparison]::Ordinal) -and $module.Contains('dtfPackageNugetHashes', [StringComparison]::Ordinal) -and $module.Contains('wixToolPackage', [StringComparison]::Ordinal) -and $module.Contains('wixSdkPackage', [StringComparison]::Ordinal) -and $module.Contains('wixUtilExtensionPackage', [StringComparison]::Ordinal)) 'complete_wix_tool_sdk_and_extension_package_hashes_are_verified_and_reported'
     $allowlistPath = Join-Path $root 'tools/signing/OfflineNuGetAllowlist.json'
