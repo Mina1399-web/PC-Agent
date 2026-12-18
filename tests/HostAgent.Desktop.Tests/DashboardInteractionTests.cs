@@ -561,9 +561,13 @@ public sealed class DashboardInteractionTests
         Refresh(window);
         var grid=Assert.IsType<DataGrid>(window.FindName("ProcessGrid"));
         var choice=Assert.IsType<ComboBox>(window.FindName("ProcessRankingChoice"));
+        var memoryDefinition=Assert.IsType<TextBlock>(window.FindName("ProcessMemoryMetricDefinition"));
+        Assert.Equal(Visibility.Visible,memoryDefinition.Visibility);
+        Assert.Equal(window.Localization.Text("ProcessMemoryMetricDefinition"),memoryDefinition.Text);
         grid.SelectedIndex=0;
         Assert.Equal(0,view.ProcessLoadRequests);
         choice.SelectedIndex=1;
+        Assert.Equal(Visibility.Collapsed,memoryDefinition.Visibility);
         Assert.Equal(1,view.ProcessLoadRequests);
         Assert.Equal(original.StartTimeUtcTicks,Assert.IsType<ViewProcess>(grid.SelectedItem).StartTimeUtcTicks);
         var coverage=Assert.IsType<TextBlock>(window.FindName("ProcessRankingCoverage"));
