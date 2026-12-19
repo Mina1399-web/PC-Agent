@@ -15,7 +15,7 @@ public sealed class DashboardDesktopTests
     {
         var id=Guid.NewGuid().ToString("N");var view=Sample with{Mode="Confirmation",ReadOnly=false};
         var requestId=Guid.Parse("d12f46a7-b934-4aa1-813f-40bbff445a68");
-        Assert.Equal(new[]{"propose-and-review",id,"RestartService","registered"},DashboardCommands.ProposalArguments(view,id,HostAgent.Core.Models.Remediation.HelperOperation.RestartService,"registered"));
+        Assert.Equal(new[]{"propose-and-review",id,"RestartService","registered",requestId.ToString("D")},DashboardCommands.ProposalArguments(view,id,HostAgent.Core.Models.Remediation.HelperOperation.RestartService,"registered",requestId:requestId));
         Assert.Equal(new[]{"propose-and-review",id,"TerminateProcess","registered","42","100"},DashboardCommands.ProposalArguments(view,id,HostAgent.Core.Models.Remediation.HelperOperation.TerminateProcess,"registered",42,100));
         Assert.Equal(new[]{"propose-and-review",id,"TerminateProcess","registered","42","100",requestId.ToString("D")},DashboardCommands.ProposalArguments(view,id,HostAgent.Core.Models.Remediation.HelperOperation.TerminateProcess,"registered",42,100,requestId));
         Assert.Equal(new[]{"review-service-crash",id,"HostAgent",requestId.ToString("D")},DashboardCommands.ServiceRecoveryArguments(id,"HostAgent",requestId));
@@ -25,7 +25,12 @@ public sealed class DashboardDesktopTests
         Assert.ThrowsAny<Exception>(()=>DashboardCommands.ProposalArguments(view,"invalid",HostAgent.Core.Models.Remediation.HelperOperation.RestartService,"registered"));
         Assert.ThrowsAny<Exception>(()=>DashboardCommands.ProposalArguments(view,id,HostAgent.Core.Models.Remediation.HelperOperation.TerminateProcess,"registered",42,null));
         Assert.ThrowsAny<Exception>(()=>DashboardCommands.ProposalArguments(view,id,HostAgent.Core.Models.Remediation.HelperOperation.TerminateProcess,"registered",42,100,Guid.Empty));
-        Assert.ThrowsAny<Exception>(()=>DashboardCommands.ProposalArguments(view,id,HostAgent.Core.Models.Remediation.HelperOperation.RestartService,"registered",requestId:requestId));
+        Assert.Equal(new[]{"propose-and-review",id,"RestartService","registered",requestId.ToString("D")},
+            DashboardCommands.ProposalArguments(view,id,HostAgent.Core.Models.Remediation.HelperOperation.RestartService,"registered",requestId:requestId));
+        Assert.Equal(new[]{"propose-and-review",id,"StartService","registered",requestId.ToString("D"),"--result-pipe","HostAgent.Result.fixture"},
+            DashboardCommands.ProposeWithServiceReceiptArguments(view,id,HelperOperation.StartService,"registered",requestId,"HostAgent.Result.fixture"));
+        Assert.ThrowsAny<Exception>(()=>DashboardCommands.ProposalArguments(view,id,HelperOperation.StopService,"registered",requestId:Guid.Empty));
+        Assert.ThrowsAny<Exception>(()=>DashboardCommands.ProposalArguments(view,id,HelperOperation.StopService,"registered"));
     }
 
     [Fact]

@@ -4,15 +4,19 @@ using System.Security.Cryptography;
 using HostAgent.Core.Contracts;
 using HostAgent.Core.Models.Remediation;
 using HostAgent.Infrastructure.Administration;
+using HostAgent.Infrastructure.Dashboard;
 using HostAgent.Infrastructure.Pipes;
 using HostAgent.Infrastructure.Security;
 namespace HostAgent.Cli;
 public sealed class CliApplication(Func<byte[],CancellationToken,ValueTask<byte[]>> send,
     Func<CancellationToken,ValueTask<string?>> readSecret,Func<string,CancellationToken,ValueTask<string?>> confirm,
     Func<HelperOperationRequest,CancellationToken,ValueTask<OperationApproval>> approve,TextWriter output,string proposalDirectory,
-    SecurityIdentifier? directoryIdentity=null,Func<HelperOperationRequest,CancellationToken,ValueTask<string>>? describe=null)
+    SecurityIdentifier? directoryIdentity=null,Func<HelperOperationRequest,CancellationToken,ValueTask<string>>? describe=null,
+    Func<HelperOperationRequest,ServiceActionReceiptOutcome,HelperResult?,DateTimeOffset,CancellationToken,ValueTask>? serviceReceipt=null)
 {
     private Guid? _savedProposal;
+    private HelperOperationRequest? _savedRequest;
+    private readonly Func<HelperOperationRequest,ServiceActionReceiptOutcome,HelperResult?,DateTimeOffset,CancellationToken,ValueTask>? _serviceReceipt=serviceReceipt;
     public const string Usage="""
         Host Agent V1 local operator CLI (run as administrator except --help)
           --help
@@ -96,8 +100,18 @@ public sealed class CliApplication(Func<byte[],CancellationToken,ValueTask<byte[
                         await output.WriteLineAsync("Request SHA-256: "+HelperProtocol.Digest(request));
                         if(describe is not null)await output.WriteLineAsync(await describe(request,token));
                         var answer=await confirm(id.ToString("D"),token);
-                        if(answer!=id.ToString("D")){await output.WriteLineAsync("approval_cancelled");return 1;}
-                        var approval=await approve(request,token);
+                        if(answer!=id.ToString("D"))
+                        {
+                            await ReportNotPerformed(request,token);
+                            await output.WriteLineAsync("approval_cancelled");return 1;
+                        }
+                        OperationApproval approval;
+                        try{approval=await approve(request,token);}
+                        catch
+                        {
+                            await ReportNotPerformed(request,token);
+                            throw;
+                        }
                         payload=AdminProtocol.Request("execute",new{request=JsonSerializer.Deserialize<JsonElement>(
                             HelperProtocol.SerializeRequest(request with{ApprovalId=approval.ApprovalId})),approval});
                     }
@@ -118,6 +132,24 @@ public sealed class CliApplication(Func<byte[],CancellationToken,ValueTask<byte[
                     await output.WriteLineAsync("operation_result_unverified");
                     return 1;
                 }
+                    if(_savedRequest is { Operation: HelperOperation.StartService or HelperOperation.StopService or HelperOperation.RestartService } serviceRequest
+                        && _serviceReceipt is not null)
+                    {
+                        var helperResult=Enum.Parse<HelperResult>(data.GetProperty("result").GetString()!,false);
+                        await _serviceReceipt(serviceRequest,ServiceActionReceiptOutcome.HelperResult,helperResult,DateTimeOffset.UtcNow,token);
+                    }
+            }
+            else if(args[0]=="approve-execute"&&!ok&&_savedRequest is { Operation: HelperOperation.StartService or HelperOperation.StopService or HelperOperation.RestartService } deniedServiceRequest
+                &&_serviceReceipt is not null&&response.TryGetProperty("data",out var deniedData)
+                &&deniedData.TryGetProperty("result",out var deniedResult)
+                &&Enum.TryParse<HelperResult>(deniedResult.GetString(),false,out var helperDenial)
+                &&helperDenial==HelperResult.Denied
+                &&expectedExecutionRequestId is { } deniedExpected
+                &&deniedData.TryGetProperty("requestId",out var deniedRequestId)
+                &&deniedRequestId.GetGuid()==deniedExpected)
+            {
+                await _serviceReceipt(deniedServiceRequest,ServiceActionReceiptOutcome.HelperResult,helperDenial,
+                    DateTimeOffset.UtcNow,token);
             }
             if(args[0]=="propose"&&ok)
             {
@@ -132,7 +164,7 @@ public sealed class CliApplication(Func<byte[],CancellationToken,ValueTask<byte[
                 await using var file=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None);
                 await file.WriteAsync(HelperProtocol.SerializeRequest(request),token);file.Flush(true);
                 await output.WriteLineAsync("Proposal: "+request.RequestId.ToString("D"));
-                _savedProposal=request.RequestId;
+                _savedProposal=request.RequestId;_savedRequest=request;
             }
             // Secret operations expose only fixed codes, even if a transport returns unexpected data.
             if(args[0]=="secret-set")await output.WriteLineAsync(ok?"secret_saved":"secret_save_failed");
@@ -144,6 +176,11 @@ public sealed class CliApplication(Func<byte[],CancellationToken,ValueTask<byte[
         finally{if(payload is not null)CryptographicOperations.ZeroMemory(payload);}
     }
     private SecurityIdentifier Identity()=>directoryIdentity??new(WellKnownSidType.LocalSystemSid,null);
+    private ValueTask ReportNotPerformed(HelperOperationRequest request,CancellationToken token) =>
+        request.Operation is HelperOperation.StartService or HelperOperation.StopService or HelperOperation.RestartService
+            ? _serviceReceipt?.Invoke(request,ServiceActionReceiptOutcome.NotPerformed,null,DateTimeOffset.UtcNow,token)
+                ?? ValueTask.CompletedTask
+            : ValueTask.CompletedTask;
     private static bool ProposalMatchesArguments(HelperOperationRequest request,string[] args)
     {
         if(args.Length is not (4 or 5 or 6 or 7)

@@ -1232,7 +1232,7 @@ public partial class MainWindow:Window
         {
             var incidentId = _selectedOperationIncidentId!;
             var process=op==HelperOperation.TerminateProcess;
-            var requestId=process?Guid.NewGuid():Guid.Empty;
+            var requestId=Guid.NewGuid();
             int? pid=process&&int.TryParse(PidInput.Text,NumberStyles.None,CultureInfo.InvariantCulture,out var p)?p:null;
             long? ticks=process&&long.TryParse(TicksInput.Text,NumberStyles.None,CultureInfo.InvariantCulture,out var t)?t:null;
             _=DashboardCommands.ProposalArguments(view,incidentId,op,AliasInput.Text,pid,ticks,process?requestId:null);
@@ -1242,11 +1242,33 @@ public partial class MainWindow:Window
             _childWorkflowPending=true;
             try
             {
-                using var child=DashboardCommands.Propose(view,incidentId,op,AliasInput.Text,pid,ticks,process?requestId:null);
-                if(child is null)throw new InvalidOperationException();
-                await child.WaitForExitAsync(_closing.Token);
-                var succeeded=child.ExitCode==0;
-                var actionCompletedAtUtc=DateTimeOffset.UtcNow;
+                ServiceActionReceipt? serviceReceipt=null;
+                DateTimeOffset serviceRequestStartedAtUtc=default;
+                DateTimeOffset actionCompletedAtUtc;
+                bool succeeded;
+                if(process)
+                {
+                    using var child=DashboardCommands.Propose(view,incidentId,op,AliasInput.Text,pid,ticks,requestId);
+                    if(child is null)throw new InvalidOperationException();
+                    await child.WaitForExitAsync(_closing.Token);
+                    succeeded=child.ExitCode==0;
+                    actionCompletedAtUtc=_utcNow();
+                }
+                else
+                {
+                    serviceRequestStartedAtUtc=_utcNow();
+                    using var channel=ServiceActionReceiptChannel.Create();
+                    using var child=DashboardCommands.ProposeWithServiceReceipt(view,incidentId,op,AliasInput.Text,requestId,channel.PipeName);
+                    if(child is null)throw new InvalidOperationException();
+                    var receiptTask=channel.ReceiveAsync(child,requestId,op,AliasInput.Text,serviceRequestStartedAtUtc,_utcNow,_closing.Token);
+                    serviceReceipt=await receiptTask;
+                    using var childExitTimeout=CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
+                    childExitTimeout.CancelAfter(TimeSpan.FromSeconds(5));
+                    try{await child.WaitForExitAsync(childExitTimeout.Token);}
+                    catch(OperationCanceledException) when(!_closing.IsCancellationRequested){serviceReceipt=null;}
+                    succeeded=serviceReceipt is { HelperResult: HelperResult.Succeeded };
+                    actionCompletedAtUtc=serviceReceipt?.CompletedAtUtc??_utcNow();
+                }
                 _observation.Complete(actionCompletedAtUtc,succeeded);
                 if(succeeded&&process&&pid is { } targetPid&&ticks is { } targetStartTicks)
                 {
@@ -1254,6 +1276,11 @@ public partial class MainWindow:Window
                         incidentId,targetPid,targetStartTicks,actionCompletedAtUtc,_processIdentityReadbackReader);
                     _comparisonText=()=>T("CLIFinishedWaitForANewMeasurementAndUseTheComparisonImprovementHasNo")+
                         " "+ProcessIdentityReadbackText.Describe(readback,requestId,op,incidentId,targetPid,targetStartTicks,DateTimeOffset.UtcNow,Localization);
+                }
+                else if(!process)
+                {
+                    _comparisonText=()=>ServiceActionReadbackText.Describe(serviceReceipt,_controller.Snapshot,requestId,op,
+                        AliasInput.Text,serviceRequestStartedAtUtc,actionCompletedAtUtc,_utcNow(),Localization);
                 }
                 else
                     _comparisonText=()=>succeeded?T("CLIFinishedWaitForANewMeasurementAndUseTheComparisonImprovementHasNo"):T("TheCLIDidNotConfirmTheActionOrRejectedItASuccessfulRepairHasNotBeenE");
@@ -1287,7 +1314,8 @@ public partial class MainWindow:Window
             return "SelectProcessBeforeAction";
         try{_ = DashboardCommands.ProposalArguments(view,incidentId,operation,alias,
             operation==HelperOperation.TerminateProcess?int.Parse(PidInput.Text,CultureInfo.InvariantCulture):null,
-            operation==HelperOperation.TerminateProcess?long.Parse(TicksInput.Text,CultureInfo.InvariantCulture):null);}
+            operation==HelperOperation.TerminateProcess?long.Parse(TicksInput.Text,CultureInfo.InvariantCulture):null,
+            requestId:operation==HelperOperation.TerminateProcess?null:Guid.NewGuid());}
         catch{return "ActionTargetNotRegisteredOrRequestInvalid";}
         return null;
     }

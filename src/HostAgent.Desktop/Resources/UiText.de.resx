@@ -275,6 +275,11 @@ Ukončení procesu nebo zastavení služby může přerušit práci. Uložte sv�
     <value>CLI abgeschlossen. Warten Sie auf eine neue Messung und verwenden Sie den Vergleich; eine Verbesserung ist noch nicht bestätigt.</value>
     <comment>Source (cs-CZ): CLI dokončeno. Počkejte na nové měření a použijte porovnání; zlepšení zatím není ověřeno.</comment>
   </data>
+  <data xml:space="preserve" name="ServiceActionResultUnavailable"><value>Das Ergebnis der Dienstaktion oder eine neue passende Statusmessung konnte nicht bestätigt werden.</value></data>
+  <data xml:space="preserve" name="ServiceActionNotPerformed"><value>Die Dienstaktion wurde vor der Ausführung abgebrochen oder abgelehnt. Eine Änderung wurde nicht bestätigt.</value></data>
+  <data xml:space="preserve" name="ServiceActionReadbackUnavailable"><value>Die Dienstaktion wurde abgeschlossen, aber ein neuer passender Status ist nicht verfügbar; der aktuelle Dienststatus ist unbekannt.</value></data>
+  <data xml:space="preserve" name="ServiceActionResultUnverified"><value>Das Ergebnis der Dienstaktion konnte nicht verifiziert werden. Daraus wird kein Dienststatus abgeleitet.</value></data>
+  <data xml:space="preserve" name="ServiceActionResultObserved"><value>Die Anforderung {0} wurde bestätigt. Die nächste Messung des freigegebenen Dienstes zeigt {1}; das bestätigt nicht, dass das ursprüngliche Problem behoben ist.</value></data>
   <data xml:space="preserve" name="ProcessIdentityStillPresentAfterAction">
     <value>Das ausgewählte Programm läuft noch. Damit ist nicht bestätigt, dass das Problem behoben ist.</value>
     <comment>Source (cs-CZ): Vybraný program je stále spuštěný. To nepotvrzuje, že jeho problém je vyřešen.</comment>

@@ -35,6 +35,19 @@ public sealed class HelperAllowlist
             return new(HelperProtocol.TargetKey(request), local.ServiceName, null, null);
         return null;
     }
+
+    public static ApprovedTarget RequireDisplayedServiceTargetMatch(HelperOperationRequest request,
+        OperationBinding currentBinding, ApprovedTarget displayedTarget)
+    {
+        if (request.Operation is not (HelperOperation.StartService or HelperOperation.StopService or HelperOperation.RestartService)
+            || request.Parameters is not ServiceParameters
+            || string.IsNullOrWhiteSpace(displayedTarget.ServiceName)
+            || string.IsNullOrWhiteSpace(currentBinding.ServiceName)
+            || !string.Equals(displayedTarget.ServiceName, currentBinding.ServiceName, StringComparison.Ordinal))
+            throw new UnauthorizedAccessException("approval_target_changed");
+        return new(currentBinding.ServiceName, currentBinding.ExecutablePath, currentBinding.Sha256);
+    }
+
     private static bool SafeId(string value) => Regex.IsMatch(value, "\\A[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\\z",
         RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100)) && !value.Contains("..", StringComparison.Ordinal);
 }
