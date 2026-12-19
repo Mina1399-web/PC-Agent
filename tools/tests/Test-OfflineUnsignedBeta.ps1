@@ -615,6 +615,8 @@ try {
         -not $builder.Contains('--source ([IO.Path]::GetFullPath($OfflineNuGetSource))', [StringComparison]::Ordinal)) 'offline restore uses a validated private feed snapshot'
     $snapshotInventoryIndex = $builder.IndexOf('$restoreSourceInventory = Assert-OfflineNuGetSource', [StringComparison]::Ordinal)
     $restoreCommandIndex = $builder.IndexOf('& $dotnetPath restore', [StringComparison]::Ordinal)
+    $ridRuntimePins = @($checkedInAllowlist.packages | Where-Object { $_.id -in @('microsoft.netcore.app.runtime.win-x64', 'microsoft.windowsdesktop.app.runtime.win-x64', 'microsoft.netcore.app.host.win-x64') -and $_.version -ceq '10.0.12' })
+    Assert-Offline ($builder.Contains('--runtime win-x64 -p:SelfContained=true --packages $nugetPackages --source $verifiedNugetSource --configfile $restoreConfig', [StringComparison]::Ordinal) -and $ridRuntimePins.Count -eq 3 -and @($ridRuntimePins | Where-Object { $_.archiveSha256 -notmatch '^[A-F0-9]{64}$' -or $_.archiveSha512 -notmatch '^[A-Za-z0-9+/]{86}==$' -or $_.nugetContentHash -notmatch '^[A-Za-z0-9+/]{86}==$' }).Count -eq 0) 'self-contained win-x64 restore and runtime-pack pins are complete'
     Assert-Offline ($snapshotInventoryIndex -ge 0 -and $snapshotInventoryIndex -lt $restoreCommandIndex -and
         $builder.Contains('$nugetSnapshot.Lease.VerifyLockedSnapshot()', [StringComparison]::Ordinal) -and
         $builder.Contains('$nugetSnapshot.Lease.RestoreOriginalSecurity()', [StringComparison]::Ordinal) -and

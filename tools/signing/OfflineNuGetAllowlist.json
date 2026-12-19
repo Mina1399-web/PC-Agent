@@ -489,6 +489,13 @@
       "nugetContentHash": "Oczd5UwDq7SMZ6WTAgBLPmNwWNBg5JC3L7w4zfbyXYCaAIbp6zsIh06t8hsFxqglQY49Qrh1nlQIOR7qOyRtnw=="
     },
     {
+      "id": "microsoft.netcore.app.runtime.win-x64",
+      "version": "10.0.12",
+      "archiveSha256": "0F63DEE7CA4383CB16848966F81E439399E2058E1671EBE27E5EAF4B200E8691",
+      "archiveSha512": "Oa/LIiAy6r6+LH+lGjfEkcaw9FZ5ateIhDGXG47vT2icruVFQmA5jOD/r+SRxWWJGzXnOvxnWFo+TEvemVcQ7g==",
+      "nugetContentHash": "H3eh1w8Yevp6yO2+R3zbOPfwJ1vs2c/5PKa1ez7igGCF8EIycnzZr8gTjeVBAKjCPbyGuOdMSazLUnNqMsfTkw=="
+    },
+    {
       "id": "microsoft.testplatform.objectmodel",
       "version": "17.14.1",
       "archiveSha256": "40C7FA3BEC34213FB5E8CAF3A3BC27F8DDB47F72F5FE60E1B3FAA3984A35AD8B",
@@ -515,6 +522,13 @@
       "archiveSha256": "798393AEA68FA38F64AB61257FBEC77B06BD82468DD9F4D35E1C1E3360C17635",
       "archiveSha512": "SswCX+SgXXV6zJq5kAFkpTuKgQJigKhtDJjuzG2GyQFtbQCYnwlfEPIVZqHfluYTnUfR6nTbGJq14vJiKHo9rQ==",
       "nugetContentHash": "caKAaaKcr2Yk3kBMozodubTFEGbCFPbw5tF3rBY0YU6B/nuIvo5vXHMPnjtIw57dYUKYVJmDpSkme/8Eastkzw=="
+    },
+    {
+      "id": "microsoft.windowsdesktop.app.runtime.win-x64",
+      "version": "10.0.12",
+      "archiveSha256": "68BCE56D2402969D82AC77FBD2B2A54F55FDA86EA060366E6DDB832353DAB80A",
+      "archiveSha512": "BeGI/KTBBca4pduu1nff61VvZAwlzVwqNmo+eVqT26ltsAJsQsF//DCPJssw+fXpARq+FQ7pVKiQed5igv8KYQ==",
+      "nugetContentHash": "VsVtDEmt6l3gyhSs1G6B2u5BJoW2a7p9S4Kllui9YZv8jEwnlfpxpcZm9U3Wuc29zvw7iQ7bwddsc36KvGtwwg=="
     },
     {
       "id": "newtonsoft.json",
