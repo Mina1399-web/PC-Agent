@@ -58,6 +58,50 @@ function Set-TestRestrictedDirectoryAcl([string]$LiteralPath) {
     }
     Set-Acl -LiteralPath $LiteralPath -AclObject $acl
 }
+function Get-TestDescriptorSnapshot([string]$LiteralPath) {
+    $acl = Get-Acl -LiteralPath $LiteralPath -ErrorAction Stop
+    $sections = [Security.AccessControl.AccessControlSections]::Owner -bor
+        [Security.AccessControl.AccessControlSections]::Group -bor
+        [Security.AccessControl.AccessControlSections]::Access
+    return [pscustomobject]@{
+        Sections = $sections
+        Sddl = [string]$acl.GetSecurityDescriptorSddlForm($sections)
+        OwnerSid = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
+        GroupSid = $acl.GetGroup([Security.Principal.SecurityIdentifier]).Value
+        Protected = [bool]$acl.AreAccessRulesProtected
+    }
+}
+function Restore-TestDescriptorSnapshot([string]$LiteralPath, [object]$Snapshot) {
+    if ($null -eq $Snapshot -or -not (Test-Path -LiteralPath $LiteralPath -PathType Container)) {
+        throw 'offline_unsigned_beta:fixture_descriptor_restore_target_missing'
+    }
+    $acl = Get-Acl -LiteralPath $LiteralPath -ErrorAction Stop
+    $acl.SetSecurityDescriptorSddlForm([string]$Snapshot.Sddl, [Security.AccessControl.AccessControlSections]$Snapshot.Sections)
+    Set-Acl -LiteralPath $LiteralPath -AclObject $acl -ErrorAction Stop
+    $actual = Get-TestDescriptorSnapshot -LiteralPath $LiteralPath
+    if ($actual.Sddl -cne $Snapshot.Sddl -or $actual.OwnerSid -cne $Snapshot.OwnerSid -or
+        $actual.GroupSid -cne $Snapshot.GroupSid -or $actual.Protected -ne $Snapshot.Protected) {
+        throw 'offline_unsigned_beta:fixture_descriptor_restore_mismatch'
+    }
+}
+function New-TestJunction([string]$LiteralPath, [string]$TargetPath, [Collections.Generic.List[string]]$CreatedJunctions) {
+    if (Test-Path -LiteralPath $LiteralPath) { throw 'offline_unsigned_beta:junction_path_not_new' }
+    $target = [IO.Path]::GetFullPath($TargetPath)
+    if (-not (Test-Path -LiteralPath $target -PathType Container)) { throw 'offline_unsigned_beta:junction_target_missing' }
+    $null = New-Item -ItemType Junction -Path $LiteralPath -Target $target -ErrorAction Stop
+    $attributes = [IO.File]::GetAttributes($LiteralPath)
+    if (($attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0) { throw 'offline_unsigned_beta:junction_not_reparse_point' }
+    $CreatedJunctions.Add([IO.Path]::GetFullPath($LiteralPath))
+}
+function Remove-TestJunction([string]$LiteralPath) {
+    if (-not (Test-Path -LiteralPath $LiteralPath)) { return }
+    $attributes = [IO.File]::GetAttributes($LiteralPath)
+    if (($attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0 -or ($attributes -band [IO.FileAttributes]::Directory) -eq 0) {
+        throw 'offline_unsigned_beta:junction_cleanup_target_not_link'
+    }
+    [IO.Directory]::Delete([IO.Path]::GetFullPath($LiteralPath), $false)
+    if (Test-Path -LiteralPath $LiteralPath) { throw 'offline_unsigned_beta:junction_cleanup_failed' }
+}
 try {
     foreach ($path in @($modulePath, $builderPath, $validatorPath)) {
         $tokens = $null; $errors = $null
@@ -158,10 +202,16 @@ try {
 
     $snapshot = $null
     $testSnapshotLeases = [Collections.Generic.List[object]]::new()
+    $testJunctions = [Collections.Generic.List[string]]::new()
     $fixture = Join-Path ([IO.Path]::GetTempPath()) ('hostagent-offline-guard-' + [guid]::NewGuid().ToString('N'))
     $null = New-Item -ItemType Directory -Path $fixture
-    Set-TestRestrictedDirectoryAcl -LiteralPath $fixture
+    $fixtureOriginalDescriptor = Get-TestDescriptorSnapshot -LiteralPath $fixture
     try {
+        Set-TestRestrictedDirectoryAcl -LiteralPath $fixture
+        $currentSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        Assert-OfflineRestrictedDirectory -LiteralPath $fixture -CurrentSid $currentSid -RequireProtectedDacl
+        $restrictedFixtureDescriptor = Get-TestDescriptorSnapshot -LiteralPath $fixture
+        Assert-Offline ($restrictedFixtureDescriptor.OwnerSid -ceq $currentSid -and $restrictedFixtureDescriptor.Protected) 'temporary fixture applies and verifies its test-only restricted DACL'
         $source = Join-Path $fixture 'source'; $rootPath = Join-Path $fixture 'output'
         $null = New-Item -ItemType Directory -Path $source
         $null = New-Item -ItemType Directory -Path $rootPath
@@ -329,7 +379,41 @@ try {
         )) {
             Assert-Throws { [HostAgent.OfflineBuild.OfflineNuGetFeedSnapshot]::AssertNoReparsePoint($fixtureCase.Attributes, $fixtureCase.Scope) } 'beta_offline_reparse_point'
         }
-        Pass-Offline 'reparse attribute gate rejects root, ancestor, nested-directory and file entries'
+        Pass-Offline 'synthetic reparse attribute gate rejects root, ancestor, nested-directory and file entries'
+
+        $junctionTarget = Join-Path $fixture 'junction-target'
+        $null = New-Item -ItemType Directory -Path $junctionTarget
+        $targetSentinel = Join-Path $junctionTarget 'untouched.txt'
+        [IO.File]::WriteAllText($targetSentinel, 'junction-target-sentinel', [Text.UTF8Encoding]::new($false))
+        $targetSentinelHash = (Get-FileHash -LiteralPath $targetSentinel -Algorithm SHA256).Hash
+
+        $rootJunction = Join-Path $fixture 'feed-root-junction'
+        New-TestJunction -LiteralPath $rootJunction -TargetPath $junctionTarget -CreatedJunctions $testJunctions
+        Assert-Throws { Copy-OfflineNuGetSourceSnapshot -SourcePath $rootJunction -SnapshotPath (Join-Path $snapshotParent 'root-junction') -Allowlist $allowlist -CurrentSid $currentSid } 'beta_offline_reparse_point'
+        Assert-Offline ((Get-FileHash -LiteralPath $targetSentinel -Algorithm SHA256).Hash -ceq $targetSentinelHash) 'root junction rejection leaves isolated target unchanged'
+
+        $ancestorTarget = Join-Path $fixture 'ancestor-target'
+        $null = New-Item -ItemType Directory -Path $ancestorTarget
+        $ancestorTargetFeed = Join-Path $ancestorTarget 'feed'
+        $null = New-Item -ItemType Directory -Path $ancestorTargetFeed
+        $ancestorTargetSentinel = Join-Path $ancestorTargetFeed 'untouched.txt'
+        [IO.File]::WriteAllText($ancestorTargetSentinel, 'ancestor-junction-sentinel', [Text.UTF8Encoding]::new($false))
+        $ancestorTargetHash = (Get-FileHash -LiteralPath $ancestorTargetSentinel -Algorithm SHA256).Hash
+        $ancestorJunction = Join-Path $fixture 'feed-ancestor-junction'
+        New-TestJunction -LiteralPath $ancestorJunction -TargetPath $ancestorTarget -CreatedJunctions $testJunctions
+        $ancestorFeed = Join-Path $ancestorJunction 'feed'
+        Assert-Throws { Copy-OfflineNuGetSourceSnapshot -SourcePath $ancestorFeed -SnapshotPath (Join-Path $snapshotParent 'ancestor-junction') -Allowlist $allowlist -CurrentSid $currentSid } 'beta_offline_reparse_point'
+        Assert-Offline ((Get-FileHash -LiteralPath $ancestorTargetSentinel -Algorithm SHA256).Hash -ceq $ancestorTargetHash) 'ancestor junction rejection leaves isolated target unchanged'
+
+        $nestedJunctionFeed = Join-Path $fixture 'feed-with-junction'
+        $null = New-Item -ItemType Directory -Path $nestedJunctionFeed
+        New-TestNupkg -LiteralPath (Join-Path $nestedJunctionFeed 'sample.package.1.0.0.nupkg') -Id 'sample.package' -Version '1.0.0' -Payload 'pinned-content'
+        $nestedJunction = Join-Path $nestedJunctionFeed 'external'
+        New-TestJunction -LiteralPath $nestedJunction -TargetPath $junctionTarget -CreatedJunctions $testJunctions
+        $targetHashBeforeNestedCopy = (Get-FileHash -LiteralPath $targetSentinel -Algorithm SHA256).Hash
+        Assert-Throws { Copy-OfflineNuGetSourceSnapshot -SourcePath $nestedJunctionFeed -SnapshotPath (Join-Path $snapshotParent 'nested-junction') -Allowlist $allowlist -CurrentSid $currentSid } 'beta_offline_reparse_point'
+        Assert-Offline ((Get-FileHash -LiteralPath $targetSentinel -Algorithm SHA256).Hash -ceq $targetHashBeforeNestedCopy) 'nested junction rejection leaves isolated target unchanged'
+        Pass-Offline 'real root, ancestor and nested directory junctions are rejected without target changes'
         $assetHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes('pinned-content')))
         $currentPackagePin = Get-TestPackagePin -LiteralPath $samplePackage -Id 'sample.package' -Version '1.0.0'
         $wixLikePin = [ordered]@{ Id = 'sample.package'; Version = '1.0.0'; Sha256 = $currentPackagePin.sha256; Assets = @(@{ Path = 'lib/net8.0/payload.txt'; Sha256 = $assetHash }) }
@@ -365,11 +449,36 @@ try {
             Assert-Offline ($pin.Version -ceq '5.0.2' -and $pin.Sha256 -match '^[A-F0-9]{64}$' -and $pin.Assets.Count -gt 0) ('complete_wix_asset_pin_' + $pin.Id)
         }
     } finally {
+        $cleanupFailures = [Collections.Generic.List[string]]::new()
         foreach ($testLease in $testSnapshotLeases) {
-            if ($testLease.LockAttempted -and -not $testLease.SecurityRestored) { Restore-TestSnapshotFixture $testLease }
-            $testLease.Dispose()
+            try {
+                if ($testLease.LockAttempted -and -not $testLease.SecurityRestored) { Restore-TestSnapshotFixture $testLease }
+                if ($testLease.LockAttempted -and -not $testLease.SecurityRestored) { throw 'snapshot_security_not_restored' }
+                $testLease.Dispose()
+            } catch { $cleanupFailures.Add(('snapshot:' + $_.Exception.Message)) }
         }
-        Remove-Item -LiteralPath $fixture -Recurse -Force
+        foreach ($junctionPath in @($testJunctions | Sort-Object Length -Descending)) {
+            try { Remove-TestJunction -LiteralPath $junctionPath }
+            catch { $cleanupFailures.Add(('junction:' + $_.Exception.Message)) }
+        }
+        try { Restore-TestDescriptorSnapshot -LiteralPath $fixture -Snapshot $fixtureOriginalDescriptor }
+        catch { $cleanupFailures.Add(('fixture-acl:' + $_.Exception.Message)) }
+        if ($cleanupFailures.Count -eq 0) {
+            try {
+                $pending = [Collections.Generic.Stack[string]]::new()
+                $pending.Push($fixture)
+                while ($pending.Count -gt 0) {
+                    foreach ($child in Get-ChildItem -LiteralPath $pending.Pop() -Force -ErrorAction Stop) {
+                        if ($child.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'fixture_contains_unremoved_reparse_point' }
+                        if ($child.PSIsContainer) { $pending.Push($child.FullName) }
+                    }
+                }
+                Remove-Item -LiteralPath $fixture -Recurse -Force -ErrorAction Stop
+            } catch { $cleanupFailures.Add(('fixture-cleanup:' + $_.Exception.Message)) }
+        }
+        if ($cleanupFailures.Count -gt 0) {
+            throw ('offline_unsigned_beta:fixture_retained_after_cleanup_failure:' + $fixture + ':' + [string]::Join(';', $cleanupFailures))
+        }
     }
     Pass-Offline 'package output must be a new direct child of an existing local directory'
 
