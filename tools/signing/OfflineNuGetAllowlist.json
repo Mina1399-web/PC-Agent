@@ -1,588 +1,716 @@
 {
-  "format": 1,
+  "format": 2,
   "feed": "https://api.nuget.org/v3/index.json",
+  "hashProvider": {
+    "implementation": "NuGet.Packaging.PackageArchiveReader.GetContentHash",
+    "sdkVersion": "10.0.401",
+    "assemblies": [
+      {
+        "file": "NuGet.Common.dll",
+        "assemblyVersion": "7.9.0.0",
+        "sha256": "537A15963CF134FC30E1314007CB276778309BEB7672D4735D32FA8B022536B5"
+      },
+      {
+        "file": "NuGet.Configuration.dll",
+        "assemblyVersion": "7.9.0.0",
+        "sha256": "B4696A39A890BBEFEECB01099EEDF990D3E108E7AD7D2D57D8CDF4C296DD06F6"
+      },
+      {
+        "file": "NuGet.Frameworks.dll",
+        "assemblyVersion": "7.9.0.0",
+        "sha256": "CB7AA8739F1E2FB4DB7F021F89DC1951E8476E521A9679CBC2CF575524A2BF23"
+      },
+      {
+        "file": "NuGet.Versioning.dll",
+        "assemblyVersion": "7.9.0.0",
+        "sha256": "ADDA58969D521BA89CBD47C3C1DE03198403B23D7FFDE9C98EDF41BE197001BA"
+      },
+      {
+        "file": "NuGet.Packaging.dll",
+        "assemblyVersion": "7.9.0.0",
+        "sha256": "634860396D6941BEB5B007FF0E467E3817B4582DD8E7A15AB089FA6AEC66375C"
+      }
+    ]
+  },
   "packages": [
     {
       "id": "microsoft.codecoverage",
       "version": "17.14.1",
-      "sha256": "7FC432B46F06BD1A0FE3BACED8A1269C32F1229C9EB1AAB6E931630DD5B8D06B",
-      "contentHash": "J/ZZlEKHfgDMZSUtDbsaccoLC1rrETvotQMMf4n6TbfLxytdYTP3dbKxaE5x2D+bXuwoESZeSgyd24Ao3prhZg=="
+      "archiveSha256": "7FC432B46F06BD1A0FE3BACED8A1269C32F1229C9EB1AAB6E931630DD5B8D06B",
+      "archiveSha512": "J/ZZlEKHfgDMZSUtDbsaccoLC1rrETvotQMMf4n6TbfLxytdYTP3dbKxaE5x2D+bXuwoESZeSgyd24Ao3prhZg==",
+      "nugetContentHash": "pmTrhfFIoplzFVbhVwUquT+77CbGH+h4/3mBpdmIlYtBi9nAB+kKI6dN3A/nV4DFi3wLLx/BlHIPK+MkbQ6Tpg=="
     },
     {
       "id": "microsoft.codecoverage",
       "version": "17.14.2",
-      "sha256": "41E1F39CBCE737286DE9C88673F8A7ED06297D570EAB0CA63FE1C373C29DE3DC",
-      "contentHash": "uy4J6LGP1vqD6+F8AagVf1cOGQvoY1D8wLjYub3sjnEFAS/al8xxJEVsmvqZ3DapgX9j3pNNl3E4Uzh41seVwA=="
+      "archiveSha256": "41E1F39CBCE737286DE9C88673F8A7ED06297D570EAB0CA63FE1C373C29DE3DC",
+      "archiveSha512": "uy4J6LGP1vqD6+F8AagVf1cOGQvoY1D8wLjYub3sjnEFAS/al8xxJEVsmvqZ3DapgX9j3pNNl3E4Uzh41seVwA==",
+      "nugetContentHash": "ClUZus3UFavgM3ut4t0cfH7WHgrhc9RP1VCduJpmEGdt8Qn8NsF1IxP3GaUb2rnPck1HIO+IYSmIMZxeftCfhA=="
     },
     {
       "id": "microsoft.data.sqlite",
       "version": "10.0.12",
-      "sha256": "246679D8C6C83FFCF4C8A480066E3F4FC4E051C96B71BEDFD932FE7A5AF1F7D4",
-      "contentHash": "yZ7JQJqVWSICoSZmKJSx0mCm6vgZ2lnIzmPomiEDDfpCKDq93sGY8/d/+7BBPXgeSOdddfqC7GThK6TcV8RSxg=="
+      "archiveSha256": "246679D8C6C83FFCF4C8A480066E3F4FC4E051C96B71BEDFD932FE7A5AF1F7D4",
+      "archiveSha512": "yZ7JQJqVWSICoSZmKJSx0mCm6vgZ2lnIzmPomiEDDfpCKDq93sGY8/d/+7BBPXgeSOdddfqC7GThK6TcV8RSxg==",
+      "nugetContentHash": "xUq9xUc653ue7ac2rMfCaf8UQN+U3zS8poWYlugycpvJllplMM0Mk7v/+MM0CTlu9zGvbGML4BPH8YWhrUOfGw=="
     },
     {
       "id": "microsoft.data.sqlite",
       "version": "10.0.16",
-      "sha256": "CB7B3E2F93F4835D03E3DBC49D43072115A831FA743A69B4EF09CCE83BA51A89",
-      "contentHash": "5B9bEGxvw62yexQBj+6dgJn8+RGl6Qpv5VpkKECL9xOSBR5JHaGkvyM9MeqAhiG3Zm6AUIsU825xcdYtwFNmFA=="
+      "archiveSha256": "CB7B3E2F93F4835D03E3DBC49D43072115A831FA743A69B4EF09CCE83BA51A89",
+      "archiveSha512": "5B9bEGxvw62yexQBj+6dgJn8+RGl6Qpv5VpkKECL9xOSBR5JHaGkvyM9MeqAhiG3Zm6AUIsU825xcdYtwFNmFA==",
+      "nugetContentHash": "98azstUy8QV2x7su+vY6fTRiEDBny1kBd+v+TzXbI0gIt7PfTHoSFh/jrPKKsWCqWSNNm91d0LxK5A5gUcLWmQ=="
     },
     {
       "id": "microsoft.data.sqlite.core",
       "version": "10.0.12",
-      "sha256": "5E8ED353006DADF55D5C7F56D237321C20BB10C786262E6B25526756E1036332",
-      "contentHash": "U6a1XGw24t9M39INjA7yjncLkGl/UrJBKIFKDaqdjB3JIUYH6HjUDNokXrfVX2XVS0WUDPGjmU/aOhW3E62m9Q=="
+      "archiveSha256": "5E8ED353006DADF55D5C7F56D237321C20BB10C786262E6B25526756E1036332",
+      "archiveSha512": "U6a1XGw24t9M39INjA7yjncLkGl/UrJBKIFKDaqdjB3JIUYH6HjUDNokXrfVX2XVS0WUDPGjmU/aOhW3E62m9Q==",
+      "nugetContentHash": "2aL9eL5HQr0V4b8V909SD+jQAx6qnTTl7sT/v3D8dIvmr2UGdpZIQxqm1pj2Js3e4EYTvpw0oMH7DjapJJuPPw=="
     },
     {
       "id": "microsoft.data.sqlite.core",
       "version": "10.0.16",
-      "sha256": "D410ADE3638A44449CD90EE01DD1DB5C07F1CF1B0545AD8011682F7FE16E1D26",
-      "contentHash": "w0qH5+JgxjOA8zi3NzJLT5FQZ0LG9+SNeX/yS9lori8gNHy8BrmlKrsrn5sJHGtOnsgTwNksAw1f2knu4uMnxg=="
+      "archiveSha256": "D410ADE3638A44449CD90EE01DD1DB5C07F1CF1B0545AD8011682F7FE16E1D26",
+      "archiveSha512": "w0qH5+JgxjOA8zi3NzJLT5FQZ0LG9+SNeX/yS9lori8gNHy8BrmlKrsrn5sJHGtOnsgTwNksAw1f2knu4uMnxg==",
+      "nugetContentHash": "urQtOA8DwfmcgTXWWyXznvk1UkVkYDz8it3AT/6G6EZ5CREjBnPUFnX0OTB43qVeLRYau5ns1CZy5xsi9VA5zw=="
     },
     {
       "id": "microsoft.extensions.configuration",
       "version": "10.0.12",
-      "sha256": "D06DE9D376EE3D28B0FEC645B396993A3EB7B04FBC1EF7091654A08D9E1E72CB",
-      "contentHash": "2IfERnC6VSvQ4XyMfXMZMO334BCHD7ifkNN1KkyA7fdIXRjMQmPenR25EuRNj4dZ8h0wwtEtlFpr+ppKkiOUWw=="
+      "archiveSha256": "D06DE9D376EE3D28B0FEC645B396993A3EB7B04FBC1EF7091654A08D9E1E72CB",
+      "archiveSha512": "2IfERnC6VSvQ4XyMfXMZMO334BCHD7ifkNN1KkyA7fdIXRjMQmPenR25EuRNj4dZ8h0wwtEtlFpr+ppKkiOUWw==",
+      "nugetContentHash": "e3IPP32CRNL031VZJAUTlCTG0YN7WFh4mN3fsSHTDQCJB+3+f0jGycv4fXk3rrftaY3B85XrQaj7sRthrOsavg=="
     },
     {
       "id": "microsoft.extensions.configuration",
       "version": "10.0.16",
-      "sha256": "353FA15CECC5E0156FC017335194A747DF4D30F2123B270BA8209B2F5F06BE41",
-      "contentHash": "CtRfFY8nmMiiAZP+qI0hkruVPeZs7dWzFa4adVwqkvFk+W5EZcB0co2sbWMZKRYchN1LGZD+Naniu5sKCZLUkw=="
+      "archiveSha256": "353FA15CECC5E0156FC017335194A747DF4D30F2123B270BA8209B2F5F06BE41",
+      "archiveSha512": "CtRfFY8nmMiiAZP+qI0hkruVPeZs7dWzFa4adVwqkvFk+W5EZcB0co2sbWMZKRYchN1LGZD+Naniu5sKCZLUkw==",
+      "nugetContentHash": "JzWFv0nL69Mh1qlW5CxUjxpRvCmLzAorXPfcbcBvtx5QThicCZFWjNAqrGYad5h6C906lfL/7zc/WWtT7Na3LQ=="
     },
     {
       "id": "microsoft.extensions.configuration.abstractions",
       "version": "10.0.12",
-      "sha256": "F7397DF285CB2A34C88A6929710C0B8ED84913382E2AE708F734060BC091CE51",
-      "contentHash": "TZ4PJHUuUpM8ck2v6La2r23Hbvs5BAuWZKKn7/S10SBpHAAYXiRrfoBuOF3MCUH4ds7Tys7uScFCwK30a8crZg=="
+      "archiveSha256": "F7397DF285CB2A34C88A6929710C0B8ED84913382E2AE708F734060BC091CE51",
+      "archiveSha512": "TZ4PJHUuUpM8ck2v6La2r23Hbvs5BAuWZKKn7/S10SBpHAAYXiRrfoBuOF3MCUH4ds7Tys7uScFCwK30a8crZg==",
+      "nugetContentHash": "8xaGcvS/qZ1otoxPQCEJkNva389CVL/plNcvIETZhQTETYdRkYDPEYhUMoAGONo4FU45ufdfE0j29AfWVVj0wA=="
     },
     {
       "id": "microsoft.extensions.configuration.abstractions",
       "version": "10.0.16",
-      "sha256": "5FFE86C373EDA2BB35C8F73397359058F638200F6F874DC082D35DCACAA98B5D",
-      "contentHash": "hZk+7x96oFoavrc3hwJNIy8AznZC1PmZYplXqXm+E2asOMDxvgJ0EafF1ZV91YQ4HYQpBRkWLYjaO+ola3CYZg=="
+      "archiveSha256": "5FFE86C373EDA2BB35C8F73397359058F638200F6F874DC082D35DCACAA98B5D",
+      "archiveSha512": "hZk+7x96oFoavrc3hwJNIy8AznZC1PmZYplXqXm+E2asOMDxvgJ0EafF1ZV91YQ4HYQpBRkWLYjaO+ola3CYZg==",
+      "nugetContentHash": "v/yNkEOxCtEZZ4BwirjeqhdAW5pM9XuwApYMtrxkfe02ebgAdA6puBA2LBPik9iWC8fE5HPfmnlBgmgJZSMO0A=="
     },
     {
       "id": "microsoft.extensions.configuration.binder",
       "version": "10.0.12",
-      "sha256": "FE267B1321B7E183183ED3042071BCAF5E3AD244A83E1D27FB055071367EBA48",
-      "contentHash": "hX7WQh+3+FYIhWq9Edz5hXgbpn+aQRRGXJpUQ4h9E6tZTdPkQ6dtDOyCssCXZlv/oq9PieQKFKdgUhsNEP8jpQ=="
+      "archiveSha256": "FE267B1321B7E183183ED3042071BCAF5E3AD244A83E1D27FB055071367EBA48",
+      "archiveSha512": "hX7WQh+3+FYIhWq9Edz5hXgbpn+aQRRGXJpUQ4h9E6tZTdPkQ6dtDOyCssCXZlv/oq9PieQKFKdgUhsNEP8jpQ==",
+      "nugetContentHash": "dAgIf1TOr8KLs+aBRIbXUZBjHoSH4rDG8+XkX/Q6AZwkQdMA0+yPDKTHsieeXdZDfpOpZVHzOnuAb5Z2nX3KsA=="
     },
     {
       "id": "microsoft.extensions.configuration.binder",
       "version": "10.0.16",
-      "sha256": "B430B89CA1C845E225B5090A8A51A91DC97FF48F50A5B6965C247FE9E6EC063F",
-      "contentHash": "jailUyL6LWl9FHTt21LhJD7dV9jNdnDJJ/G1ZPAUud8lZ7UiduCaT6zFRy7QcVTa44o5B94LXElpXGaCLLWFmg=="
+      "archiveSha256": "B430B89CA1C845E225B5090A8A51A91DC97FF48F50A5B6965C247FE9E6EC063F",
+      "archiveSha512": "jailUyL6LWl9FHTt21LhJD7dV9jNdnDJJ/G1ZPAUud8lZ7UiduCaT6zFRy7QcVTa44o5B94LXElpXGaCLLWFmg==",
+      "nugetContentHash": "SjduvMkbc8tOVOLxsHwpouUhz4DFQQwyEgdW3u0oVz5bL2vBocUxY4flOzemFV/KTx+Hk+daPjmlbwa5OnQHjg=="
     },
     {
       "id": "microsoft.extensions.configuration.commandline",
       "version": "10.0.12",
-      "sha256": "638A357B5C95FC75665DE36641FDB6D5BE81352D1205B50FB8307C23A7ED09AA",
-      "contentHash": "cyjFso1iEkHCKVOy+PCS3bvEYN2zF89+LyZ91yBlGJEBXCmCu2xP3rZrgsCf0ZgtO24jOJDWMRNxmcIuaHokQA=="
+      "archiveSha256": "638A357B5C95FC75665DE36641FDB6D5BE81352D1205B50FB8307C23A7ED09AA",
+      "archiveSha512": "cyjFso1iEkHCKVOy+PCS3bvEYN2zF89+LyZ91yBlGJEBXCmCu2xP3rZrgsCf0ZgtO24jOJDWMRNxmcIuaHokQA==",
+      "nugetContentHash": "hWWJzJpmg161rYJ2H6vxqCuFfh6zL2Tp9emOrfu1M4gsmW5BOlW8GldthyFwm2L+beW+0axmkMKRw3HyO1qceQ=="
     },
     {
       "id": "microsoft.extensions.configuration.commandline",
       "version": "10.0.16",
-      "sha256": "6C65B67F61F76FEB3B4154DF2DF51D9ADF84C50548508F17DD867643EDFE5455",
-      "contentHash": "jCWvxe9gMloCRU6IziVW1ep4BHQEwgrosVDahJVmoGizz+y02txnEKy3fxNVLHUrY5zsCPjxUsR4mFC31BZkRQ=="
+      "archiveSha256": "6C65B67F61F76FEB3B4154DF2DF51D9ADF84C50548508F17DD867643EDFE5455",
+      "archiveSha512": "jCWvxe9gMloCRU6IziVW1ep4BHQEwgrosVDahJVmoGizz+y02txnEKy3fxNVLHUrY5zsCPjxUsR4mFC31BZkRQ==",
+      "nugetContentHash": "IlVA0qXOjwSMnoNNPCJtxdjLIKWmRMD2OLILfCl5q37p3nDi/H3Ec5NvvwkUCQDilHgXtCseiUtwwEA9/GsnlQ=="
     },
     {
       "id": "microsoft.extensions.configuration.environmentvariables",
       "version": "10.0.12",
-      "sha256": "B789356D63F3D533430487B310222BF5EB89869C28E7A7BBA1C9EDAAF1209D66",
-      "contentHash": "IoLmJ7bwLXRRULKqDfpCvwGK6AAE4OL7u9LsyjMg9QIyESrortT1fF6Vjvsq4AuejY0y/hEJXFkHG5uvFa8HmA=="
+      "archiveSha256": "B789356D63F3D533430487B310222BF5EB89869C28E7A7BBA1C9EDAAF1209D66",
+      "archiveSha512": "IoLmJ7bwLXRRULKqDfpCvwGK6AAE4OL7u9LsyjMg9QIyESrortT1fF6Vjvsq4AuejY0y/hEJXFkHG5uvFa8HmA==",
+      "nugetContentHash": "OIFhLxKAdvSrZuecX177ZkN4AcAB6OLlbS8y0MQYL68512aMOZI8cJLb8OeuYe2X+gu5uMqbbCxhzAmSp+Q2ow=="
     },
     {
       "id": "microsoft.extensions.configuration.environmentvariables",
       "version": "10.0.16",
-      "sha256": "08EE507706781FED32BB75086CC3ADA78BF863035AC496FCB4D697A59BCBCE65",
-      "contentHash": "MeL2acZkkBt0QKgtKXug1Gn5SLCitdkxmBNHmWpv0Oswwn3gaaffQtiinWZ08rRi5506Ztn6KqZ0frhEuQKBmQ=="
+      "archiveSha256": "08EE507706781FED32BB75086CC3ADA78BF863035AC496FCB4D697A59BCBCE65",
+      "archiveSha512": "MeL2acZkkBt0QKgtKXug1Gn5SLCitdkxmBNHmWpv0Oswwn3gaaffQtiinWZ08rRi5506Ztn6KqZ0frhEuQKBmQ==",
+      "nugetContentHash": "toBTvTRthvjNt9MwmI4tpRRB7P7hCa0I9xVgjkub3/fMDYQPib4xENMsNudnfYGrdyHhZ+5BhHQt2ypiYo7PEQ=="
     },
     {
       "id": "microsoft.extensions.configuration.fileextensions",
       "version": "10.0.12",
-      "sha256": "010898CF57299C9E3B1950DB0CA798B553BB753273C846D008D3E0C9F25F3F12",
-      "contentHash": "/OmvSHnmgLEjq/QJbPp9NuqQgR9jfZTnzbWTHPPf6FrSUve9N5pBBUE80yOb7yin8dQnELoaYsL48BdLVMZ6IQ=="
+      "archiveSha256": "010898CF57299C9E3B1950DB0CA798B553BB753273C846D008D3E0C9F25F3F12",
+      "archiveSha512": "/OmvSHnmgLEjq/QJbPp9NuqQgR9jfZTnzbWTHPPf6FrSUve9N5pBBUE80yOb7yin8dQnELoaYsL48BdLVMZ6IQ==",
+      "nugetContentHash": "PNPS7yYH9U2M0dExn0tMkQFVtE53xTlCs/dgTfsWTTFyCF6qwGT3VrTgm2nnnkSRlSmvM9/J+n9xCpyzd9xTpQ=="
     },
     {
       "id": "microsoft.extensions.configuration.fileextensions",
       "version": "10.0.16",
-      "sha256": "32828CC14B31BDB576A8A10AECA5E1F3121B3C53798317C76C9E75E398139229",
-      "contentHash": "Y3hBXIFtV2aA4Euzpda3O7797+IEm8s0Bp0msH1vryoysHf4CvfRDlIWHwVKTDitmiuQOZjtXR9S6LN1ZxdwPg=="
+      "archiveSha256": "32828CC14B31BDB576A8A10AECA5E1F3121B3C53798317C76C9E75E398139229",
+      "archiveSha512": "Y3hBXIFtV2aA4Euzpda3O7797+IEm8s0Bp0msH1vryoysHf4CvfRDlIWHwVKTDitmiuQOZjtXR9S6LN1ZxdwPg==",
+      "nugetContentHash": "Xed9GbXaMasqAdnQ8Qg1UZ1llIMEM73qhdU55LT9NQL7VoSqWn9GNombw8slj+aTQMpiZ6XVhvV2b3BEQk0ckA=="
     },
     {
       "id": "microsoft.extensions.configuration.json",
       "version": "10.0.12",
-      "sha256": "4516D4C2CB973BAF931E0414BF9D87497D4775BD950EAFBD50B730A3C1233F9F",
-      "contentHash": "RX0wnwLwpFSNnNGEwzHbdm2PBOWZfnPmU+CR0nGB/5YJUuyGYdFLa8Bi6doS8+RY8z35VGFxNT1lV7dpgS9hpA=="
+      "archiveSha256": "4516D4C2CB973BAF931E0414BF9D87497D4775BD950EAFBD50B730A3C1233F9F",
+      "archiveSha512": "RX0wnwLwpFSNnNGEwzHbdm2PBOWZfnPmU+CR0nGB/5YJUuyGYdFLa8Bi6doS8+RY8z35VGFxNT1lV7dpgS9hpA==",
+      "nugetContentHash": "H4u2ZeIhjmRQvbHj7S7U4MK1kXb0khx3UtOWcir32VHczdFyIVF0lvHew/VVHmCF7Uk0QseAUaO7HyFKOCSiKA=="
     },
     {
       "id": "microsoft.extensions.configuration.json",
       "version": "10.0.16",
-      "sha256": "E29D2FA8CFF310F3FB19A780D73C63053D92B468FF9D71FABF7876FC6A6D593B",
-      "contentHash": "zvolQcH2rxYCtEDyB9V6aGmQJUV42AG3ePngNmE4w5slQP0jjmMDqegLbrVPSFtYaLZyNHiLjzQ8JuvIcqV3hQ=="
+      "archiveSha256": "E29D2FA8CFF310F3FB19A780D73C63053D92B468FF9D71FABF7876FC6A6D593B",
+      "archiveSha512": "zvolQcH2rxYCtEDyB9V6aGmQJUV42AG3ePngNmE4w5slQP0jjmMDqegLbrVPSFtYaLZyNHiLjzQ8JuvIcqV3hQ==",
+      "nugetContentHash": "vRa6axKC3lB1RP1C92zNPYC+Ehr2OVbLq2lmGhY+jfN9KZqh0N1RNgVZ0reqFkzdUjtRuuXTLLwo5DfGB3PFOA=="
     },
     {
       "id": "microsoft.extensions.configuration.usersecrets",
       "version": "10.0.12",
-      "sha256": "F190687EDAAB77CCA7D82FD08655862DDB8CB0BB17A946066F31EEAC03B39FF8",
-      "contentHash": "438Ac6ehFVTBTHOgMyevY4Uo1L7asYMevxIgulPSWdYl7Tp20WkUogrvMrCU6EQfJDxpOFcUBG4O1fW0uDlEUQ=="
+      "archiveSha256": "F190687EDAAB77CCA7D82FD08655862DDB8CB0BB17A946066F31EEAC03B39FF8",
+      "archiveSha512": "438Ac6ehFVTBTHOgMyevY4Uo1L7asYMevxIgulPSWdYl7Tp20WkUogrvMrCU6EQfJDxpOFcUBG4O1fW0uDlEUQ==",
+      "nugetContentHash": "2OtyTIt0/tkChr3inq9Y0c34xogxXW//68gvPzIWgKwyVR4x82RSGVSZfV+ZgG13zrKBzqjaI23wpUCfKpY2yQ=="
     },
     {
       "id": "microsoft.extensions.configuration.usersecrets",
       "version": "10.0.16",
-      "sha256": "35C9BBA6357A7EABAD959F67C6755B16F3E4B35662B52E1EDBA4CA4EFF8FC8F0",
-      "contentHash": "GvM68Zec3MoTyuNwcbAfw2JytGT/RUSsL5uiGnBRQHAcUdVrqO06i8gMpDp4HmTrQh6QRxYvsOrNwek9CdVn2A=="
+      "archiveSha256": "35C9BBA6357A7EABAD959F67C6755B16F3E4B35662B52E1EDBA4CA4EFF8FC8F0",
+      "archiveSha512": "GvM68Zec3MoTyuNwcbAfw2JytGT/RUSsL5uiGnBRQHAcUdVrqO06i8gMpDp4HmTrQh6QRxYvsOrNwek9CdVn2A==",
+      "nugetContentHash": "0VzrL0M1Tq+7Ashhv3Pw2p1oPzezZ2g9ZZx16nzufnrQQGe1+HFtWaeWeKNb/hyptwqz/LhjJvG4wrB/3kf64w=="
     },
     {
       "id": "microsoft.extensions.dependencyinjection",
       "version": "10.0.12",
-      "sha256": "B979C630191F6C48B548CAD866D8224A0ED0E6E7BE0ABA87F454B57597B63779",
-      "contentHash": "4bTS7TpB4aMRxegFpYgsp9HDI0TvFC6bt2n9SsyJ9xLy6ZEspW2ji7bQ7dKguG2w5LbsJtFiWz+wiPZgpmQ/KQ=="
+      "archiveSha256": "B979C630191F6C48B548CAD866D8224A0ED0E6E7BE0ABA87F454B57597B63779",
+      "archiveSha512": "4bTS7TpB4aMRxegFpYgsp9HDI0TvFC6bt2n9SsyJ9xLy6ZEspW2ji7bQ7dKguG2w5LbsJtFiWz+wiPZgpmQ/KQ==",
+      "nugetContentHash": "lXyK2O5GoYvfxW8eCFcD16JFbcoSTM1sJkAM0UHS1jZyl9NYMW64Tqm6OQFT0IDBjZi+xHt95/Zg+nxZhGFhZg=="
     },
     {
       "id": "microsoft.extensions.dependencyinjection",
       "version": "10.0.16",
-      "sha256": "68BB743999B51A8133E3471DDD26B6F362147B07F523114A37EFF5E7B34898F7",
-      "contentHash": "eHE/ZD1/vMDC79eJRVy9OPfh12ljE0i8/BPbd2PiI4DlNxI+23cD5GoVzTB9h9vHZEhKzIdfasW5veuvtOb83w=="
+      "archiveSha256": "68BB743999B51A8133E3471DDD26B6F362147B07F523114A37EFF5E7B34898F7",
+      "archiveSha512": "eHE/ZD1/vMDC79eJRVy9OPfh12ljE0i8/BPbd2PiI4DlNxI+23cD5GoVzTB9h9vHZEhKzIdfasW5veuvtOb83w==",
+      "nugetContentHash": "lsWeN69Zagl5ohY+2dPJ+QgdAuDGwqPpYQmGgVKZ+o+FHrIB7YaUc9TpmnH+2HFJwtt0sZBTxPRRVr+z4HTbhQ=="
     },
     {
       "id": "microsoft.extensions.dependencyinjection.abstractions",
       "version": "10.0.12",
-      "sha256": "4664FAB0AC4B56B8935333F59EE9E7801C8AB96DE7C57CB3B6EB8192A5A61C55",
-      "contentHash": "kTf3x6w7DOuNj6kS0kL8oEGSSXJnqiPm3G+ddUfVB743EaO5Np8CX3r9pQp0ovBY7/J+KY0JLbwuhC02nFQO1g=="
+      "archiveSha256": "4664FAB0AC4B56B8935333F59EE9E7801C8AB96DE7C57CB3B6EB8192A5A61C55",
+      "archiveSha512": "kTf3x6w7DOuNj6kS0kL8oEGSSXJnqiPm3G+ddUfVB743EaO5Np8CX3r9pQp0ovBY7/J+KY0JLbwuhC02nFQO1g==",
+      "nugetContentHash": "9/qymSh7hVDMGTGwrLz8MRp5zRyXy9adGDOs4HwRdnLil3oZGYuWeZjbmHgCQ9BL1qBroVfgUK3U/nb61617Cw=="
     },
     {
       "id": "microsoft.extensions.dependencyinjection.abstractions",
       "version": "10.0.16",
-      "sha256": "21DAD509C3AADC685FBC2582C0025CD47B8E8AAC3E22298C427B6A88E8713B9A",
-      "contentHash": "MI/Dy0Hbif8ZuVgmyT0gpWqq2S4GpY6+sJZANPif7/DYJJEir9SrkMM8pSOEX8OGVssZXXOLGdEk/rwV7T3o3A=="
+      "archiveSha256": "21DAD509C3AADC685FBC2582C0025CD47B8E8AAC3E22298C427B6A88E8713B9A",
+      "archiveSha512": "MI/Dy0Hbif8ZuVgmyT0gpWqq2S4GpY6+sJZANPif7/DYJJEir9SrkMM8pSOEX8OGVssZXXOLGdEk/rwV7T3o3A==",
+      "nugetContentHash": "kKh8j78Ec09QGH5Vp82pHxlPIa6U1svZPpGDdKSLK9/3sj02Ot93CDLGZQe8rX8T0ga8dGmD4cOJM302qwMzxw=="
     },
     {
       "id": "microsoft.extensions.diagnostics",
       "version": "10.0.12",
-      "sha256": "6EDB9246A77906A0BB91BB63175C4F70CDF7B49328D3CEAAE6E6C4C7BACF89EA",
-      "contentHash": "J15IKoJ6sYUgft34XsWdImt8EQrD9tdyOzwZDBJpIDkAqR119mNhAbbwAm2b8Ul5W6j3V94OptYWMOqLO+8+2A=="
+      "archiveSha256": "6EDB9246A77906A0BB91BB63175C4F70CDF7B49328D3CEAAE6E6C4C7BACF89EA",
+      "archiveSha512": "J15IKoJ6sYUgft34XsWdImt8EQrD9tdyOzwZDBJpIDkAqR119mNhAbbwAm2b8Ul5W6j3V94OptYWMOqLO+8+2A==",
+      "nugetContentHash": "amx0O/R4dReqKlC3T740+CHpX8D8tAIV0f5kAPfFi4XK9jYo9BSepGt9/rWfvvCoSMaZ1+XvnqPp/Vv2fmTdAg=="
     },
     {
       "id": "microsoft.extensions.diagnostics",
       "version": "10.0.16",
-      "sha256": "699619BFBBC8929538AE2D2BA5F5C63DD476300DC3EA49FCAFA45F1871AB8A2F",
-      "contentHash": "/nd/XwsAqppv2GoTM/X3smubOog6o/tqYAAo8MM7AIwq+5DZxxEeK9V3s2ijZ8xnKqZNED+43Tfg28YpHszgvg=="
+      "archiveSha256": "699619BFBBC8929538AE2D2BA5F5C63DD476300DC3EA49FCAFA45F1871AB8A2F",
+      "archiveSha512": "/nd/XwsAqppv2GoTM/X3smubOog6o/tqYAAo8MM7AIwq+5DZxxEeK9V3s2ijZ8xnKqZNED+43Tfg28YpHszgvg==",
+      "nugetContentHash": "UQ/Okk8xCWC2vYfS5ODcY60A0RVgK79SoJuU58XCcqU77BrjfZdLOr6nwvs3VoSfaFG+TU6sWwfFNlv2TrS9pg=="
     },
     {
       "id": "microsoft.extensions.diagnostics.abstractions",
       "version": "10.0.12",
-      "sha256": "5ECE1E660E3F707CB2D8BDA190329406434B5FAAB45D5EE6EA8E51C93C744EC0",
-      "contentHash": "8i5OD/g0Xj8Q1TizgLzs6h/M7sF+CUT2JzgNuUnFBf5qHF0/jk84HCnk4mpG+t0QyFKdRB4aJ+/mLEpLhJ5sVg=="
+      "archiveSha256": "5ECE1E660E3F707CB2D8BDA190329406434B5FAAB45D5EE6EA8E51C93C744EC0",
+      "archiveSha512": "8i5OD/g0Xj8Q1TizgLzs6h/M7sF+CUT2JzgNuUnFBf5qHF0/jk84HCnk4mpG+t0QyFKdRB4aJ+/mLEpLhJ5sVg==",
+      "nugetContentHash": "fMp91qlRlMOuHfMyp7LuAnOS+MOeWTF1obJmyFcs4nZCXu6pr+QB1AbFJcl2qpBltBrqF/Y7+Rn9IuNcSuctig=="
     },
     {
       "id": "microsoft.extensions.diagnostics.abstractions",
       "version": "10.0.16",
-      "sha256": "EB65CA09D8F1CD6D7B5454517A07A599D6A85D640DD41E1633DE6447F9BCC142",
-      "contentHash": "NjuM41butgulfyux+ARrp8NCAHjsYXV2quz2PsdCe9J3Wf6yGNauwlW/cNJFhwrK8Au9ZKjszM1FJsqzet/Xzg=="
+      "archiveSha256": "EB65CA09D8F1CD6D7B5454517A07A599D6A85D640DD41E1633DE6447F9BCC142",
+      "archiveSha512": "NjuM41butgulfyux+ARrp8NCAHjsYXV2quz2PsdCe9J3Wf6yGNauwlW/cNJFhwrK8Au9ZKjszM1FJsqzet/Xzg==",
+      "nugetContentHash": "z2Xs4vOvYF2ptS0joJFza6VyOZDe8AuN+9q+e45UBvseXQmtOfr4Zjjofde2EkhqRpI2nRIGqDkr1F6cm+IEhQ=="
     },
     {
       "id": "microsoft.extensions.fileproviders.abstractions",
       "version": "10.0.12",
-      "sha256": "49DAD2381A98E644F68B711106F06C01DB62C7FC3B4B1E79799BA770D0D4D9E7",
-      "contentHash": "uvXk5vVWju5qjSCOQCiuXi0bDoy7kI9Ds1XRpIPl0PTpgWA+sAanC6j3fR2H6lw9KHHdwdgp4oCUvN417a4Saw=="
+      "archiveSha256": "49DAD2381A98E644F68B711106F06C01DB62C7FC3B4B1E79799BA770D0D4D9E7",
+      "archiveSha512": "uvXk5vVWju5qjSCOQCiuXi0bDoy7kI9Ds1XRpIPl0PTpgWA+sAanC6j3fR2H6lw9KHHdwdgp4oCUvN417a4Saw==",
+      "nugetContentHash": "iQseV6HixWzEYQH4i++84ToIroXnM5jC1TJF4EqBz3lWNG1HBTMYDLkRb6Wm3wk5V6WqSfl7NukO/LYsloGyfg=="
     },
     {
       "id": "microsoft.extensions.fileproviders.abstractions",
       "version": "10.0.16",
-      "sha256": "06F6A2CECF2632B4B84A25401E8EDA1AFD3DCBA00715B0E8B0F4360BA5ECAA71",
-      "contentHash": "xf2fKepj1ydEQKmWX5Htg5aumtXPl4sjrMfhI/TodecTa4o9SHCu1j3z9kcmsCvXwQ2cseBJkCNVi6k47SeQjw=="
+      "archiveSha256": "06F6A2CECF2632B4B84A25401E8EDA1AFD3DCBA00715B0E8B0F4360BA5ECAA71",
+      "archiveSha512": "xf2fKepj1ydEQKmWX5Htg5aumtXPl4sjrMfhI/TodecTa4o9SHCu1j3z9kcmsCvXwQ2cseBJkCNVi6k47SeQjw==",
+      "nugetContentHash": "WWHxijbd/fCZ6axCg3W7OdNwyxUF/iaY9zATcGFrORNhLsVHNcrJfmV6ka4zF5Pv+zS8uOsxzVP39WrkQYG1lg=="
     },
     {
       "id": "microsoft.extensions.fileproviders.physical",
       "version": "10.0.12",
-      "sha256": "4A6FFDF4541F6FF2612FB4F8EB201BF795B47336CC9DF488ED8CF3499E4E4694",
-      "contentHash": "zQ62/Qw4DLZT83tjHhQ6+pNMdd8V+Wc1RbpCy0uBpaswcf8p32medaSj/43DeSm0nAHfOTUjnA54Iupyu9atnw=="
+      "archiveSha256": "4A6FFDF4541F6FF2612FB4F8EB201BF795B47336CC9DF488ED8CF3499E4E4694",
+      "archiveSha512": "zQ62/Qw4DLZT83tjHhQ6+pNMdd8V+Wc1RbpCy0uBpaswcf8p32medaSj/43DeSm0nAHfOTUjnA54Iupyu9atnw==",
+      "nugetContentHash": "3cY+wo2+Qe65BVwShhr2fFqZv5Ns73h3kX4mpW3WvSgfT3AWCk0hKArKW4TF7Dg3mvbJdA6RhWPW7FR+PS5/1w=="
     },
     {
       "id": "microsoft.extensions.fileproviders.physical",
       "version": "10.0.16",
-      "sha256": "AB8A1ABFCEBEBF9567EA434EB386A107DF31484675FAD535112EDFF02256D8B3",
-      "contentHash": "dFeZCfdIo4G0JNo+Z8+Gf9sNID+BpI5cL0IeDgWFE9GoAErxgBjpkFtTBhZ5HIauJ71g3Cu+EeLq3cV3IYz2rw=="
+      "archiveSha256": "AB8A1ABFCEBEBF9567EA434EB386A107DF31484675FAD535112EDFF02256D8B3",
+      "archiveSha512": "dFeZCfdIo4G0JNo+Z8+Gf9sNID+BpI5cL0IeDgWFE9GoAErxgBjpkFtTBhZ5HIauJ71g3Cu+EeLq3cV3IYz2rw==",
+      "nugetContentHash": "gqYcL+q05EcZJGWLsK2KBojj56820FV/M5Jm8K7baCiaw/EB5otpd6QZMX0AyuveXi8CH8dcXrlwcAaYIXjudg=="
     },
     {
       "id": "microsoft.extensions.filesystemglobbing",
       "version": "10.0.12",
-      "sha256": "8630D8878798BEA4530828DAFA3A4EC868B528004C95EAF37102B2AB95956D4A",
-      "contentHash": "0/lPXMeZ5I6aoJDngKqwI8Wvy2GEuSHGCuW+FkkezqdJ8P49YwsVmIuZuNYL0coOIKqLNKVQxqWtXUxlDezEmA=="
+      "archiveSha256": "8630D8878798BEA4530828DAFA3A4EC868B528004C95EAF37102B2AB95956D4A",
+      "archiveSha512": "0/lPXMeZ5I6aoJDngKqwI8Wvy2GEuSHGCuW+FkkezqdJ8P49YwsVmIuZuNYL0coOIKqLNKVQxqWtXUxlDezEmA==",
+      "nugetContentHash": "45cV+UeI0chPAIXrx9Wv7K4PJXuuIR2pnOur5MOAo6kOFclBHSLLDrvGAxMfWRMtUvpv/kQZkxlgaUN56jwzSQ=="
     },
     {
       "id": "microsoft.extensions.filesystemglobbing",
       "version": "10.0.16",
-      "sha256": "BCA766DF46D7B6954A5EF73C5AA4F9B6D5D54B5A858D544C047710953EF6F2E1",
-      "contentHash": "3HUyGsAXYO69YrrQTsfmGfCcXi9c+6nqWr72RrnOtEgvq+AaH2OQ3FG0PQlaeEoNjNyV5gpqzl2BsNu6qlws0A=="
+      "archiveSha256": "BCA766DF46D7B6954A5EF73C5AA4F9B6D5D54B5A858D544C047710953EF6F2E1",
+      "archiveSha512": "3HUyGsAXYO69YrrQTsfmGfCcXi9c+6nqWr72RrnOtEgvq+AaH2OQ3FG0PQlaeEoNjNyV5gpqzl2BsNu6qlws0A==",
+      "nugetContentHash": "FdLPPzIE4HHhlXYQqST5CGBNfWir5w6B7KrW1YAYBKCtbZYZ5UMwSRq7qjmIPeruO8GMUGEzXgHm1yxVNMIFPg=="
     },
     {
       "id": "microsoft.extensions.hosting",
       "version": "10.0.12",
-      "sha256": "C840AFE710AE4A56ED19BF2E47DCCA8C24B96E434C8B63442DD3E772CB564767",
-      "contentHash": "4XPJegPik1S2/1MmfQn1cIhkjWTHojjF1BGqZcHmBpOlnXVd2xWuTNXXCmE7l+yX0Wazgdmfth0sQ2a/lNLS1A=="
+      "archiveSha256": "C840AFE710AE4A56ED19BF2E47DCCA8C24B96E434C8B63442DD3E772CB564767",
+      "archiveSha512": "4XPJegPik1S2/1MmfQn1cIhkjWTHojjF1BGqZcHmBpOlnXVd2xWuTNXXCmE7l+yX0Wazgdmfth0sQ2a/lNLS1A==",
+      "nugetContentHash": "dzPj59oALFLu9TA4YUrfxqXEcbJVen/D2kOoitgM1lXBeSvPwPR8rOrrV0NKilCV3K0l4o+TLJJ3a1wmTu40Uw=="
     },
     {
       "id": "microsoft.extensions.hosting",
       "version": "10.0.16",
-      "sha256": "864603F46812689F84D565FFD8972C5E09B04A73424D9CC3AD3AAE604097242B",
-      "contentHash": "MkD8a5px20PsTWUfqsBnvZMCdRmcaxdNbzDGIw9IPPvIbAsrqRfsi+07yBICV8JtE3v9oVswmonqWMN5tOQUvw=="
+      "archiveSha256": "864603F46812689F84D565FFD8972C5E09B04A73424D9CC3AD3AAE604097242B",
+      "archiveSha512": "MkD8a5px20PsTWUfqsBnvZMCdRmcaxdNbzDGIw9IPPvIbAsrqRfsi+07yBICV8JtE3v9oVswmonqWMN5tOQUvw==",
+      "nugetContentHash": "BCXU8cW/TjBV420huhjdpaLdtVKwCY6fBuszjpCmdPf3sgMBEW1I0AWHinTCY/mHCdWji3pNBNOKrO5UjE8tdg=="
     },
     {
       "id": "microsoft.extensions.hosting.abstractions",
       "version": "10.0.12",
-      "sha256": "535354F24C323122EDBBC3A090F7C00E201EFFB88AB10DB043E537A2023DA70F",
-      "contentHash": "F31e9IMQm70ywZhUsXWzAx5x51989XK6CJ9FxPK5MpD/nxRzu6qAt8MT0ZfV7wl+38v60dx2GZny6cs0LJc+OQ=="
+      "archiveSha256": "535354F24C323122EDBBC3A090F7C00E201EFFB88AB10DB043E537A2023DA70F",
+      "archiveSha512": "F31e9IMQm70ywZhUsXWzAx5x51989XK6CJ9FxPK5MpD/nxRzu6qAt8MT0ZfV7wl+38v60dx2GZny6cs0LJc+OQ==",
+      "nugetContentHash": "ZlIxIJtWmrph0Ikj0svSaTkZ+d+ZYpTAhazpf1b3aoFRmlNnNWwkcvqnqT9yKHjKvfBRthvUrkq11OxfItOhpg=="
     },
     {
       "id": "microsoft.extensions.hosting.abstractions",
       "version": "10.0.16",
-      "sha256": "F83D6101903D74690CBCA026E10826076C13F657623D5E3EB679B8B6DBFBDBEF",
-      "contentHash": "XgQUsQxVXzktTYVVArYd2B7calSLbrnDG63pkxZTrwQZf9JQuPOEUgu+0AISc/Ft80hLT6seYSu2EsTErsiA2w=="
+      "archiveSha256": "F83D6101903D74690CBCA026E10826076C13F657623D5E3EB679B8B6DBFBDBEF",
+      "archiveSha512": "XgQUsQxVXzktTYVVArYd2B7calSLbrnDG63pkxZTrwQZf9JQuPOEUgu+0AISc/Ft80hLT6seYSu2EsTErsiA2w==",
+      "nugetContentHash": "5MTxjdycA9YNO6xnPaRh/MJjZhZwsp8EOfHyiwU357mxCophXseDYflEpdiUtcvuHtS3SS7iQIkXYRiTKkQwiQ=="
     },
     {
       "id": "microsoft.extensions.hosting.windowsservices",
       "version": "10.0.12",
-      "sha256": "60E753F14979C8EB0D913BE9DDB6D16DDF4A74E7AB3548B8904BDF46F32F77F2",
-      "contentHash": "IExs+/7FKLYbUvsiOIpc+GRCoRKpdje5BtB8IL9QU7dvpFw3E7N6ug6epNRGZnlFzFPrNDpr6mYOmfuyNeXf7g=="
+      "archiveSha256": "60E753F14979C8EB0D913BE9DDB6D16DDF4A74E7AB3548B8904BDF46F32F77F2",
+      "archiveSha512": "IExs+/7FKLYbUvsiOIpc+GRCoRKpdje5BtB8IL9QU7dvpFw3E7N6ug6epNRGZnlFzFPrNDpr6mYOmfuyNeXf7g==",
+      "nugetContentHash": "Za5xCWb7jkHd7+hYu8C22uIf0DGhNASIiXo1xSU450nj01RFCerP06h1Bh3kxUm+5DijfgP0gtpY6v+oI/UI4g=="
     },
     {
       "id": "microsoft.extensions.hosting.windowsservices",
       "version": "10.0.16",
-      "sha256": "1B49C115EB833981CB09BC2064AD8A4C5280625F3D2F7145D70F30919C39C065",
-      "contentHash": "BC9/HCxDF/UGj9FfcdJSeeIGeYMRVjkhvqhF3s8FL2g0wMRDFX+vpSCoMp5GoJVUBE4pGCkuhgk92S5BhUmEfw=="
+      "archiveSha256": "1B49C115EB833981CB09BC2064AD8A4C5280625F3D2F7145D70F30919C39C065",
+      "archiveSha512": "BC9/HCxDF/UGj9FfcdJSeeIGeYMRVjkhvqhF3s8FL2g0wMRDFX+vpSCoMp5GoJVUBE4pGCkuhgk92S5BhUmEfw==",
+      "nugetContentHash": "R9p+JGIbFyalZe1UPtDk6T+cT0r7KIvnBsMi94xZNrIr0nj6txlKyr52aCL2zXBxHkskxhH4q4p9Hg7IUQSV5w=="
     },
     {
       "id": "microsoft.extensions.logging",
       "version": "10.0.12",
-      "sha256": "539919DC90956D273AC67D24E99AE7D92A893848B6EFD368C1D0E61E5BC955A9",
-      "contentHash": "7Dee3dIOa04MmZo+XN/FjjaVu2Q0ywIEYHJPhqve5hnu/XnXf9aed+8OBVGx93NeVZhLxDo+zeuemG7NlPHHjQ=="
+      "archiveSha256": "539919DC90956D273AC67D24E99AE7D92A893848B6EFD368C1D0E61E5BC955A9",
+      "archiveSha512": "7Dee3dIOa04MmZo+XN/FjjaVu2Q0ywIEYHJPhqve5hnu/XnXf9aed+8OBVGx93NeVZhLxDo+zeuemG7NlPHHjQ==",
+      "nugetContentHash": "6I46fTPfgYkrjRYfRXbho9WOvOelTnNjWuZws/hzGHDASH1LEJeA4VKK9k3wJvido8o7jJSB5WkMTonX7HM1bA=="
     },
     {
       "id": "microsoft.extensions.logging",
       "version": "10.0.16",
-      "sha256": "4CB643F4088572091563FB31A78EF8A3160812DBEE03DB234A1CEDB29F81994E",
-      "contentHash": "bomdLTVFEHkPSROXbggnIGOP1pKdlkUi1kTPJ0wX5LvPFfM/ObwJOhWZdTalkYjECK89/D+jT5KB+H7UFgiheA=="
+      "archiveSha256": "4CB643F4088572091563FB31A78EF8A3160812DBEE03DB234A1CEDB29F81994E",
+      "archiveSha512": "bomdLTVFEHkPSROXbggnIGOP1pKdlkUi1kTPJ0wX5LvPFfM/ObwJOhWZdTalkYjECK89/D+jT5KB+H7UFgiheA==",
+      "nugetContentHash": "uMFk9H4DVkDNlZi8lbiNNOw6mir3fj26opNHe0xYU86pbw4LAtwuCYGqlQehgUtk6xDhNloOudhy0H2lxW4Vmg=="
     },
     {
       "id": "microsoft.extensions.logging.abstractions",
       "version": "10.0.12",
-      "sha256": "34EAAA60AFB61ED3D86E2E2669EAE0C690D0E237E8A7066BA5BDB45A386709E7",
-      "contentHash": "6U8g6MRgR1JhFCr4XnlPJIjgKh9Fhh30wwUnuFvnaeJqpgx6c1J4BA5RnPNaMm7vE1zN/QOR+nTSTNswgInX2w=="
+      "archiveSha256": "34EAAA60AFB61ED3D86E2E2669EAE0C690D0E237E8A7066BA5BDB45A386709E7",
+      "archiveSha512": "6U8g6MRgR1JhFCr4XnlPJIjgKh9Fhh30wwUnuFvnaeJqpgx6c1J4BA5RnPNaMm7vE1zN/QOR+nTSTNswgInX2w==",
+      "nugetContentHash": "+24lC4plfbEDNfLAdTV/SWKS7dW+16X4HdydO3R++134kSNTzcbYA4KpR1Hdh6uWisB8Za3AzwyOn+K+NxWIug=="
     },
     {
       "id": "microsoft.extensions.logging.abstractions",
       "version": "10.0.16",
-      "sha256": "9723EC98158C42BDADED0C849FD3549E8AAD48333EC001C46B0D133F8B06F4E4",
-      "contentHash": "++HN+rnxyyQH5oUJs6YFFbSl8a+94zKRcXVnuMm22UAqtDvFj+Ky1Smbiq8h9vgFrGQPYgwaK3Bp+Lu9WJztFw=="
+      "archiveSha256": "9723EC98158C42BDADED0C849FD3549E8AAD48333EC001C46B0D133F8B06F4E4",
+      "archiveSha512": "++HN+rnxyyQH5oUJs6YFFbSl8a+94zKRcXVnuMm22UAqtDvFj+Ky1Smbiq8h9vgFrGQPYgwaK3Bp+Lu9WJztFw==",
+      "nugetContentHash": "DBqfxE5p/mFWbrJECJHtSUL5PYVjcdFabCdhiolUiMAUNGAI56m2yxKKcpXvWczgNk0YECquO9lC5kh1T9nzig=="
     },
     {
       "id": "microsoft.extensions.logging.configuration",
       "version": "10.0.12",
-      "sha256": "41B895B70FA521FE2D3D8C356943F2D2432594DC5B78DEE1601CE79AC40B9BB7",
-      "contentHash": "QrNq2MoHpOzDM85mkbBRJZ9Whv8L1/eqsO1NWES5lWT98WlTz2RUyGM83GrkG3ebOwUuwhA5bcpM+RA0sMQh1A=="
+      "archiveSha256": "41B895B70FA521FE2D3D8C356943F2D2432594DC5B78DEE1601CE79AC40B9BB7",
+      "archiveSha512": "QrNq2MoHpOzDM85mkbBRJZ9Whv8L1/eqsO1NWES5lWT98WlTz2RUyGM83GrkG3ebOwUuwhA5bcpM+RA0sMQh1A==",
+      "nugetContentHash": "CLHWfKQZWFE6fSzRXfjd4UlGveckkfPtwx/p5yF/o3hEkMSzGsl7MSxNAkI19hjw0rprBqrQC09Dwy6Lh6kweA=="
     },
     {
       "id": "microsoft.extensions.logging.configuration",
       "version": "10.0.16",
-      "sha256": "5EF48182CFC4D7296FDBC37EA8FA0A3AF063BF5A763364E9E446238B100A77A4",
-      "contentHash": "5SuKRqELe48Zbwll3tehrgFa2qKFVO/N8XBg7DcODLoNB7DR1+ymYujGQHwFpJa04E+Bf4QzQ5uZWMWTAAisWA=="
+      "archiveSha256": "5EF48182CFC4D7296FDBC37EA8FA0A3AF063BF5A763364E9E446238B100A77A4",
+      "archiveSha512": "5SuKRqELe48Zbwll3tehrgFa2qKFVO/N8XBg7DcODLoNB7DR1+ymYujGQHwFpJa04E+Bf4QzQ5uZWMWTAAisWA==",
+      "nugetContentHash": "VpqyZc/srbgP0jd4EyU1jTOa/UdalzfZFbBnCOUKthO3aJ13RJpMioHvKxl4wbyIFz3wpahWMc6XdFQ4l+Ilcg=="
     },
     {
       "id": "microsoft.extensions.logging.console",
       "version": "10.0.12",
-      "sha256": "231E6AD666CE745E0ED4AFF26143675461BCFD6722BF3C5BCA2457B7E1ACBA83",
-      "contentHash": "QagAaqbJ3zzXstoSGV++2isBSO01QyRyOSDkJ6xhYzqkEqragcD37WpJisF6C3gAptiSkjktbChdJvMlFQilhw=="
+      "archiveSha256": "231E6AD666CE745E0ED4AFF26143675461BCFD6722BF3C5BCA2457B7E1ACBA83",
+      "archiveSha512": "QagAaqbJ3zzXstoSGV++2isBSO01QyRyOSDkJ6xhYzqkEqragcD37WpJisF6C3gAptiSkjktbChdJvMlFQilhw==",
+      "nugetContentHash": "nHvaR8gO0CdEfG324KdUsP3Hqgdf1licZb+UlNh5pFYw7+o8QYTmiMgFmwayE/LPSpaqND/Qn3xHa1cI9b8x0w=="
     },
     {
       "id": "microsoft.extensions.logging.console",
       "version": "10.0.16",
-      "sha256": "8865079F024389F95982883A94D1E3141E973C6D8AE8EC233EF9889FD8DF936D",
-      "contentHash": "Bs05AB1nAXBffmWF+DOXmArjntABaVtqW3O6T7ANFftKyMk2BVb+KWfAT8I/7GJpWq191Meh2ipkmCOgqaATew=="
+      "archiveSha256": "8865079F024389F95982883A94D1E3141E973C6D8AE8EC233EF9889FD8DF936D",
+      "archiveSha512": "Bs05AB1nAXBffmWF+DOXmArjntABaVtqW3O6T7ANFftKyMk2BVb+KWfAT8I/7GJpWq191Meh2ipkmCOgqaATew==",
+      "nugetContentHash": "6w5ypcvZ+TFQ1HVVYvX88i+MVUpHnL+BzHmmyAnqv0HgN3WaWxgC9sPIwOhz2OLqGOq97QcOMQK5ha6/vYn02A=="
     },
     {
       "id": "microsoft.extensions.logging.debug",
       "version": "10.0.12",
-      "sha256": "19FBBFE99586502A5D05043B3A7C6B6E7B6BCCCD94788C721DC5769E50411354",
-      "contentHash": "du3UAhk9lmug3o9t8J80fL5IXQOqB59ufvpWMMBY3LdaqBmQ7Qoh7P71opZOryqjoE7DMntLcYC+UtjxXT7eZQ=="
+      "archiveSha256": "19FBBFE99586502A5D05043B3A7C6B6E7B6BCCCD94788C721DC5769E50411354",
+      "archiveSha512": "du3UAhk9lmug3o9t8J80fL5IXQOqB59ufvpWMMBY3LdaqBmQ7Qoh7P71opZOryqjoE7DMntLcYC+UtjxXT7eZQ==",
+      "nugetContentHash": "dEvvABq9Qgfu/SgTncXDjCshcJmgO97bLOnMAuqBDSonlk4+VXlKJMHPak+S78TlOxJ47+gY7vPgVukJsr69gg=="
     },
     {
       "id": "microsoft.extensions.logging.debug",
       "version": "10.0.16",
-      "sha256": "E9603330F3400A14CA8FAC7914A3F532786E6C34F254B4A50F9BE425A2AFDD95",
-      "contentHash": "xolBHGwLAmnf153oxKzyQCLk9RW71XPkxLCgqT0x70WfKahHurVv44YG4lducldX5qkduSI/JN69scXsJVcoPQ=="
+      "archiveSha256": "E9603330F3400A14CA8FAC7914A3F532786E6C34F254B4A50F9BE425A2AFDD95",
+      "archiveSha512": "xolBHGwLAmnf153oxKzyQCLk9RW71XPkxLCgqT0x70WfKahHurVv44YG4lducldX5qkduSI/JN69scXsJVcoPQ==",
+      "nugetContentHash": "dbxqfZ8XmcbVJ4EnlmJwBiLwOs1J2uj+RUpBR3c2yZqaLBrTO1/k/fZ1gWqUWMjViDZFiB1qKFhK43/NQsT7iQ=="
     },
     {
       "id": "microsoft.extensions.logging.eventlog",
       "version": "10.0.12",
-      "sha256": "856713368F01DEF91709DBEE019EB0634852A5BBD6457198D960653F54875BB1",
-      "contentHash": "KMlNVkpxvvkkHeCBlWvPpTqBA+sHri6ALp7eDNCJLq4XkhRs1OgEjpWXp0R6gb4ZnYQJahGpqwrb8tx70xriIg=="
+      "archiveSha256": "856713368F01DEF91709DBEE019EB0634852A5BBD6457198D960653F54875BB1",
+      "archiveSha512": "KMlNVkpxvvkkHeCBlWvPpTqBA+sHri6ALp7eDNCJLq4XkhRs1OgEjpWXp0R6gb4ZnYQJahGpqwrb8tx70xriIg==",
+      "nugetContentHash": "Qn0FWPMiQzM4GQEEXxrJbh3vp3I9wrAgpMcsVH36+6FTRGXaqtwHDgf/2030FUJ4OuNSpOeIRh+9kCZGDDsfGg=="
     },
     {
       "id": "microsoft.extensions.logging.eventlog",
       "version": "10.0.16",
-      "sha256": "6F13A7EBBAD7AA02EC59867341F8EA00B378EE9F9598E309EF3EA198D90039D0",
-      "contentHash": "7QvHA8fvzUQdlut4bF6KU/LYyjoVuv1cMhmyuittdkCs6mR60RLdp95fCwYHjvUSq9GF3NYA+kCUx+mp+fhB6g=="
+      "archiveSha256": "6F13A7EBBAD7AA02EC59867341F8EA00B378EE9F9598E309EF3EA198D90039D0",
+      "archiveSha512": "7QvHA8fvzUQdlut4bF6KU/LYyjoVuv1cMhmyuittdkCs6mR60RLdp95fCwYHjvUSq9GF3NYA+kCUx+mp+fhB6g==",
+      "nugetContentHash": "6NagcpnLV0UFo/dQrrKND3fGJ7eIxjmES/0Xg1VQ7R4944cUnCifkrwT1aSVgU/xbZF9nwlMDS6RyOQwaFN6sA=="
     },
     {
       "id": "microsoft.extensions.logging.eventsource",
       "version": "10.0.12",
-      "sha256": "EE969E14349F4D09B06839B3B0E709FEA38E88186609C29303C3344A3EBD60E4",
-      "contentHash": "QYwFklkGF/MxmZ7hIzzqU65dbJjPbD15o8Gq+4ORJ9h/h+22Ik8Dqdlx7VTsZTA3zdZQfdV4ZSCmHNhGh2nNhA=="
+      "archiveSha256": "EE969E14349F4D09B06839B3B0E709FEA38E88186609C29303C3344A3EBD60E4",
+      "archiveSha512": "QYwFklkGF/MxmZ7hIzzqU65dbJjPbD15o8Gq+4ORJ9h/h+22Ik8Dqdlx7VTsZTA3zdZQfdV4ZSCmHNhGh2nNhA==",
+      "nugetContentHash": "nKpYoiUdBu8fdLwDxj/fjjGn//7/VwRLzujtMq99/pExrswMXOz+80hbB98QxrD8qPt9oWlFpEVrN9OBKOP7RQ=="
     },
     {
       "id": "microsoft.extensions.logging.eventsource",
       "version": "10.0.16",
-      "sha256": "F87E5D534AC510688C47E7F637B69253B50506551F8F68FFE106973617EB1CCD",
-      "contentHash": "C3/sIF3LQf5eVrjQSfyXRWn/Akt04wUevheifaB9Hq8covlj4a0H8WwVDqY80xQ/cL2RZuFHD2jCHP8loEzXkA=="
+      "archiveSha256": "F87E5D534AC510688C47E7F637B69253B50506551F8F68FFE106973617EB1CCD",
+      "archiveSha512": "C3/sIF3LQf5eVrjQSfyXRWn/Akt04wUevheifaB9Hq8covlj4a0H8WwVDqY80xQ/cL2RZuFHD2jCHP8loEzXkA==",
+      "nugetContentHash": "bRu8Fm8YaDPIUk3SfwcbNPa/lOpiEGk3Xcl3Afyp8u8jFpTvTfSOzLrDw6Tn/5lhlooM9LdISdQZQQkQr0PiMA=="
     },
     {
       "id": "microsoft.extensions.options",
       "version": "10.0.12",
-      "sha256": "EEC90916F11D84EA41E942B59CBF82F1E32726D87E99BE7EE2B2424E31570FF7",
-      "contentHash": "AVPXba8q1GXeRiVr4SVu4YX0iBU+Tn59ObvD2uWkkWOwKoVPZ+HQMpen7TCiA9xpwHGMNqt381z1iWA6nokngQ=="
+      "archiveSha256": "EEC90916F11D84EA41E942B59CBF82F1E32726D87E99BE7EE2B2424E31570FF7",
+      "archiveSha512": "AVPXba8q1GXeRiVr4SVu4YX0iBU+Tn59ObvD2uWkkWOwKoVPZ+HQMpen7TCiA9xpwHGMNqt381z1iWA6nokngQ==",
+      "nugetContentHash": "TDYD33TSRpXKZWlmTXNlj5kCihxatmv2Ec1u6C+bMYLphCS7PoSLE9Pjd/nunDoE7yETk+LLKjVJX78HYtWjpA=="
     },
     {
       "id": "microsoft.extensions.options",
       "version": "10.0.16",
-      "sha256": "4F90D08579DC7791DA395CFA5943823D4F8F8E031150250E0ED5A2A8D1998680",
-      "contentHash": "xN3TO/A+XCGlvFJ9vutoQ2bTEn8OrOTNoGblQi5X47rK4IU6NsDg14zQNp1CohZ6RQzImjagiLtW4JyRPTaSpQ=="
+      "archiveSha256": "4F90D08579DC7791DA395CFA5943823D4F8F8E031150250E0ED5A2A8D1998680",
+      "archiveSha512": "xN3TO/A+XCGlvFJ9vutoQ2bTEn8OrOTNoGblQi5X47rK4IU6NsDg14zQNp1CohZ6RQzImjagiLtW4JyRPTaSpQ==",
+      "nugetContentHash": "PIYQLRwj8UAXFl+Lzzt5XxqEsUvVoNcreVg4n42k9bcSdsxISgg/9uER+2d0vRvDc/fHVes4BOjP3NUT4KDWdg=="
     },
     {
       "id": "microsoft.extensions.options.configurationextensions",
       "version": "10.0.12",
-      "sha256": "71CBB9B3B179EE51D5416B3B8602D7109BDFC61AE741C0C3903FE4959E2ED7E1",
-      "contentHash": "geP3An4Gv41CXftA64EmzzkZrUpqYAefpTcHBV0UvM28tydQAhMDNNmh4xYpp2KdHhpwsoZgbzug96QrolVzMQ=="
+      "archiveSha256": "71CBB9B3B179EE51D5416B3B8602D7109BDFC61AE741C0C3903FE4959E2ED7E1",
+      "archiveSha512": "geP3An4Gv41CXftA64EmzzkZrUpqYAefpTcHBV0UvM28tydQAhMDNNmh4xYpp2KdHhpwsoZgbzug96QrolVzMQ==",
+      "nugetContentHash": "rqpu4qj5WE9x1IHGXSIgHBKi7IUlQaHyp4aXCYIanG2OghlUMFZpZTgExaXwcvmLAJHsxKQWMPpc7D2WIbCVtA=="
     },
     {
       "id": "microsoft.extensions.options.configurationextensions",
       "version": "10.0.16",
-      "sha256": "179CE08E0E1749CCE6C206C5220E6672A15C44F13FF83CE880A16B7EB885A080",
-      "contentHash": "G7KbXu6oRhLOyqczSyys7lq/3Zj9PUKUzGAM0XJ5pAF6Sa8klhk+7ayQUwLxsn575wYq+w9DbBBVDsfCkfvLuQ=="
+      "archiveSha256": "179CE08E0E1749CCE6C206C5220E6672A15C44F13FF83CE880A16B7EB885A080",
+      "archiveSha512": "G7KbXu6oRhLOyqczSyys7lq/3Zj9PUKUzGAM0XJ5pAF6Sa8klhk+7ayQUwLxsn575wYq+w9DbBBVDsfCkfvLuQ==",
+      "nugetContentHash": "tbR8JWNJqonbjlyiFoUTbB49B8x+yBZ35kSiQuCrBw0yKbNP5MMSvPR+3lN370itNGJloIpNAEczjzFn7KoNUA=="
     },
     {
       "id": "microsoft.extensions.primitives",
       "version": "10.0.12",
-      "sha256": "97EE742AFE0CB0634558262F925CC112B5882D09DB8D169575E559031DA63922",
-      "contentHash": "G4hMZ9wJv75ufnnBkHAHbqiywfMGfeyfz/aiBZoLeg5vVgEqZPPAT/nLFb/Pk+/mGCAIRi3i0WfGHTcVDN9lCg=="
+      "archiveSha256": "97EE742AFE0CB0634558262F925CC112B5882D09DB8D169575E559031DA63922",
+      "archiveSha512": "G4hMZ9wJv75ufnnBkHAHbqiywfMGfeyfz/aiBZoLeg5vVgEqZPPAT/nLFb/Pk+/mGCAIRi3i0WfGHTcVDN9lCg==",
+      "nugetContentHash": "dYfCLR52UA+3DL7C4I/pvSaRPkNqxrUAQmbFL2u0zvYKKzqgrFCJl08Df+F1aYc8leu9JvpC9bsURUdpExcBXQ=="
     },
     {
       "id": "microsoft.extensions.primitives",
       "version": "10.0.16",
-      "sha256": "940C23BF8D7B27A99BBCB2B2DD07DE4F93914E24CFA0494C8BFB921350913FF4",
-      "contentHash": "Yv6PosjZIHRa+VnwdToyyt0kKyDVopF3vK8WgsC+Li1Da4jFvllJGkPb9nwz/Heeju2FsRHIvYr7Ai6BaAqAdQ=="
+      "archiveSha256": "940C23BF8D7B27A99BBCB2B2DD07DE4F93914E24CFA0494C8BFB921350913FF4",
+      "archiveSha512": "Yv6PosjZIHRa+VnwdToyyt0kKyDVopF3vK8WgsC+Li1Da4jFvllJGkPb9nwz/Heeju2FsRHIvYr7Ai6BaAqAdQ==",
+      "nugetContentHash": "AsbSnJ2d+0jNwsFl5ifd1L69l0NHk7vyT7cE1nANIblfny2+RRftIoCGEQ7ZmPchgVWKgNbzPa1nPGXO5/AYGA=="
     },
     {
       "id": "microsoft.net.test.sdk",
       "version": "17.14.1",
-      "sha256": "9995330C5BC5A7BC759CAADC9D17748616CDBB983C11062DF122A74607614FF0",
-      "contentHash": "StGq/XXxPRDVTuHokqg1QDNWNo/NCHBF+7EAQWIt1revlYeTM/zdTEp193L1Sqtd0wIUhuT/7AiIzJKQ3HNxsw=="
+      "archiveSha256": "9995330C5BC5A7BC759CAADC9D17748616CDBB983C11062DF122A74607614FF0",
+      "archiveSha512": "StGq/XXxPRDVTuHokqg1QDNWNo/NCHBF+7EAQWIt1revlYeTM/zdTEp193L1Sqtd0wIUhuT/7AiIzJKQ3HNxsw==",
+      "nugetContentHash": "HJKqKOE+vshXra2aEHpi2TlxYX7Z9VFYkr+E5rwEvHC8eIXiyO+K9kNm8vmNom3e2rA56WqxU+/N9NJlLGXsJQ=="
     },
     {
       "id": "microsoft.net.test.sdk",
       "version": "17.14.2",
-      "sha256": "7692DA4DD66C079E3891F32D281DD1FEEB687843775FB40150A669D43B72F10D",
-      "contentHash": "5Uw2I4f/NLx8V5GJbYjv742f1QrJ3kEwI4MCXoRNilISnCzLVPHkBJ9gfqF5kQV3F9IfX2dIzbhatWHpcZ0oCQ=="
+      "archiveSha256": "7692DA4DD66C079E3891F32D281DD1FEEB687843775FB40150A669D43B72F10D",
+      "archiveSha512": "5Uw2I4f/NLx8V5GJbYjv742f1QrJ3kEwI4MCXoRNilISnCzLVPHkBJ9gfqF5kQV3F9IfX2dIzbhatWHpcZ0oCQ==",
+      "nugetContentHash": "SvwMteSx1nlKYMx2oKAYBFQz4eBjhv82QdruQeybp6OSlhATzW8pK/wtDuAOSlNaf5UnFykaxd/7/eosRN9k0g=="
     },
     {
       "id": "microsoft.netcore.app.host.win-x64",
       "version": "10.0.12",
-      "sha256": "1FBC2FCAE33182F41955DB3391ECF8A1B4AA047429852651D419B6B16EB4A523",
-      "contentHash": "M8J2D1k24eswYJ/DaJdHYbwzHrcg+gWTv5L58FDG2R1n9nOiJ4MWCrhMFtZzbowCwQBmztbAbM7tN49cuqeFiA=="
+      "archiveSha256": "1FBC2FCAE33182F41955DB3391ECF8A1B4AA047429852651D419B6B16EB4A523",
+      "archiveSha512": "M8J2D1k24eswYJ/DaJdHYbwzHrcg+gWTv5L58FDG2R1n9nOiJ4MWCrhMFtZzbowCwQBmztbAbM7tN49cuqeFiA==",
+      "nugetContentHash": "Oczd5UwDq7SMZ6WTAgBLPmNwWNBg5JC3L7w4zfbyXYCaAIbp6zsIh06t8hsFxqglQY49Qrh1nlQIOR7qOyRtnw=="
     },
     {
       "id": "microsoft.testplatform.objectmodel",
       "version": "17.14.1",
-      "sha256": "40C7FA3BEC34213FB5E8CAF3A3BC27F8DDB47F72F5FE60E1B3FAA3984A35AD8B",
-      "contentHash": "+jiozvIIOnkO3pnZf4QIuswoZBbj8e4+RTx11KkfDbrhnFLYwSfuXkI0p/7xQIBP6XWfZvEsmfCPrzy9zIo+3Q=="
+      "archiveSha256": "40C7FA3BEC34213FB5E8CAF3A3BC27F8DDB47F72F5FE60E1B3FAA3984A35AD8B",
+      "archiveSha512": "+jiozvIIOnkO3pnZf4QIuswoZBbj8e4+RTx11KkfDbrhnFLYwSfuXkI0p/7xQIBP6XWfZvEsmfCPrzy9zIo+3Q==",
+      "nugetContentHash": "xTP1W6Mi6SWmuxd3a+jj9G9UoC850WGwZUps1Wah9r1ZxgXhdJfj1QqDLJkFjHDCvN42qDL2Ps5KjQYWUU0zcQ=="
     },
     {
       "id": "microsoft.testplatform.objectmodel",
       "version": "17.14.2",
-      "sha256": "B4685E95C05056A9C0380D632DA6836F9FF0E8ABBD2ABA765DC59BF5B7049EAA",
-      "contentHash": "QtaH1Cypbz2vMdKL9xJcOYlJrAOSQGDgJHIoZo+Q62P08J8MS3s/ABOG89GchAjkj2IVpq3NZ54aXlbnWcbJrw=="
+      "archiveSha256": "B4685E95C05056A9C0380D632DA6836F9FF0E8ABBD2ABA765DC59BF5B7049EAA",
+      "archiveSha512": "QtaH1Cypbz2vMdKL9xJcOYlJrAOSQGDgJHIoZo+Q62P08J8MS3s/ABOG89GchAjkj2IVpq3NZ54aXlbnWcbJrw==",
+      "nugetContentHash": "Bd6FxwMQlDLwxPoAUTLvLtpkVYZK0zfvdMMtoxgV+4+gzS4u4lag0vd2/hazZI4i/GRd/mGndMrZWTZT5lyIdw=="
     },
     {
       "id": "microsoft.testplatform.testhost",
       "version": "17.14.1",
-      "sha256": "D5CC4759CBC7443EE8AD0DC41043CFC55184913A71A26D7FCE82020BD4889C9B",
-      "contentHash": "/V3Acu/lqnYDInFcadS5g+1Pd19Qd+xrdQqQ4t08i4euP9qWH6XGoyz6YldTBa6EUf2b/8cAoD8cLjzoCGATBA=="
+      "archiveSha256": "D5CC4759CBC7443EE8AD0DC41043CFC55184913A71A26D7FCE82020BD4889C9B",
+      "archiveSha512": "/V3Acu/lqnYDInFcadS5g+1Pd19Qd+xrdQqQ4t08i4euP9qWH6XGoyz6YldTBa6EUf2b/8cAoD8cLjzoCGATBA==",
+      "nugetContentHash": "d78LPzGKkJwsJXAQwsbJJ7LE7D1wB+rAyhHHAaODF+RDSQ0NgMjDFkSA1Djw18VrxO76GlKAjRUhl+H8NL8Z+Q=="
     },
     {
       "id": "microsoft.testplatform.testhost",
       "version": "17.14.2",
-      "sha256": "798393AEA68FA38F64AB61257FBEC77B06BD82468DD9F4D35E1C1E3360C17635",
-      "contentHash": "SswCX+SgXXV6zJq5kAFkpTuKgQJigKhtDJjuzG2GyQFtbQCYnwlfEPIVZqHfluYTnUfR6nTbGJq14vJiKHo9rQ=="
+      "archiveSha256": "798393AEA68FA38F64AB61257FBEC77B06BD82468DD9F4D35E1C1E3360C17635",
+      "archiveSha512": "SswCX+SgXXV6zJq5kAFkpTuKgQJigKhtDJjuzG2GyQFtbQCYnwlfEPIVZqHfluYTnUfR6nTbGJq14vJiKHo9rQ==",
+      "nugetContentHash": "caKAaaKcr2Yk3kBMozodubTFEGbCFPbw5tF3rBY0YU6B/nuIvo5vXHMPnjtIw57dYUKYVJmDpSkme/8Eastkzw=="
     },
     {
       "id": "newtonsoft.json",
       "version": "13.0.3",
-      "sha256": "872FC189E638AB1056555B03AAA38F68BCB54286E221AA646EB1129BABF63C77",
-      "contentHash": "mbJSvHfRxfX3tR/U6n1WU+mWHXswYc+SB/hkOpx8yZZe68hNZGfymJu0cjsaJEkVzCMqePiU6LdIyogqfIn7kg=="
+      "archiveSha256": "872FC189E638AB1056555B03AAA38F68BCB54286E221AA646EB1129BABF63C77",
+      "archiveSha512": "mbJSvHfRxfX3tR/U6n1WU+mWHXswYc+SB/hkOpx8yZZe68hNZGfymJu0cjsaJEkVzCMqePiU6LdIyogqfIn7kg==",
+      "nugetContentHash": "HrC5BXdl00IP9zeV+0Z848QWPAoCr9P3bDEZguI+gkLcBKAOxix/tLEAAHC+UvDNPv4a2d18lOReHMOagPa+zQ=="
     },
     {
       "id": "sqlitepclraw.bundle_e_sqlite3",
       "version": "2.1.12",
-      "sha256": "A9A06E6B5A313F6EF3675F91997D012ADEFFE8AA9E1FFD69ED46A4E685B054E1",
-      "contentHash": "KbeKXtiMrpxd7dFgsnorA1Gci/xVRDCBmkfZNdiiE1la6OdUEMtyTTJ3TBeCn9nIvZgXo5uCd9dVCji3Ay6LuA=="
+      "archiveSha256": "A9A06E6B5A313F6EF3675F91997D012ADEFFE8AA9E1FFD69ED46A4E685B054E1",
+      "archiveSha512": "KbeKXtiMrpxd7dFgsnorA1Gci/xVRDCBmkfZNdiiE1la6OdUEMtyTTJ3TBeCn9nIvZgXo5uCd9dVCji3Ay6LuA==",
+      "nugetContentHash": "mAgscpQMLw5/nfA1Q5oJVAT29yROUo1ifZGbbTpx/lwZpSxMUGoYbKfmvdm8oXER+RzxqBmmQzeBEVKfeHv2nw=="
     },
     {
       "id": "sqlitepclraw.bundle_e_sqlite3",
       "version": "2.1.14",
-      "sha256": "68B2E8062A383BDCE8A0BCCAC87D19493D2797FD5F8D2745B464644BBC076A3B",
-      "contentHash": "j/g9F8XbcmnNbrllJ9wTj3+CP2PjwKWFASgtrO8ClSPT3qQrAAwbhjUhHef3s4i4L4baIrJH5EPfbn1sRx/KHg=="
+      "archiveSha256": "68B2E8062A383BDCE8A0BCCAC87D19493D2797FD5F8D2745B464644BBC076A3B",
+      "archiveSha512": "j/g9F8XbcmnNbrllJ9wTj3+CP2PjwKWFASgtrO8ClSPT3qQrAAwbhjUhHef3s4i4L4baIrJH5EPfbn1sRx/KHg==",
+      "nugetContentHash": "Y6K7m+7ODFmGwAC/ApJY3c68Rq4WPgoIj4GOceagaTow5tLzaJwD9invSWzU8bSMTcKOR101a1ZaU0LQ5SoX/Q=="
     },
     {
       "id": "sqlitepclraw.core",
       "version": "2.1.12",
-      "sha256": "AF06904138FFA6DC95A599133D64D254716D6FACC7543A6B3B910793DAE9DCA5",
-      "contentHash": "WgmgyKwGLTR6ZfIf1+1dFNxsOyp9GmsU9YjjeUjgz+NZnw2hyjVB0U8taT1Z1vv21s5+gvhHQ3vtpZajsMKJYg=="
+      "archiveSha256": "AF06904138FFA6DC95A599133D64D254716D6FACC7543A6B3B910793DAE9DCA5",
+      "archiveSha512": "WgmgyKwGLTR6ZfIf1+1dFNxsOyp9GmsU9YjjeUjgz+NZnw2hyjVB0U8taT1Z1vv21s5+gvhHQ3vtpZajsMKJYg==",
+      "nugetContentHash": "ETpNw9DY3ckWLgRRAeCHj+GKOuPi61aeczkXhgHexUvqoZBAYg8RYESE2J7O1M7+o6QbdSEZwrw9bfqztUVWXg=="
     },
     {
       "id": "sqlitepclraw.core",
       "version": "2.1.14",
-      "sha256": "699D899A12951F8A790CFF8CFD03BC4BB4CA5B8B069F8FA3CA1E8D6A5C19360B",
-      "contentHash": "vxQqUv9cJrqFcFTzufoRAG3eumjsyO/FEVcFlSRxp/Bf8D7Y7TTC2aFi0gPQJcccstNo4sliSN9/THCHDgIWuw=="
+      "archiveSha256": "699D899A12951F8A790CFF8CFD03BC4BB4CA5B8B069F8FA3CA1E8D6A5C19360B",
+      "archiveSha512": "vxQqUv9cJrqFcFTzufoRAG3eumjsyO/FEVcFlSRxp/Bf8D7Y7TTC2aFi0gPQJcccstNo4sliSN9/THCHDgIWuw==",
+      "nugetContentHash": "LqyPmc38sTnZGivatrJ918DhnohR4SUg+I+9ps+nYrh3VC1sRakjpbJfiRLHRstRT7O9l+BOP/zser8vw+qPPw=="
     },
     {
       "id": "sqlitepclraw.lib.e_sqlite3",
       "version": "2.1.12",
-      "sha256": "4A22C02FFCF489792903CF263DEF9FCE27739716883F965F0B5EEFF1637430AC",
-      "contentHash": "Dli+ELKNuRX0g72Uq2I2OZa5zgi4fwSXV4Je3wyF7jH9oz6AKRA9wXIzMwuVeW7RfAZdSVgIcEeZZON59LdtiA=="
+      "archiveSha256": "4A22C02FFCF489792903CF263DEF9FCE27739716883F965F0B5EEFF1637430AC",
+      "archiveSha512": "Dli+ELKNuRX0g72Uq2I2OZa5zgi4fwSXV4Je3wyF7jH9oz6AKRA9wXIzMwuVeW7RfAZdSVgIcEeZZON59LdtiA==",
+      "nugetContentHash": "fWi8Dbknuhgg72fWinIdjXVaqO1hHL4YBBwVLnr7e1c9TAZwJ0QE38j9syW1hwx6HaqEVTwI+O07WPdZn8Rp0w=="
     },
     {
       "id": "sqlitepclraw.lib.e_sqlite3",
       "version": "2.1.14",
-      "sha256": "B7E9E18DF72C812DF2C4769B6AB685DE0447F8080F39C5A28AB11145D79A36F0",
-      "contentHash": "6oIc2tLdN5JFjHgm6Csa/NbKMfy2U0yww0VN5lO7u5K0dPC8Eo5MwPjZKpF4QHLrhAFpy67CBx1LuXArlQgDJw=="
+      "archiveSha256": "B7E9E18DF72C812DF2C4769B6AB685DE0447F8080F39C5A28AB11145D79A36F0",
+      "archiveSha512": "6oIc2tLdN5JFjHgm6Csa/NbKMfy2U0yww0VN5lO7u5K0dPC8Eo5MwPjZKpF4QHLrhAFpy67CBx1LuXArlQgDJw==",
+      "nugetContentHash": "h32f78UhMGzr3l2kO8t1+qp7ItqfbmyAFTLjBHqL13/kNeKOR6K6FhOQe/gOzlHnUSFAYNUt3JoVPAEjFRIB9g=="
     },
     {
       "id": "sqlitepclraw.provider.e_sqlite3",
       "version": "2.1.12",
-      "sha256": "DF2B3271992E5D719186C4671E3CF4F8658097C154CBCD41494AB594C5997595",
-      "contentHash": "k4RCblP+Hc1JAc77crV+fFZLiZeJPaY8VjMA8kvki00Z0dohG6xxXw4qkuVyCUC2+HChbhwW+ydhmjmlUZAXUQ=="
+      "archiveSha256": "DF2B3271992E5D719186C4671E3CF4F8658097C154CBCD41494AB594C5997595",
+      "archiveSha512": "k4RCblP+Hc1JAc77crV+fFZLiZeJPaY8VjMA8kvki00Z0dohG6xxXw4qkuVyCUC2+HChbhwW+ydhmjmlUZAXUQ==",
+      "nugetContentHash": "W3oH4XIfCzFrgUSDKHhN6N+dgzA5YHOR2VxX8GB6Qy7CyrJJgxPEG8NirgYWlPQC5P2jz2knSsexWu4tDUL33g=="
     },
     {
       "id": "sqlitepclraw.provider.e_sqlite3",
       "version": "2.1.14",
-      "sha256": "D870DF546696A372330D592E462FA48D81DCCD21BA38277495112905F2147869",
-      "contentHash": "EERldz5SfCg2vJf/yaHstvuGSM9CD5rHSWq34fn3oyADLMInrlQ5qwkemmy2Cp0eEGvpl2awYFsfWhPS7PtLlA=="
+      "archiveSha256": "D870DF546696A372330D592E462FA48D81DCCD21BA38277495112905F2147869",
+      "archiveSha512": "EERldz5SfCg2vJf/yaHstvuGSM9CD5rHSWq34fn3oyADLMInrlQ5qwkemmy2Cp0eEGvpl2awYFsfWhPS7PtLlA==",
+      "nugetContentHash": "53lrHTKoz5jCmwUjiiYD/mZUr34XCAk+Cd2T5fBrCGs7zI956cBSouWoX5owO67QA45YlzsWKSUJE/Ajc5h1bQ=="
     },
     {
       "id": "system.codedom",
       "version": "10.0.12",
-      "sha256": "FECFBABAB4E4287EB7DEAE7A22FA1FF919BB1E50C75A69B507B278FEDC982ED8",
-      "contentHash": "qvVxIXG1UhZOH8VZHgk1VXudJ55nXf5Q9ZpkcZ0w5/iSI+s3unrmtVJ/lI5L2Bb1To7poZLV1g95C0PREMRiIQ=="
+      "archiveSha256": "FECFBABAB4E4287EB7DEAE7A22FA1FF919BB1E50C75A69B507B278FEDC982ED8",
+      "archiveSha512": "qvVxIXG1UhZOH8VZHgk1VXudJ55nXf5Q9ZpkcZ0w5/iSI+s3unrmtVJ/lI5L2Bb1To7poZLV1g95C0PREMRiIQ==",
+      "nugetContentHash": "Kk3yEavoGHXCAFTLLegxztgSdj24JrkAHelwgWnu+YMFxezcU2DbABEOOIMdy04PExUtKQtlazaKqo0qSa1X6A=="
     },
     {
       "id": "system.codedom",
       "version": "10.0.16",
-      "sha256": "81C6BAE5B91D2931B6A0FA7639BC99B4A4E09C327706D4D4B000A16ED3BBA74C",
-      "contentHash": "g63LOpVysWZxFNx7ZYVzT2BM1DrG/xysQa8cCL7m+0bH2wLWoUFHg/tdL70Jb1i0lfF9kGY6XLtAtLVmKktVig=="
+      "archiveSha256": "81C6BAE5B91D2931B6A0FA7639BC99B4A4E09C327706D4D4B000A16ED3BBA74C",
+      "archiveSha512": "g63LOpVysWZxFNx7ZYVzT2BM1DrG/xysQa8cCL7m+0bH2wLWoUFHg/tdL70Jb1i0lfF9kGY6XLtAtLVmKktVig==",
+      "nugetContentHash": "h9R3zkggJXXxK5O4tR1Ile66oqBcGrK30HOF4dku4AflxJTU+suDFUIhBNAl39/w1z0868eRs5OOKZlQaIuZ/A=="
     },
     {
       "id": "system.configuration.configurationmanager",
       "version": "10.0.12",
-      "sha256": "CDE297674E8ABB15C5756C954F7579FE6FD934A33B260CD7738080293BDA341E",
-      "contentHash": "l7Fy6Vu3GAE3l5k7tFJfvejm0sd1qvAOSN8Z8RKqa8016WhoogAOiEUg+VZe3LC5YPcHR3Xexk3xvEQncH9G9Q=="
+      "archiveSha256": "CDE297674E8ABB15C5756C954F7579FE6FD934A33B260CD7738080293BDA341E",
+      "archiveSha512": "l7Fy6Vu3GAE3l5k7tFJfvejm0sd1qvAOSN8Z8RKqa8016WhoogAOiEUg+VZe3LC5YPcHR3Xexk3xvEQncH9G9Q==",
+      "nugetContentHash": "6KP/CGB9YymJuhNorm5FS/urQJB40h6t4DIiXN8J1VT/jINZHNgjzcdWRHGYuXGLwO7SCOq5K/OMAnh6oRbeLg=="
     },
     {
       "id": "system.diagnostics.eventlog",
       "version": "10.0.12",
-      "sha256": "DA77128A9F15980D115128C98A1B08B3FEA67E3F2E54387E4029E0E57E3023C5",
-      "contentHash": "A2vf1UR1OtWbohL81+nXU56nZr45L5ejhC6XzKnP2SCO85DDdvyIysEipjsQHl624ULs5QWrqKbcihh9BJ/U0g=="
+      "archiveSha256": "DA77128A9F15980D115128C98A1B08B3FEA67E3F2E54387E4029E0E57E3023C5",
+      "archiveSha512": "A2vf1UR1OtWbohL81+nXU56nZr45L5ejhC6XzKnP2SCO85DDdvyIysEipjsQHl624ULs5QWrqKbcihh9BJ/U0g==",
+      "nugetContentHash": "sOZM+VyRj1pg/ItlHsvrSbjws6oGqZveTzTNBGZ9ziwRDyKsOF3ub6vhvOdxotCIqtlnyHAIwP5sLNvgiZC+pQ=="
     },
     {
       "id": "system.diagnostics.eventlog",
       "version": "10.0.16",
-      "sha256": "31EF7D4222A92BAC17588BC7FAC47F9DB30D307F826AAE17E5B04EE9BF266A68",
-      "contentHash": "yTJB7kD0T3mzBt7V2N/BB5Toj/tqnSYCIRdPRqsUvyX8EiTgcoJ81whhAOWxEyXv88Ah3N3KeL6GglrZ+NGEmg=="
+      "archiveSha256": "31EF7D4222A92BAC17588BC7FAC47F9DB30D307F826AAE17E5B04EE9BF266A68",
+      "archiveSha512": "yTJB7kD0T3mzBt7V2N/BB5Toj/tqnSYCIRdPRqsUvyX8EiTgcoJ81whhAOWxEyXv88Ah3N3KeL6GglrZ+NGEmg==",
+      "nugetContentHash": "GXiV+e8OfUV0IKyZc103jnnL4UR3t8c1iTopRLO5/vrtI7SvtsdLhLwz94GU7fDT1Z+t9slpfqmj8PDunjUTeA=="
     },
     {
       "id": "system.diagnostics.performancecounter",
       "version": "10.0.12",
-      "sha256": "2042C6AACECB2D94567EB948E7A74A9274C81A3BF002ABD0385CD70BBE86DE4B",
-      "contentHash": "WvY+wSe3nCpPrSWoIPJP7LmL1/Yph23rG3rrMGpg6wUYx4pPoQe4kKnl+8u8jGdHsWWvtQuux/5eEWm7Y57JOA=="
+      "archiveSha256": "2042C6AACECB2D94567EB948E7A74A9274C81A3BF002ABD0385CD70BBE86DE4B",
+      "archiveSha512": "WvY+wSe3nCpPrSWoIPJP7LmL1/Yph23rG3rrMGpg6wUYx4pPoQe4kKnl+8u8jGdHsWWvtQuux/5eEWm7Y57JOA==",
+      "nugetContentHash": "KnKUtQdlT2rkPwwqSkLgltzmF0TA8fVIVLon4ApETc6dDFlQv3Bk7FdUhZQI/SYD4CnoY7UpsNX1VobRs6sbGQ=="
     },
     {
       "id": "system.management",
       "version": "10.0.12",
-      "sha256": "540B3D564BF0AEE9C29CE4AF04FC5424A66D85DE3FF458FE1EB11919DE5BB025",
-      "contentHash": "t9KjJ9qQdjzdUtJ1Jk0xrtFHXYhiDvgrzqZiBWwpSfzKQegmjkLCjBaDTEry//Et6EDVwOarG/F7zv3wxgCPMg=="
+      "archiveSha256": "540B3D564BF0AEE9C29CE4AF04FC5424A66D85DE3FF458FE1EB11919DE5BB025",
+      "archiveSha512": "t9KjJ9qQdjzdUtJ1Jk0xrtFHXYhiDvgrzqZiBWwpSfzKQegmjkLCjBaDTEry//Et6EDVwOarG/F7zv3wxgCPMg==",
+      "nugetContentHash": "ApUsYmsNG8aPiMxsO6ROGZnqJwSZY8zeMlAQcuQg+ilPFUcIyBUC0BL8qA6wmPLNVsvL4nyhUrhhxh6qn0cx0Q=="
     },
     {
       "id": "system.management",
       "version": "10.0.16",
-      "sha256": "385D1D9342BA57045689C62C77B40B69C97949853B828BD9B61F4B3EE2DF3821",
-      "contentHash": "GuJcMMALjYi+7drRrr07cYxx3Z6vaOl/yeYR0pEnOIQtf/OU2ug1xgcMr+Ved23qazLAAfInNhDIu5FnItfDAw=="
+      "archiveSha256": "385D1D9342BA57045689C62C77B40B69C97949853B828BD9B61F4B3EE2DF3821",
+      "archiveSha512": "GuJcMMALjYi+7drRrr07cYxx3Z6vaOl/yeYR0pEnOIQtf/OU2ug1xgcMr+Ved23qazLAAfInNhDIu5FnItfDAw==",
+      "nugetContentHash": "x6pnKN/1OSWUGo5PHHvu6ataKhHfUmAEZMfjrlvyF7y7bOIdOXhEXDDHOo47LfzS2QMO+sjdghMwr7hjlUTy4Q=="
     },
     {
       "id": "system.security.cryptography.protecteddata",
       "version": "10.0.12",
-      "sha256": "1A7141D14F254A9B10B5B996F265CAC139BE666EEA133635F53BA0385BC4D674",
-      "contentHash": "0lPPVHxz1FehhxRGtqCgUZIkhWbHWpbazv9lpsezx/yx8eK+HIRNxSe+JeuSxS2lKi5ODx5c9nIeZZ4+dAjHIQ=="
+      "archiveSha256": "1A7141D14F254A9B10B5B996F265CAC139BE666EEA133635F53BA0385BC4D674",
+      "archiveSha512": "0lPPVHxz1FehhxRGtqCgUZIkhWbHWpbazv9lpsezx/yx8eK+HIRNxSe+JeuSxS2lKi5ODx5c9nIeZZ4+dAjHIQ==",
+      "nugetContentHash": "wO0W8VDMeRJZakRySOmemAnrBZMwEFRlbfBtATxUiLf2I3IhSRnCp1Vt157NWptdE4IJ7eftd5n8q9LtaKHFTQ=="
     },
     {
       "id": "system.serviceprocess.servicecontroller",
       "version": "10.0.12",
-      "sha256": "80C8DD9662B540E84D5CDEF0BB5F4C85007845EE20AF030ECFABB3FC4F085391",
-      "contentHash": "0/gYVIN/MqFm5Lz4kZcdmdo3bvkPETBLYhpR1dERnFYmOAKtESQbQTDbtjIc4c2rHgIL1vn6BU/Rn7UxTQRFgw=="
+      "archiveSha256": "80C8DD9662B540E84D5CDEF0BB5F4C85007845EE20AF030ECFABB3FC4F085391",
+      "archiveSha512": "0/gYVIN/MqFm5Lz4kZcdmdo3bvkPETBLYhpR1dERnFYmOAKtESQbQTDbtjIc4c2rHgIL1vn6BU/Rn7UxTQRFgw==",
+      "nugetContentHash": "sFV+RM/yPtshiCAEIuTm8Dt4F7VuKRbL50PnGC9nXHolk/jw+z3T8zx7axKTBC8mqtQU2ZmjsoPC9b1iwOilNQ=="
     },
     {
       "id": "system.serviceprocess.servicecontroller",
       "version": "10.0.16",
-      "sha256": "D8C4DF7BB83A080E7D709910EA01A3B0BF0A91054C14608EAA8CB51139494511",
-      "contentHash": "79bhRNlTzd3XZkNMdAmr2JFckYdJPc1bTOdWHYrTEArIGNuc830cHaaXeCk08Zo+nStgdfMaqC6rTEMF1VxyMg=="
+      "archiveSha256": "D8C4DF7BB83A080E7D709910EA01A3B0BF0A91054C14608EAA8CB51139494511",
+      "archiveSha512": "79bhRNlTzd3XZkNMdAmr2JFckYdJPc1bTOdWHYrTEArIGNuc830cHaaXeCk08Zo+nStgdfMaqC6rTEMF1VxyMg==",
+      "nugetContentHash": "EWa8OLhEQfLMfAfPlGvZZeahZCmNB4FMbXf75gpsZO1QX9w3V2v0sNujKkFB4Kh20qmhGCU0OeY4Vt4BqeMcMA=="
     },
     {
       "id": "xunit",
       "version": "2.9.3",
-      "sha256": "04FAE949B8E5201ECFA07FA8702BACA8C0EB3198114194B3793789CC72BF23D7",
-      "contentHash": "3/ayVPC7NQWQENR5REbOgXYsbhoJsmpnxQa5pO4lxbjGbckOs62nsm4kLErzc8ng7V5Xz08uwVjMqaZGJiXCrg=="
+      "archiveSha256": "04FAE949B8E5201ECFA07FA8702BACA8C0EB3198114194B3793789CC72BF23D7",
+      "archiveSha512": "3/ayVPC7NQWQENR5REbOgXYsbhoJsmpnxQa5pO4lxbjGbckOs62nsm4kLErzc8ng7V5Xz08uwVjMqaZGJiXCrg==",
+      "nugetContentHash": "TlXQBinK35LpOPKHAqbLY4xlEen9TBafjs0V5KnA4wZsoQLQJiirCR4CbIXvOH8NzkW4YeJKP5P/Bnrodm0h9Q=="
     },
     {
       "id": "xunit.abstractions",
       "version": "2.0.3",
-      "sha256": "D03D72FC2DF8880448F7A81BDDB00E1BCB5C18F323C7E7CC69B4CFA727469403",
-      "contentHash": "PKJri5f0qEQPFvgY6CZR9XG8JROlWSdC/ZYLkkDQuID++Egn+yWjB+Yf57AZ8U6GRlP7z33uDQ4/r5BZPer2JA=="
+      "archiveSha256": "D03D72FC2DF8880448F7A81BDDB00E1BCB5C18F323C7E7CC69B4CFA727469403",
+      "archiveSha512": "PKJri5f0qEQPFvgY6CZR9XG8JROlWSdC/ZYLkkDQuID++Egn+yWjB+Yf57AZ8U6GRlP7z33uDQ4/r5BZPer2JA==",
+      "nugetContentHash": "pot1I4YOxlWjIb5jmwvvQNbTrZ3lJQ+jUGkGjWE3hEFM0l5gOnBWS+H3qsex68s5cO52g+44vpGzhAt+42vwKg=="
     },
     {
       "id": "xunit.analyzers",
       "version": "1.18.0",
-      "sha256": "0CE81A98B9DF8BD51AE480E6DC9566F4C68E15B4926E6AB997C8F634F3B7A9DD",
-      "contentHash": "Yy9tOAzVncE1avA2GrOJoUxTmT6fQJOcqxsg9f53Ox7Y7V//BtQ4GV9zg7qnqMzyzymabriJ55SGKb1HKbPOOA=="
+      "archiveSha256": "0CE81A98B9DF8BD51AE480E6DC9566F4C68E15B4926E6AB997C8F634F3B7A9DD",
+      "archiveSha512": "Yy9tOAzVncE1avA2GrOJoUxTmT6fQJOcqxsg9f53Ox7Y7V//BtQ4GV9zg7qnqMzyzymabriJ55SGKb1HKbPOOA==",
+      "nugetContentHash": "OtFMHN8yqIcYP9wcVIgJrq01AfTxijjAqVDy/WeQVSyrDC1RzBWeQPztL49DN2syXRah8TYnfvk035s7L95EZQ=="
     },
     {
       "id": "xunit.assert",
       "version": "2.9.3",
-      "sha256": "BC760E75EF1B775D293A6AFB89301836D3E5A87CEC265E31DEDD430EE61D0C20",
-      "contentHash": "wfqwCKAhSWGy9P/dPqDGSIBnPW3sUJ49MEfcTqNF+5BgJwjwtHb9SE7ajYZuR8ymTd8dwxoEGnlJHiejbgDv9w=="
+      "archiveSha256": "BC760E75EF1B775D293A6AFB89301836D3E5A87CEC265E31DEDD430EE61D0C20",
+      "archiveSha512": "wfqwCKAhSWGy9P/dPqDGSIBnPW3sUJ49MEfcTqNF+5BgJwjwtHb9SE7ajYZuR8ymTd8dwxoEGnlJHiejbgDv9w==",
+      "nugetContentHash": "/Kq28fCE7MjOV42YLVRAJzRF0WmEqsmflm0cfpMjGtzQ2lR5mYVj1/i0Y8uDAOLczkL3/jArrwehfMD0YogMAA=="
     },
     {
       "id": "xunit.core",
       "version": "2.9.3",
-      "sha256": "AA4550F09C3F2D95A6C62AE43CEC22AF2EDBBD99F722E691CEEFECA761FC6A7C",
-      "contentHash": "cv2sO37qJkIbBL3fXDIn3EPQ2zK8LQ6FkMJNnn1xc9n8mo3ik0URA4MfUNCmwDDCx83ZiJeRrJ0y1ykasojNJg=="
+      "archiveSha256": "AA4550F09C3F2D95A6C62AE43CEC22AF2EDBBD99F722E691CEEFECA761FC6A7C",
+      "archiveSha512": "cv2sO37qJkIbBL3fXDIn3EPQ2zK8LQ6FkMJNnn1xc9n8mo3ik0URA4MfUNCmwDDCx83ZiJeRrJ0y1ykasojNJg==",
+      "nugetContentHash": "BiAEvqGvyme19wE0wTKdADH+NloYqikiU0mcnmiNyXaF9HyHmE6sr/3DC5vnBkgsWaE6yPyWszKSPSApWdRVeQ=="
     },
     {
       "id": "xunit.extensibility.core",
       "version": "2.9.3",
-      "sha256": "99CA555FE9B447B1747AFF426819DB6A2F60B6EE0655CAA28C4B91A9EF3D0F48",
-      "contentHash": "S0a+jmIF/DraKuJ+FfWbqXMwvpcKxjP3GdrQzz5pr3GYtgII2XfDdAhkU/5VIWqWon2R6Q31X/9sTGaU+koDaQ=="
+      "archiveSha256": "99CA555FE9B447B1747AFF426819DB6A2F60B6EE0655CAA28C4B91A9EF3D0F48",
+      "archiveSha512": "S0a+jmIF/DraKuJ+FfWbqXMwvpcKxjP3GdrQzz5pr3GYtgII2XfDdAhkU/5VIWqWon2R6Q31X/9sTGaU+koDaQ==",
+      "nugetContentHash": "kf3si0YTn2a8J8eZNb+zFpwfoyvIrQ7ivNk5ZYA5yuYk1bEtMe4DxJ2CF/qsRgmEnDr7MnW1mxylBaHTZ4qErA=="
     },
     {
       "id": "xunit.extensibility.execution",
       "version": "2.9.3",
-      "sha256": "DABC4CB360EDE1C01C98E14CC0FE587774693F40679A22FC71794ACAC5D8D23C",
-      "contentHash": "IidoBSrGw/KhWzZsKXIcStohj/oRFZizbWeUv+0hOFLeMJMegSW5QoGNzmjQuF8BuRtCyPQQukWSYdNnnfPAkA=="
+      "archiveSha256": "DABC4CB360EDE1C01C98E14CC0FE587774693F40679A22FC71794ACAC5D8D23C",
+      "archiveSha512": "IidoBSrGw/KhWzZsKXIcStohj/oRFZizbWeUv+0hOFLeMJMegSW5QoGNzmjQuF8BuRtCyPQQukWSYdNnnfPAkA==",
+      "nugetContentHash": "yMb6vMESlSrE3Wfj7V6cjQ3S4TXdXpRqYeNEI3zsX31uTsGMJjEw6oD5F5u1cHnMptjhEECnmZSsPxB6ChZHDQ=="
     },
     {
       "id": "xunit.runner.visualstudio",
       "version": "3.1.5",
-      "sha256": "3B9EB9EFCF3840695DB33B045901420D14D7562141999E06182FB8894FAEB124",
-      "contentHash": "b/tvN9kXtUd3wSSYbC80Ic6y/dYlYbNSvatYiv71iozPhXqM4EaOuHujkIJh85b+wY6dgf25k9ENSy8jN6mlvQ=="
+      "archiveSha256": "3B9EB9EFCF3840695DB33B045901420D14D7562141999E06182FB8894FAEB124",
+      "archiveSha512": "b/tvN9kXtUd3wSSYbC80Ic6y/dYlYbNSvatYiv71iozPhXqM4EaOuHujkIJh85b+wY6dgf25k9ENSy8jN6mlvQ==",
+      "nugetContentHash": "tKi7dSTwP4m5m9eXPM2Ime4Kn7xNf4x4zT9sdLO/G4hZVnQCRiMTWoSZqI/pYTVeI27oPPqHBKYI/DjJ9GsYgA=="
     }
   ]
 }

@@ -293,17 +293,120 @@ function Assert-OfflineNupkg {
     } finally { $info.Archive.Dispose() }
 }
 
+function Get-OfflineNuGetHashProvider {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$DotNetRoot,
+        [Parameter(Mandatory)][string]$DotNetVersion,
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Allowlist
+    )
+    $providerPins = $Allowlist.hashProvider
+    $assemblyNames = @('NuGet.Common.dll', 'NuGet.Configuration.dll', 'NuGet.Frameworks.dll', 'NuGet.Versioning.dll', 'NuGet.Packaging.dll')
+    if ($Allowlist.format -ne 2 -or $Allowlist.feed -cne 'https://api.nuget.org/v3/index.json' -or
+        $null -eq $providerPins -or $providerPins.implementation -cne 'NuGet.Packaging.PackageArchiveReader.GetContentHash' -or
+        $providerPins.sdkVersion -cnotmatch '^10\.0\.[0-9]+$' -or $DotNetVersion -cne [string]$providerPins.sdkVersion -or
+        @($providerPins.assemblies).Count -ne $assemblyNames.Count) { throw 'beta_offline_nuget_hash_provider_invalid' }
+
+    $assemblies = @{}
+    $evidence = [Collections.Generic.List[object]]::new()
+    $sdkDirectory = Join-Path ([IO.Path]::GetFullPath($DotNetRoot)) ('sdk/' + [string]$providerPins.sdkVersion)
+    foreach ($name in $assemblyNames) {
+        $assemblyPinMatches = @($providerPins.assemblies | Where-Object { [string]$_.file -ceq $name })
+        if ($assemblyPinMatches.Count -ne 1 -or [string]$assemblyPinMatches[0].assemblyVersion -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' -or
+            [string]$assemblyPinMatches[0].sha256 -cnotmatch '^[A-F0-9]{64}$') { throw 'beta_offline_nuget_hash_provider_invalid' }
+        $assemblyPath = Join-Path $sdkDirectory $name
+        if (-not (Test-Path -LiteralPath $assemblyPath -PathType Leaf) -or
+            (Get-FileHash -LiteralPath $assemblyPath -Algorithm SHA256).Hash -cne [string]$assemblyPinMatches[0].sha256) {
+            throw 'beta_offline_nuget_hash_provider_mismatch'
+        }
+        $assembly = [Reflection.Assembly]::LoadFrom([IO.Path]::GetFullPath($assemblyPath))
+        if ($assembly.Location -ine [IO.Path]::GetFullPath($assemblyPath) -or
+            $assembly.GetName().Version.ToString() -cne [string]$assemblyPinMatches[0].assemblyVersion) {
+            throw 'beta_offline_nuget_hash_provider_mismatch'
+        }
+        $assemblies[$name] = $assembly
+        $evidence.Add([ordered]@{ file = $name; assemblyVersion = $assembly.GetName().Version.ToString(); sha256 = [string]$assemblyPinMatches[0].sha256 })
+    }
+    $resolvedNuGetDependencies = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($assembly in $assemblies.Values) {
+        foreach ($reference in $assembly.GetReferencedAssemblies()) {
+            if ($reference.Name.StartsWith('NuGet.', [StringComparison]::Ordinal)) { $resolvedNuGetDependencies.Add($reference.Name + '.dll') | Out-Null }
+        }
+    }
+    $resolvedNuGetDependencies.Add('NuGet.Packaging.dll') | Out-Null
+    if ($resolvedNuGetDependencies.Count -ne $assemblyNames.Count -or
+        @($assemblyNames | Where-Object { -not $resolvedNuGetDependencies.Contains($_) }).Count -ne 0) {
+        throw 'beta_offline_nuget_hash_provider_invalid'
+    }
+    $readerType = $assemblies['NuGet.Packaging.dll'].GetType('NuGet.Packaging.PackageArchiveReader', $true, $false)
+    $constructor = $readerType.GetConstructor([type[]]@([IO.Stream]))
+    $method = $readerType.GetMethod('GetContentHash', [type[]]@([Threading.CancellationToken], [Func[string]]))
+    $isSignedMethod = $readerType.GetMethod('IsSignedAsync', [type[]]@([Threading.CancellationToken]))
+    if ($null -eq $constructor -or $null -eq $method -or $null -eq $isSignedMethod) { throw 'beta_offline_nuget_hash_provider_invalid' }
+    return [pscustomobject]@{
+        SdkVersion = [string]$providerPins.sdkVersion
+        ReaderType = $readerType
+        ReaderConstructor = $constructor
+        ContentHashMethod = $method
+        IsSignedMethod = $isSignedMethod
+        Evidence = [ordered]@{ implementation = [string]$providerPins.implementation; sdkVersion = [string]$providerPins.sdkVersion; assemblies = @($evidence.ToArray()) }
+    }
+}
+
+function Get-OfflineNuGetPackageHashes {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$LiteralPath, [Parameter(Mandatory)][psobject]$HashProvider)
+    Assert-OfflineLocalPath -LiteralPath $LiteralPath
+    $stream = [IO.File]::Open($LiteralPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+    $reader = $null
+    try {
+        $archiveSha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream))
+        $stream.Position = 0
+        $archiveSha512 = [Convert]::ToBase64String([Security.Cryptography.SHA512]::HashData($stream))
+        $stream.Position = 0
+        $reader = $HashProvider.ReaderConstructor.Invoke([object[]]@($stream))
+        $unsignedArchiveHash = $archiveSha512
+        $unsignedPackageHash = [Func[string]]{ return $unsignedArchiveHash }
+        $nugetContentHash = [string]$HashProvider.ContentHashMethod.Invoke($reader, [object[]]@([Threading.CancellationToken]::None, $unsignedPackageHash))
+        if ($nugetContentHash -cnotmatch '^[A-Za-z0-9+/]{86}==$') { throw 'beta_offline_nuget_content_hash_invalid' }
+        return [pscustomobject]@{ ArchiveSha256 = $archiveSha256; ArchiveSha512 = $archiveSha512; NuGetContentHash = $nugetContentHash }
+    } finally {
+        if ($null -ne $reader) { $reader.Dispose() }
+        $stream.Dispose()
+    }
+}
+
+function Test-OfflineNuGetPackageSigned {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$LiteralPath, [Parameter(Mandatory)][psobject]$HashProvider)
+    Assert-OfflineLocalPath -LiteralPath $LiteralPath
+    $stream = [IO.File]::Open($LiteralPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+    $reader = $null
+    try {
+        $reader = $HashProvider.ReaderConstructor.Invoke([object[]]@($stream))
+        $task = $HashProvider.IsSignedMethod.Invoke($reader, [object[]]@([Threading.CancellationToken]::None))
+        return [bool]$task.GetAwaiter().GetResult()
+    } finally {
+        if ($null -ne $reader) { $reader.Dispose() }
+        $stream.Dispose()
+    }
+}
+
 function Assert-OfflineNuGetSource {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$LiteralPath, [Parameter(Mandatory)][System.Collections.IDictionary]$Allowlist)
+    param(
+        [Parameter(Mandatory)][string]$LiteralPath,
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Allowlist,
+        [Parameter(Mandatory)][psobject]$HashProvider
+    )
     Assert-OfflineLocalDirectory -LiteralPath $LiteralPath
-    if ($Allowlist.format -ne 1 -or $Allowlist.feed -cne 'https://api.nuget.org/v3/index.json' -or $Allowlist.packages.Count -eq 0) {
-        throw 'beta_offline_nuget_allowlist_invalid'
-    }
+    if ($Allowlist.format -ne 2 -or $Allowlist.feed -cne 'https://api.nuget.org/v3/index.json' -or $Allowlist.packages.Count -eq 0 -or
+        [string]$HashProvider.SdkVersion -cne [string]$Allowlist.hashProvider.sdkVersion) { throw 'beta_offline_nuget_allowlist_invalid' }
     $approved = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($pin in $Allowlist.packages) {
         if ($pin.id -cnotmatch '^[a-z0-9][a-z0-9._-]{0,99}$' -or $pin.version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$' -or
-            $pin.sha256 -cnotmatch '^[A-F0-9]{64}$' -or $pin.contentHash -cnotmatch '^[A-Za-z0-9+/]{86}==$') { throw 'beta_offline_nuget_allowlist_invalid' }
+            $pin.archiveSha256 -cnotmatch '^[A-F0-9]{64}$' -or $pin.archiveSha512 -cnotmatch '^[A-Za-z0-9+/]{86}==$' -or
+            $pin.nugetContentHash -cnotmatch '^[A-Za-z0-9+/]{86}==$') { throw 'beta_offline_nuget_allowlist_invalid' }
         $key = $pin.id.ToLowerInvariant() + '/' + [string]$pin.version
         if ($approved.ContainsKey($key)) { throw 'beta_offline_nuget_allowlist_invalid' }
         $approved.Add($key, $pin)
@@ -328,12 +431,10 @@ function Assert-OfflineNuGetSource {
                 if (-not $approved.ContainsKey($key)) { throw 'beta_offline_nuget_package_unapproved' }
                 if (-not $packages.Add($key)) { throw 'beta_offline_nuget_duplicate_package' }
                 $pin = $approved[$key]
-                $sha256 = (Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash
-                $stream = [IO.File]::OpenRead($item.FullName)
-                try { $contentHash = [Convert]::ToBase64String([Security.Cryptography.SHA512]::HashData($stream)) }
-                finally { $stream.Dispose() }
-                if ($sha256 -cne [string]$pin.sha256 -or $contentHash -cne [string]$pin.contentHash) { throw 'beta_offline_nuget_hash_mismatch' }
-                $observed.Add([ordered]@{ id = $info.Id; version = $info.Version; sha256 = $sha256; contentHash = $contentHash })
+                $hashes = Get-OfflineNuGetPackageHashes -LiteralPath $item.FullName -HashProvider $HashProvider
+                if ($hashes.ArchiveSha256 -cne [string]$pin.archiveSha256 -or $hashes.ArchiveSha512 -cne [string]$pin.archiveSha512 -or
+                    $hashes.NuGetContentHash -cne [string]$pin.nugetContentHash) { throw 'beta_offline_nuget_hash_mismatch' }
+                $observed.Add([ordered]@{ id = $info.Id; version = $info.Version; archiveSha256 = $hashes.ArchiveSha256; archiveSha512 = $hashes.ArchiveSha512; nugetContentHash = $hashes.NuGetContentHash })
             } finally { $info.Archive.Dispose() }
         }
     }
@@ -347,6 +448,7 @@ function Copy-OfflineNuGetSourceSnapshot {
         [Parameter(Mandatory)][string]$SourcePath,
         [Parameter(Mandatory)][string]$SnapshotPath,
         [Parameter(Mandatory)][System.Collections.IDictionary]$Allowlist,
+        [Parameter(Mandatory)][psobject]$HashProvider,
         [Parameter(Mandatory)][string]$CurrentSid,
         [scriptblock]$AfterEnumerationForTest,
         [scriptblock]$AfterLockForTest
@@ -391,7 +493,7 @@ function Copy-OfflineNuGetSourceSnapshot {
         throw
     }
     try {
-        $inventory = Assert-OfflineNuGetSource -LiteralPath $lease.SnapshotPath -Allowlist $Allowlist
+        $inventory = Assert-OfflineNuGetSource -LiteralPath $lease.SnapshotPath -Allowlist $Allowlist -HashProvider $HashProvider
         if ($inventory.PackageCount -gt $Allowlist.packages.Count) { throw 'beta_offline_nuget_source_limit' }
         return [pscustomobject]@{ Path = $lease.SnapshotPath; Lease = $lease; Inventory = $inventory }
     } catch {
@@ -407,7 +509,12 @@ function Copy-OfflineNuGetSourceSnapshot {
 
 function Assert-OfflineRestoredPackages {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$SourceRoot, [Parameter(Mandatory)][string]$PackageCache, [Parameter(Mandatory)][System.Collections.IDictionary]$Allowlist)
+    param(
+        [Parameter(Mandatory)][string]$SourceRoot,
+        [Parameter(Mandatory)][string]$PackageCache,
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Allowlist,
+        [Parameter(Mandatory)][psobject]$HashProvider
+    )
     $approved = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($pin in $Allowlist.packages) { $approved.Add($pin.id.ToLowerInvariant() + '/' + [string]$pin.version, $pin) }
     $expectedCache = [IO.Path]::GetFullPath($PackageCache).TrimEnd('\', '/')
@@ -425,7 +532,7 @@ function Assert-OfflineRestoredPackages {
             $id = $library.Key.Substring(0, $separator).ToLowerInvariant()
             $version = $library.Key.Substring($separator + 1)
             $key = $id + '/' + $version
-            if (-not $approved.ContainsKey($key) -or [string]$library.Value.sha512 -cne [string]$approved[$key].contentHash) {
+            if (-not $approved.ContainsKey($key) -or [string]$library.Value.sha512 -cne [string]$approved[$key].nugetContentHash) {
                 throw 'beta_offline_restore_package_unapproved'
             }
             $resolved[$key] = $approved[$key]
@@ -436,9 +543,17 @@ function Assert-OfflineRestoredPackages {
         $directory = Join-Path (Join-Path $expectedCache $pin.id) $pin.version
         $nupkg = Join-Path $directory ($pin.id + '.' + $pin.version + '.nupkg')
         $shaPath = $nupkg + '.sha512'
+        $metadataPath = Join-Path $directory '.nupkg.metadata'
         if (-not (Test-Path -LiteralPath $nupkg -PathType Leaf) -or -not (Test-Path -LiteralPath $shaPath -PathType Leaf) -or
-            (Get-FileHash -LiteralPath $nupkg -Algorithm SHA256).Hash -cne [string]$pin.sha256 -or
-            (Get-Content -LiteralPath $shaPath -Raw).Trim() -cne [string]$pin.contentHash) { throw 'beta_offline_restore_cache_hash_mismatch' }
+            -not (Test-Path -LiteralPath $metadataPath -PathType Leaf)) { throw 'beta_offline_restore_cache_hash_mismatch' }
+        $hashes = Get-OfflineNuGetPackageHashes -LiteralPath $nupkg -HashProvider $HashProvider
+        $metadata = Get-Content -LiteralPath $metadataPath -Raw | ConvertFrom-Json -AsHashtable
+        if ($hashes.ArchiveSha256 -cne [string]$pin.archiveSha256 -or $hashes.ArchiveSha512 -cne [string]$pin.archiveSha512 -or
+            $hashes.NuGetContentHash -cne [string]$pin.nugetContentHash -or
+            (Get-Content -LiteralPath $shaPath -Raw).Trim() -cne [string]$pin.archiveSha512 -or
+            [int]$metadata.version -ne 2 -or [string]$metadata.contentHash -cne [string]$pin.nugetContentHash) {
+            throw 'beta_offline_restore_cache_hash_mismatch'
+        }
     }
     return [pscustomobject]@{ PackageCount = $resolved.Count; PackageKeys = @($resolved.Keys | Sort-Object) }
 }
@@ -497,4 +612,4 @@ function Assert-OfflinePinnedDependencies {
     }
 }
 
-Export-ModuleMember -Function Assert-OfflineWixVersion, ConvertTo-OfflineWixRuntimeEvidence, Invoke-OfflineWixProcess, Assert-OfflineDevVmEvidence, Get-OfflineDevVmEvidence, Assert-OfflineSourceIdentity, Assert-OfflineSourceIdentityStable, Assert-OfflinePlainPath, Assert-OfflineLocalDirectory, Assert-OfflineLocalPath, Assert-OfflineNuGetSource, Copy-OfflineNuGetSourceSnapshot, Assert-OfflineRestoredPackages, Assert-OfflineNupkg, Assert-OfflineRestrictedAclState, Assert-OfflineRestrictedDirectory, Assert-OfflinePackagePath, Assert-OfflinePinnedDependencies
+Export-ModuleMember -Function Assert-OfflineWixVersion, ConvertTo-OfflineWixRuntimeEvidence, Invoke-OfflineWixProcess, Assert-OfflineDevVmEvidence, Get-OfflineDevVmEvidence, Assert-OfflineSourceIdentity, Assert-OfflineSourceIdentityStable, Assert-OfflinePlainPath, Assert-OfflineLocalDirectory, Assert-OfflineLocalPath, Get-OfflineNuGetHashProvider, Get-OfflineNuGetPackageHashes, Test-OfflineNuGetPackageSigned, Assert-OfflineNuGetSource, Copy-OfflineNuGetSourceSnapshot, Assert-OfflineRestoredPackages, Assert-OfflineNupkg, Assert-OfflineRestrictedAclState, Assert-OfflineRestrictedDirectory, Assert-OfflinePackagePath, Assert-OfflinePinnedDependencies
