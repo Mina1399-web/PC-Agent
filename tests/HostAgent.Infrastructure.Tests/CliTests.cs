@@ -75,12 +75,13 @@ public sealed class CliTests
                 request.IncidentId, request.DiagnosisId, request.Operation, HelperProtocol.Digest(request), sid.Value,
                 DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddMinutes(1))
                 { Target = new ApprovedTarget("Fixture.Service", null, null) }), fixture.Output, fixture.Directory, sid,
-            serviceReceipt: (request, result, completed, _) =>
+            serviceReceipt: (request, outcome, result, recordedAt, _) =>
             {
                 Assert.Equal(requestId, request.RequestId);
+                Assert.Equal(ServiceActionReceiptOutcome.HelperResult, outcome);
                 Assert.Equal(HelperResult.Succeeded, result);
                 receipt = new(ServiceActionReceipt.CurrentSchemaVersion, request.RequestId, request.Operation,
-                    "test-service", "Fixture.Service", request.RequestId, result, completed);
+                    "test-service", "Fixture.Service", request.RequestId, outcome, result, recordedAt, recordedAt);
                 return ValueTask.CompletedTask;
             });
 
@@ -90,6 +91,65 @@ public sealed class CliTests
         Assert.Equal(requestId, receipt!.RequestId);
         Assert.Equal(requestId, receipt.HelperRequestId);
         Assert.Equal("Fixture.Service", receipt.ServiceName);
+    }
+
+    [Fact]
+    public async Task Service_confirmation_refusal_reports_not_performed_without_executing_helper()
+    {
+        await using var fixture = new OperatorFixture();
+        var requestId = Guid.Parse("d12f46a7-b934-4aa1-813f-40bbff445a68");
+        var template = Task3Fixture.Request() with
+        {
+            RequestId = requestId,
+            Operation = HelperOperation.StartService,
+            Parameters = new ServiceParameters("test-service")
+        };
+        var sid = WindowsIdentity.GetCurrent().User!;
+        var commands = new List<string>();
+        ServiceActionReceipt? receipt = null;
+        var app = new CliApplication((bytes, _) =>
+        {
+            var message = AdminProtocol.Parse(bytes);
+            commands.Add(message.Command);
+            return ValueTask.FromResult(AdminProtocol.Reply(true, "confirmation_required",
+                JsonSerializer.Deserialize<JsonElement>(HelperProtocol.SerializeRequest(template))));
+        }, _ => ValueTask.FromResult<string?>(null), (_, _) => ValueTask.FromResult<string?>("declined"),
+            (_, _) => throw new InvalidOperationException("approval_must_not_run"), fixture.Output, fixture.Directory,
+            sid, (_, _) => ValueTask.FromResult("Resolved service: Fixture.Service"),
+            (request, outcome, result, recordedAt, _) =>
+            {
+                receipt = new(ServiceActionReceipt.CurrentSchemaVersion, request.RequestId, request.Operation,
+                    "test-service", "Fixture.Service", request.RequestId, outcome, result, recordedAt, null);
+                return ValueTask.CompletedTask;
+            });
+
+        var exitCode = await app.RunAsync(["propose-and-review", template.IncidentId, "StartService", "test-service",
+            requestId.ToString("D")], default);
+
+        Assert.Equal(1, exitCode);
+        Assert.Equal(new[] { "propose" }, commands);
+        Assert.NotNull(receipt);
+        Assert.Equal(ServiceActionReceiptOutcome.NotPerformed, receipt!.Outcome);
+        Assert.Null(receipt.HelperResult);
+        Assert.Null(receipt.CompletedAtUtc);
+    }
+
+    [Fact]
+    public void Service_alias_remap_between_display_and_approval_is_rejected()
+    {
+        var request = Task3Fixture.Request() with
+        {
+            RequestId = Guid.NewGuid(),
+            Operation = HelperOperation.StartService,
+            Parameters = new ServiceParameters("test-service")
+        };
+        var displayed = new ApprovedTarget("Fixture.Service", null, null);
+        var current = new OperationBinding(HelperProtocol.TargetKey(request), "Replacement.Service", null, null);
+
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            HelperAllowlist.RequireDisplayedServiceTargetMatch(request, current, displayed));
+        Assert.Equal(displayed, HelperAllowlist.RequireDisplayedServiceTargetMatch(request,
+            current with { ServiceName = displayed.ServiceName }, displayed));
     }
 
     [Fact]

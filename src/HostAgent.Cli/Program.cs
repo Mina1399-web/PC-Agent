@@ -120,7 +120,9 @@ try
     }
 
     HostAgent.Core.Models.Remediation.ApprovedTarget? displayedTarget=null;
+    HostAgent.Core.Models.Remediation.ApprovedTarget? approvedTarget=null;
     Guid? displayedRequestId=null;
+    Guid? approvedRequestId=null;
     async ValueTask<HostAgent.Core.Models.Remediation.OperationApproval> Approve(HostAgent.Core.Models.Remediation.HelperOperationRequest request,CancellationToken token)
     {
         var directory=HostAgentDataDirectory.EnsureSecure(Path.Combine(programData,"HostAgent.Helper"),system);
@@ -134,9 +136,15 @@ try
         if(recoveryService is not null && recoveryDiagnosis!=await CheckGuidedRecovery(request.IncidentId,recoveryService,token))
             throw new UnauthorizedAccessException("service_recovery_evidence_changed");
         if(displayedTarget is null||displayedRequestId!=request.RequestId)throw new InvalidDataException("approval_target_not_displayed");
+        var currentTarget=new HostAgent.Core.Models.Remediation.ApprovedTarget(binding.ServiceName,binding.ExecutablePath,binding.Sha256);
+        if(request.Operation is HelperOperation.StartService or HelperOperation.StopService or HelperOperation.RestartService)
+            currentTarget=HelperAllowlist.RequireDisplayedServiceTargetMatch(request,binding,displayedTarget);
         await using var journal=new SqliteHelperJournal(database,config.ApproverSids);
-        return await new ApprovalIssuer(journal,identity.User!.Value,TimeProvider.System).CreateAsync(request,displayedTarget,
-            new(binding.ServiceName,binding.ExecutablePath,binding.Sha256),token);
+        var approval=await new ApprovalIssuer(journal,identity.User!.Value,TimeProvider.System).CreateAsync(request,displayedTarget,
+            currentTarget,token);
+        approvedTarget=currentTarget;
+        approvedRequestId=request.RequestId;
+        return approval;
     }
     ValueTask<string?> Confirm(string requestId,CancellationToken token)
     {
@@ -157,12 +165,17 @@ try
         displayedTarget=new(binding.ServiceName,binding.ExecutablePath,binding.Sha256);displayedRequestId=request.RequestId;
         return ValueTask.FromResult("Resolved local target: "+System.Text.Json.JsonSerializer.Serialize(binding));
     }
-    async ValueTask PublishServiceReceipt(HelperOperationRequest request,HelperResult result,DateTimeOffset completedAt,CancellationToken token)
+    async ValueTask PublishServiceReceipt(HelperOperationRequest request,ServiceActionReceiptOutcome outcome,
+        HelperResult? result,DateTimeOffset recordedAt,CancellationToken token)
     {
+        var target=outcome==ServiceActionReceiptOutcome.NotPerformed
+            ? displayedRequestId==request.RequestId?displayedTarget:null
+            : approvedRequestId==request.RequestId?approvedTarget:null;
         if(serviceResultPipe is null||request.Parameters is not ServiceParameters service||request.RequestId==Guid.Empty
-            ||displayedRequestId!=request.RequestId||displayedTarget?.ServiceName is not { Length: > 0 } canonicalServiceName)return;
+            ||target?.ServiceName is not { Length: > 0 } canonicalServiceName)return;
         var receipt=new ServiceActionReceipt(ServiceActionReceipt.CurrentSchemaVersion,request.RequestId,request.Operation,
-            service.ServiceId,canonicalServiceName,request.RequestId,result,completedAt);
+            service.ServiceId,canonicalServiceName,request.RequestId,outcome,result,recordedAt,
+            outcome==ServiceActionReceiptOutcome.HelperResult?recordedAt:null);
         await ServiceActionReceiptClient.SendAsync(serviceResultPipe,receipt,token);
     }
     var app=new CliApplication(client.SendAsync,ReadSecret,Confirm,Approve,Console.Out,Path.Combine(programData,"HostAgent.Operator"),

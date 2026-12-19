@@ -6,6 +6,8 @@ using HostAgent.Core.Models.Remediation;
 
 namespace HostAgent.Infrastructure.Dashboard;
 
+public enum ServiceActionReceiptOutcome { NotPerformed, HelperResult }
+
 public sealed record ServiceActionReceipt(
     int SchemaVersion,
     Guid RequestId,
@@ -13,10 +15,12 @@ public sealed record ServiceActionReceipt(
     string Alias,
     string ServiceName,
     Guid HelperRequestId,
-    HelperResult HelperResult,
-    DateTimeOffset CompletedAtUtc)
+    ServiceActionReceiptOutcome Outcome,
+    HelperResult? HelperResult,
+    DateTimeOffset RecordedAtUtc,
+    DateTimeOffset? CompletedAtUtc)
 {
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
     public const int MaximumMessageBytes = 8192;
 
     public bool Matches(Guid requestId, HelperOperation action, string alias, DateTimeOffset requestStartedAtUtc,
@@ -25,8 +29,16 @@ public sealed record ServiceActionReceipt(
         && HelperRequestId == requestId && Action == action && Alias == alias
         && !string.IsNullOrWhiteSpace(ServiceName) && ServiceName.Length <= 128
         && ServiceName.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_')
-        && Enum.IsDefined(HelperResult)
-        && CompletedAtUtc >= requestStartedAtUtc && CompletedAtUtc <= receiptReceivedAtUtc;
+        && Enum.IsDefined(Outcome)
+        && RecordedAtUtc >= requestStartedAtUtc && RecordedAtUtc <= receiptReceivedAtUtc
+        && (Outcome switch
+        {
+            ServiceActionReceiptOutcome.NotPerformed => HelperResult is null && CompletedAtUtc is null,
+            ServiceActionReceiptOutcome.HelperResult => HelperResult is { } result && Enum.IsDefined(result)
+                && CompletedAtUtc is { } completedAtUtc && completedAtUtc >= requestStartedAtUtc
+                && completedAtUtc <= RecordedAtUtc,
+            _ => false
+        });
 
     public static bool TryParse(ReadOnlySpan<byte> message, out ServiceActionReceipt? receipt)
     {
@@ -36,8 +48,8 @@ public sealed record ServiceActionReceipt(
         {
             using var document = JsonDocument.Parse(message.ToArray(), new JsonDocumentOptions { MaxDepth = 4 });
             if (document.RootElement.ValueKind != JsonValueKind.Object
-                || document.RootElement.EnumerateObject().Count() != 8
-                || new[] { "SchemaVersion", "RequestId", "Action", "Alias", "ServiceName", "HelperRequestId", "HelperResult", "CompletedAtUtc" }
+                || document.RootElement.EnumerateObject().Count() != 10
+                || new[] { "SchemaVersion", "RequestId", "Action", "Alias", "ServiceName", "HelperRequestId", "Outcome", "HelperResult", "RecordedAtUtc", "CompletedAtUtc" }
                     .Any(name => !document.RootElement.TryGetProperty(name, out _))) return false;
             receipt = JsonSerializer.Deserialize<ServiceActionReceipt>(message);
             return receipt is not null;

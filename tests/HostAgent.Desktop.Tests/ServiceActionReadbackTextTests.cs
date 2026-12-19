@@ -20,8 +20,8 @@ public sealed class ServiceActionReadbackTextTests
     private static readonly DateTimeOffset Now = Completed.AddSeconds(15);
     private static readonly Guid Request = Guid.Parse("d12f46a7-b934-4aa1-813f-40bbff445a68");
     private static ServiceActionReceipt Receipt(string service = "Fixture.Service", Guid? request = null) =>
-        new(1, request ?? Request, HelperOperation.StartService, "fixture-service", service,
-            request ?? Request, HelperResult.Succeeded, Completed);
+        new(ServiceActionReceipt.CurrentSchemaVersion, request ?? Request, HelperOperation.StartService, "fixture-service", service,
+            request ?? Request, ServiceActionReceiptOutcome.HelperResult, HelperResult.Succeeded, Now, Completed);
 
     private static DashboardSnapshot Snapshot(DateTimeOffset sampleAt, string serviceName = "Fixture.Service", string status = "available") =>
         new(Now, "Confirmation", false, false, null, null, null, [], [], [new(serviceName, "Running")], null, [], [], [], [])
@@ -59,21 +59,51 @@ public sealed class ServiceActionReadbackTextTests
     [InlineData("denied")]
     public void Incomplete_or_unavailable_service_sample_is_unknown(string status)
     {
-        Assert.Equal(TestLocalization.Czech().Text("ServiceActionResultUnavailable"),
+        Assert.Equal(TestLocalization.Czech().Text("ServiceActionReadbackUnavailable"),
             ServiceActionReadbackText.Describe(Receipt(), Snapshot(Completed.AddSeconds(5), status: status), Request,
                 HelperOperation.StartService, "fixture-service", Started, Completed, Now, TestLocalization.Czech()));
+    }
+
+    [Theory]
+    [InlineData("cs-CZ")]
+    [InlineData("en")]
+    [InlineData("de")]
+    public void Not_performed_and_completed_without_fresh_readback_have_distinct_typed_copy(string language)
+    {
+        var localization = TestLocalization.Czech();
+        localization.SelectLanguage(language);
+        var notPerformed = Receipt() with
+        {
+            Outcome = ServiceActionReceiptOutcome.NotPerformed,
+            HelperResult = null,
+            RecordedAtUtc = Now,
+            CompletedAtUtc = null
+        };
+        var rejected = Receipt() with { HelperResult = HelperResult.Denied };
+        var canceledText = ServiceActionReadbackText.Describe(notPerformed, null, Request,
+            HelperOperation.StartService, "fixture-service", Started, Now, Now, localization);
+        var rejectedText = ServiceActionReadbackText.Describe(rejected, null, Request,
+            HelperOperation.StartService, "fixture-service", Started, Completed, Now, localization);
+        var readbackText = ServiceActionReadbackText.Describe(Receipt(), Snapshot(Completed), Request,
+            HelperOperation.StartService, "fixture-service", Started, Completed, Now, localization);
+
+        Assert.Equal(localization.Text("ServiceActionNotPerformed"), canceledText);
+        Assert.Equal(localization.Text("ServiceActionNotPerformed"), rejectedText);
+        Assert.Equal(localization.Text("ServiceActionReadbackUnavailable"), readbackText);
+        Assert.NotEqual(canceledText, readbackText);
     }
 
     [Fact]
     public void Stale_future_pre_completion_wrong_service_and_mismatched_receipt_are_unknown()
     {
         var localization = TestLocalization.Czech();
-        var expected = localization.Text("ServiceActionResultUnavailable");
-        Assert.Equal(expected, Describe(Snapshot(Completed)));
-        Assert.Equal(expected, Describe(Snapshot(Now.AddSeconds(1))));
-        Assert.Equal(expected, Describe(Snapshot(Now - TimeSpan.FromMinutes(4))));
-        Assert.Equal(expected, Describe(Snapshot(Completed.AddSeconds(1), "Other.Service")));
-        Assert.Equal(expected, ServiceActionReadbackText.Describe(Receipt(request: Guid.NewGuid()), Snapshot(Now), Request,
+        var readbackUnavailable = localization.Text("ServiceActionReadbackUnavailable");
+        var resultUnverified = localization.Text("ServiceActionResultUnverified");
+        Assert.Equal(readbackUnavailable, Describe(Snapshot(Completed)));
+        Assert.Equal(readbackUnavailable, Describe(Snapshot(Now.AddSeconds(1))));
+        Assert.Equal(readbackUnavailable, Describe(Snapshot(Now - TimeSpan.FromMinutes(4))));
+        Assert.Equal(readbackUnavailable, Describe(Snapshot(Completed.AddSeconds(1), "Other.Service")));
+        Assert.Equal(resultUnverified, ServiceActionReadbackText.Describe(Receipt(request: Guid.NewGuid()), Snapshot(Now), Request,
             HelperOperation.StartService, "fixture-service", Started, Completed, Now, localization));
 
         string Describe(DashboardSnapshot snapshot) => ServiceActionReadbackText.Describe(Receipt(), snapshot, Request,
