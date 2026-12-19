@@ -549,54 +549,65 @@ function Assert-OfflineRestoredPackages {
                 $dependencies = $rawDependencies
             }
             foreach ($dependency in $dependencies) {
-                if ($null -eq $dependency -or [string]::IsNullOrWhiteSpace([string]$dependency.name) -or
-                    [string]$dependency.version -cnotmatch '^\[(?<minimum>[^,\]]+),\s*(?<maximum>[^\]]+)\]$') {
-                    throw 'beta_offline_restore_download_dependency_invalid'
+                if ($dependency -isnot [System.Collections.IDictionary] -or -not $dependency.Contains('name') -or
+                    -not $dependency.Contains('version') -or [string]::IsNullOrWhiteSpace([string]$dependency['name']) -or
+                    [string]$dependency['version'] -cnotmatch '^\[(?<minimum>[^,\]]+),\s*(?<maximum>[^\]]+)\]$') {
+                    throw ('beta_offline_restore_download_dependency_invalid:' + $file.FullName)
                 }
                 $minimum = $Matches.minimum.Trim()
                 $maximum = $Matches.maximum.Trim()
-                if ($minimum -cne $maximum) { throw 'beta_offline_restore_download_dependency_range' }
-                $key = ([string]$dependency.name).ToLowerInvariant() + '/' + $minimum
+                if ($minimum -cne $maximum) { throw ('beta_offline_restore_download_dependency_range:' + $file.FullName) }
+                $key = ([string]$dependency['name']).ToLowerInvariant() + '/' + $minimum
                 if (-not $approved.ContainsKey($key)) { throw 'beta_offline_restore_package_unapproved' }
                 $resolved[$key] = $approved[$key]
             }
         }
         foreach ($library in $assets['libraries'].GetEnumerator()) {
-            if ($library.Value -isnot [System.Collections.IDictionary]) { throw ('beta_offline_restore_library_invalid:' + $file.FullName) }
-            if ($library.Value['type'] -cne 'package') { continue }
+            if ($library.Value -isnot [System.Collections.IDictionary] -or -not $library.Value.Contains('type') -or
+                $library.Value['type'] -isnot [string] -or $library.Value['type'] -cnotin @('package', 'project')) {
+                throw ('beta_offline_restore_library_invalid:' + $file.FullName)
+            }
+            if ([string]$library.Value['type'] -cne 'package') { continue }
             $separator = $library.Key.LastIndexOf('/')
-            if ($separator -lt 1) { throw 'beta_offline_restore_package_invalid' }
+            if ($separator -lt 1 -or -not $library.Value.Contains('sha512') -or
+                [string]::IsNullOrWhiteSpace([string]$library.Value['sha512'])) {
+                throw ('beta_offline_restore_package_invalid:' + $file.FullName)
+            }
             $id = $library.Key.Substring(0, $separator).ToLowerInvariant()
             $version = $library.Key.Substring($separator + 1)
             $key = $id + '/' + $version
-            if (-not $approved.ContainsKey($key) -or [string]$library.Value.sha512 -cne [string]$approved[$key].nugetContentHash) {
-                throw 'beta_offline_restore_package_unapproved'
+            if (-not $approved.ContainsKey($key) -or [string]$library.Value['sha512'] -cne [string]$approved[$key].nugetContentHash) {
+                throw ('beta_offline_restore_package_unapproved:' + $file.FullName)
             }
             $resolved[$key] = $approved[$key]
         }
         foreach ($projectName in $publishProjects) {
             $expectedAssetsPath = Join-Path $SourceRoot ('src/' + $projectName + '/obj/project.assets.json')
             if ([IO.Path]::GetFullPath($file.FullName) -ine [IO.Path]::GetFullPath($expectedAssetsPath)) { continue }
-            if (-not $project.Contains('restore') -or $project['restore'] -isnot [System.Collections.IDictionary] -or
-                [string]$project['restore'].projectName -cne $projectName) {
-                throw ('beta_offline_restore_app_identity_invalid:' + $projectName)
+            if (-not $project.Contains('restore') -or $project['restore'] -isnot [System.Collections.IDictionary]) {
+                throw ('beta_offline_restore_app_identity_invalid:' + $projectName + ':' + $file.FullName)
             }
+            $restore = $project['restore']
+            if (-not $restore.Contains('projectName') -or -not $restore.Contains('projectPath') -or -not $restore.Contains('projectUniqueName') -or
+                [string]$restore['projectName'] -cne $projectName) { throw ('beta_offline_restore_app_identity_invalid:' + $projectName + ':' + $file.FullName) }
             $expectedProjectPath = [IO.Path]::GetFullPath((Join-Path $SourceRoot ('src/' + $projectName + '/' + $projectName + '.csproj')))
-            foreach ($identityPath in @($project['restore'].projectPath, $project['restore'].projectUniqueName)) {
+            foreach ($identityPath in @($restore['projectPath'], $restore['projectUniqueName'])) {
                 if ([string]::IsNullOrWhiteSpace([string]$identityPath) -or
                     [IO.Path]::GetFullPath([string]$identityPath) -ine $expectedProjectPath) {
-                    throw ('beta_offline_restore_app_identity_invalid:' + $projectName)
+                    throw ('beta_offline_restore_app_identity_invalid:' + $projectName + ':' + $file.FullName)
                 }
             }
+            if (-not $project['frameworks'].Contains('net10.0-windows')) { throw ('beta_offline_restore_app_tfm_invalid:' + $projectName + ':' + $file.FullName) }
             $framework = $project['frameworks']['net10.0-windows']
-            if ($null -eq $framework -or [string]$framework.targetAlias -cne 'net10.0-windows') {
-                throw ('beta_offline_restore_app_tfm_invalid:' + $projectName)
+            if ($framework -isnot [System.Collections.IDictionary] -or -not $framework.Contains('targetAlias') -or
+                [string]$framework['targetAlias'] -cne 'net10.0-windows') {
+                throw ('beta_offline_restore_app_tfm_invalid:' + $projectName + ':' + $file.FullName)
             }
             if (-not $assets.Contains('targets') -or $assets['targets'] -isnot [System.Collections.IDictionary] -or
                 -not $assets['targets'].Contains('net10.0-windows/win-x64') -or
                 -not $project.Contains('runtimes') -or $project['runtimes'] -isnot [System.Collections.IDictionary] -or
                 -not $project['runtimes'].Contains('win-x64')) {
-                throw ('beta_offline_restore_app_rid_target_missing:' + $projectName)
+                throw ('beta_offline_restore_app_rid_target_missing:' + $projectName + ':' + $file.FullName)
             }
             $publishAssets[$projectName] = $true
         }

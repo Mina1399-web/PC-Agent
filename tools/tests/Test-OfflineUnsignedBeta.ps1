@@ -588,7 +588,7 @@ try {
         [IO.File]::WriteAllText((Join-Path $cachedPackageDirectory '.nupkg.metadata'), (ConvertTo-Json -InputObject ([ordered]@{ version = 2; contentHash = [string]$samplePin.nugetContentHash; source = 'offline-test-fixture' }) -Compress), [Text.UTF8Encoding]::new($false))
         Add-TestCachedPackage -PackageCache $packageCache -PackagePath $runtimePackage -Pin $runtimePin
         $assetsPath = Join-Path $assetsDirectory 'project.assets.json'
-        $assets = [ordered]@{ packageFolders = [ordered]@{ (([IO.Path]::GetFullPath($packageCache).TrimEnd('\', '/') + '\')) = [ordered]@{} }; project = [ordered]@{ frameworks = [ordered]@{} }; libraries = [ordered]@{ 'sample.package/1.0.0' = [ordered]@{ type = 'package'; sha512 = $samplePin.nugetContentHash } } }
+        $assets = [ordered]@{ packageFolders = [ordered]@{ (([IO.Path]::GetFullPath($packageCache).TrimEnd('\', '/') + '\')) = [ordered]@{} }; project = [ordered]@{ frameworks = [ordered]@{ 'net8.0' = [ordered]@{} } }; libraries = [ordered]@{ 'sample.package/1.0.0' = [ordered]@{ type = 'package'; sha512 = $samplePin.nugetContentHash } } }
         [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
         $missingProjectAssets = [ordered]@{ packageFolders = $assets.packageFolders; libraries = $assets.libraries }
         [IO.File]::WriteAllText($assetsPath, ($missingProjectAssets | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
@@ -600,8 +600,34 @@ try {
         $wrongFrameworks = [ordered]@{ packageFolders = $assets.packageFolders; project = [ordered]@{ frameworks = 'invalid' }; libraries = $assets.libraries }
         [IO.File]::WriteAllText($assetsPath, ($wrongFrameworks | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
         Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_frameworks_invalid:'
+        $malformedDependency = [ordered]@{ packageFolders = $assets.packageFolders; project = [ordered]@{ frameworks = [ordered]@{ 'net8.0' = [ordered]@{ downloadDependencies = @([ordered]@{ name = 'sample.package' }) } } }; libraries = $assets.libraries }
+        [IO.File]::WriteAllText($assetsPath, ($malformedDependency | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_download_dependency_invalid:'
+        $assets.libraries['sample.package/1.0.0'].Remove('type')
+        [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_library_invalid:'
+        $assets.libraries['sample.package/1.0.0']['type'] = 'package'
+        $assets.libraries['sample.package/1.0.0']['type'] = 'unexpected'
+        [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_library_invalid:'
+        $assets.libraries['sample.package/1.0.0']['type'] = 'package'
+        $assets.libraries['sample.package/1.0.0'].Remove('sha512')
+        [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_package_invalid:'
+        $assets.libraries['sample.package/1.0.0']['sha512'] = $samplePin.nugetContentHash
         [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
         New-TestPublishAssets -SourceRoot $restoreRoot -PackageCache $packageCache -DownloadId $runtimePin.id -DownloadVersion $runtimePin.version
+        $serviceAssetsPath = Join-Path $restoreRoot 'src/HostAgent.Service/obj/project.assets.json'
+        $serviceAssets = Get-Content -LiteralPath $serviceAssetsPath -Raw | ConvertFrom-Json -AsHashtable
+        $serviceAssets['project']['restore'].Remove('projectName')
+        [IO.File]::WriteAllText($serviceAssetsPath, ($serviceAssets | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_app_identity_invalid:HostAgent.Service'
+        $serviceAssets['project']['restore']['projectName'] = 'HostAgent.Service'
+        $serviceAssets['project']['frameworks']['net10.0-windows'].Remove('targetAlias')
+        [IO.File]::WriteAllText($serviceAssetsPath, ($serviceAssets | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_app_tfm_invalid:HostAgent.Service'
+        $serviceAssets['project']['frameworks']['net10.0-windows']['targetAlias'] = 'net10.0-windows'
+        [IO.File]::WriteAllText($serviceAssetsPath, ($serviceAssets | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
         $restoreResult = Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider
         Assert-Offline ($restoreResult.PackageCount -eq 2 -and $restoreResult.PublishProjects.Count -eq 4) 'restored package assets must validate isolated hashes and all four win-x64 publish assets'
         foreach ($projectName in @('HostAgent.Service', 'HostAgent.Helper', 'HostAgent.Cli', 'HostAgent.Desktop')) {
