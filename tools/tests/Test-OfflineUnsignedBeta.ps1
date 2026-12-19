@@ -412,7 +412,7 @@ try {
         Assert-IOFailure { [IO.File]::Delete($snapshotPackagePath) } 'snapshot_package_delete_blocked'
         $afterBlockedWrites = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([IO.File]::ReadAllBytes($snapshotPackagePath)))
         $snapshot.Lease.VerifyLockedSnapshot()
-        Assert-Offline ($snapshotFiles.Count -eq 2 -and $beforeBlockedWrites -ceq $afterBlockedWrites) 'snapshot remains readable/enumerable and inventory/hash verification passes after direct add/write/rename/delete attempts are blocked'
+        Assert-Offline ($snapshotFiles.Count -eq 3 -and $beforeBlockedWrites -ceq $afterBlockedWrites) 'snapshot remains readable/enumerable and inventory/hash verification passes after direct add/write/rename/delete attempts are blocked'
         Pass-Offline 'snapshot DACL permits reads while denying direct add, write, rename and delete; inventory/hash verification remains valid'
         $restoreFailureState = @{ Count = 0 }
         $restoreFailureHook = {
@@ -610,8 +610,29 @@ try {
         Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_package_unapproved'
         $serviceAssets.project.frameworks['net10.0-windows'].downloadDependencies[0].version = '[10.0.12, 10.0.12]'
         [IO.File]::WriteAllText($serviceAssetsPath, ($serviceAssets | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
+        $serviceAssets.project.frameworks['net10.0-windows7.0'] = $serviceAssets.project.frameworks['net10.0-windows']
+        $serviceAssets.project.frameworks.Remove('net10.0-windows')
+        $serviceAssets.project.frameworks['net10.0-windows7.0'].targetAlias = 'net10.0-windows7.0'
+        $serviceAssets.project.restore.originalTargetFrameworks = @('net10.0-windows7.0')
+        $serviceAssets.targets['net10.0-windows7.0/win-x64'] = [ordered]@{}
+        $serviceAssets.targets.Remove('net10.0-windows/win-x64')
+        [IO.File]::WriteAllText($serviceAssetsPath, ($serviceAssets | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_app_tfm_invalid:HostAgent.Service'
+        $serviceAssets.project.frameworks['net10.0-windows'] = $serviceAssets.project.frameworks['net10.0-windows7.0']
+        $serviceAssets.project.frameworks.Remove('net10.0-windows7.0')
+        $serviceAssets.project.frameworks['net10.0-windows'].targetAlias = 'net10.0-windows'
+        $serviceAssets.project.restore.originalTargetFrameworks = @('net10.0-windows')
+        $serviceAssets.targets['net10.0-windows/win-x64'] = [ordered]@{}
+        $serviceAssets.targets.Remove('net10.0-windows7.0/win-x64')
+        [IO.File]::WriteAllText($serviceAssetsPath, ($serviceAssets | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
         $runtimeCachedPackage = Join-Path (Join-Path $packageCache $runtimePin.id) $runtimePin.version
         $runtimeCachedPackage = Join-Path $runtimeCachedPackage ($runtimePin.id + '.' + $runtimePin.version + '.nupkg')
+        foreach ($field in @('archiveSha256', 'archiveSha512', 'nugetContentHash')) {
+            $savedHash = [string]$runtimePin[$field]
+            $runtimePin[$field] = if ($field -ceq 'archiveSha256') { '0' * 64 } else { [Convert]::ToBase64String([Security.Cryptography.SHA512]::HashData([Text.Encoding]::UTF8.GetBytes('wrong-download-' + $field))) }
+            Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_cache_hash_mismatch'
+            $runtimePin[$field] = $savedHash
+        }
         $runtimeHoldPath = $runtimeCachedPackage + '.hold'
         Move-Item -LiteralPath $runtimeCachedPackage -Destination $runtimeHoldPath
         try { Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_cache_hash_mismatch' }
@@ -677,8 +698,8 @@ try {
     $restoreCommandIndex = $builder.IndexOf('& $dotnetPath restore', [StringComparison]::Ordinal)
     $restoreCommands = @([regex]::Matches($builder, '(?m)^\s*& \$dotnetPath restore .+$') | ForEach-Object { $_.Value })
     $restoreCommand = if ($restoreCommands.Count -eq 1) { $restoreCommands[0] } else { '' }
-    $ridRuntimePins = @($checkedInAllowlist.packages | Where-Object { $_.id -in @('microsoft.netcore.app.runtime.win-x64', 'microsoft.windowsdesktop.app.runtime.win-x64', 'microsoft.netcore.app.host.win-x64') -and $_.version -ceq '10.0.12' })
-    Assert-Offline ($restoreCommands.Count -eq 1 -and $restoreCommand.Contains('--force', [StringComparison]::Ordinal) -and $restoreCommand.Contains('--runtime win-x64', [StringComparison]::Ordinal) -and $restoreCommand.Contains('-p:SelfContained=true', [StringComparison]::Ordinal) -and $restoreCommand.Contains('--packages $nugetPackages', [StringComparison]::Ordinal) -and $restoreCommand.Contains('--source $verifiedNugetSource', [StringComparison]::Ordinal) -and $restoreCommand.Contains('--configfile $restoreConfig', [StringComparison]::Ordinal) -and $ridRuntimePins.Count -eq 3 -and @($ridRuntimePins | Where-Object { $_.archiveSha256 -notmatch '^[A-F0-9]{64}$' -or $_.archiveSha512 -notmatch '^[A-Za-z0-9+/]{86}==$' -or $_.nugetContentHash -notmatch '^[A-Za-z0-9+/]{86}==$' }).Count -eq 0) 'self-contained win-x64 restore and runtime-pack pins are complete'
+    $ridRuntimePins = @($checkedInAllowlist.packages | Where-Object { $_.id -in @('microsoft.aspnetcore.app.runtime.win-x64', 'microsoft.netcore.app.runtime.win-x64', 'microsoft.windowsdesktop.app.runtime.win-x64', 'microsoft.netcore.app.host.win-x64') -and $_.version -ceq '10.0.12' })
+    Assert-Offline ($restoreCommands.Count -eq 1 -and $restoreCommand.Contains('--force', [StringComparison]::Ordinal) -and $restoreCommand.Contains('--runtime win-x64', [StringComparison]::Ordinal) -and $restoreCommand.Contains('-p:SelfContained=true', [StringComparison]::Ordinal) -and $restoreCommand.Contains('--packages $nugetPackages', [StringComparison]::Ordinal) -and $restoreCommand.Contains('--source $verifiedNugetSource', [StringComparison]::Ordinal) -and $restoreCommand.Contains('--configfile $restoreConfig', [StringComparison]::Ordinal) -and $ridRuntimePins.Count -eq 4 -and @($ridRuntimePins | Where-Object { $_.archiveSha256 -notmatch '^[A-F0-9]{64}$' -or $_.archiveSha512 -notmatch '^[A-Za-z0-9+/]{86}==$' -or $_.nugetContentHash -notmatch '^[A-Za-z0-9+/]{86}==$' }).Count -eq 0) 'self-contained win-x64 restore and runtime-pack pins are complete'
     Assert-Offline ($snapshotInventoryIndex -ge 0 -and $snapshotInventoryIndex -lt $restoreCommandIndex -and
         $builder.Contains('$nugetSnapshot.Lease.VerifyLockedSnapshot()', [StringComparison]::Ordinal) -and
         $builder.Contains('$nugetSnapshot.Lease.RestoreOriginalSecurity()', [StringComparison]::Ordinal) -and

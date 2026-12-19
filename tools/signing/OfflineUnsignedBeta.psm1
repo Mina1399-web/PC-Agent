@@ -568,14 +568,11 @@ function Assert-OfflineRestoredPackages {
                     throw ('beta_offline_restore_app_identity_invalid:' + $projectName)
                 }
             }
-            $frameworks = @($assets.project.frameworks.GetEnumerator())
-            $hasRidTarget = $false
-            foreach ($framework in $frameworks) {
-                $tfm = [string]$framework.Key
-                if ([string]$framework.Value.targetAlias -cne $tfm) { throw ('beta_offline_restore_app_tfm_invalid:' + $projectName) }
-                if ($assets.targets.ContainsKey($tfm + '/win-x64')) { $hasRidTarget = $true }
+            $framework = $assets.project.frameworks['net10.0-windows']
+            if ($null -eq $framework -or [string]$framework.targetAlias -cne 'net10.0-windows') {
+                throw ('beta_offline_restore_app_tfm_invalid:' + $projectName)
             }
-            if (-not $hasRidTarget -or -not $assets.project.runtimes.ContainsKey('win-x64')) {
+            if (-not $assets.targets.ContainsKey('net10.0-windows/win-x64') -or -not $assets.project.runtimes.ContainsKey('win-x64')) {
                 throw ('beta_offline_restore_app_rid_target_missing:' + $projectName)
             }
             $publishAssets[$projectName] = $true
