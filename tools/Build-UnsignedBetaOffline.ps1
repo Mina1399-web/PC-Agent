@@ -167,7 +167,7 @@ try {
     $snapshotPackages = @($verifiedNugetInventory.Packages | ForEach-Object { ([string]$_.id).ToLowerInvariant() + '/' + [string]$_.version + '/' + [string]$_.sha256 + '/' + [string]$_.contentHash } | Sort-Object)
     if ($restoreSourceInventory.FileCount -ne $verifiedNugetInventory.FileCount -or
         [string]::Join("`n", $restorePackages) -cne [string]::Join("`n", $snapshotPackages)) { throw 'beta_offline_nuget_snapshot_mismatch' }
-    & dotnet restore (Join-Path $source 'HostAgent.sln') --nologo --verbosity minimal --packages $nugetPackages --source $verifiedNugetSource --configfile $restoreConfig
+    & dotnet restore (Join-Path $source 'HostAgent.sln') --nologo --verbosity minimal --force --packages $nugetPackages --source $verifiedNugetSource --configfile $restoreConfig
     if ($LASTEXITCODE -ne 0) { throw 'beta_offline_restore_failed' }
     $restoreInventory = Assert-OfflineRestoredPackages -SourceRoot $source -PackageCache $nugetPackages -Allowlist $nugetAllowlist
     $nugetSnapshot.Lease.VerifyLockedSnapshot()
