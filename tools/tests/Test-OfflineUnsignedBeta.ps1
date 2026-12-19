@@ -507,7 +507,8 @@ try {
         Remove-Item -LiteralPath $samplePackage -Force
         New-TestNupkg -LiteralPath $samplePackage -Id 'sample.package' -Version '1.0.0' -Payload 'changed-after-snapshot'
         $snapshotAfterSourceMutation = Assert-OfflineNuGetSource -LiteralPath $snapshotPath -Allowlist $allowlist -HashProvider $nugetHashProvider
-        Assert-Offline ($snapshotAfterSourceMutation.Packages[0].archiveSha256 -ceq $samplePin.archiveSha256) 'restore snapshot is unaffected by subsequent source feed mutation'
+        $snapshotSample = @($snapshotAfterSourceMutation.Packages | Where-Object { $_.id -ieq $samplePin.id -and $_.version -ceq $samplePin.version })
+        Assert-Offline ($snapshotSample.Count -eq 1 -and $snapshotSample[0].archiveSha256 -ceq $samplePin.archiveSha256) 'restore snapshot is unaffected by subsequent source feed mutation'
         Remove-Item -LiteralPath $samplePackage -Force
         New-TestNupkg -LiteralPath $samplePackage -Id 'sample.package' -Version '1.0.0' -Payload 'pinned-content'
         Pass-Offline 'verified feed snapshot is isolated from later source mutation'
