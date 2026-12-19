@@ -206,11 +206,10 @@ try {
         Assert-IOFailure { $stream = [IO.File]::Open($nestedSnapshotPath, [IO.FileMode]::Open, [IO.FileAccess]::Write, [IO.FileShare]::Read); $stream.Dispose() } 'snapshot_nested_package_write_blocked'
         Assert-IOFailure { [IO.File]::Move($snapshotPackagePath, ($snapshotPackagePath + '.renamed')) } 'snapshot_package_rename_blocked'
         Assert-IOFailure { [IO.File]::Delete($snapshotPackagePath) } 'snapshot_package_delete_blocked'
-        $lockedAcl = Get-Acl -LiteralPath $snapshotPackagePath -ErrorAction Stop
-        Assert-IOFailure { Set-Acl -LiteralPath $snapshotPackagePath -AclObject $lockedAcl -ErrorAction Stop } 'snapshot_package_acl_change_blocked'
         $afterBlockedWrites = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([IO.File]::ReadAllBytes($snapshotPackagePath)))
-        Assert-Offline ($snapshotFiles.Count -eq 2 -and $beforeBlockedWrites -ceq $afterBlockedWrites) 'snapshot remains readable/enumerable while add/write/rename/delete are blocked'
-        Pass-Offline 'snapshot protected DACL permits reads while denying add, write, rename, delete and ACL changes'
+        $snapshot.Lease.VerifyLockedSnapshot()
+        Assert-Offline ($snapshotFiles.Count -eq 2 -and $beforeBlockedWrites -ceq $afterBlockedWrites) 'snapshot remains readable/enumerable and inventory/hash verification passes after direct add/write/rename/delete attempts are blocked'
+        Pass-Offline 'snapshot DACL permits reads while denying direct add, write, rename and delete; inventory/hash verification remains valid'
         $restoreFailureState = @{ Count = 0 }
         $restoreFailureHook = {
             param($relativePath)
@@ -224,7 +223,8 @@ try {
         Pass-Offline 'partial original ACL restore relocked and verified'
         $snapshot.Lease.VerifyLockedSnapshot()
         Assert-IOFailure { [IO.File]::WriteAllText((Join-Path $snapshotPath 'still-locked.nupkg'), 'unapproved') } 'snapshot_restore_failure_keeps_dacl_locked'
-        Pass-Offline 'snapshot remains verified and immutable after partial restore failure'
+        $snapshot.Lease.VerifyLockedSnapshot()
+        Pass-Offline 'snapshot remains DACL-verified after partial restore failure'
 
         $partialRelockRestoreState = @{ Count = 0 }
         $partialRelockOriginalHook = {
@@ -282,8 +282,10 @@ try {
         if ($null -ne $lockFailureLease) { $testSnapshotLeases.Add($lockFailureLease) }
         Assert-Offline ($null -ne $lockFailureLease -and $lockFailureState.Count -eq 1 -and $lockFailureLease.LockAttempted -and -not $lockFailureLease.FullyLockedAndVerified -and $lockFailureLease.RetainWork -and -not $lockFailureLease.SecurityRestored) 'partial freeze failure returns retained but unverified lease after an actual DACL change'
         $partialLockAcl = Get-Acl -LiteralPath $lockFailureSnapshot -ErrorAction Stop
-        $partialOwnerRights = @($partialLockAcl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | Where-Object { $_.IdentityReference.Value -ceq 'S-1-3-4' -and $_.AccessControlType -eq [Security.AccessControl.AccessControlType]::Deny })
-        Assert-Offline ($partialLockAcl.AreAccessRulesProtected -and $partialLockAcl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ceq [Security.Principal.WindowsIdentity]::GetCurrent().User.Value -and $partialOwnerRights.Count -eq 1) 'partial freeze failure follows a verified actual DACL application'
+        $partialOwnerRightsDeny = @($partialLockAcl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | Where-Object { $_.IdentityReference.Value -ceq 'S-1-3-4' -and $_.AccessControlType -eq [Security.AccessControl.AccessControlType]::Deny })
+        $partialOwnerRightsDenyWriteDac = @($partialOwnerRightsDeny | Where-Object { ([int]$_.FileSystemRights -band [int][Security.AccessControl.FileSystemRights]::ChangePermissions) -ne 0 })
+        $partialOwnerRightsDenyWriteOwner = @($partialOwnerRightsDeny | Where-Object { ([int]$_.FileSystemRights -band [int][Security.AccessControl.FileSystemRights]::TakeOwnership) -ne 0 })
+        Assert-Offline ($partialLockAcl.AreAccessRulesProtected -and $partialLockAcl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ceq [Security.Principal.WindowsIdentity]::GetCurrent().User.Value -and $partialOwnerRightsDeny.Count -eq 1 -and $partialOwnerRightsDenyWriteDac.Count -eq 1 -and $partialOwnerRightsDenyWriteOwner.Count -eq 0) 'partial freeze retains OWNER RIGHTS WRITE_DAC denial and omits WRITE_OWNER denial'
         Assert-Throws { $lockFailureLease.VerifyLockedSnapshot() } 'beta_offline_nuget_snapshot_not_locked'
         Assert-Throws { $lockFailureLease.RestoreOriginalSecurity() } 'beta_offline_nuget_snapshot_restore_state_invalid'
         Assert-Offline (Test-Path -LiteralPath (Join-Path $lockFailureSnapshot 'sample.package.1.0.0.nupkg') -PathType Leaf) 'partial freeze failure neither restores nor deletes the snapshot'
@@ -341,7 +343,7 @@ try {
         $cachedPackageDirectory = Join-Path $packageCache 'sample.package/1.0.0'
         $null = New-Item -ItemType Directory -Path $assetsDirectory -Force
         $null = New-Item -ItemType Directory -Path $cachedPackageDirectory -Force
-        Copy-Item -LiteralPath $samplePackage -Destination (Join-Path $cachedPackageDirectory 'sample.package.1.0.0.nupkg')
+        Copy-Item -LiteralPath $snapshotPackagePath -Destination (Join-Path $cachedPackageDirectory 'sample.package.1.0.0.nupkg')
         [IO.File]::WriteAllText((Join-Path $cachedPackageDirectory 'sample.package.1.0.0.nupkg.sha512'), $samplePin.contentHash, [Text.UTF8Encoding]::new($false))
         $assetsPath = Join-Path $assetsDirectory 'project.assets.json'
         $assets = [ordered]@{ packageFolders = [ordered]@{ (([IO.Path]::GetFullPath($packageCache).TrimEnd('\', '/') + '\')) = [ordered]@{} }; libraries = [ordered]@{ 'sample.package/1.0.0' = [ordered]@{ type = 'package'; sha512 = $samplePin.contentHash } } }
@@ -397,7 +399,8 @@ try {
         $snapshotSource.Contains('ConvertStringSecurityDescriptorToSecurityDescriptorW', [StringComparison]::Ordinal) -and
         $snapshotSource.Contains('ProtectedDaclSecurityInformation', [StringComparison]::Ordinal) -and
         $snapshotSource.Contains('(D;;0x000D0156;;;', [StringComparison]::Ordinal) -and
-        $snapshotSource.Contains('(D;;WDWO;;;OW)', [StringComparison]::Ordinal) -and
+        $snapshotSource.Contains('(D;;WD;;;OW)', [StringComparison]::Ordinal) -and
+        -not $snapshotSource.Contains('(D;;WDWO;;;OW)', [StringComparison]::Ordinal) -and
         $snapshotSource.Contains('(A;;FA;;;SY)(A;;FA;;;BA)', [StringComparison]::Ordinal) -and
         $snapshotSource.Contains('VerifyRestrictedDescriptor(state)', [StringComparison]::Ordinal) -and
         $snapshotSource.Contains('RestoreOriginalSecurity', [StringComparison]::Ordinal) -and
