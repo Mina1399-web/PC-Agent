@@ -9,8 +9,11 @@ $passed = 0
 function Assert-Offline([bool]$Condition, [string]$Code) { if (-not $Condition) { throw ('offline_unsigned_beta:' + $Code) } }
 function Pass-Offline([string]$Name) { $script:passed++; Write-Output ('PASS ' + $Name) }
 function Assert-Throws([scriptblock]$Action, [string]$Expected) {
-    try { & $Action; throw ('offline_unsigned_beta:expected_' + $Expected) }
-    catch { if ($_.Exception.Message -cnotmatch [regex]::Escape($Expected)) { throw } }
+    $actionError = $null
+    try { & $Action }
+    catch { $actionError = $_ }
+    if ($null -eq $actionError) { throw ('offline_unsigned_beta:expected_' + $Expected) }
+    if ($actionError.Exception.Message -cnotmatch [regex]::Escape($Expected)) { throw $actionError }
 }
 function Assert-IOFailure([scriptblock]$Action, [string]$Code) {
     $blocked = $false
@@ -25,14 +28,17 @@ function Restore-TestSnapshotFixture([object]$Lease) {
 function New-TestNupkg([string]$LiteralPath, [string]$Id, [string]$Version, [string]$Payload) {
     $stream = [IO.File]::Open($LiteralPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
     $archive = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create, $false)
+    $fixedPackageTimestamp = [DateTimeOffset]::new(2000, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
     try {
         $nuspec = $archive.CreateEntry(($Id + '.nuspec'))
+        $nuspec.LastWriteTime = $fixedPackageTimestamp
         $nuspecStream = $nuspec.Open()
         try {
             $bytes = [Text.Encoding]::UTF8.GetBytes('<package><metadata><id>' + $Id + '</id><version>' + $Version + '</version></metadata></package>')
             $nuspecStream.Write($bytes, 0, $bytes.Length)
         } finally { $nuspecStream.Dispose() }
         $asset = $archive.CreateEntry('lib/net8.0/payload.txt')
+        $asset.LastWriteTime = $fixedPackageTimestamp
         $assetStream = $asset.Open()
         try { $bytes = [Text.Encoding]::UTF8.GetBytes($Payload); $assetStream.Write($bytes, 0, $bytes.Length) }
         finally { $assetStream.Dispose() }
@@ -48,7 +54,6 @@ function Set-TestRestrictedDirectoryAcl([string]$LiteralPath) {
     $currentSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     $acl = Get-Acl -LiteralPath $LiteralPath
     $acl.SetAccessRuleProtection($true, $false)
-    $acl.SetOwner([Security.Principal.SecurityIdentifier]::new($currentSid))
     foreach ($sidText in @($currentSid, 'S-1-5-18', 'S-1-5-32-544')) {
         $sid = [Security.Principal.SecurityIdentifier]::new($sidText)
         $inheritance = [Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit
@@ -60,12 +65,25 @@ function Set-TestRestrictedDirectoryAcl([string]$LiteralPath) {
 }
 function Get-TestDescriptorSnapshot([string]$LiteralPath) {
     $acl = Get-Acl -LiteralPath $LiteralPath -ErrorAction Stop
-    $sections = [Security.AccessControl.AccessControlSections]::Owner -bor
-        [Security.AccessControl.AccessControlSections]::Group -bor
-        [Security.AccessControl.AccessControlSections]::Access
+    # The fixture harness changes only the DACL; owner/group stay untouched and SACL is never requested.
+    $sections = [Security.AccessControl.AccessControlSections]::Access
+    $rules = [Collections.Generic.List[string]]::new()
+    foreach ($rule in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
+        # Preserve ACE order so deny/allow precedence remains part of the comparison.
+        $rules.Add(([string[]]@(
+            $rule.IdentityReference.Value,
+            [int]$rule.AccessControlType,
+            [int]$rule.FileSystemRights,
+            [int]$rule.InheritanceFlags,
+            [int]$rule.PropagationFlags,
+            [bool]$rule.IsInherited
+        )) -join '|')
+    }
     return [pscustomobject]@{
         Sections = $sections
         Sddl = [string]$acl.GetSecurityDescriptorSddlForm($sections)
+        # Compare parsed ACE meaning/order separately from SDDL text normalization.
+        AccessRules = [string[]]$rules.ToArray()
         OwnerSid = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
         GroupSid = $acl.GetGroup([Security.Principal.SecurityIdentifier]).Value
         Protected = [bool]$acl.AreAccessRulesProtected
@@ -75,13 +93,33 @@ function Restore-TestDescriptorSnapshot([string]$LiteralPath, [object]$Snapshot)
     if ($null -eq $Snapshot -or -not (Test-Path -LiteralPath $LiteralPath -PathType Container)) {
         throw 'offline_unsigned_beta:fixture_descriptor_restore_target_missing'
     }
-    $acl = Get-Acl -LiteralPath $LiteralPath -ErrorAction Stop
+    # Persist only the captured DACL; do not request audit/SACL rights during non-admin fixture cleanup.
+    $acl = [Security.AccessControl.DirectorySecurity]::new()
     $acl.SetSecurityDescriptorSddlForm([string]$Snapshot.Sddl, [Security.AccessControl.AccessControlSections]$Snapshot.Sections)
-    Set-Acl -LiteralPath $LiteralPath -AclObject $acl -ErrorAction Stop
+    [IO.FileSystemAclExtensions]::SetAccessControl([IO.DirectoryInfo]::new($LiteralPath), $acl)
     $actual = Get-TestDescriptorSnapshot -LiteralPath $LiteralPath
-    if ($actual.Sddl -cne $Snapshot.Sddl -or $actual.OwnerSid -cne $Snapshot.OwnerSid -or
-        $actual.GroupSid -cne $Snapshot.GroupSid -or $actual.Protected -ne $Snapshot.Protected) {
-        throw 'offline_unsigned_beta:fixture_descriptor_restore_mismatch'
+    $daclSddlEqual = $actual.Sddl -ceq $Snapshot.Sddl
+    $daclRulesEqual = $actual.AccessRules.Count -eq $Snapshot.AccessRules.Count
+    if ($daclRulesEqual) {
+        for ($index = 0; $index -lt $actual.AccessRules.Count; $index++) {
+            if ($actual.AccessRules[$index] -cne $Snapshot.AccessRules[$index]) {
+                $daclRulesEqual = $false
+                break
+            }
+        }
+    }
+    $ownerEqual = $actual.OwnerSid -ceq $Snapshot.OwnerSid
+    $groupEqual = $actual.GroupSid -ceq $Snapshot.GroupSid
+    $protectionEqual = $actual.Protected -eq $Snapshot.Protected
+    if (-not ($daclRulesEqual -and $ownerEqual -and $groupEqual -and $protectionEqual)) {
+        $diagnostics = @(
+            ('dacl_sddl_equal=' + $daclSddlEqual.ToString().ToLowerInvariant()),
+            ('dacl_rules_equal=' + $daclRulesEqual.ToString().ToLowerInvariant()),
+            ('owner_equal=' + $ownerEqual.ToString().ToLowerInvariant()),
+            ('group_equal=' + $groupEqual.ToString().ToLowerInvariant()),
+            ('dacl_protection_equal=' + $protectionEqual.ToString().ToLowerInvariant())
+        )
+        throw ('offline_unsigned_beta:fixture_descriptor_restore_mismatch:' + [string]::Join(',', $diagnostics))
     }
 }
 function New-TestJunction([string]$LiteralPath, [string]$TargetPath, [Collections.Generic.List[string]]$CreatedJunctions) {
@@ -103,6 +141,12 @@ function Remove-TestJunction([string]$LiteralPath) {
     if (Test-Path -LiteralPath $LiteralPath) { throw 'offline_unsigned_beta:junction_cleanup_failed' }
 }
 try {
+    $nonThrowingActionFailure = $null
+    try { Assert-Throws { $null = 'no exception' } 'fixture_expected_failure' }
+    catch { $nonThrowingActionFailure = $_.Exception.Message }
+    Assert-Offline ($nonThrowingActionFailure -ceq 'offline_unsigned_beta:expected_fixture_expected_failure') 'assert-throws rejects a non-throwing action'
+    Pass-Offline 'negative assertion rejects actions that return normally'
+
     foreach ($path in @($modulePath, $builderPath, $validatorPath)) {
         $tokens = $null; $errors = $null
         [Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$errors) | Out-Null
@@ -525,6 +569,37 @@ try {
         $snapshotSource.Contains('MaximumPackageBytes = 64L * 1024L * 1024L', [StringComparison]::Ordinal) -and
         $snapshotSource.Contains('MaximumTotalBytes = 1024L * 1024L * 1024L', [StringComparison]::Ordinal) -and
         -not $snapshotSource.Contains('File.Copy(', [StringComparison]::Ordinal)) 'snapshot uses pinned handles, identity checks and hard byte bounds without path-copy helper'
+    $testHarnessSource = Get-Content -LiteralPath $PSCommandPath -Raw
+    $packageStart = $testHarnessSource.IndexOf('function New-TestNupkg', [StringComparison]::Ordinal)
+    $packageEnd = $testHarnessSource.IndexOf('function Get-TestPackagePin', $packageStart, [StringComparison]::Ordinal)
+    $packageHelper = if ($packageStart -ge 0 -and $packageEnd -gt $packageStart) { $testHarnessSource.Substring($packageStart, $packageEnd - $packageStart) } else { '' }
+    Assert-Offline ($packageHelper.Contains('$fixedPackageTimestamp = [DateTimeOffset]::new(2000, 1, 1, 0, 0, 0, [TimeSpan]::Zero)', [StringComparison]::Ordinal) -and
+        $packageHelper.Contains('$nuspec.LastWriteTime = $fixedPackageTimestamp', [StringComparison]::Ordinal) -and
+        $packageHelper.Contains('$asset.LastWriteTime = $fixedPackageTimestamp', [StringComparison]::Ordinal)) 'test NuGet package fixtures use deterministic archive timestamps'
+    $snapshotStart = $testHarnessSource.IndexOf('function Get-TestDescriptorSnapshot', [StringComparison]::Ordinal)
+    $snapshotEnd = $testHarnessSource.IndexOf('function Restore-TestDescriptorSnapshot', $snapshotStart, [StringComparison]::Ordinal)
+    $snapshotHelper = if ($snapshotStart -ge 0 -and $snapshotEnd -gt $snapshotStart) { $testHarnessSource.Substring($snapshotStart, $snapshotEnd - $snapshotStart) } else { '' }
+    $restoreStart = $testHarnessSource.IndexOf('function Restore-TestDescriptorSnapshot', [StringComparison]::Ordinal)
+    $restoreEnd = $testHarnessSource.IndexOf('function New-TestJunction', $restoreStart, [StringComparison]::Ordinal)
+    $restoreHelper = if ($restoreStart -ge 0 -and $restoreEnd -gt $restoreStart) { $testHarnessSource.Substring($restoreStart, $restoreEnd - $restoreStart) } else { '' }
+    Assert-Offline ($snapshotHelper.Contains('GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])', [StringComparison]::Ordinal) -and
+        $snapshotHelper.Contains('$rule.IdentityReference.Value', [StringComparison]::Ordinal) -and
+        $snapshotHelper.Contains('[int]$rule.AccessControlType', [StringComparison]::Ordinal) -and
+        $snapshotHelper.Contains('[int]$rule.FileSystemRights', [StringComparison]::Ordinal) -and
+        $snapshotHelper.Contains('[int]$rule.InheritanceFlags', [StringComparison]::Ordinal) -and
+        $snapshotHelper.Contains('[int]$rule.PropagationFlags', [StringComparison]::Ordinal) -and
+        $snapshotHelper.Contains('[bool]$rule.IsInherited', [StringComparison]::Ordinal)) 'fixture snapshot captures complete ordered DACL access-rule tuples'
+    Assert-Offline ($restoreHelper.Contains('[Security.AccessControl.DirectorySecurity]::new()', [StringComparison]::Ordinal) -and
+        $testHarnessSource.Contains('$sections = [Security.AccessControl.AccessControlSections]::Access', [StringComparison]::Ordinal) -and
+        $restoreHelper.Contains('$Snapshot.Sections', [StringComparison]::Ordinal) -and
+        $restoreHelper.Contains('[IO.FileSystemAclExtensions]::SetAccessControl', [StringComparison]::Ordinal) -and
+        -not $restoreHelper.Contains('Set-Acl', [StringComparison]::Ordinal) -and
+        $restoreHelper.Contains('daclRulesEqual', [StringComparison]::Ordinal) -and
+        $restoreHelper.Contains('dacl_rules_equal=', [StringComparison]::Ordinal) -and
+        $restoreHelper.Contains('owner_equal=', [StringComparison]::Ordinal) -and
+        $restoreHelper.Contains('group_equal=', [StringComparison]::Ordinal) -and
+        $restoreHelper.Contains('dacl_protection_equal=', [StringComparison]::Ordinal) -and
+        $restoreHelper.Contains('fixture_descriptor_restore_mismatch', [StringComparison]::Ordinal)) 'fixture cleanup applies and verifies only the captured DACL without invoking Set-Acl'
     $fixtureRecoverySource = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'OfflineNuGetSnapshotFixtureRecovery.cs') -Raw
     Assert-Offline ($fixtureRecoverySource.Contains('public static void Restore(object lease)', [StringComparison]::Ordinal) -and
         $fixtureRecoverySource.Contains('GetField("securityStates"', [StringComparison]::Ordinal) -and
