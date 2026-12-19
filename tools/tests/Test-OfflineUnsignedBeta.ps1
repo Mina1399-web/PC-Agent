@@ -615,8 +615,10 @@ try {
         -not $builder.Contains('--source ([IO.Path]::GetFullPath($OfflineNuGetSource))', [StringComparison]::Ordinal)) 'offline restore uses a validated private feed snapshot'
     $snapshotInventoryIndex = $builder.IndexOf('$restoreSourceInventory = Assert-OfflineNuGetSource', [StringComparison]::Ordinal)
     $restoreCommandIndex = $builder.IndexOf('& $dotnetPath restore', [StringComparison]::Ordinal)
+    $restoreCommands = @([regex]::Matches($builder, '(?m)^\s*& \$dotnetPath restore .+$') | ForEach-Object { $_.Value })
+    $restoreCommand = if ($restoreCommands.Count -eq 1) { $restoreCommands[0] } else { '' }
     $ridRuntimePins = @($checkedInAllowlist.packages | Where-Object { $_.id -in @('microsoft.netcore.app.runtime.win-x64', 'microsoft.windowsdesktop.app.runtime.win-x64', 'microsoft.netcore.app.host.win-x64') -and $_.version -ceq '10.0.12' })
-    Assert-Offline ($builder.Contains('--runtime win-x64 -p:SelfContained=true --packages $nugetPackages --source $verifiedNugetSource --configfile $restoreConfig', [StringComparison]::Ordinal) -and $ridRuntimePins.Count -eq 3 -and @($ridRuntimePins | Where-Object { $_.archiveSha256 -notmatch '^[A-F0-9]{64}$' -or $_.archiveSha512 -notmatch '^[A-Za-z0-9+/]{86}==$' -or $_.nugetContentHash -notmatch '^[A-Za-z0-9+/]{86}==$' }).Count -eq 0) 'self-contained win-x64 restore and runtime-pack pins are complete'
+    Assert-Offline ($restoreCommands.Count -eq 1 -and $restoreCommand.Contains('--force', [StringComparison]::Ordinal) -and $restoreCommand.Contains('--runtime win-x64', [StringComparison]::Ordinal) -and $restoreCommand.Contains('-p:SelfContained=true', [StringComparison]::Ordinal) -and $restoreCommand.Contains('--packages $nugetPackages', [StringComparison]::Ordinal) -and $restoreCommand.Contains('--source $verifiedNugetSource', [StringComparison]::Ordinal) -and $restoreCommand.Contains('--configfile $restoreConfig', [StringComparison]::Ordinal) -and $ridRuntimePins.Count -eq 3 -and @($ridRuntimePins | Where-Object { $_.archiveSha256 -notmatch '^[A-F0-9]{64}$' -or $_.archiveSha512 -notmatch '^[A-Za-z0-9+/]{86}==$' -or $_.nugetContentHash -notmatch '^[A-Za-z0-9+/]{86}==$' }).Count -eq 0) 'self-contained win-x64 restore and runtime-pack pins are complete'
     Assert-Offline ($snapshotInventoryIndex -ge 0 -and $snapshotInventoryIndex -lt $restoreCommandIndex -and
         $builder.Contains('$nugetSnapshot.Lease.VerifyLockedSnapshot()', [StringComparison]::Ordinal) -and
         $builder.Contains('$nugetSnapshot.Lease.RestoreOriginalSecurity()', [StringComparison]::Ordinal) -and
@@ -728,7 +730,10 @@ try {
         -not $snapshotSource.Contains('RestoreFixtureDescriptorsForTest', [StringComparison]::Ordinal)) 'fixture ACL recovery exists only in test helper and is absent from production-loaded API'
     Assert-Offline ($builder.Contains("NewGuid().ToString('N')", [StringComparison]::Ordinal) -and
         $builder.Contains('New-Item -ItemType Directory -Path $nugetPackages', [StringComparison]::Ordinal) -and
-        $builder.Contains('--force --packages $nugetPackages', [StringComparison]::Ordinal) -and
+        $builder.Contains('--force', [StringComparison]::Ordinal) -and
+        $builder.Contains('--runtime win-x64', [StringComparison]::Ordinal) -and
+        $builder.Contains('-p:SelfContained=true', [StringComparison]::Ordinal) -and
+        $builder.Contains('--packages $nugetPackages', [StringComparison]::Ordinal) -and
         $builder.Contains('<fallbackPackageFolders><clear/></fallbackPackageFolders>', [StringComparison]::Ordinal)) 'restore uses a new per-attempt cache without fallback package folders'
     Pass-Offline 'restore is bound to the verified feed and isolated per-attempt package cache'
     Assert-Offline ([regex]::Matches($builder, 'Invoke-OfflineWixProcess -DotNetRoot \$wixRuntime\.DotNetRoot').Count -eq 2 -and $builder -notmatch '\$env:DOTNET_(ROOT|ROLL_FORWARD)\s*=') 'only_wix_subprocesses_receive_runtime_roll_forward'
@@ -740,7 +745,7 @@ try {
         $allowlist.hashProvider.implementation -ceq 'NuGet.Packaging.PackageArchiveReader.GetContentHash' -and
         $allowlist.hashProvider.sdkVersion -ceq '10.0.401' -and @($allowlist.hashProvider.assemblies).Count -eq 5 -and
         @($allowlist.hashProvider.assemblies | Where-Object { $_.file -ceq 'NuGet.Configuration.dll' -and $_.sha256 -match '^[A-F0-9]{64}$' }).Count -eq 1 -and
-        @($allowlist.packages).Count -eq 97 -and
+        @($allowlist.packages).Count -eq 99 -and
         @($allowlist.packages | Where-Object { $_.archiveSha256 -notmatch '^[A-F0-9]{64}$' -or $_.archiveSha512 -notmatch '^[A-Za-z0-9+/]{86}==$' -or $_.nugetContentHash -notmatch '^[A-Za-z0-9+/]{86}==$' }).Count -eq 0) 'checked_in_nuget_allowlist_pins_both_archive_hashes_and_separate_content_hash'
     Assert-Offline ($module.Contains('PackageArchiveReader', [StringComparison]::Ordinal) -and
         $module.Contains('GetContentHash', [StringComparison]::Ordinal) -and
