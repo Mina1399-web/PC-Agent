@@ -557,6 +557,9 @@ try {
         $restoreOnlyStart -gt $descriptorRestoreIndex -and $restoreReceiptIndex -gt $restoreOnlyStart -and
         $restoreOnlyBranch.Contains('$nugetSnapshot.Lease.SecurityRestored', [StringComparison]::Ordinal) -and
         $restoreOnlyBranch.Contains('Assert-OfflineSourceIdentityStable', [StringComparison]::Ordinal) -and
+        $restoreOnlyBranch.Contains('Assert-OfflinePlainPath -LiteralPath $restoreOnlyReceiptPath', [StringComparison]::Ordinal) -and
+        $restoreOnlyBranch.Contains('[IO.FileStream]::new($restoreOnlyReceiptPath', [StringComparison]::Ordinal) -and
+        -not $restoreOnlyBranch.Contains('$restoreReceiptPath', [StringComparison]::Ordinal) -and
         $restoreOnlyBranch.Contains('$restoreReceiptStream.Flush($true)', [StringComparison]::Ordinal) -and
         $restoreOnlyBranch.Contains('return', [StringComparison]::Ordinal)) 'restore-only receipt follows successful restore, asset/hash validation, snapshot descriptor restoration and exact source recheck'
     Assert-Offline ($restoreOnlyBranch -notmatch '(?i)dotnet publish|ZipFile\]::CreateFromDirectory|wixPath build|Build-HostAgentInstallerAction|HostAgent\.msi|New-Item -ItemType Directory -Path \$PackagePath' -and

@@ -182,8 +182,8 @@ try {
             [string]::Join("`n", $restoredSnapshotPackages) -cne [string]::Join("`n", $verifiedPackages)) { throw 'beta_offline_nuget_snapshot_mismatch' }
         $stage = 'restore_only_receipt'
         $null = Assert-OfflineSourceIdentityStable -ExpectedCommit $commit -ExpectedTree $tree -IdentityReader { Get-OfflineSourceState -SourceRoot $source }
-        Assert-OfflinePlainPath -LiteralPath $restoreReceiptPath -AllowMissingLeaf
-        if (Test-Path -LiteralPath $restoreReceiptPath) { throw 'beta_offline_restore_receipt_exists' }
+        Assert-OfflinePlainPath -LiteralPath $restoreOnlyReceiptPath -AllowMissingLeaf
+        if (Test-Path -LiteralPath $restoreOnlyReceiptPath) { throw 'beta_offline_restore_receipt_exists' }
         $restoreReceipt = [ordered]@{
             format = 1; receiptType = 'HostAgent.OfflineRestoreOnly'; status = 'OFFLINE_RESTORE_ONLY_SUCCEEDED'; buildMode = 'offline-restore-only'
             version = $Version; sourceCommit = $commit; sourceTree = $tree; sdkVersion = $dotnetVersion
@@ -197,12 +197,12 @@ try {
             installerExecuted = $false; uploaded = $false; released = $false; signedArtifact = $false
         }
         $restoreReceiptBytes = [Text.UTF8Encoding]::new($false).GetBytes(($restoreReceipt | ConvertTo-Json -Depth 6))
-        $restoreReceiptStream = [IO.FileStream]::new($restoreReceiptPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+        $restoreReceiptStream = [IO.FileStream]::new($restoreOnlyReceiptPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
         try { $restoreReceiptStream.Write($restoreReceiptBytes, 0, $restoreReceiptBytes.Length); $restoreReceiptStream.Flush($true) }
         finally { $restoreReceiptStream.Dispose() }
-        Assert-OfflinePlainPath -LiteralPath $restoreReceiptPath
-        $receiptSha = (Get-FileHash -LiteralPath $restoreReceiptPath -Algorithm SHA256).Hash
-        [ordered]@{ status = $restoreReceipt.status; receiptType = $restoreReceipt.receiptType; buildMode = $restoreReceipt.buildMode; sourceCommit = $commit; sourceTree = $tree; sdkVersion = $dotnetVersion; nugetAllowlistSha256 = $nugetAllowlistSha; nugetSourcePackageCount = $restoreReceipt.nugetSourcePackageCount; nugetRestoredPackageCount = $restoreReceipt.nugetRestoredPackageCount; restoredPackageKeys = $restoreReceipt.restoredPackageKeys; snapshotDescriptorRestored = $restoreReceipt.snapshotDescriptorRestored; receiptPath = $restoreReceiptPath; receiptSha256 = $receiptSha; publishExecuted = $false; wixInvoked = $false; msiCreated = $false; zipCreated = $false } | ConvertTo-Json -Compress
+        Assert-OfflinePlainPath -LiteralPath $restoreOnlyReceiptPath
+        $receiptSha = (Get-FileHash -LiteralPath $restoreOnlyReceiptPath -Algorithm SHA256).Hash
+        [ordered]@{ status = $restoreReceipt.status; receiptType = $restoreReceipt.receiptType; buildMode = $restoreReceipt.buildMode; sourceCommit = $commit; sourceTree = $tree; sdkVersion = $dotnetVersion; nugetAllowlistSha256 = $nugetAllowlistSha; nugetSourcePackageCount = $restoreReceipt.nugetSourcePackageCount; nugetRestoredPackageCount = $restoreReceipt.nugetRestoredPackageCount; restoredPackageKeys = $restoreReceipt.restoredPackageKeys; snapshotDescriptorRestored = $restoreReceipt.snapshotDescriptorRestored; receiptPath = $restoreOnlyReceiptPath; receiptSha256 = $receiptSha; publishExecuted = $false; wixInvoked = $false; msiCreated = $false; zipCreated = $false } | ConvertTo-Json -Compress
         return
     }
 
