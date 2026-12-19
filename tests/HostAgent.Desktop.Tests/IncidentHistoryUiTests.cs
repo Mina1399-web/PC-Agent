@@ -178,6 +178,43 @@ public sealed class IncidentHistoryUiTests
     });
 
     [Fact]
+    public Task Legacy_incident_list_is_newest_diagnosis_first_when_snapshot_rows_are_unsorted() => StaTest.RunAsync(() =>
+    {
+        var generatedAt = DateTimeOffset.UtcNow;
+        var newest = new ViewIncident("00000000000000000000000000000002", "Active",
+            "memory_pressure", 75, "Warning", generatedAt.AddMinutes(-2), 1);
+        var older = new ViewIncident("00000000000000000000000000000001", "Detected",
+            "memory_pressure", 70, "Warning", generatedAt.AddMinutes(-12), 1);
+        var view = new DashboardSnapshot(generatedAt, "Shadow", true, false, null, null, null,
+            [], [], [], null, [older, newest], [], [], []);
+        var controller = new DashboardController((payload, _) =>
+        {
+            var command = ViewProtocol.Parse(payload).Command;
+            return ValueTask.FromResult(command switch
+            {
+                "overview" => AdminProtocol.Reply(true, "overview", view),
+                "history" => AdminProtocol.Reply(true, "history", Array.Empty<ViewMetric>()),
+                "incident-page" => AdminProtocol.Reply(true, "incident-page", new ViewIncidentPage([], null)),
+                _ => AdminProtocol.Reply(false, "view_request_rejected", null)
+            });
+        });
+        var window = new MainWindow(controller, TestLocalization.CzechStandard());
+        try
+        {
+            window.Show();
+            Drain();
+            var tabs = Assert.IsAssignableFrom<TabControl>(window.FindName("DashboardTabs"));
+            tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(tab => Equals(tab.Tag, DesktopRoute.Events));
+            var grid = Assert.IsAssignableFrom<DataGrid>(window.FindName("IncidentsGrid"));
+            PumpUntil(() => grid.Items.Count == 2, () => $"items={grid.Items.Count}");
+
+            Assert.False(view.SupportsIncidentHistory);
+            Assert.Equal(new[] { newest.Id, older.Id }, grid.Items.Cast<ViewIncident>().Select(row => row.Id));
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
     public Task Legacy_incident_list_shows_latest_diagnosis_time_when_creation_time_is_unavailable() => StaTest.RunAsync(() =>
     {
         var generatedAt = DateTimeOffset.UtcNow;
