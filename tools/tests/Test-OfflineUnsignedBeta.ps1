@@ -48,7 +48,6 @@ function Set-TestRestrictedDirectoryAcl([string]$LiteralPath) {
     $currentSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     $acl = Get-Acl -LiteralPath $LiteralPath
     $acl.SetAccessRuleProtection($true, $false)
-    $acl.SetOwner([Security.Principal.SecurityIdentifier]::new($currentSid))
     foreach ($sidText in @($currentSid, 'S-1-5-18', 'S-1-5-32-544')) {
         $sid = [Security.Principal.SecurityIdentifier]::new($sidText)
         $inheritance = [Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit
@@ -60,9 +59,8 @@ function Set-TestRestrictedDirectoryAcl([string]$LiteralPath) {
 }
 function Get-TestDescriptorSnapshot([string]$LiteralPath) {
     $acl = Get-Acl -LiteralPath $LiteralPath -ErrorAction Stop
-    $sections = [Security.AccessControl.AccessControlSections]::Owner -bor
-        [Security.AccessControl.AccessControlSections]::Group -bor
-        [Security.AccessControl.AccessControlSections]::Access
+    # The fixture harness changes only the DACL; owner/group stay untouched and SACL is never requested.
+    $sections = [Security.AccessControl.AccessControlSections]::Access
     return [pscustomobject]@{
         Sections = $sections
         Sddl = [string]$acl.GetSecurityDescriptorSddlForm($sections)
@@ -75,9 +73,10 @@ function Restore-TestDescriptorSnapshot([string]$LiteralPath, [object]$Snapshot)
     if ($null -eq $Snapshot -or -not (Test-Path -LiteralPath $LiteralPath -PathType Container)) {
         throw 'offline_unsigned_beta:fixture_descriptor_restore_target_missing'
     }
-    $acl = Get-Acl -LiteralPath $LiteralPath -ErrorAction Stop
+    # Persist only the captured DACL; do not request audit/SACL rights during non-admin fixture cleanup.
+    $acl = [Security.AccessControl.DirectorySecurity]::new()
     $acl.SetSecurityDescriptorSddlForm([string]$Snapshot.Sddl, [Security.AccessControl.AccessControlSections]$Snapshot.Sections)
-    Set-Acl -LiteralPath $LiteralPath -AclObject $acl -ErrorAction Stop
+    [IO.FileSystemAclExtensions]::SetAccessControl([IO.DirectoryInfo]::new($LiteralPath), $acl)
     $actual = Get-TestDescriptorSnapshot -LiteralPath $LiteralPath
     if ($actual.Sddl -cne $Snapshot.Sddl -or $actual.OwnerSid -cne $Snapshot.OwnerSid -or
         $actual.GroupSid -cne $Snapshot.GroupSid -or $actual.Protected -ne $Snapshot.Protected) {
@@ -525,6 +524,16 @@ try {
         $snapshotSource.Contains('MaximumPackageBytes = 64L * 1024L * 1024L', [StringComparison]::Ordinal) -and
         $snapshotSource.Contains('MaximumTotalBytes = 1024L * 1024L * 1024L', [StringComparison]::Ordinal) -and
         -not $snapshotSource.Contains('File.Copy(', [StringComparison]::Ordinal)) 'snapshot uses pinned handles, identity checks and hard byte bounds without path-copy helper'
+    $testHarnessSource = Get-Content -LiteralPath $PSCommandPath -Raw
+    $restoreStart = $testHarnessSource.IndexOf('function Restore-TestDescriptorSnapshot', [StringComparison]::Ordinal)
+    $restoreEnd = $testHarnessSource.IndexOf('function New-TestJunction', $restoreStart, [StringComparison]::Ordinal)
+    $restoreHelper = if ($restoreStart -ge 0 -and $restoreEnd -gt $restoreStart) { $testHarnessSource.Substring($restoreStart, $restoreEnd - $restoreStart) } else { '' }
+    Assert-Offline ($restoreHelper.Contains('[Security.AccessControl.DirectorySecurity]::new()', [StringComparison]::Ordinal) -and
+        $testHarnessSource.Contains('$sections = [Security.AccessControl.AccessControlSections]::Access', [StringComparison]::Ordinal) -and
+        $restoreHelper.Contains('$Snapshot.Sections', [StringComparison]::Ordinal) -and
+        $restoreHelper.Contains('[IO.FileSystemAclExtensions]::SetAccessControl', [StringComparison]::Ordinal) -and
+        -not $restoreHelper.Contains('Set-Acl', [StringComparison]::Ordinal) -and
+        $restoreHelper.Contains('fixture_descriptor_restore_mismatch', [StringComparison]::Ordinal)) 'fixture cleanup applies and verifies only the captured DACL without invoking Set-Acl'
     $fixtureRecoverySource = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'OfflineNuGetSnapshotFixtureRecovery.cs') -Raw
     Assert-Offline ($fixtureRecoverySource.Contains('public static void Restore(object lease)', [StringComparison]::Ordinal) -and
         $fixtureRecoverySource.Contains('GetField("securityStates"', [StringComparison]::Ordinal) -and
