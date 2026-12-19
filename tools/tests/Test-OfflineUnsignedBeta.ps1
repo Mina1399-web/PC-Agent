@@ -558,22 +558,26 @@ try {
         $snapshotSource.Contains('MaximumTotalBytes = 1024L * 1024L * 1024L', [StringComparison]::Ordinal) -and
         -not $snapshotSource.Contains('File.Copy(', [StringComparison]::Ordinal)) 'snapshot uses pinned handles, identity checks and hard byte bounds without path-copy helper'
     $testHarnessSource = Get-Content -LiteralPath $PSCommandPath -Raw
+    $snapshotStart = $testHarnessSource.IndexOf('function Get-TestDescriptorSnapshot', [StringComparison]::Ordinal)
+    $snapshotEnd = $testHarnessSource.IndexOf('function Restore-TestDescriptorSnapshot', $snapshotStart, [StringComparison]::Ordinal)
+    $snapshotHelper = if ($snapshotStart -ge 0 -and $snapshotEnd -gt $snapshotStart) { $testHarnessSource.Substring($snapshotStart, $snapshotEnd - $snapshotStart) } else { '' }
     $restoreStart = $testHarnessSource.IndexOf('function Restore-TestDescriptorSnapshot', [StringComparison]::Ordinal)
     $restoreEnd = $testHarnessSource.IndexOf('function New-TestJunction', $restoreStart, [StringComparison]::Ordinal)
     $restoreHelper = if ($restoreStart -ge 0 -and $restoreEnd -gt $restoreStart) { $testHarnessSource.Substring($restoreStart, $restoreEnd - $restoreStart) } else { '' }
+    Assert-Offline ($snapshotHelper.Contains('GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])', [StringComparison]::Ordinal) -and
+        $snapshotHelper.Contains('$rule.IdentityReference.Value', [StringComparison]::Ordinal) -and
+        $snapshotHelper.Contains('[int]$rule.AccessControlType', [StringComparison]::Ordinal) -and
+        $snapshotHelper.Contains('[int]$rule.FileSystemRights', [StringComparison]::Ordinal) -and
+        $snapshotHelper.Contains('[int]$rule.InheritanceFlags', [StringComparison]::Ordinal) -and
+        $snapshotHelper.Contains('[int]$rule.PropagationFlags', [StringComparison]::Ordinal) -and
+        $snapshotHelper.Contains('[bool]$rule.IsInherited', [StringComparison]::Ordinal)) 'fixture snapshot captures complete ordered DACL access-rule tuples'
     Assert-Offline ($restoreHelper.Contains('[Security.AccessControl.DirectorySecurity]::new()', [StringComparison]::Ordinal) -and
         $testHarnessSource.Contains('$sections = [Security.AccessControl.AccessControlSections]::Access', [StringComparison]::Ordinal) -and
         $restoreHelper.Contains('$Snapshot.Sections', [StringComparison]::Ordinal) -and
         $restoreHelper.Contains('[IO.FileSystemAclExtensions]::SetAccessControl', [StringComparison]::Ordinal) -and
         -not $restoreHelper.Contains('Set-Acl', [StringComparison]::Ordinal) -and
-        $restoreHelper.Contains('GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])', [StringComparison]::Ordinal) -and
-        $restoreHelper.Contains('$rule.IdentityReference.Value', [StringComparison]::Ordinal) -and
-        $restoreHelper.Contains('[int]$rule.AccessControlType', [StringComparison]::Ordinal) -and
-        $restoreHelper.Contains('[int]$rule.FileSystemRights', [StringComparison]::Ordinal) -and
-        $restoreHelper.Contains('[int]$rule.InheritanceFlags', [StringComparison]::Ordinal) -and
-        $restoreHelper.Contains('[int]$rule.PropagationFlags', [StringComparison]::Ordinal) -and
-        $restoreHelper.Contains('[bool]$rule.IsInherited', [StringComparison]::Ordinal) -and
         $restoreHelper.Contains('daclRulesEqual', [StringComparison]::Ordinal) -and
+        $restoreHelper.Contains('dacl_rules_equal=', [StringComparison]::Ordinal) -and
         $restoreHelper.Contains('owner_equal=', [StringComparison]::Ordinal) -and
         $restoreHelper.Contains('group_equal=', [StringComparison]::Ordinal) -and
         $restoreHelper.Contains('dacl_protection_equal=', [StringComparison]::Ordinal) -and
