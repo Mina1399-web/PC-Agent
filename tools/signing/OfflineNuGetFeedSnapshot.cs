@@ -792,11 +792,13 @@ namespace HostAgent.OfflineBuild
             // Deny only mutating file rights. GenericWrite also includes READ_CONTROL and SYNCHRONIZE,
             // which would otherwise block the read-only NuGet restore that this snapshot serves.
             string userDeny = "(D;;0x000D0156;;;" + currentSid + ")";
-            string ownerDeny = "(D;;WDWO;;;OW)";
+            string ownerRightsDenyWriteDac = "(D;;WD;;;OW)";
             string principals = "(A;;FA;;;SY)(A;;FA;;;BA)(A;;" + (directory ? "FRFX" : "FR") + ";;;" + currentSid + ")";
             IntPtr descriptor;
             uint size;
-            string sddl = "D:P" + userDeny + ownerDeny + principals;
+            // This mitigates accidental DACL edits; it is not a security boundary against a deliberate
+            // process running as the same SID.
+            string sddl = "D:P" + userDeny + ownerRightsDenyWriteDac + principals;
             if (!ConvertStringSecurityDescriptorToSecurityDescriptor(sddl, DaclRevision, out descriptor, out size))
                 ThrowWin32("beta_offline_nuget_dacl_build_failed");
             try
