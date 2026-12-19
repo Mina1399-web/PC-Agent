@@ -728,7 +728,10 @@ try {
         -not $snapshotSource.Contains('RestoreFixtureDescriptorsForTest', [StringComparison]::Ordinal)) 'fixture ACL recovery exists only in test helper and is absent from production-loaded API'
     Assert-Offline ($builder.Contains("NewGuid().ToString('N')", [StringComparison]::Ordinal) -and
         $builder.Contains('New-Item -ItemType Directory -Path $nugetPackages', [StringComparison]::Ordinal) -and
-        $builder.Contains('--force --packages $nugetPackages', [StringComparison]::Ordinal) -and
+        $builder.Contains('--force', [StringComparison]::Ordinal) -and
+        $builder.Contains('--runtime win-x64', [StringComparison]::Ordinal) -and
+        $builder.Contains('-p:SelfContained=true', [StringComparison]::Ordinal) -and
+        $builder.Contains('--packages $nugetPackages', [StringComparison]::Ordinal) -and
         $builder.Contains('<fallbackPackageFolders><clear/></fallbackPackageFolders>', [StringComparison]::Ordinal)) 'restore uses a new per-attempt cache without fallback package folders'
     Pass-Offline 'restore is bound to the verified feed and isolated per-attempt package cache'
     Assert-Offline ([regex]::Matches($builder, 'Invoke-OfflineWixProcess -DotNetRoot \$wixRuntime\.DotNetRoot').Count -eq 2 -and $builder -notmatch '\$env:DOTNET_(ROOT|ROLL_FORWARD)\s*=') 'only_wix_subprocesses_receive_runtime_roll_forward'
@@ -740,7 +743,7 @@ try {
         $allowlist.hashProvider.implementation -ceq 'NuGet.Packaging.PackageArchiveReader.GetContentHash' -and
         $allowlist.hashProvider.sdkVersion -ceq '10.0.401' -and @($allowlist.hashProvider.assemblies).Count -eq 5 -and
         @($allowlist.hashProvider.assemblies | Where-Object { $_.file -ceq 'NuGet.Configuration.dll' -and $_.sha256 -match '^[A-F0-9]{64}$' }).Count -eq 1 -and
-        @($allowlist.packages).Count -eq 97 -and
+        @($allowlist.packages).Count -eq 99 -and
         @($allowlist.packages | Where-Object { $_.archiveSha256 -notmatch '^[A-F0-9]{64}$' -or $_.archiveSha512 -notmatch '^[A-Za-z0-9+/]{86}==$' -or $_.nugetContentHash -notmatch '^[A-Za-z0-9+/]{86}==$' }).Count -eq 0) 'checked_in_nuget_allowlist_pins_both_archive_hashes_and_separate_content_hash'
     Assert-Offline ($module.Contains('PackageArchiveReader', [StringComparison]::Ordinal) -and
         $module.Contains('GetContentHash', [StringComparison]::Ordinal) -and
