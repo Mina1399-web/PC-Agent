@@ -614,7 +614,7 @@ try {
         $builder.Contains('--source $verifiedNugetSource', [StringComparison]::Ordinal) -and
         -not $builder.Contains('--source ([IO.Path]::GetFullPath($OfflineNuGetSource))', [StringComparison]::Ordinal)) 'offline restore uses a validated private feed snapshot'
     $snapshotInventoryIndex = $builder.IndexOf('$restoreSourceInventory = Assert-OfflineNuGetSource', [StringComparison]::Ordinal)
-    $restoreCommandIndex = $builder.IndexOf('& dotnet restore', [StringComparison]::Ordinal)
+    $restoreCommandIndex = $builder.IndexOf('& $dotnetPath restore', [StringComparison]::Ordinal)
     Assert-Offline ($snapshotInventoryIndex -ge 0 -and $snapshotInventoryIndex -lt $restoreCommandIndex -and
         $builder.Contains('$nugetSnapshot.Lease.VerifyLockedSnapshot()', [StringComparison]::Ordinal) -and
         $builder.Contains('$nugetSnapshot.Lease.RestoreOriginalSecurity()', [StringComparison]::Ordinal) -and
