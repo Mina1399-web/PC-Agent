@@ -372,6 +372,7 @@ try {
         Add-TestCachedPackage -PackageCache $signedPackageCache -PackagePath $runtimePackage -Pin $runtimePin
         $signedAssets = [ordered]@{
             packageFolders = [ordered]@{ (([IO.Path]::GetFullPath($signedPackageCache).TrimEnd('\', '/') + '\')) = [ordered]@{} }
+            project = [ordered]@{ frameworks = [ordered]@{} }
             libraries = [ordered]@{ 'microsoft.data.sqlite/10.0.16' = [ordered]@{ type = 'package'; sha512 = [string]$signedPin[0].nugetContentHash } }
         }
         $signedAssetsPath = Join-Path $signedAssetsDirectory 'project.assets.json'
@@ -587,7 +588,18 @@ try {
         [IO.File]::WriteAllText((Join-Path $cachedPackageDirectory '.nupkg.metadata'), (ConvertTo-Json -InputObject ([ordered]@{ version = 2; contentHash = [string]$samplePin.nugetContentHash; source = 'offline-test-fixture' }) -Compress), [Text.UTF8Encoding]::new($false))
         Add-TestCachedPackage -PackageCache $packageCache -PackagePath $runtimePackage -Pin $runtimePin
         $assetsPath = Join-Path $assetsDirectory 'project.assets.json'
-        $assets = [ordered]@{ packageFolders = [ordered]@{ (([IO.Path]::GetFullPath($packageCache).TrimEnd('\', '/') + '\')) = [ordered]@{} }; libraries = [ordered]@{ 'sample.package/1.0.0' = [ordered]@{ type = 'package'; sha512 = $samplePin.nugetContentHash } } }
+        $assets = [ordered]@{ packageFolders = [ordered]@{ (([IO.Path]::GetFullPath($packageCache).TrimEnd('\', '/') + '\')) = [ordered]@{} }; project = [ordered]@{ frameworks = [ordered]@{} }; libraries = [ordered]@{ 'sample.package/1.0.0' = [ordered]@{ type = 'package'; sha512 = $samplePin.nugetContentHash } } }
+        [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
+        $missingProjectAssets = [ordered]@{ packageFolders = $assets.packageFolders; libraries = $assets.libraries }
+        [IO.File]::WriteAllText($assetsPath, ($missingProjectAssets | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_project_metadata_invalid:'
+        [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
+        $missingFrameworks = [ordered]@{ packageFolders = $assets.packageFolders; project = [ordered]@{}; libraries = $assets.libraries }
+        [IO.File]::WriteAllText($assetsPath, ($missingFrameworks | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_frameworks_invalid:'
+        $wrongFrameworks = [ordered]@{ packageFolders = $assets.packageFolders; project = [ordered]@{ frameworks = 'invalid' }; libraries = $assets.libraries }
+        [IO.File]::WriteAllText($assetsPath, ($wrongFrameworks | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_frameworks_invalid:'
         [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
         New-TestPublishAssets -SourceRoot $restoreRoot -PackageCache $packageCache -DownloadId $runtimePin.id -DownloadVersion $runtimePin.version
         $restoreResult = Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider
