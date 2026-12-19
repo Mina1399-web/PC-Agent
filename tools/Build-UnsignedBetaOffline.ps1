@@ -93,7 +93,13 @@ try {
     $nugetAllowlistPath = Join-Path $PSScriptRoot 'signing/OfflineNuGetAllowlist.json'
     $nugetAllowlist = Get-Content -LiteralPath $nugetAllowlistPath -Raw | ConvertFrom-Json -AsHashtable
     $nugetAllowlistSha = (Get-FileHash -LiteralPath $nugetAllowlistPath -Algorithm SHA256).Hash
-    $nugetSourceInventory = Assert-OfflineNuGetSource -LiteralPath $OfflineNuGetSource -Allowlist $nugetAllowlist
+    $dotnetCommand = Get-Command dotnet -CommandType Application -ErrorAction Stop | Select-Object -First 1
+    $dotnetPath = [IO.Path]::GetFullPath($dotnetCommand.Source)
+    $dotnetRoot = [IO.Path]::GetDirectoryName($dotnetPath)
+    $dotnetVersion = (& $dotnetPath --version).Trim()
+    if ($LASTEXITCODE -ne 0 -or $dotnetVersion -cne [string]$nugetAllowlist.hashProvider.sdkVersion) { throw 'beta_offline_sdk_invalid' }
+    $nugetHashProvider = Get-OfflineNuGetHashProvider -DotNetRoot $dotnetRoot -DotNetVersion $dotnetVersion -Allowlist $nugetAllowlist
+    $nugetSourceInventory = Assert-OfflineNuGetSource -LiteralPath $OfflineNuGetSource -Allowlist $nugetAllowlist -HashProvider $nugetHashProvider
     $restoreOnlyReceiptPath = [IO.Path]::GetFullPath($PackagePath) + '-restore-only-receipt.json'
     if ($RestoreOnly) {
         Assert-OfflinePlainPath -LiteralPath $restoreOnlyReceiptPath -AllowMissingLeaf
@@ -103,11 +109,6 @@ try {
     if (-not $RestoreOnly) {
         $toolPins = Assert-OfflinePinnedDependencies -WixToolPackagePath $WixToolPackagePath -WixSdkPackagePath $WixSdkPackagePath -WixUtilExtensionPackagePath $WixUtilExtensionPackagePath -DtfRoot $DtfRoot -WixSourceArchive $WixSourceArchive -Pins $pins
     }
-    $dotnetCommand = Get-Command dotnet -CommandType Application -ErrorAction Stop | Select-Object -First 1
-    $dotnetPath = [IO.Path]::GetFullPath($dotnetCommand.Source)
-    $dotnetRoot = [IO.Path]::GetDirectoryName($dotnetPath)
-    $dotnetVersion = (& $dotnetPath --version).Trim()
-    if ($LASTEXITCODE -ne 0 -or $dotnetVersion -notmatch '^10\.0\.[0-9]+$') { throw 'beta_offline_sdk_invalid' }
     $wixRuntime = $null
     if (-not $RestoreOnly) {
         $dotnetRuntimeOutput = @(& $dotnetPath --list-runtimes 2>&1)
@@ -121,12 +122,12 @@ try {
     $nugetPackages = Join-Path $work 'nuget-packages'
     $null = New-Item -ItemType Directory -Path $nugetPackages
     Assert-OfflineRestrictedDirectory -LiteralPath $nugetPackages -CurrentSid $currentSid
-    $nugetSnapshot = Copy-OfflineNuGetSourceSnapshot -SourcePath $OfflineNuGetSource -SnapshotPath (Join-Path $work 'verified-nuget-feed') -Allowlist $nugetAllowlist -CurrentSid $currentSid
+    $nugetSnapshot = Copy-OfflineNuGetSourceSnapshot -SourcePath $OfflineNuGetSource -SnapshotPath (Join-Path $work 'verified-nuget-feed') -Allowlist $nugetAllowlist -HashProvider $nugetHashProvider -CurrentSid $currentSid
     $verifiedNugetSource = $nugetSnapshot.Path
     $nugetSnapshot.Lease.VerifyLockedSnapshot()
     $verifiedNugetInventory = $nugetSnapshot.Inventory
-    $originalPackages = @($nugetSourceInventory.Packages | ForEach-Object { ([string]$_.id).ToLowerInvariant() + '/' + [string]$_.version + '/' + [string]$_.sha256 + '/' + [string]$_.contentHash } | Sort-Object)
-    $verifiedPackages = @($verifiedNugetInventory.Packages | ForEach-Object { ([string]$_.id).ToLowerInvariant() + '/' + [string]$_.version + '/' + [string]$_.sha256 + '/' + [string]$_.contentHash } | Sort-Object)
+    $originalPackages = @($nugetSourceInventory.Packages | ForEach-Object { ([string]$_.id).ToLowerInvariant() + '/' + [string]$_.version + '/' + [string]$_.archiveSha256 + '/' + [string]$_.archiveSha512 + '/' + [string]$_.nugetContentHash } | Sort-Object)
+    $verifiedPackages = @($verifiedNugetInventory.Packages | ForEach-Object { ([string]$_.id).ToLowerInvariant() + '/' + [string]$_.version + '/' + [string]$_.archiveSha256 + '/' + [string]$_.archiveSha512 + '/' + [string]$_.nugetContentHash } | Sort-Object)
     if ($nugetSourceInventory.FileCount -ne $verifiedNugetInventory.FileCount -or
         [string]::Join("`n", $originalPackages) -cne [string]::Join("`n", $verifiedPackages)) { throw 'beta_offline_nuget_snapshot_mismatch' }
     $nugetSourceInventory = $verifiedNugetInventory
@@ -162,22 +163,22 @@ try {
     [IO.File]::WriteAllText($restoreConfig, $config, [Text.UTF8Encoding]::new($false))
 
     $stage = 'offline_restore'
-    $restoreSourceInventory = Assert-OfflineNuGetSource -LiteralPath $verifiedNugetSource -Allowlist $nugetAllowlist
-    $restorePackages = @($restoreSourceInventory.Packages | ForEach-Object { ([string]$_.id).ToLowerInvariant() + '/' + [string]$_.version + '/' + [string]$_.sha256 + '/' + [string]$_.contentHash } | Sort-Object)
-    $snapshotPackages = @($verifiedNugetInventory.Packages | ForEach-Object { ([string]$_.id).ToLowerInvariant() + '/' + [string]$_.version + '/' + [string]$_.sha256 + '/' + [string]$_.contentHash } | Sort-Object)
+    $restoreSourceInventory = Assert-OfflineNuGetSource -LiteralPath $verifiedNugetSource -Allowlist $nugetAllowlist -HashProvider $nugetHashProvider
+    $restorePackages = @($restoreSourceInventory.Packages | ForEach-Object { ([string]$_.id).ToLowerInvariant() + '/' + [string]$_.version + '/' + [string]$_.archiveSha256 + '/' + [string]$_.archiveSha512 + '/' + [string]$_.nugetContentHash } | Sort-Object)
+    $snapshotPackages = @($verifiedNugetInventory.Packages | ForEach-Object { ([string]$_.id).ToLowerInvariant() + '/' + [string]$_.version + '/' + [string]$_.archiveSha256 + '/' + [string]$_.archiveSha512 + '/' + [string]$_.nugetContentHash } | Sort-Object)
     if ($restoreSourceInventory.FileCount -ne $verifiedNugetInventory.FileCount -or
         [string]::Join("`n", $restorePackages) -cne [string]::Join("`n", $snapshotPackages)) { throw 'beta_offline_nuget_snapshot_mismatch' }
-    & dotnet restore (Join-Path $source 'HostAgent.sln') --nologo --verbosity minimal --force --packages $nugetPackages --source $verifiedNugetSource --configfile $restoreConfig
+    & $dotnetPath restore (Join-Path $source 'HostAgent.sln') --nologo --verbosity minimal --force --packages $nugetPackages --source $verifiedNugetSource --configfile $restoreConfig
     if ($LASTEXITCODE -ne 0) { throw 'beta_offline_restore_failed' }
-    $restoreInventory = Assert-OfflineRestoredPackages -SourceRoot $source -PackageCache $nugetPackages -Allowlist $nugetAllowlist
+    $restoreInventory = Assert-OfflineRestoredPackages -SourceRoot $source -PackageCache $nugetPackages -Allowlist $nugetAllowlist -HashProvider $nugetHashProvider
     $nugetSnapshot.Lease.VerifyLockedSnapshot()
     $nugetSnapshot.Lease.RestoreOriginalSecurity()
 
     if ($RestoreOnly) {
         $stage = 'offline_restore_only_verification'
         if (-not $nugetSnapshot.Lease.SecurityRestored -or $nugetSnapshot.Lease.FullyLockedAndVerified) { throw 'beta_offline_nuget_snapshot_restore_state_invalid' }
-        $restoredSnapshotInventory = Assert-OfflineNuGetSource -LiteralPath $verifiedNugetSource -Allowlist $nugetAllowlist
-        $restoredSnapshotPackages = @($restoredSnapshotInventory.Packages | ForEach-Object { ([string]$_.id).ToLowerInvariant() + '/' + [string]$_.version + '/' + [string]$_.sha256 + '/' + [string]$_.contentHash } | Sort-Object)
+        $restoredSnapshotInventory = Assert-OfflineNuGetSource -LiteralPath $verifiedNugetSource -Allowlist $nugetAllowlist -HashProvider $nugetHashProvider
+        $restoredSnapshotPackages = @($restoredSnapshotInventory.Packages | ForEach-Object { ([string]$_.id).ToLowerInvariant() + '/' + [string]$_.version + '/' + [string]$_.archiveSha256 + '/' + [string]$_.archiveSha512 + '/' + [string]$_.nugetContentHash } | Sort-Object)
         if ($restoredSnapshotInventory.FileCount -ne $verifiedNugetInventory.FileCount -or
             [string]::Join("`n", $restoredSnapshotPackages) -cne [string]::Join("`n", $verifiedPackages)) { throw 'beta_offline_nuget_snapshot_mismatch' }
         $stage = 'restore_only_receipt'
@@ -189,6 +190,7 @@ try {
             version = $Version; sourceCommit = $commit; sourceTree = $tree; sdkVersion = $dotnetVersion
             verifiedVm = [ordered]@{ computerName = $vm.ComputerName; model = $vm.Model; productUuid = $vm.ProductUuid; guestServiceStatus = $vm.VBoxServiceStatus; elevated = [bool]$vm.IsAdministrator }
             nugetAllowlistSha256 = $nugetAllowlistSha
+            nugetHashProvider = $nugetHashProvider.Evidence
             nugetSourcePackageCount = [int]$nugetSourceInventory.PackageCount; nugetRestoredPackageCount = [int]$restoreInventory.PackageCount
             nugetSnapshotPackagesSha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes([string]::Join("`n", $verifiedPackages))))
             restoredPackageKeys = @($restoreInventory.PackageKeys)
@@ -202,7 +204,7 @@ try {
         finally { $restoreReceiptStream.Dispose() }
         Assert-OfflinePlainPath -LiteralPath $restoreOnlyReceiptPath
         $receiptSha = (Get-FileHash -LiteralPath $restoreOnlyReceiptPath -Algorithm SHA256).Hash
-        [ordered]@{ status = $restoreReceipt.status; receiptType = $restoreReceipt.receiptType; buildMode = $restoreReceipt.buildMode; sourceCommit = $commit; sourceTree = $tree; sdkVersion = $dotnetVersion; nugetAllowlistSha256 = $nugetAllowlistSha; nugetSourcePackageCount = $restoreReceipt.nugetSourcePackageCount; nugetRestoredPackageCount = $restoreReceipt.nugetRestoredPackageCount; restoredPackageKeys = $restoreReceipt.restoredPackageKeys; snapshotDescriptorRestored = $restoreReceipt.snapshotDescriptorRestored; receiptPath = $restoreOnlyReceiptPath; receiptSha256 = $receiptSha; publishExecuted = $false; wixInvoked = $false; msiCreated = $false; zipCreated = $false } | ConvertTo-Json -Compress
+        [ordered]@{ status = $restoreReceipt.status; receiptType = $restoreReceipt.receiptType; buildMode = $restoreReceipt.buildMode; sourceCommit = $commit; sourceTree = $tree; sdkVersion = $dotnetVersion; nugetHashProvider = $nugetHashProvider.Evidence; nugetAllowlistSha256 = $nugetAllowlistSha; nugetSourcePackageCount = $restoreReceipt.nugetSourcePackageCount; nugetRestoredPackageCount = $restoreReceipt.nugetRestoredPackageCount; restoredPackageKeys = $restoreReceipt.restoredPackageKeys; snapshotDescriptorRestored = $restoreReceipt.snapshotDescriptorRestored; receiptPath = $restoreOnlyReceiptPath; receiptSha256 = $receiptSha; publishExecuted = $false; wixInvoked = $false; msiCreated = $false; zipCreated = $false } | ConvertTo-Json -Compress
         return
     }
 
@@ -291,6 +293,7 @@ This local artifact has not been published or approved for installation. Treat t
         format = 2; channel = 'unsigned-beta'; signed = $false; prerelease = $true; version = $Version
         buildMode = 'offline-dev-vm'; sourceCommit = $commit; sourceTree = $tree
         sdkVersion = $dotnetVersion; dependencyInventorySha256 = [string]$inventory.sha256
+        nugetHashProvider = $nugetHashProvider.Evidence
         nugetAllowlistSha256 = $nugetAllowlistSha; nugetSourcePackageCount = [int]$nugetSourceInventory.PackageCount
         nugetRestoredPackageCount = [int]$restoreInventory.PackageCount; toolPins = $toolPins; files = $files
     } | ConvertTo-Json -Depth 8
@@ -311,7 +314,7 @@ This local artifact has not been published or approved for installation. Treat t
         version = $Version; sourceCommit = $commit; sourceTree = $tree; sdkVersion = $dotnetVersion
         wixRuntime = [ordered]@{ dotnetRoot = $wixRuntime.DotNetRoot; framework = $wixRuntime.Framework; runtimeVersion = $wixRuntime.RuntimeVersion; rollForward = $wixRuntime.RollForward }
         verifiedVm = [ordered]@{ computerName = $vm.ComputerName; model = $vm.Model; productUuid = $vm.ProductUuid; guestServiceStatus = $vm.VBoxServiceStatus; elevated = [bool]$vm.IsAdministrator }
-        dependencyInventorySha256 = [string]$inventory.sha256; nugetAllowlistSha256 = $nugetAllowlistSha
+        dependencyInventorySha256 = [string]$inventory.sha256; nugetHashProvider = $nugetHashProvider.Evidence; nugetAllowlistSha256 = $nugetAllowlistSha
         nugetSourcePackageCount = [int]$nugetSourceInventory.PackageCount; nugetRestoredPackageCount = [int]$restoreInventory.PackageCount; manifestSha256 = $manifestSha
         msiSha256 = (Get-FileHash -LiteralPath (Join-Path $PackagePath 'HostAgent.msi') -Algorithm SHA256).Hash
         zipSha256 = (Get-FileHash -LiteralPath ($PackagePath + '.zip') -Algorithm SHA256).Hash

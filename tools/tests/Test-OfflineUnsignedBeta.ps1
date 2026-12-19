@@ -1,4 +1,5 @@
 #requires -Version 7.0
+param([string]$SignedPackageFixturePath)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
@@ -44,11 +45,9 @@ function New-TestNupkg([string]$LiteralPath, [string]$Id, [string]$Version, [str
         finally { $assetStream.Dispose() }
     } finally { $archive.Dispose(); $stream.Dispose() }
 }
-function Get-TestPackagePin([string]$LiteralPath, [string]$Id, [string]$Version) {
-    $stream = [IO.File]::OpenRead($LiteralPath)
-    try { $contentHash = [Convert]::ToBase64String([Security.Cryptography.SHA512]::HashData($stream)) }
-    finally { $stream.Dispose() }
-    return [ordered]@{ id = $Id.ToLowerInvariant(); version = $Version; sha256 = (Get-FileHash -LiteralPath $LiteralPath -Algorithm SHA256).Hash; contentHash = $contentHash }
+function Get-TestPackagePin([string]$LiteralPath, [string]$Id, [string]$Version, [psobject]$HashProvider) {
+    $hashes = Get-OfflineNuGetPackageHashes -LiteralPath $LiteralPath -HashProvider $HashProvider
+    return [ordered]@{ id = $Id.ToLowerInvariant(); version = $Version; archiveSha256 = $hashes.ArchiveSha256; archiveSha512 = $hashes.ArchiveSha512; nugetContentHash = $hashes.NuGetContentHash }
 }
 function Set-TestRestrictedDirectoryAcl([string]$LiteralPath) {
     $currentSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
@@ -155,6 +154,23 @@ try {
     Pass-Offline 'offline builder and validator PowerShell parse'
 
     Import-Module $modulePath -Force
+    $checkedInAllowlist = Get-Content -LiteralPath (Join-Path $root 'tools/signing/OfflineNuGetAllowlist.json') -Raw | ConvertFrom-Json -AsHashtable
+    $dotnetCommand = Get-Command dotnet -CommandType Application -ErrorAction Stop | Select-Object -First 1
+    $dotnetPath = [IO.Path]::GetFullPath($dotnetCommand.Source)
+    $dotnetRoot = [IO.Path]::GetDirectoryName($dotnetPath)
+    $dotnetVersion = (& $dotnetPath --version).Trim()
+    if ($LASTEXITCODE -ne 0) { throw 'offline_unsigned_beta:dotnet_version_query_failed' }
+    $nugetHashProvider = Get-OfflineNuGetHashProvider -DotNetRoot $dotnetRoot -DotNetVersion $dotnetVersion -Allowlist $checkedInAllowlist
+    Assert-Throws { Get-OfflineNuGetHashProvider -DotNetRoot $dotnetRoot -DotNetVersion '10.0.402' -Allowlist $checkedInAllowlist } 'beta_offline_nuget_hash_provider_invalid'
+    Assert-Throws { Get-OfflineNuGetHashProvider -DotNetRoot (Join-Path $env:TEMP 'not-a-pinned-dotnet-root') -DotNetVersion $dotnetVersion -Allowlist $checkedInAllowlist } 'beta_offline_nuget_hash_provider_mismatch'
+    $wrongHashProviderAllowlist = ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $checkedInAllowlist -Depth 10) -AsHashtable
+    $wrongHashProviderAllowlist.hashProvider.assemblies[0].sha256 = '0' * 64
+    Assert-Throws { Get-OfflineNuGetHashProvider -DotNetRoot $dotnetRoot -DotNetVersion $dotnetVersion -Allowlist $wrongHashProviderAllowlist } 'beta_offline_nuget_hash_provider_mismatch'
+    Pass-Offline 'NuGet content hash provider fails closed on unsupported SDK and changed assembly pin'
+    if ([string]::IsNullOrWhiteSpace($SignedPackageFixturePath)) {
+        $SignedPackageFixturePath = Join-Path (Join-Path (Join-Path $env:USERPROFILE '.nuget/packages/microsoft.data.sqlite') '10.0.16') 'microsoft.data.sqlite.10.0.16.nupkg'
+    }
+    if (-not (Test-Path -LiteralPath $SignedPackageFixturePath -PathType Leaf)) { throw 'offline_unsigned_beta:signed_nupkg_test_fixture_missing' }
     Add-Type -Path (Join-Path $PSScriptRoot 'OfflineNuGetSnapshotFixtureRecovery.cs') -ErrorAction Stop
     $publicLeaseMethods = ([HostAgent.OfflineBuild.OfflineNuGetSnapshotLease]).GetMethods([Reflection.BindingFlags]::Instance -bor [Reflection.BindingFlags]::Public)
     Assert-Offline (@($publicLeaseMethods | Where-Object Name -ceq 'RestoreFixtureDescriptorsForTest').Count -eq 0) 'production_loaded_lease_exposes_no_fixture_acl_recovery_method'
@@ -268,22 +284,84 @@ try {
         $null = New-Item -ItemType Directory -Path $package
         Assert-Throws { Assert-OfflinePackagePath -PackagePath $package -OutputRoot $rootPath -SourcePath $source } 'beta_offline_output_path_invalid'
         Assert-OfflineLocalDirectory -LiteralPath $rootPath
-        Assert-Throws { Assert-OfflineNuGetSource -LiteralPath $nugetSource -Allowlist ([ordered]@{ format = 1; feed = 'https://api.nuget.org/v3/index.json'; packages = @() }) } 'beta_offline_nuget_allowlist_invalid'
+        Assert-Throws { Assert-OfflineNuGetSource -LiteralPath $nugetSource -Allowlist ([ordered]@{ format = 2; feed = 'https://api.nuget.org/v3/index.json'; hashProvider = $checkedInAllowlist.hashProvider; packages = @() }) -HashProvider $nugetHashProvider } 'beta_offline_nuget_allowlist_invalid'
         $samplePackage = Join-Path $nugetSource 'sample.package.1.0.0.nupkg'
         New-TestNupkg -LiteralPath $samplePackage -Id 'sample.package' -Version '1.0.0' -Payload 'pinned-content'
-        $samplePin = Get-TestPackagePin -LiteralPath $samplePackage -Id 'sample.package' -Version '1.0.0'
+        $samplePin = Get-TestPackagePin -LiteralPath $samplePackage -Id 'sample.package' -Version '1.0.0' -HashProvider $nugetHashProvider
+        Assert-Offline ($samplePin.archiveSha512 -ceq $samplePin.nugetContentHash) 'unsigned package callback preserves full archive SHA512'
         $nestedFeed = Join-Path $nugetSource 'nested'
         $null = New-Item -ItemType Directory -Path $nestedFeed
         $nestedPackage = Join-Path $nestedFeed 'nested.package.1.0.0.nupkg'
         New-TestNupkg -LiteralPath $nestedPackage -Id 'nested.package' -Version '1.0.0' -Payload 'nested-pinned-content'
-        $nestedPin = Get-TestPackagePin -LiteralPath $nestedPackage -Id 'nested.package' -Version '1.0.0'
-        $allowlist = [ordered]@{ format = 1; feed = 'https://api.nuget.org/v3/index.json'; packages = @($samplePin, $nestedPin) }
-        $sourceCount = Assert-OfflineNuGetSource -LiteralPath $nugetSource -Allowlist $allowlist
-        $nestedMatches = @($sourceCount.Packages | Where-Object { $_.sha256 -ceq $nestedPin.sha256 }).Count
+        $nestedPin = Get-TestPackagePin -LiteralPath $nestedPackage -Id 'nested.package' -Version '1.0.0' -HashProvider $nugetHashProvider
+        $allowlist = [ordered]@{ format = 2; feed = 'https://api.nuget.org/v3/index.json'; hashProvider = $checkedInAllowlist.hashProvider; packages = @($samplePin, $nestedPin) }
+        $sourceCount = Assert-OfflineNuGetSource -LiteralPath $nugetSource -Allowlist $allowlist -HashProvider $nugetHashProvider
+        $nestedMatches = @($sourceCount.Packages | Where-Object { $_.archiveSha256 -ceq $nestedPin.archiveSha256 }).Count
         Assert-Offline ($sourceCount.PackageCount -eq 2 -and $nestedMatches -eq 1) 'offline feed package identity and content hashes match allowlist across nested feed'
+
+        $signedPin = @($checkedInAllowlist.packages | Where-Object { $_.id -ceq 'microsoft.data.sqlite' -and $_.version -ceq '10.0.16' })
+        if ($signedPin.Count -ne 1) { throw 'offline_unsigned_beta:signed_nupkg_test_pin_missing' }
+        $signedHashes = Get-OfflineNuGetPackageHashes -LiteralPath $SignedPackageFixturePath -HashProvider $nugetHashProvider
+        if (-not (Test-OfflineNuGetPackageSigned -LiteralPath $SignedPackageFixturePath -HashProvider $nugetHashProvider)) {
+            throw 'offline_unsigned_beta:signed_nupkg_test_fixture_not_signed'
+        }
+        Assert-Offline ($signedHashes.ArchiveSha256 -ceq [string]$signedPin[0].archiveSha256 -and
+            $signedHashes.ArchiveSha512 -ceq [string]$signedPin[0].archiveSha512 -and
+            $signedHashes.NuGetContentHash -ceq [string]$signedPin[0].nugetContentHash -and
+            $signedHashes.ArchiveSha512 -cne $signedHashes.NuGetContentHash) 'signed_nupkg_uses_distinct_pinned_archive_and_nuget_content_hashes'
+        $signedFeed = Join-Path $fixture 'signed-nuget-feed'
+        $null = New-Item -ItemType Directory -Path $signedFeed
+        $signedFixtureCopy = Join-Path $signedFeed 'microsoft.data.sqlite.10.0.16.nupkg'
+        Copy-Item -LiteralPath $SignedPackageFixturePath -Destination $signedFixtureCopy
+        $signedAllowlist = [ordered]@{ format = 2; feed = $checkedInAllowlist.feed; hashProvider = $checkedInAllowlist.hashProvider; packages = @($signedPin[0]) }
+        $signedFeedResult = Assert-OfflineNuGetSource -LiteralPath $signedFeed -Allowlist $signedAllowlist -HashProvider $nugetHashProvider
+        Assert-Offline ($signedFeedResult.PackageCount -eq 1 -and $signedFeedResult.Packages[0].nugetContentHash -ceq [string]$signedPin[0].nugetContentHash) 'signed_nupkg_feed_is_bound_to_nuget_content_hash'
+        foreach ($field in @('archiveSha256', 'archiveSha512', 'nugetContentHash')) {
+            $badPin = [ordered]@{
+                id = [string]$signedPin[0].id; version = [string]$signedPin[0].version
+                archiveSha256 = [string]$signedPin[0].archiveSha256; archiveSha512 = [string]$signedPin[0].archiveSha512
+                nugetContentHash = [string]$signedPin[0].nugetContentHash
+            }
+            if ($field -ceq 'archiveSha256') { $badPin[$field] = ('0' * 64) }
+            else { $badPin[$field] = [Convert]::ToBase64String([Security.Cryptography.SHA512]::HashData([Text.Encoding]::UTF8.GetBytes('wrong-' + $field))) }
+            $badAllowlist = [ordered]@{ format = 2; feed = $checkedInAllowlist.feed; hashProvider = $checkedInAllowlist.hashProvider; packages = @($badPin) }
+            Assert-Throws { Assert-OfflineNuGetSource -LiteralPath $signedFeed -Allowlist $badAllowlist -HashProvider $nugetHashProvider } 'beta_offline_nuget_hash_mismatch'
+        }
+        Pass-Offline 'signed package fixture rejects tampering in archive SHA256, archive SHA512 and NuGet content hash domains'
+
+        $signedRestoreRoot = Join-Path $fixture 'signed-restore-root'
+        $signedPackageCache = Join-Path $fixture 'signed-package-cache'
+        $signedAssetsDirectory = Join-Path $signedRestoreRoot 'src/project/obj'
+        $signedCachedDirectory = Join-Path (Join-Path $signedPackageCache $signedPin[0].id) $signedPin[0].version
+        $null = New-Item -ItemType Directory -Path $signedAssetsDirectory -Force
+        $null = New-Item -ItemType Directory -Path $signedCachedDirectory -Force
+        $signedCachedPackage = Join-Path $signedCachedDirectory 'microsoft.data.sqlite.10.0.16.nupkg'
+        Copy-Item -LiteralPath $SignedPackageFixturePath -Destination $signedCachedPackage
+        [IO.File]::WriteAllText(($signedCachedPackage + '.sha512'), [string]$signedPin[0].archiveSha512, [Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText((Join-Path $signedCachedDirectory '.nupkg.metadata'), (ConvertTo-Json -InputObject ([ordered]@{ version = 2; contentHash = [string]$signedPin[0].nugetContentHash; source = 'offline-test-fixture' }) -Compress), [Text.UTF8Encoding]::new($false))
+        $signedAssets = [ordered]@{
+            packageFolders = [ordered]@{ (([IO.Path]::GetFullPath($signedPackageCache).TrimEnd('\', '/') + '\')) = [ordered]@{} }
+            libraries = [ordered]@{ 'microsoft.data.sqlite/10.0.16' = [ordered]@{ type = 'package'; sha512 = [string]$signedPin[0].nugetContentHash } }
+        }
+        $signedAssetsPath = Join-Path $signedAssetsDirectory 'project.assets.json'
+        [IO.File]::WriteAllText($signedAssetsPath, ($signedAssets | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
+        $signedRestoreResult = Assert-OfflineRestoredPackages -SourceRoot $signedRestoreRoot -PackageCache $signedPackageCache -Allowlist $signedAllowlist -HashProvider $nugetHashProvider
+        Assert-Offline ($signedRestoreResult.PackageCount -eq 1) 'signed restore validates assets content hash separately from archive sidecar'
+        [IO.File]::WriteAllText(($signedCachedPackage + '.sha512'), [string]$signedPin[0].nugetContentHash, [Text.UTF8Encoding]::new($false))
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $signedRestoreRoot -PackageCache $signedPackageCache -Allowlist $signedAllowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_cache_hash_mismatch'
+        [IO.File]::WriteAllText(($signedCachedPackage + '.sha512'), [string]$signedPin[0].archiveSha512, [Text.UTF8Encoding]::new($false))
+        $signedAssets.libraries['microsoft.data.sqlite/10.0.16'].sha512 = [string]$signedPin[0].archiveSha512
+        [IO.File]::WriteAllText($signedAssetsPath, ($signedAssets | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $signedRestoreRoot -PackageCache $signedPackageCache -Allowlist $signedAllowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_package_unapproved'
+        $signedAssets.libraries['microsoft.data.sqlite/10.0.16'].sha512 = [string]$signedPin[0].nugetContentHash
+        [IO.File]::WriteAllText($signedAssetsPath, ($signedAssets | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
+        $signedMetadataPath = Join-Path $signedCachedDirectory '.nupkg.metadata'
+        [IO.File]::WriteAllText($signedMetadataPath, (ConvertTo-Json -InputObject ([ordered]@{ version = 2; contentHash = ('A' * 88); source = 'offline-test-fixture' }) -Compress), [Text.UTF8Encoding]::new($false))
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $signedRestoreRoot -PackageCache $signedPackageCache -Allowlist $signedAllowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_cache_hash_mismatch'
+        Pass-Offline 'signed restore rejects archive hash in assets and mismatched NuGet metadata content hash'
         $snapshotParent = Join-Path $fixture 'snapshot-work'
         $null = New-Item -ItemType Directory -Path $snapshotParent
-        $snapshot = Copy-OfflineNuGetSourceSnapshot -SourcePath $nugetSource -SnapshotPath (Join-Path $snapshotParent 'verified-nuget') -Allowlist $allowlist -CurrentSid ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+        $snapshot = Copy-OfflineNuGetSourceSnapshot -SourcePath $nugetSource -SnapshotPath (Join-Path $snapshotParent 'verified-nuget') -Allowlist $allowlist -HashProvider $nugetHashProvider -CurrentSid ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
         $testSnapshotLeases.Add($snapshot.Lease)
         $snapshotPath = $snapshot.Path
         $snapshotInventory = $snapshot.Inventory
@@ -338,7 +416,7 @@ try {
         Pass-Offline 'partial restore and relock failure remain surfaced and fixture-only recovery is explicit'
 
         $finalVerifySnapshotPath = Join-Path $snapshotParent 'final-verify-failure'
-        $finalVerifySnapshot = Copy-OfflineNuGetSourceSnapshot -SourcePath $nugetSource -SnapshotPath $finalVerifySnapshotPath -Allowlist $allowlist -CurrentSid ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+        $finalVerifySnapshot = Copy-OfflineNuGetSourceSnapshot -SourcePath $nugetSource -SnapshotPath $finalVerifySnapshotPath -Allowlist $allowlist -HashProvider $nugetHashProvider -CurrentSid ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
         $testSnapshotLeases.Add($finalVerifySnapshot.Lease)
         $finalVerifyOriginalState = @{ Count = 0 }
         $finalVerifyOriginalHook = {
@@ -357,7 +435,7 @@ try {
         Pass-Offline 'final lock verification failure preserves an unverified snapshot'
 
         $successfulRestoreSnapshotPath = Join-Path $snapshotParent 'successful-restore'
-        $successfulRestoreSnapshot = Copy-OfflineNuGetSourceSnapshot -SourcePath $nugetSource -SnapshotPath $successfulRestoreSnapshotPath -Allowlist $allowlist -CurrentSid ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+        $successfulRestoreSnapshot = Copy-OfflineNuGetSourceSnapshot -SourcePath $nugetSource -SnapshotPath $successfulRestoreSnapshotPath -Allowlist $allowlist -HashProvider $nugetHashProvider -CurrentSid ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
         $testSnapshotLeases.Add($successfulRestoreSnapshot.Lease)
         $successfulRestoreSnapshot.Lease.RestoreOriginalSecurity()
         Assert-Offline ($successfulRestoreSnapshot.Lease.SecurityRestored -and -not $successfulRestoreSnapshot.Lease.FullyLockedAndVerified -and -not $successfulRestoreSnapshot.Lease.RetainWork) 'successful restoration clears lock verification and retention state'
@@ -371,7 +449,7 @@ try {
             if ($lockFailureState.Count -eq 1) { throw 'injected_snapshot_lock_failure_after_dacl_applied' }
         }.GetNewClosure()
         $lockFailureLease = $null
-        try { Copy-OfflineNuGetSourceSnapshot -SourcePath $nugetSource -SnapshotPath $lockFailureSnapshot -Allowlist $allowlist -CurrentSid ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value) -AfterLockForTest $lockFailureHook | Out-Null }
+        try { Copy-OfflineNuGetSourceSnapshot -SourcePath $nugetSource -SnapshotPath $lockFailureSnapshot -Allowlist $allowlist -HashProvider $nugetHashProvider -CurrentSid ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value) -AfterLockForTest $lockFailureHook | Out-Null }
         catch [HostAgent.OfflineBuild.OfflineNuGetSnapshotException] { $lockFailureLease = $_.Exception.Lease }
         if ($null -ne $lockFailureLease) { $testSnapshotLeases.Add($lockFailureLease) }
         Assert-Offline ($null -ne $lockFailureLease -and $lockFailureState.Count -eq 1 -and $lockFailureLease.LockAttempted -and -not $lockFailureLease.FullyLockedAndVerified -and $lockFailureLease.RetainWork -and -not $lockFailureLease.SecurityRestored) 'partial freeze failure returns retained but unverified lease after an actual DACL change'
@@ -396,8 +474,8 @@ try {
         Pass-Offline 'snapshot enforces exact per-file and total byte bounds'
         Remove-Item -LiteralPath $samplePackage -Force
         New-TestNupkg -LiteralPath $samplePackage -Id 'sample.package' -Version '1.0.0' -Payload 'changed-after-snapshot'
-        $snapshotAfterSourceMutation = Assert-OfflineNuGetSource -LiteralPath $snapshotPath -Allowlist $allowlist
-        Assert-Offline ($snapshotAfterSourceMutation.Packages[0].sha256 -ceq $samplePin.sha256) 'restore snapshot is unaffected by subsequent source feed mutation'
+        $snapshotAfterSourceMutation = Assert-OfflineNuGetSource -LiteralPath $snapshotPath -Allowlist $allowlist -HashProvider $nugetHashProvider
+        Assert-Offline ($snapshotAfterSourceMutation.Packages[0].archiveSha256 -ceq $samplePin.archiveSha256) 'restore snapshot is unaffected by subsequent source feed mutation'
         Remove-Item -LiteralPath $samplePackage -Force
         New-TestNupkg -LiteralPath $samplePackage -Id 'sample.package' -Version '1.0.0' -Payload 'pinned-content'
         Pass-Offline 'verified feed snapshot is isolated from later source mutation'
@@ -410,7 +488,7 @@ try {
                 New-TestNupkg -LiteralPath $samplePackage -Id 'sample.package' -Version '1.0.0' -Payload 'replaced-between-enumeration-and-open'
             }
         }.GetNewClosure()
-        Assert-Throws { Copy-OfflineNuGetSourceSnapshot -SourcePath $nugetSource -SnapshotPath $replacementSnapshot -Allowlist $allowlist -CurrentSid ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value) -AfterEnumerationForTest $replacementHook } 'beta_offline_nuget_source_identity_changed'
+        Assert-Throws { Copy-OfflineNuGetSourceSnapshot -SourcePath $nugetSource -SnapshotPath $replacementSnapshot -Allowlist $allowlist -HashProvider $nugetHashProvider -CurrentSid ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value) -AfterEnumerationForTest $replacementHook } 'beta_offline_nuget_source_identity_changed'
         Remove-Item -LiteralPath $samplePackage -Force
         New-TestNupkg -LiteralPath $samplePackage -Id 'sample.package' -Version '1.0.0' -Payload 'pinned-content'
         Pass-Offline 'replacement between enumeration and same-handle open fails closed'
@@ -433,7 +511,7 @@ try {
 
         $rootJunction = Join-Path $fixture 'feed-root-junction'
         New-TestJunction -LiteralPath $rootJunction -TargetPath $junctionTarget -CreatedJunctions $testJunctions
-        Assert-Throws { Copy-OfflineNuGetSourceSnapshot -SourcePath $rootJunction -SnapshotPath (Join-Path $snapshotParent 'root-junction') -Allowlist $allowlist -CurrentSid $currentSid } 'beta_offline_reparse_point'
+        Assert-Throws { Copy-OfflineNuGetSourceSnapshot -SourcePath $rootJunction -SnapshotPath (Join-Path $snapshotParent 'root-junction') -Allowlist $allowlist -HashProvider $nugetHashProvider -CurrentSid $currentSid } 'beta_offline_reparse_point'
         Assert-Offline ((Get-FileHash -LiteralPath $targetSentinel -Algorithm SHA256).Hash -ceq $targetSentinelHash) 'root junction rejection leaves isolated target unchanged'
 
         $ancestorTarget = Join-Path $fixture 'ancestor-target'
@@ -446,7 +524,7 @@ try {
         $ancestorJunction = Join-Path $fixture 'feed-ancestor-junction'
         New-TestJunction -LiteralPath $ancestorJunction -TargetPath $ancestorTarget -CreatedJunctions $testJunctions
         $ancestorFeed = Join-Path $ancestorJunction 'feed'
-        Assert-Throws { Copy-OfflineNuGetSourceSnapshot -SourcePath $ancestorFeed -SnapshotPath (Join-Path $snapshotParent 'ancestor-junction') -Allowlist $allowlist -CurrentSid $currentSid } 'beta_offline_reparse_point'
+        Assert-Throws { Copy-OfflineNuGetSourceSnapshot -SourcePath $ancestorFeed -SnapshotPath (Join-Path $snapshotParent 'ancestor-junction') -Allowlist $allowlist -HashProvider $nugetHashProvider -CurrentSid $currentSid } 'beta_offline_reparse_point'
         Assert-Offline ((Get-FileHash -LiteralPath $ancestorTargetSentinel -Algorithm SHA256).Hash -ceq $ancestorTargetHash) 'ancestor junction rejection leaves isolated target unchanged'
 
         $nestedJunctionFeed = Join-Path $fixture 'feed-with-junction'
@@ -455,14 +533,14 @@ try {
         $nestedJunction = Join-Path $nestedJunctionFeed 'external'
         New-TestJunction -LiteralPath $nestedJunction -TargetPath $junctionTarget -CreatedJunctions $testJunctions
         $targetHashBeforeNestedCopy = (Get-FileHash -LiteralPath $targetSentinel -Algorithm SHA256).Hash
-        Assert-Throws { Copy-OfflineNuGetSourceSnapshot -SourcePath $nestedJunctionFeed -SnapshotPath (Join-Path $snapshotParent 'nested-junction') -Allowlist $allowlist -CurrentSid $currentSid } 'beta_offline_reparse_point'
+        Assert-Throws { Copy-OfflineNuGetSourceSnapshot -SourcePath $nestedJunctionFeed -SnapshotPath (Join-Path $snapshotParent 'nested-junction') -Allowlist $allowlist -HashProvider $nugetHashProvider -CurrentSid $currentSid } 'beta_offline_reparse_point'
         Assert-Offline ((Get-FileHash -LiteralPath $targetSentinel -Algorithm SHA256).Hash -ceq $targetHashBeforeNestedCopy) 'nested junction rejection leaves isolated target unchanged'
         Pass-Offline 'real root, ancestor and nested directory junctions are rejected without target changes'
         $assetHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes('pinned-content')))
-        $currentPackagePin = Get-TestPackagePin -LiteralPath $samplePackage -Id 'sample.package' -Version '1.0.0'
-        $wixLikePin = [ordered]@{ Id = 'sample.package'; Version = '1.0.0'; Sha256 = $currentPackagePin.sha256; Assets = @(@{ Path = 'lib/net8.0/payload.txt'; Sha256 = $assetHash }) }
+        $currentPackagePin = Get-TestPackagePin -LiteralPath $samplePackage -Id 'sample.package' -Version '1.0.0' -HashProvider $nugetHashProvider
+        $wixLikePin = [ordered]@{ Id = 'sample.package'; Version = '1.0.0'; Sha256 = $currentPackagePin.archiveSha256; Assets = @(@{ Path = 'lib/net8.0/payload.txt'; Sha256 = $assetHash }) }
         $verifiedPackage = Assert-OfflineNupkg -LiteralPath $samplePackage -Pin $wixLikePin
-        Assert-Offline ($verifiedPackage.packageSha256 -ceq $currentPackagePin.sha256) 'versioned package and named tool assets are hash-verified'
+        Assert-Offline ($verifiedPackage.packageSha256 -ceq $currentPackagePin.archiveSha256) 'versioned package and named tool assets are hash-verified'
         $wrongPin = [ordered]@{ Id = 'sample.package'; Version = '1.0.0'; Sha256 = ('A' * 64); Assets = @() }
         Assert-Throws { Assert-OfflineNupkg -LiteralPath $samplePackage -Pin $wrongPin } 'beta_dependency_hash_mismatch'
         $restoreRoot = Join-Path $fixture 'restore-root'
@@ -472,22 +550,23 @@ try {
         $null = New-Item -ItemType Directory -Path $assetsDirectory -Force
         $null = New-Item -ItemType Directory -Path $cachedPackageDirectory -Force
         Copy-Item -LiteralPath $snapshotPackagePath -Destination (Join-Path $cachedPackageDirectory 'sample.package.1.0.0.nupkg')
-        [IO.File]::WriteAllText((Join-Path $cachedPackageDirectory 'sample.package.1.0.0.nupkg.sha512'), $samplePin.contentHash, [Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText((Join-Path $cachedPackageDirectory 'sample.package.1.0.0.nupkg.sha512'), $samplePin.archiveSha512, [Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText((Join-Path $cachedPackageDirectory '.nupkg.metadata'), (ConvertTo-Json -InputObject ([ordered]@{ version = 2; contentHash = [string]$samplePin.nugetContentHash; source = 'offline-test-fixture' }) -Compress), [Text.UTF8Encoding]::new($false))
         $assetsPath = Join-Path $assetsDirectory 'project.assets.json'
-        $assets = [ordered]@{ packageFolders = [ordered]@{ (([IO.Path]::GetFullPath($packageCache).TrimEnd('\', '/') + '\')) = [ordered]@{} }; libraries = [ordered]@{ 'sample.package/1.0.0' = [ordered]@{ type = 'package'; sha512 = $samplePin.contentHash } } }
+        $assets = [ordered]@{ packageFolders = [ordered]@{ (([IO.Path]::GetFullPath($packageCache).TrimEnd('\', '/') + '\')) = [ordered]@{} }; libraries = [ordered]@{ 'sample.package/1.0.0' = [ordered]@{ type = 'package'; sha512 = $samplePin.nugetContentHash } } }
         [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
-        $restoreResult = Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist
+        $restoreResult = Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider
         Assert-Offline ($restoreResult.PackageCount -eq 1) 'restored package assets must use isolated allowlisted hashes'
         $assets.libraries['sample.package/1.0.0'].sha512 = ('A' * 88)
         [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
-        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist } 'beta_offline_restore_package_unapproved'
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_package_unapproved'
         $unapprovedPackage = Join-Path $nugetSource 'unexpected.package.1.0.0.nupkg'
         New-TestNupkg -LiteralPath $unapprovedPackage -Id 'unexpected.package' -Version '1.0.0' -Payload 'unexpected'
-        Assert-Throws { Assert-OfflineNuGetSource -LiteralPath $nugetSource -Allowlist $allowlist } 'beta_offline_nuget_package_unapproved'
+        Assert-Throws { Assert-OfflineNuGetSource -LiteralPath $nugetSource -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_nuget_package_unapproved'
         Remove-Item -LiteralPath $unapprovedPackage -Force
         Remove-Item -LiteralPath $samplePackage -Force
         New-TestNupkg -LiteralPath $samplePackage -Id 'sample.package' -Version '1.0.0' -Payload 'changed-content'
-        Assert-Throws { Assert-OfflineNuGetSource -LiteralPath $nugetSource -Allowlist $allowlist } 'beta_offline_nuget_hash_mismatch'
+        Assert-Throws { Assert-OfflineNuGetSource -LiteralPath $nugetSource -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_nuget_hash_mismatch'
         $toolPins = Import-PowerShellDataFile (Join-Path $root 'tools/signing/SubmissionInputs.psd1')
         foreach ($pin in @($toolPins.WixToolPackage, $toolPins.WixSdkPackage, $toolPins.WixUtilExtensionPackage)) {
             Assert-Offline ($pin.Version -ceq '5.0.2' -and $pin.Sha256 -match '^[A-F0-9]{64}$' -and $pin.Assets.Count -gt 0) ('complete_wix_asset_pin_' + $pin.Id)
@@ -535,7 +614,7 @@ try {
         $builder.Contains('--source $verifiedNugetSource', [StringComparison]::Ordinal) -and
         -not $builder.Contains('--source ([IO.Path]::GetFullPath($OfflineNuGetSource))', [StringComparison]::Ordinal)) 'offline restore uses a validated private feed snapshot'
     $snapshotInventoryIndex = $builder.IndexOf('$restoreSourceInventory = Assert-OfflineNuGetSource', [StringComparison]::Ordinal)
-    $restoreCommandIndex = $builder.IndexOf('& dotnet restore', [StringComparison]::Ordinal)
+    $restoreCommandIndex = $builder.IndexOf('& $dotnetPath restore', [StringComparison]::Ordinal)
     Assert-Offline ($snapshotInventoryIndex -ge 0 -and $snapshotInventoryIndex -lt $restoreCommandIndex -and
         $builder.Contains('$nugetSnapshot.Lease.VerifyLockedSnapshot()', [StringComparison]::Ordinal) -and
         $builder.Contains('$nugetSnapshot.Lease.RestoreOriginalSecurity()', [StringComparison]::Ordinal) -and
@@ -569,7 +648,7 @@ try {
         $restoreOnlyBranch.Contains('zipCreated = $false', [StringComparison]::Ordinal) -and
         $builder.Contains("    `$stage = 'publish'", [StringComparison]::Ordinal) -and $builder.Contains('& dotnet publish', [StringComparison]::Ordinal)) 'restore-only exits before package generation while default full build remains present'
     $restoreSetupStart = $builder.IndexOf('$toolPins = $null', [StringComparison]::Ordinal)
-    $restoreSetupEnd = $builder.IndexOf('$dotnetCommand =', $restoreSetupStart, [StringComparison]::Ordinal)
+    $restoreSetupEnd = $builder.IndexOf('$restoreConfig =', $restoreSetupStart, [StringComparison]::Ordinal)
     $restoreSetup = if ($restoreSetupStart -ge 0 -and $restoreSetupEnd -gt $restoreSetupStart) { $builder.Substring($restoreSetupStart, $restoreSetupEnd - $restoreSetupStart) } else { '' }
     Assert-Offline ($restoreSetup.Contains('if (-not $RestoreOnly)', [StringComparison]::Ordinal) -and
         $restoreSetup.Contains('Assert-OfflinePinnedDependencies', [StringComparison]::Ordinal) -and
@@ -655,7 +734,18 @@ try {
     Assert-Offline ($module.Contains('downloads/', [StringComparison]::Ordinal) -and $module.Contains('dtfPackageNugetHashes', [StringComparison]::Ordinal) -and $module.Contains('wixToolPackage', [StringComparison]::Ordinal) -and $module.Contains('wixSdkPackage', [StringComparison]::Ordinal) -and $module.Contains('wixUtilExtensionPackage', [StringComparison]::Ordinal)) 'complete_wix_tool_sdk_and_extension_package_hashes_are_verified_and_reported'
     $allowlistPath = Join-Path $root 'tools/signing/OfflineNuGetAllowlist.json'
     $allowlist = Get-Content -LiteralPath $allowlistPath -Raw | ConvertFrom-Json -AsHashtable
-    Assert-Offline ($allowlist.format -eq 1 -and $allowlist.feed -ceq 'https://api.nuget.org/v3/index.json' -and @($allowlist.packages).Count -ge 1 -and @($allowlist.packages | Where-Object { $_.sha256 -notmatch '^[A-F0-9]{64}$' -or $_.contentHash -notmatch '^[A-Za-z0-9+/]{86}==$' }).Count -eq 0) 'checked_in_nuget_allowlist_pins_identity_version_and_both_content_hashes'
+    Assert-Offline ($allowlist.format -eq 2 -and $allowlist.feed -ceq 'https://api.nuget.org/v3/index.json' -and
+        $allowlist.hashProvider.implementation -ceq 'NuGet.Packaging.PackageArchiveReader.GetContentHash' -and
+        $allowlist.hashProvider.sdkVersion -ceq '10.0.401' -and @($allowlist.hashProvider.assemblies).Count -eq 5 -and
+        @($allowlist.hashProvider.assemblies | Where-Object { $_.file -ceq 'NuGet.Configuration.dll' -and $_.sha256 -match '^[A-F0-9]{64}$' }).Count -eq 1 -and
+        @($allowlist.packages).Count -eq 97 -and
+        @($allowlist.packages | Where-Object { $_.archiveSha256 -notmatch '^[A-F0-9]{64}$' -or $_.archiveSha512 -notmatch '^[A-Za-z0-9+/]{86}==$' -or $_.nugetContentHash -notmatch '^[A-Za-z0-9+/]{86}==$' }).Count -eq 0) 'checked_in_nuget_allowlist_pins_both_archive_hashes_and_separate_content_hash'
+    Assert-Offline ($module.Contains('PackageArchiveReader', [StringComparison]::Ordinal) -and
+        $module.Contains('GetContentHash', [StringComparison]::Ordinal) -and
+        $module.Contains('$unsignedPackageHash', [StringComparison]::Ordinal) -and
+        $module.Contains('archiveSha512', [StringComparison]::Ordinal) -and
+        $module.Contains('nugetContentHash', [StringComparison]::Ordinal) -and
+        $module.Contains('metadata.contentHash', [StringComparison]::Ordinal)) 'hash provider is pinned and NuGet metadata/assets use separate content hash'
     Assert-Offline ($builder -notmatch '(?i)GITHUB_SHA|GITHUB_REPOSITORY|GITHUB_RUN_ID|RUNNER_OS|Set-AuthenticodeSignature|Start-Process|msiexec|upload-artifact|gh release create') 'no_hosted_identity_spoof_signing_install_or_publish'
     Assert-Offline ($builder -notmatch '(?i)https?://') 'offline_builder_has_no_remote_package_source'
     Assert-Offline ($builder.Contains('<packageSources><clear/><add key="offline"', [StringComparison]::Ordinal) -and $builder.Contains('<fallbackPackageFolders><clear/>', [StringComparison]::Ordinal) -and $builder.Contains('--configfile $restoreConfig', [StringComparison]::Ordinal) -and $builder -notmatch '(?i)\.nuget[/\\]packages') 'restore_is_single_local_source_with_no_fallback_or_shared_global_cache'
@@ -667,7 +757,7 @@ try {
     $hostedBuilder = (& git -C $root diff --quiet dc3c3ab2a7f1745b692394a13af89bdd373e5cc9 -- tools/Build-UnsignedBeta.ps1 .github/workflows/unsigned-beta.yml)
     Assert-Offline ($LASTEXITCODE -eq 0) 'hosted_builder_and_workflow_unchanged'
     $receiptHashIndex = $builder.IndexOf('$receiptSha =', [StringComparison]::Ordinal)
-    $finalIdentityIndex = $builder.IndexOf('Assert-OfflineSourceIdentityStable', [StringComparison]::Ordinal)
+    $finalIdentityIndex = $builder.LastIndexOf('Assert-OfflineSourceIdentityStable', [StringComparison]::Ordinal)
     Assert-Offline ($receiptHashIndex -ge 0 -and $finalIdentityIndex -gt $receiptHashIndex) 'exact_head_tree_and_clean_status_rechecked_after_manifest_archive_and_receipt'
     Pass-Offline 'WiX, allowlisted NuGet restore and final source identity are pinned'
     $validator = Get-Content -LiteralPath $validatorPath -Raw
