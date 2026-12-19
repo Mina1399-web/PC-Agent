@@ -9,8 +9,11 @@ $passed = 0
 function Assert-Offline([bool]$Condition, [string]$Code) { if (-not $Condition) { throw ('offline_unsigned_beta:' + $Code) } }
 function Pass-Offline([string]$Name) { $script:passed++; Write-Output ('PASS ' + $Name) }
 function Assert-Throws([scriptblock]$Action, [string]$Expected) {
-    try { & $Action; throw ('offline_unsigned_beta:expected_' + $Expected) }
-    catch { if ($_.Exception.Message -cnotmatch [regex]::Escape($Expected)) { throw } }
+    $actionError = $null
+    try { & $Action }
+    catch { $actionError = $_ }
+    if ($null -eq $actionError) { throw ('offline_unsigned_beta:expected_' + $Expected) }
+    if ($actionError.Exception.Message -cnotmatch [regex]::Escape($Expected)) { throw $actionError }
 }
 function Assert-IOFailure([scriptblock]$Action, [string]$Code) {
     $blocked = $false
@@ -138,6 +141,12 @@ function Remove-TestJunction([string]$LiteralPath) {
     if (Test-Path -LiteralPath $LiteralPath) { throw 'offline_unsigned_beta:junction_cleanup_failed' }
 }
 try {
+    $nonThrowingActionFailure = $null
+    try { Assert-Throws { $null = 'no exception' } 'fixture_expected_failure' }
+    catch { $nonThrowingActionFailure = $_.Exception.Message }
+    Assert-Offline ($nonThrowingActionFailure -ceq 'offline_unsigned_beta:expected_fixture_expected_failure') 'assert-throws rejects a non-throwing action'
+    Pass-Offline 'negative assertion rejects actions that return normally'
+
     foreach ($path in @($modulePath, $builderPath, $validatorPath)) {
         $tokens = $null; $errors = $null
         [Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$errors) | Out-Null
