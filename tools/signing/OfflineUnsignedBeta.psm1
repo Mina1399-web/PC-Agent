@@ -521,10 +521,27 @@ function Assert-OfflineRestoredPackages {
     $assetsFiles = @(Get-ChildItem -LiteralPath $SourceRoot -Filter 'project.assets.json' -File -Recurse -ErrorAction Stop)
     if ($assetsFiles.Count -eq 0) { throw 'beta_offline_restore_assets_missing' }
     $resolved = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::OrdinalIgnoreCase)
+    $publishProjects = @('HostAgent.Service', 'HostAgent.Helper', 'HostAgent.Cli', 'HostAgent.Desktop')
+    $publishAssets = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($file in $assetsFiles) {
         $assets = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json -AsHashtable
         $folders = @($assets.packageFolders.Keys | ForEach-Object { [IO.Path]::GetFullPath($_).TrimEnd('\', '/') } | Sort-Object -Unique)
         if ($folders.Count -ne 1 -or $folders[0] -ine $expectedCache) { throw 'beta_offline_restore_cache_invalid' }
+        $assetFrameworks = if ($assets.project -and $assets.project.frameworks) { $assets.project.frameworks } else { @{} }
+        foreach ($framework in $assetFrameworks.GetEnumerator()) {
+            foreach ($dependency in @($framework.Value.downloadDependencies)) {
+                if ($null -eq $dependency -or [string]::IsNullOrWhiteSpace([string]$dependency.name) -or
+                    [string]$dependency.version -cnotmatch '^\[(?<minimum>[^,\]]+),\s*(?<maximum>[^\]]+)\]$') {
+                    throw 'beta_offline_restore_download_dependency_invalid'
+                }
+                $minimum = $Matches.minimum.Trim()
+                $maximum = $Matches.maximum.Trim()
+                if ($minimum -cne $maximum) { throw 'beta_offline_restore_download_dependency_range' }
+                $key = ([string]$dependency.name).ToLowerInvariant() + '/' + $minimum
+                if (-not $approved.ContainsKey($key)) { throw 'beta_offline_restore_package_unapproved' }
+                $resolved[$key] = $approved[$key]
+            }
+        }
         foreach ($library in $assets.libraries.GetEnumerator()) {
             if ($library.Value.type -cne 'package') { continue }
             $separator = $library.Key.LastIndexOf('/')
@@ -537,6 +554,35 @@ function Assert-OfflineRestoredPackages {
             }
             $resolved[$key] = $approved[$key]
         }
+        foreach ($projectName in $publishProjects) {
+            $expectedAssetsPath = Join-Path $SourceRoot ('src/' + $projectName + '/obj/project.assets.json')
+            if ([IO.Path]::GetFullPath($file.FullName) -ine [IO.Path]::GetFullPath($expectedAssetsPath)) { continue }
+            if (-not $assets.project -or -not $assets.project.restore -or
+                [string]$assets.project.restore.projectName -cne $projectName) {
+                throw ('beta_offline_restore_app_identity_invalid:' + $projectName)
+            }
+            $expectedProjectPath = [IO.Path]::GetFullPath((Join-Path $SourceRoot ('src/' + $projectName + '/' + $projectName + '.csproj')))
+            foreach ($identityPath in @($assets.project.restore.projectPath, $assets.project.restore.projectUniqueName)) {
+                if ([string]::IsNullOrWhiteSpace([string]$identityPath) -or
+                    [IO.Path]::GetFullPath([string]$identityPath) -ine $expectedProjectPath) {
+                    throw ('beta_offline_restore_app_identity_invalid:' + $projectName)
+                }
+            }
+            $frameworks = @($assets.project.frameworks.GetEnumerator())
+            $hasRidTarget = $false
+            foreach ($framework in $frameworks) {
+                $tfm = [string]$framework.Key
+                if ([string]$framework.Value.targetAlias -cne $tfm) { throw ('beta_offline_restore_app_tfm_invalid:' + $projectName) }
+                if ($assets.targets.ContainsKey($tfm + '/win-x64')) { $hasRidTarget = $true }
+            }
+            if (-not $hasRidTarget -or -not $assets.project.runtimes.ContainsKey('win-x64')) {
+                throw ('beta_offline_restore_app_rid_target_missing:' + $projectName)
+            }
+            $publishAssets[$projectName] = $true
+        }
+    }
+    foreach ($projectName in $publishProjects) {
+        if (-not $publishAssets.ContainsKey($projectName)) { throw ('beta_offline_restore_app_assets_missing:' + $projectName) }
     }
     foreach ($pair in $resolved.GetEnumerator()) {
         $pin = $pair.Value
@@ -555,7 +601,7 @@ function Assert-OfflineRestoredPackages {
             throw 'beta_offline_restore_cache_hash_mismatch'
         }
     }
-    return [pscustomobject]@{ PackageCount = $resolved.Count; PackageKeys = @($resolved.Keys | Sort-Object) }
+    return [pscustomobject]@{ PackageCount = $resolved.Count; PackageKeys = @($resolved.Keys | Sort-Object); PublishProjects = @($publishAssets.Keys | Sort-Object) }
 }
 
 function Assert-OfflinePackagePath {

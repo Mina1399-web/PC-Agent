@@ -49,6 +49,33 @@ function Get-TestPackagePin([string]$LiteralPath, [string]$Id, [string]$Version,
     $hashes = Get-OfflineNuGetPackageHashes -LiteralPath $LiteralPath -HashProvider $HashProvider
     return [ordered]@{ id = $Id.ToLowerInvariant(); version = $Version; archiveSha256 = $hashes.ArchiveSha256; archiveSha512 = $hashes.ArchiveSha512; nugetContentHash = $hashes.NuGetContentHash }
 }
+function New-TestPublishAssets([string]$SourceRoot, [string]$PackageCache, [string]$DownloadId, [string]$DownloadVersion) {
+    foreach ($projectName in @('HostAgent.Service', 'HostAgent.Helper', 'HostAgent.Cli', 'HostAgent.Desktop')) {
+        $projectDirectory = Join-Path $SourceRoot ('src/' + $projectName)
+        $assetsDirectory = Join-Path $projectDirectory 'obj'
+        $null = New-Item -ItemType Directory -Path $assetsDirectory -Force
+        $projectPath = [IO.Path]::GetFullPath((Join-Path $projectDirectory ($projectName + '.csproj')))
+        $assets = [ordered]@{
+            packageFolders = [ordered]@{ (([IO.Path]::GetFullPath($PackageCache).TrimEnd('\', '/') + '\')) = [ordered]@{} }
+            targets = [ordered]@{ 'net10.0-windows/win-x64' = [ordered]@{} }
+            libraries = [ordered]@{}
+            project = [ordered]@{
+                restore = [ordered]@{ projectName = $projectName; projectPath = $projectPath; projectUniqueName = $projectPath; originalTargetFrameworks = @('net10.0-windows') }
+                frameworks = [ordered]@{ 'net10.0-windows' = [ordered]@{ targetAlias = 'net10.0-windows'; downloadDependencies = @(@{ name = $DownloadId; version = ('[' + $DownloadVersion + ', ' + $DownloadVersion + ']') }) } }
+                runtimes = [ordered]@{ 'win-x64' = [ordered]@{} }
+            }
+        }
+        [IO.File]::WriteAllText((Join-Path $assetsDirectory 'project.assets.json'), ($assets | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
+    }
+}
+function Add-TestCachedPackage([string]$PackageCache, [string]$PackagePath, [System.Collections.IDictionary]$Pin) {
+    $directory = Join-Path (Join-Path $PackageCache ([string]$Pin.id)) ([string]$Pin.version)
+    $null = New-Item -ItemType Directory -Path $directory -Force
+    $cached = Join-Path $directory ([string]$Pin.id + '.' + [string]$Pin.version + '.nupkg')
+    Copy-Item -LiteralPath $PackagePath -Destination $cached -Force
+    [IO.File]::WriteAllText(($cached + '.sha512'), [string]$Pin.archiveSha512, [Text.UTF8Encoding]::new($false))
+    [IO.File]::WriteAllText((Join-Path $directory '.nupkg.metadata'), (ConvertTo-Json -InputObject ([ordered]@{ version = 2; contentHash = [string]$Pin.nugetContentHash; source = 'offline-test-fixture' }) -Compress), [Text.UTF8Encoding]::new($false))
+}
 function Set-TestRestrictedDirectoryAcl([string]$LiteralPath) {
     $currentSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     $acl = Get-Acl -LiteralPath $LiteralPath
@@ -294,10 +321,13 @@ try {
         $nestedPackage = Join-Path $nestedFeed 'nested.package.1.0.0.nupkg'
         New-TestNupkg -LiteralPath $nestedPackage -Id 'nested.package' -Version '1.0.0' -Payload 'nested-pinned-content'
         $nestedPin = Get-TestPackagePin -LiteralPath $nestedPackage -Id 'nested.package' -Version '1.0.0' -HashProvider $nugetHashProvider
-        $allowlist = [ordered]@{ format = 2; feed = 'https://api.nuget.org/v3/index.json'; hashProvider = $checkedInAllowlist.hashProvider; packages = @($samplePin, $nestedPin) }
+        $runtimePackage = Join-Path $nugetSource 'microsoft.aspnetcore.app.runtime.win-x64.10.0.12.nupkg'
+        New-TestNupkg -LiteralPath $runtimePackage -Id 'Microsoft.AspNetCore.App.Runtime.win-x64' -Version '10.0.12' -Payload 'pinned-runtime-pack-fixture'
+        $runtimePin = Get-TestPackagePin -LiteralPath $runtimePackage -Id 'Microsoft.AspNetCore.App.Runtime.win-x64' -Version '10.0.12' -HashProvider $nugetHashProvider
+        $allowlist = [ordered]@{ format = 2; feed = 'https://api.nuget.org/v3/index.json'; hashProvider = $checkedInAllowlist.hashProvider; packages = @($samplePin, $nestedPin, $runtimePin) }
         $sourceCount = Assert-OfflineNuGetSource -LiteralPath $nugetSource -Allowlist $allowlist -HashProvider $nugetHashProvider
         $nestedMatches = @($sourceCount.Packages | Where-Object { $_.archiveSha256 -ceq $nestedPin.archiveSha256 }).Count
-        Assert-Offline ($sourceCount.PackageCount -eq 2 -and $nestedMatches -eq 1) 'offline feed package identity and content hashes match allowlist across nested feed'
+        Assert-Offline ($sourceCount.PackageCount -eq 3 -and $nestedMatches -eq 1) 'offline feed package identity and content hashes match allowlist across nested feed'
 
         $signedPin = @($checkedInAllowlist.packages | Where-Object { $_.id -ceq 'microsoft.data.sqlite' -and $_.version -ceq '10.0.16' })
         if ($signedPin.Count -ne 1) { throw 'offline_unsigned_beta:signed_nupkg_test_pin_missing' }
@@ -313,7 +343,7 @@ try {
         $null = New-Item -ItemType Directory -Path $signedFeed
         $signedFixtureCopy = Join-Path $signedFeed 'microsoft.data.sqlite.10.0.16.nupkg'
         Copy-Item -LiteralPath $SignedPackageFixturePath -Destination $signedFixtureCopy
-        $signedAllowlist = [ordered]@{ format = 2; feed = $checkedInAllowlist.feed; hashProvider = $checkedInAllowlist.hashProvider; packages = @($signedPin[0]) }
+        $signedAllowlist = [ordered]@{ format = 2; feed = $checkedInAllowlist.feed; hashProvider = $checkedInAllowlist.hashProvider; packages = @($signedPin[0], $runtimePin) }
         $signedFeedResult = Assert-OfflineNuGetSource -LiteralPath $signedFeed -Allowlist $signedAllowlist -HashProvider $nugetHashProvider
         Assert-Offline ($signedFeedResult.PackageCount -eq 1 -and $signedFeedResult.Packages[0].nugetContentHash -ceq [string]$signedPin[0].nugetContentHash) 'signed_nupkg_feed_is_bound_to_nuget_content_hash'
         foreach ($field in @('archiveSha256', 'archiveSha512', 'nugetContentHash')) {
@@ -339,14 +369,16 @@ try {
         Copy-Item -LiteralPath $SignedPackageFixturePath -Destination $signedCachedPackage
         [IO.File]::WriteAllText(($signedCachedPackage + '.sha512'), [string]$signedPin[0].archiveSha512, [Text.UTF8Encoding]::new($false))
         [IO.File]::WriteAllText((Join-Path $signedCachedDirectory '.nupkg.metadata'), (ConvertTo-Json -InputObject ([ordered]@{ version = 2; contentHash = [string]$signedPin[0].nugetContentHash; source = 'offline-test-fixture' }) -Compress), [Text.UTF8Encoding]::new($false))
+        Add-TestCachedPackage -PackageCache $signedPackageCache -PackagePath $runtimePackage -Pin $runtimePin
         $signedAssets = [ordered]@{
             packageFolders = [ordered]@{ (([IO.Path]::GetFullPath($signedPackageCache).TrimEnd('\', '/') + '\')) = [ordered]@{} }
             libraries = [ordered]@{ 'microsoft.data.sqlite/10.0.16' = [ordered]@{ type = 'package'; sha512 = [string]$signedPin[0].nugetContentHash } }
         }
         $signedAssetsPath = Join-Path $signedAssetsDirectory 'project.assets.json'
         [IO.File]::WriteAllText($signedAssetsPath, ($signedAssets | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
+        New-TestPublishAssets -SourceRoot $signedRestoreRoot -PackageCache $signedPackageCache -DownloadId $runtimePin.id -DownloadVersion $runtimePin.version
         $signedRestoreResult = Assert-OfflineRestoredPackages -SourceRoot $signedRestoreRoot -PackageCache $signedPackageCache -Allowlist $signedAllowlist -HashProvider $nugetHashProvider
-        Assert-Offline ($signedRestoreResult.PackageCount -eq 1) 'signed restore validates assets content hash separately from archive sidecar'
+        Assert-Offline ($signedRestoreResult.PackageCount -eq 2 -and $signedRestoreResult.PublishProjects.Count -eq 4) 'signed restore validates download-only runtime pack, four win-x64 publish assets, and content hash separately from archive sidecar'
         [IO.File]::WriteAllText(($signedCachedPackage + '.sha512'), [string]$signedPin[0].nugetContentHash, [Text.UTF8Encoding]::new($false))
         Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $signedRestoreRoot -PackageCache $signedPackageCache -Allowlist $signedAllowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_cache_hash_mismatch'
         [IO.File]::WriteAllText(($signedCachedPackage + '.sha512'), [string]$signedPin[0].archiveSha512, [Text.UTF8Encoding]::new($false))
@@ -365,7 +397,7 @@ try {
         $testSnapshotLeases.Add($snapshot.Lease)
         $snapshotPath = $snapshot.Path
         $snapshotInventory = $snapshot.Inventory
-        Assert-Offline ($snapshotInventory.PackageCount -eq 2 -and (Test-Path -LiteralPath (Join-Path $snapshotPath 'nested/nested.package.1.0.0.nupkg') -PathType Leaf)) 'handle-copied snapshot preserves a verified nested package and identity'
+        Assert-Offline ($snapshotInventory.PackageCount -eq 3 -and (Test-Path -LiteralPath (Join-Path $snapshotPath 'nested/nested.package.1.0.0.nupkg') -PathType Leaf)) 'handle-copied snapshot preserves a verified nested package and identity'
         $snapshot.Lease.VerifyLockedSnapshot()
         $snapshotFiles = @(Get-ChildItem -LiteralPath $snapshotPath -File -Recurse -ErrorAction Stop)
         $snapshotPackagePath = Join-Path $snapshotPath 'sample.package.1.0.0.nupkg'
@@ -552,11 +584,39 @@ try {
         Copy-Item -LiteralPath $snapshotPackagePath -Destination (Join-Path $cachedPackageDirectory 'sample.package.1.0.0.nupkg')
         [IO.File]::WriteAllText((Join-Path $cachedPackageDirectory 'sample.package.1.0.0.nupkg.sha512'), $samplePin.archiveSha512, [Text.UTF8Encoding]::new($false))
         [IO.File]::WriteAllText((Join-Path $cachedPackageDirectory '.nupkg.metadata'), (ConvertTo-Json -InputObject ([ordered]@{ version = 2; contentHash = [string]$samplePin.nugetContentHash; source = 'offline-test-fixture' }) -Compress), [Text.UTF8Encoding]::new($false))
+        Add-TestCachedPackage -PackageCache $packageCache -PackagePath $runtimePackage -Pin $runtimePin
         $assetsPath = Join-Path $assetsDirectory 'project.assets.json'
         $assets = [ordered]@{ packageFolders = [ordered]@{ (([IO.Path]::GetFullPath($packageCache).TrimEnd('\', '/') + '\')) = [ordered]@{} }; libraries = [ordered]@{ 'sample.package/1.0.0' = [ordered]@{ type = 'package'; sha512 = $samplePin.nugetContentHash } } }
         [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
+        New-TestPublishAssets -SourceRoot $restoreRoot -PackageCache $packageCache -DownloadId $runtimePin.id -DownloadVersion $runtimePin.version
         $restoreResult = Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider
-        Assert-Offline ($restoreResult.PackageCount -eq 1) 'restored package assets must use isolated allowlisted hashes'
+        Assert-Offline ($restoreResult.PackageCount -eq 2 -and $restoreResult.PublishProjects.Count -eq 4) 'restored package assets must validate isolated hashes and all four win-x64 publish assets'
+        foreach ($projectName in @('HostAgent.Service', 'HostAgent.Helper', 'HostAgent.Cli', 'HostAgent.Desktop')) {
+            $appAssetsPath = Join-Path $restoreRoot ('src/' + $projectName + '/obj/project.assets.json')
+            $appAssets = Get-Content -LiteralPath $appAssetsPath -Raw | ConvertFrom-Json -AsHashtable
+            $runtimeKey = 'microsoft.aspnetcore.app.runtime.win-x64/10.0.12'
+            $downloadOnly = @($appAssets.project.frameworks['net10.0-windows'].downloadDependencies | Where-Object { $_.name -ieq $runtimePin.id -and $_.version -ceq '[10.0.12, 10.0.12]' }).Count -eq 1
+            Assert-Offline ($downloadOnly -and -not $appAssets.libraries.ContainsKey($runtimeKey)) ($projectName + '_aspnet_runtime_pack_is_download_dependency_only')
+            $appAssets.targets.Remove('net10.0-windows/win-x64')
+            [IO.File]::WriteAllText($appAssetsPath, ($appAssets | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
+            Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } ('beta_offline_restore_app_rid_target_missing:' + $projectName)
+            $appAssets.targets['net10.0-windows/win-x64'] = [ordered]@{}
+            [IO.File]::WriteAllText($appAssetsPath, ($appAssets | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
+        }
+        $serviceAssetsPath = Join-Path $restoreRoot 'src/HostAgent.Service/obj/project.assets.json'
+        $serviceAssets = Get-Content -LiteralPath $serviceAssetsPath -Raw | ConvertFrom-Json -AsHashtable
+        $serviceAssets.project.frameworks['net10.0-windows'].downloadDependencies[0].version = '[10.0.13, 10.0.13]'
+        [IO.File]::WriteAllText($serviceAssetsPath, ($serviceAssets | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_package_unapproved'
+        $serviceAssets.project.frameworks['net10.0-windows'].downloadDependencies[0].version = '[10.0.12, 10.0.12]'
+        [IO.File]::WriteAllText($serviceAssetsPath, ($serviceAssets | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
+        $runtimeCachedPackage = Join-Path (Join-Path $packageCache $runtimePin.id) $runtimePin.version
+        $runtimeCachedPackage = Join-Path $runtimeCachedPackage ($runtimePin.id + '.' + $runtimePin.version + '.nupkg')
+        $runtimeHoldPath = $runtimeCachedPackage + '.hold'
+        Move-Item -LiteralPath $runtimeCachedPackage -Destination $runtimeHoldPath
+        try { Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_cache_hash_mismatch' }
+        finally { Move-Item -LiteralPath $runtimeHoldPath -Destination $runtimeCachedPackage }
+        Pass-Offline 'restore requires pinned downloadDependencies archive and each publish app win-x64 assets target'
         $assets.libraries['sample.package/1.0.0'].sha512 = ('A' * 88)
         [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
         Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_package_unapproved'
@@ -745,7 +805,7 @@ try {
         $allowlist.hashProvider.implementation -ceq 'NuGet.Packaging.PackageArchiveReader.GetContentHash' -and
         $allowlist.hashProvider.sdkVersion -ceq '10.0.401' -and @($allowlist.hashProvider.assemblies).Count -eq 5 -and
         @($allowlist.hashProvider.assemblies | Where-Object { $_.file -ceq 'NuGet.Configuration.dll' -and $_.sha256 -match '^[A-F0-9]{64}$' }).Count -eq 1 -and
-        @($allowlist.packages).Count -eq 99 -and
+        @($allowlist.packages).Count -eq 100 -and
         @($allowlist.packages | Where-Object { $_.archiveSha256 -notmatch '^[A-F0-9]{64}$' -or $_.archiveSha512 -notmatch '^[A-Za-z0-9+/]{86}==$' -or $_.nugetContentHash -notmatch '^[A-Za-z0-9+/]{86}==$' }).Count -eq 0) 'checked_in_nuget_allowlist_pins_both_archive_hashes_and_separate_content_hash'
     Assert-Offline ($module.Contains('PackageArchiveReader', [StringComparison]::Ordinal) -and
         $module.Contains('GetContentHash', [StringComparison]::Ordinal) -and
