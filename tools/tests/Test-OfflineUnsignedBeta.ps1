@@ -61,9 +61,23 @@ function Get-TestDescriptorSnapshot([string]$LiteralPath) {
     $acl = Get-Acl -LiteralPath $LiteralPath -ErrorAction Stop
     # The fixture harness changes only the DACL; owner/group stay untouched and SACL is never requested.
     $sections = [Security.AccessControl.AccessControlSections]::Access
+    $rules = [Collections.Generic.List[string]]::new()
+    foreach ($rule in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
+        # Preserve ACE order so deny/allow precedence remains part of the comparison.
+        $rules.Add(([string[]]@(
+            $rule.IdentityReference.Value,
+            [int]$rule.AccessControlType,
+            [int]$rule.FileSystemRights,
+            [int]$rule.InheritanceFlags,
+            [int]$rule.PropagationFlags,
+            [bool]$rule.IsInherited
+        )) -join '|')
+    }
     return [pscustomobject]@{
         Sections = $sections
         Sddl = [string]$acl.GetSecurityDescriptorSddlForm($sections)
+        # Compare parsed ACE meaning/order separately from SDDL text normalization.
+        AccessRules = [string[]]$rules.ToArray()
         OwnerSid = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
         GroupSid = $acl.GetGroup([Security.Principal.SecurityIdentifier]).Value
         Protected = [bool]$acl.AreAccessRulesProtected
@@ -78,9 +92,28 @@ function Restore-TestDescriptorSnapshot([string]$LiteralPath, [object]$Snapshot)
     $acl.SetSecurityDescriptorSddlForm([string]$Snapshot.Sddl, [Security.AccessControl.AccessControlSections]$Snapshot.Sections)
     [IO.FileSystemAclExtensions]::SetAccessControl([IO.DirectoryInfo]::new($LiteralPath), $acl)
     $actual = Get-TestDescriptorSnapshot -LiteralPath $LiteralPath
-    if ($actual.Sddl -cne $Snapshot.Sddl -or $actual.OwnerSid -cne $Snapshot.OwnerSid -or
-        $actual.GroupSid -cne $Snapshot.GroupSid -or $actual.Protected -ne $Snapshot.Protected) {
-        throw 'offline_unsigned_beta:fixture_descriptor_restore_mismatch'
+    $daclSddlEqual = $actual.Sddl -ceq $Snapshot.Sddl
+    $daclRulesEqual = $actual.AccessRules.Count -eq $Snapshot.AccessRules.Count
+    if ($daclRulesEqual) {
+        for ($index = 0; $index -lt $actual.AccessRules.Count; $index++) {
+            if ($actual.AccessRules[$index] -cne $Snapshot.AccessRules[$index]) {
+                $daclRulesEqual = $false
+                break
+            }
+        }
+    }
+    $ownerEqual = $actual.OwnerSid -ceq $Snapshot.OwnerSid
+    $groupEqual = $actual.GroupSid -ceq $Snapshot.GroupSid
+    $protectionEqual = $actual.Protected -eq $Snapshot.Protected
+    if (-not ($daclRulesEqual -and $ownerEqual -and $groupEqual -and $protectionEqual)) {
+        $diagnostics = @(
+            ('dacl_sddl_equal=' + $daclSddlEqual.ToString().ToLowerInvariant()),
+            ('dacl_rules_equal=' + $daclRulesEqual.ToString().ToLowerInvariant()),
+            ('owner_equal=' + $ownerEqual.ToString().ToLowerInvariant()),
+            ('group_equal=' + $groupEqual.ToString().ToLowerInvariant()),
+            ('dacl_protection_equal=' + $protectionEqual.ToString().ToLowerInvariant())
+        )
+        throw ('offline_unsigned_beta:fixture_descriptor_restore_mismatch:' + [string]::Join(',', $diagnostics))
     }
 }
 function New-TestJunction([string]$LiteralPath, [string]$TargetPath, [Collections.Generic.List[string]]$CreatedJunctions) {
@@ -533,6 +566,17 @@ try {
         $restoreHelper.Contains('$Snapshot.Sections', [StringComparison]::Ordinal) -and
         $restoreHelper.Contains('[IO.FileSystemAclExtensions]::SetAccessControl', [StringComparison]::Ordinal) -and
         -not $restoreHelper.Contains('Set-Acl', [StringComparison]::Ordinal) -and
+        $restoreHelper.Contains('GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])', [StringComparison]::Ordinal) -and
+        $restoreHelper.Contains('$rule.IdentityReference.Value', [StringComparison]::Ordinal) -and
+        $restoreHelper.Contains('[int]$rule.AccessControlType', [StringComparison]::Ordinal) -and
+        $restoreHelper.Contains('[int]$rule.FileSystemRights', [StringComparison]::Ordinal) -and
+        $restoreHelper.Contains('[int]$rule.InheritanceFlags', [StringComparison]::Ordinal) -and
+        $restoreHelper.Contains('[int]$rule.PropagationFlags', [StringComparison]::Ordinal) -and
+        $restoreHelper.Contains('[bool]$rule.IsInherited', [StringComparison]::Ordinal) -and
+        $restoreHelper.Contains('daclRulesEqual', [StringComparison]::Ordinal) -and
+        $restoreHelper.Contains('owner_equal=', [StringComparison]::Ordinal) -and
+        $restoreHelper.Contains('group_equal=', [StringComparison]::Ordinal) -and
+        $restoreHelper.Contains('dacl_protection_equal=', [StringComparison]::Ordinal) -and
         $restoreHelper.Contains('fixture_descriptor_restore_mismatch', [StringComparison]::Ordinal)) 'fixture cleanup applies and verifies only the captured DACL without invoking Set-Acl'
     $fixtureRecoverySource = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'OfflineNuGetSnapshotFixtureRecovery.cs') -Raw
     Assert-Offline ($fixtureRecoverySource.Contains('public static void Restore(object lease)', [StringComparison]::Ordinal) -and
