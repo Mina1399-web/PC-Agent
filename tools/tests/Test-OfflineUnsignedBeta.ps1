@@ -757,7 +757,7 @@ try {
     $hostedBuilder = (& git -C $root diff --quiet dc3c3ab2a7f1745b692394a13af89bdd373e5cc9 -- tools/Build-UnsignedBeta.ps1 .github/workflows/unsigned-beta.yml)
     Assert-Offline ($LASTEXITCODE -eq 0) 'hosted_builder_and_workflow_unchanged'
     $receiptHashIndex = $builder.IndexOf('$receiptSha =', [StringComparison]::Ordinal)
-    $finalIdentityIndex = $builder.IndexOf('Assert-OfflineSourceIdentityStable', [StringComparison]::Ordinal)
+    $finalIdentityIndex = $builder.LastIndexOf('Assert-OfflineSourceIdentityStable', [StringComparison]::Ordinal)
     Assert-Offline ($receiptHashIndex -ge 0 -and $finalIdentityIndex -gt $receiptHashIndex) 'exact_head_tree_and_clean_status_rechecked_after_manifest_archive_and_receipt'
     Pass-Offline 'WiX, allowlisted NuGet restore and final source identity are pinned'
     $validator = Get-Content -LiteralPath $validatorPath -Raw
