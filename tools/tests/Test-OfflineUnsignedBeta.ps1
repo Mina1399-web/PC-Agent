@@ -541,6 +541,47 @@ try {
         $builder.Contains('$nugetSnapshot.Lease.RestoreOriginalSecurity()', [StringComparison]::Ordinal) -and
         $builder.Contains('$nugetSnapshot.Lease.Dispose()', [StringComparison]::Ordinal) -and
         $builder.Contains('$preserveLockedWork', [StringComparison]::Ordinal)) 'snapshot is revalidated while locked before restore and original ACLs restore only after successful restore'
+    $restoreFailureIndex = $builder.IndexOf("if (`$LASTEXITCODE -ne 0) { throw 'beta_offline_restore_failed' }", [StringComparison]::Ordinal)
+    $restoredAssetsIndex = if ($restoreFailureIndex -ge 0) { $builder.IndexOf('Assert-OfflineRestoredPackages', $restoreFailureIndex, [StringComparison]::Ordinal) } else { -1 }
+    $descriptorRestoreIndex = if ($restoredAssetsIndex -ge 0) { $builder.IndexOf('$nugetSnapshot.Lease.RestoreOriginalSecurity()', $restoredAssetsIndex, [StringComparison]::Ordinal) } else { -1 }
+    $restoreOnlyStart = if ($descriptorRestoreIndex -ge 0) { $builder.IndexOf('    if ($RestoreOnly) {', $descriptorRestoreIndex, [StringComparison]::Ordinal) } else { -1 }
+    $publishStart = if ($restoreOnlyStart -ge 0) { $builder.IndexOf("    `$stage = 'publish'", $restoreOnlyStart, [StringComparison]::Ordinal) } else { -1 }
+    $restoreOnlyBranch = if ($restoreOnlyStart -ge 0 -and $publishStart -gt $restoreOnlyStart) { $builder.Substring($restoreOnlyStart, $publishStart - $restoreOnlyStart) } else { '' }
+    $restoreReceiptIndex = if ($restoreOnlyStart -ge 0) { $builder.IndexOf("receiptType = 'HostAgent.OfflineRestoreOnly'", $restoreOnlyStart, [StringComparison]::Ordinal) } else { -1 }
+    Assert-Offline ($builder.Contains("[CmdletBinding(DefaultParameterSetName = 'FullBuild')]", [StringComparison]::Ordinal) -and
+        $builder.Contains("[Parameter(Mandatory, ParameterSetName = 'RestoreOnly')]", [StringComparison]::Ordinal) -and
+        $builder.Contains('[switch]$RestoreOnly', [StringComparison]::Ordinal) -and
+        $builder.Contains("[Parameter(Mandatory, ParameterSetName = 'FullBuild')][string]`$WixToolPackagePath", [StringComparison]::Ordinal) -and
+        -not $builder.Contains("[Parameter(Mandatory, ParameterSetName = 'RestoreOnly')][string]`$WixToolPackagePath", [StringComparison]::Ordinal)) 'restore-only is an explicit parameter set without WiX input requirements'
+    Assert-Offline ($restoreFailureIndex -ge 0 -and $restoredAssetsIndex -gt $restoreFailureIndex -and $descriptorRestoreIndex -gt $restoredAssetsIndex -and
+        $restoreOnlyStart -gt $descriptorRestoreIndex -and $restoreReceiptIndex -gt $restoreOnlyStart -and
+        $restoreOnlyBranch.Contains('$nugetSnapshot.Lease.SecurityRestored', [StringComparison]::Ordinal) -and
+        $restoreOnlyBranch.Contains('Assert-OfflineSourceIdentityStable', [StringComparison]::Ordinal) -and
+        $restoreOnlyBranch.Contains('Assert-OfflinePlainPath -LiteralPath $restoreOnlyReceiptPath', [StringComparison]::Ordinal) -and
+        $restoreOnlyBranch.Contains('[IO.FileStream]::new($restoreOnlyReceiptPath', [StringComparison]::Ordinal) -and
+        -not $restoreOnlyBranch.Contains('$restoreReceiptPath', [StringComparison]::Ordinal) -and
+        $restoreOnlyBranch.Contains('$restoreReceiptStream.Flush($true)', [StringComparison]::Ordinal) -and
+        $restoreOnlyBranch.Contains('return', [StringComparison]::Ordinal)) 'restore-only receipt follows successful restore, asset/hash validation, snapshot descriptor restoration and exact source recheck'
+    Assert-Offline ($restoreOnlyBranch -notmatch '(?i)dotnet publish|ZipFile\]::CreateFromDirectory|wixPath build|Build-HostAgentInstallerAction|HostAgent\.msi|New-Item -ItemType Directory -Path \$PackagePath' -and
+        $restoreOnlyBranch.Contains('publishExecuted = $false', [StringComparison]::Ordinal) -and
+        $restoreOnlyBranch.Contains('wixInvoked = $false', [StringComparison]::Ordinal) -and
+        $restoreOnlyBranch.Contains('msiCreated = $false', [StringComparison]::Ordinal) -and
+        $restoreOnlyBranch.Contains('zipCreated = $false', [StringComparison]::Ordinal) -and
+        $builder.Contains("    `$stage = 'publish'", [StringComparison]::Ordinal) -and $builder.Contains('& dotnet publish', [StringComparison]::Ordinal)) 'restore-only exits before package generation while default full build remains present'
+    $restoreSetupStart = $builder.IndexOf('$toolPins = $null', [StringComparison]::Ordinal)
+    $restoreSetupEnd = $builder.IndexOf('$dotnetCommand =', $restoreSetupStart, [StringComparison]::Ordinal)
+    $restoreSetup = if ($restoreSetupStart -ge 0 -and $restoreSetupEnd -gt $restoreSetupStart) { $builder.Substring($restoreSetupStart, $restoreSetupEnd - $restoreSetupStart) } else { '' }
+    Assert-Offline ($restoreSetup.Contains('if (-not $RestoreOnly)', [StringComparison]::Ordinal) -and
+        $restoreSetup.Contains('Assert-OfflinePinnedDependencies', [StringComparison]::Ordinal) -and
+        $builder -match '(?s)if \(-not \$RestoreOnly\)\s*\{\s*\$dotnetRuntimeOutput') 'restore-only skips WiX package pins and runtime probe'
+    $wixRootIndex = $builder.IndexOf('$wixToolRoot =', [StringComparison]::Ordinal)
+    $wixGuardStart = if ($wixRootIndex -ge 0) { $builder.LastIndexOf('if (-not $RestoreOnly) {', $wixRootIndex, [StringComparison]::Ordinal) } else { -1 }
+    $restoreConfigIndex = if ($wixGuardStart -ge 0) { $builder.IndexOf('$restoreConfig =', $wixGuardStart, [StringComparison]::Ordinal) } else { -1 }
+    $wixSetup = if ($wixGuardStart -ge 0 -and $restoreConfigIndex -gt $wixGuardStart) { $builder.Substring($wixGuardStart, $restoreConfigIndex - $wixGuardStart) } else { '' }
+    Assert-Offline ($wixSetup.Contains('[IO.Compression.ZipFile]::ExtractToDirectory', [StringComparison]::Ordinal) -and
+        $wixSetup.Contains('$wixPath --version', [StringComparison]::Ordinal) -and
+        $wixSetup.Contains('Assert-OfflineWixVersion', [StringComparison]::Ordinal)) 'WiX package extraction and CLI probe run only in FullBuild parameter set'
+    Pass-Offline 'restore-only succeeds only after verified restore and exits before packaging; failures cannot emit success receipt'
     $snapshotSource = Get-Content -LiteralPath (Join-Path $root 'tools/signing/OfflineNuGetFeedSnapshot.cs') -Raw
     Assert-Offline ($snapshotSource.Contains('EntryPoint = "CreateFileW"', [StringComparison]::Ordinal) -and
         $snapshotSource.Contains('FileFlagOpenReparsePoint', [StringComparison]::Ordinal) -and

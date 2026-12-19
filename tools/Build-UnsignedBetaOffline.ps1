@@ -3,11 +3,11 @@
 .SYNOPSIS
 Builds an unsigned 1.2.20 beta package locally in the approved DEV VM.
 .DESCRIPTION
-This is a distinct offline build path. It verifies the real VM identity, exact clean source commit/tree, pinned installer inputs, local NuGet feed, and a pre-existing ACL-restricted output root. Restore is limited to that local feed. It does not install or execute the MSI, sign files, upload artifacts, create releases, or rely on or spoof GitHub Actions identity.
+By default this is a distinct offline package build path. It verifies the real VM identity, exact clean source commit/tree, pinned installer inputs, local NuGet feed, and a pre-existing ACL-restricted output root. Restore is limited to that local feed. The separate RestoreOnly parameter set verifies the same VM/source and pinned NuGet restore inputs, then exits before WiX or package generation. Neither mode installs or executes the MSI, signs files, uploads artifacts, creates releases, or relies on or spoofs GitHub Actions identity.
 .PARAMETER OutputRoot
 Existing local fixed-volume directory, owned by the current VM account, with a protected DACL granting FullControl only to that account, SYSTEM, and BUILTIN\Administrators.
 .PARAMETER PackagePath
-New direct child of OutputRoot. Its leaf name must be HostAgent-<label>.
+FullBuild: new direct child of OutputRoot. Its leaf name must be HostAgent-<label>. RestoreOnly: the package directory is not created; the typed restore receipt is written beside this proposed path.
 .PARAMETER OfflineNuGetSource
 Existing local plain directory containing only approved .nupkg files. Every package identity, version, SHA-256 and NuGet content hash must match the source-pinned allowlist; restore uses an empty isolated cache and a single local source.
 .PARAMETER WixToolPackagePath
@@ -20,18 +20,33 @@ Local WiX Util extension NuGet package pinned by version, package SHA-256 and ex
 Exact reviewed Git commit expected for this build.
 .PARAMETER ExpectedSourceTree
 Exact Git tree for ExpectedSourceCommit.
+.PARAMETER RestoreOnly
+Run the pinned offline restore and verify its assets, without building or creating package artifacts.
 #>
+[CmdletBinding(DefaultParameterSetName = 'FullBuild')]
 param(
-    [Parameter(Mandatory)][string]$PackagePath,
-    [Parameter(Mandatory)][string]$OutputRoot,
-    [Parameter(Mandatory)][string]$WixToolPackagePath,
-    [Parameter(Mandatory)][string]$WixSdkPackagePath,
-    [Parameter(Mandatory)][string]$WixUtilExtensionPackagePath,
-    [Parameter(Mandatory)][string]$DtfRoot,
-    [Parameter(Mandatory)][string]$WixSourceArchive,
-    [Parameter(Mandatory)][string]$OfflineNuGetSource,
-    [Parameter(Mandatory)][string]$ExpectedSourceCommit,
-    [Parameter(Mandatory)][string]$ExpectedSourceTree,
+    [Parameter(Mandatory, ParameterSetName = 'FullBuild')]
+    [Parameter(Mandatory, ParameterSetName = 'RestoreOnly')]
+    [string]$PackagePath,
+    [Parameter(Mandatory, ParameterSetName = 'FullBuild')]
+    [Parameter(Mandatory, ParameterSetName = 'RestoreOnly')]
+    [string]$OutputRoot,
+    [Parameter(Mandatory, ParameterSetName = 'FullBuild')][string]$WixToolPackagePath,
+    [Parameter(Mandatory, ParameterSetName = 'FullBuild')][string]$WixSdkPackagePath,
+    [Parameter(Mandatory, ParameterSetName = 'FullBuild')][string]$WixUtilExtensionPackagePath,
+    [Parameter(Mandatory, ParameterSetName = 'FullBuild')][string]$DtfRoot,
+    [Parameter(Mandatory, ParameterSetName = 'FullBuild')][string]$WixSourceArchive,
+    [Parameter(Mandatory, ParameterSetName = 'FullBuild')]
+    [Parameter(Mandatory, ParameterSetName = 'RestoreOnly')]
+    [string]$OfflineNuGetSource,
+    [Parameter(Mandatory, ParameterSetName = 'FullBuild')]
+    [Parameter(Mandatory, ParameterSetName = 'RestoreOnly')]
+    [string]$ExpectedSourceCommit,
+    [Parameter(Mandatory, ParameterSetName = 'FullBuild')]
+    [Parameter(Mandatory, ParameterSetName = 'RestoreOnly')]
+    [string]$ExpectedSourceTree,
+    [Parameter(Mandatory, ParameterSetName = 'RestoreOnly')]
+    [switch]$RestoreOnly,
     [string]$Version = '1.2.20'
 )
 $ErrorActionPreference = 'Stop'
@@ -73,20 +88,32 @@ try {
 
     Assert-OfflineRestrictedDirectory -LiteralPath $OutputRoot -CurrentSid $currentSid -RequireProtectedDacl
     Assert-OfflinePackagePath -PackagePath $PackagePath -OutputRoot $OutputRoot -SourcePath $source
-    $pins = Import-PowerShellDataFile (Join-Path $PSScriptRoot 'signing/SubmissionInputs.psd1')
+    $pins = $null
+    if (-not $RestoreOnly) { $pins = Import-PowerShellDataFile (Join-Path $PSScriptRoot 'signing/SubmissionInputs.psd1') }
     $nugetAllowlistPath = Join-Path $PSScriptRoot 'signing/OfflineNuGetAllowlist.json'
     $nugetAllowlist = Get-Content -LiteralPath $nugetAllowlistPath -Raw | ConvertFrom-Json -AsHashtable
     $nugetAllowlistSha = (Get-FileHash -LiteralPath $nugetAllowlistPath -Algorithm SHA256).Hash
     $nugetSourceInventory = Assert-OfflineNuGetSource -LiteralPath $OfflineNuGetSource -Allowlist $nugetAllowlist
-    $toolPins = Assert-OfflinePinnedDependencies -WixToolPackagePath $WixToolPackagePath -WixSdkPackagePath $WixSdkPackagePath -WixUtilExtensionPackagePath $WixUtilExtensionPackagePath -DtfRoot $DtfRoot -WixSourceArchive $WixSourceArchive -Pins $pins
+    $restoreOnlyReceiptPath = [IO.Path]::GetFullPath($PackagePath) + '-restore-only-receipt.json'
+    if ($RestoreOnly) {
+        Assert-OfflinePlainPath -LiteralPath $restoreOnlyReceiptPath -AllowMissingLeaf
+        if (Test-Path -LiteralPath $restoreOnlyReceiptPath) { throw 'beta_offline_restore_receipt_exists' }
+    }
+    $toolPins = $null
+    if (-not $RestoreOnly) {
+        $toolPins = Assert-OfflinePinnedDependencies -WixToolPackagePath $WixToolPackagePath -WixSdkPackagePath $WixSdkPackagePath -WixUtilExtensionPackagePath $WixUtilExtensionPackagePath -DtfRoot $DtfRoot -WixSourceArchive $WixSourceArchive -Pins $pins
+    }
     $dotnetCommand = Get-Command dotnet -CommandType Application -ErrorAction Stop | Select-Object -First 1
     $dotnetPath = [IO.Path]::GetFullPath($dotnetCommand.Source)
     $dotnetRoot = [IO.Path]::GetDirectoryName($dotnetPath)
     $dotnetVersion = (& $dotnetPath --version).Trim()
     if ($LASTEXITCODE -ne 0 -or $dotnetVersion -notmatch '^10\.0\.[0-9]+$') { throw 'beta_offline_sdk_invalid' }
-    $dotnetRuntimeOutput = @(& $dotnetPath --list-runtimes 2>&1)
-    if ($LASTEXITCODE -ne 0) { throw 'beta_offline_wix_runtime_invalid' }
-    $wixRuntime = ConvertTo-OfflineWixRuntimeEvidence -DotNetRoot $dotnetRoot -RuntimeOutput $dotnetRuntimeOutput
+    $wixRuntime = $null
+    if (-not $RestoreOnly) {
+        $dotnetRuntimeOutput = @(& $dotnetPath --list-runtimes 2>&1)
+        if ($LASTEXITCODE -ne 0) { throw 'beta_offline_wix_runtime_invalid' }
+        $wixRuntime = ConvertTo-OfflineWixRuntimeEvidence -DotNetRoot $dotnetRoot -RuntimeOutput $dotnetRuntimeOutput
+    }
 
     $work = Join-Path ([IO.Path]::GetFullPath($OutputRoot)) ('.HostAgent-offline-work-' + [guid]::NewGuid().ToString('N'))
     $null = New-Item -ItemType Directory -Path $work
@@ -103,30 +130,32 @@ try {
     if ($nugetSourceInventory.FileCount -ne $verifiedNugetInventory.FileCount -or
         [string]::Join("`n", $originalPackages) -cne [string]::Join("`n", $verifiedPackages)) { throw 'beta_offline_nuget_snapshot_mismatch' }
     $nugetSourceInventory = $verifiedNugetInventory
-    $wixToolRoot = Join-Path $work 'wix-tool'
-    $wixSdkRoot = Join-Path $work 'wix-sdk'
-    $wixUtilRoot = Join-Path $work 'wix-util'
-    foreach ($directory in @($wixToolRoot, $wixSdkRoot, $wixUtilRoot)) { $null = New-Item -ItemType Directory -Path $directory }
-    [IO.Compression.ZipFile]::ExtractToDirectory($WixToolPackagePath, $wixToolRoot)
-    [IO.Compression.ZipFile]::ExtractToDirectory($WixSdkPackagePath, $wixSdkRoot)
-    [IO.Compression.ZipFile]::ExtractToDirectory($WixUtilExtensionPackagePath, $wixUtilRoot)
-    $wixPath = Join-Path $wixToolRoot 'tools/net6.0/any/wix.exe'
-    $wixExecutablePin = @($pins.WixToolPackage.Assets | Where-Object Path -CEQ 'tools/net6.0/any/wix.exe')
-    $wixExtensionPin = @($pins.WixUtilExtensionPackage.Assets | Where-Object Path -CEQ 'wixext5/WixToolset.Util.wixext.dll')
-    if ($wixExecutablePin.Count -ne 1 -or $wixExtensionPin.Count -ne 1) { throw 'beta_offline_wix_asset_pin_invalid' }
-    $wixUtilExtensionPath = Join-Path $wixUtilRoot $wixExtensionPin[0].Path.Replace('/', [IO.Path]::DirectorySeparatorChar)
-    foreach ($spec in @(@{ Root = $wixToolRoot; Pin = $pins.WixToolPackage }, @{ Root = $wixSdkRoot; Pin = $pins.WixSdkPackage }, @{ Root = $wixUtilRoot; Pin = $pins.WixUtilExtensionPackage })) {
-        foreach ($asset in $spec.Pin.Assets) {
-            $assetPath = Join-Path $spec.Root ($asset.Path.Replace('/', [IO.Path]::DirectorySeparatorChar))
-            if (-not (Test-Path -LiteralPath $assetPath -PathType Leaf) -or (Get-FileHash -LiteralPath $assetPath -Algorithm SHA256).Hash -cne $asset.Sha256) { throw 'beta_dependency_asset_hash_mismatch' }
+    if (-not $RestoreOnly) {
+        $wixToolRoot = Join-Path $work 'wix-tool'
+        $wixSdkRoot = Join-Path $work 'wix-sdk'
+        $wixUtilRoot = Join-Path $work 'wix-util'
+        foreach ($directory in @($wixToolRoot, $wixSdkRoot, $wixUtilRoot)) { $null = New-Item -ItemType Directory -Path $directory }
+        [IO.Compression.ZipFile]::ExtractToDirectory($WixToolPackagePath, $wixToolRoot)
+        [IO.Compression.ZipFile]::ExtractToDirectory($WixSdkPackagePath, $wixSdkRoot)
+        [IO.Compression.ZipFile]::ExtractToDirectory($WixUtilExtensionPackagePath, $wixUtilRoot)
+        $wixPath = Join-Path $wixToolRoot 'tools/net6.0/any/wix.exe'
+        $wixExecutablePin = @($pins.WixToolPackage.Assets | Where-Object Path -CEQ 'tools/net6.0/any/wix.exe')
+        $wixExtensionPin = @($pins.WixUtilExtensionPackage.Assets | Where-Object Path -CEQ 'wixext5/WixToolset.Util.wixext.dll')
+        if ($wixExecutablePin.Count -ne 1 -or $wixExtensionPin.Count -ne 1) { throw 'beta_offline_wix_asset_pin_invalid' }
+        $wixUtilExtensionPath = Join-Path $wixUtilRoot $wixExtensionPin[0].Path.Replace('/', [IO.Path]::DirectorySeparatorChar)
+        foreach ($spec in @(@{ Root = $wixToolRoot; Pin = $pins.WixToolPackage }, @{ Root = $wixSdkRoot; Pin = $pins.WixSdkPackage }, @{ Root = $wixUtilRoot; Pin = $pins.WixUtilExtensionPackage })) {
+            foreach ($asset in $spec.Pin.Assets) {
+                $assetPath = Join-Path $spec.Root ($asset.Path.Replace('/', [IO.Path]::DirectorySeparatorChar))
+                if (-not (Test-Path -LiteralPath $assetPath -PathType Leaf) -or (Get-FileHash -LiteralPath $assetPath -Algorithm SHA256).Hash -cne $asset.Sha256) { throw 'beta_dependency_asset_hash_mismatch' }
+            }
         }
+        $versionResult = Invoke-OfflineWixProcess -DotNetRoot $wixRuntime.DotNetRoot -Invocation {
+            $output = @(& $wixPath --version 2>&1)
+            $exitCode = $LASTEXITCODE
+            [pscustomobject]@{ Output = $output; ExitCode = $exitCode }
+        }
+        $null = Assert-OfflineWixVersion -Output $versionResult.Output -ExitCode $versionResult.ExitCode -Pins $pins
     }
-    $versionResult = Invoke-OfflineWixProcess -DotNetRoot $wixRuntime.DotNetRoot -Invocation {
-        $output = @(& $wixPath --version 2>&1)
-        $exitCode = $LASTEXITCODE
-        [pscustomobject]@{ Output = $output; ExitCode = $exitCode }
-    }
-    $null = Assert-OfflineWixVersion -Output $versionResult.Output -ExitCode $versionResult.ExitCode -Pins $pins
     $restoreConfig = Join-Path $work 'NuGet.Config'
     $escapedSource = [Security.SecurityElement]::Escape($verifiedNugetSource)
     $config = '<?xml version="1.0" encoding="utf-8"?><configuration><packageSources><clear/><add key="offline" value="' + $escapedSource + '" /></packageSources><fallbackPackageFolders><clear/></fallbackPackageFolders></configuration>'
@@ -143,6 +172,39 @@ try {
     $restoreInventory = Assert-OfflineRestoredPackages -SourceRoot $source -PackageCache $nugetPackages -Allowlist $nugetAllowlist
     $nugetSnapshot.Lease.VerifyLockedSnapshot()
     $nugetSnapshot.Lease.RestoreOriginalSecurity()
+
+    if ($RestoreOnly) {
+        $stage = 'offline_restore_only_verification'
+        if (-not $nugetSnapshot.Lease.SecurityRestored -or $nugetSnapshot.Lease.FullyLockedAndVerified) { throw 'beta_offline_nuget_snapshot_restore_state_invalid' }
+        $restoredSnapshotInventory = Assert-OfflineNuGetSource -LiteralPath $verifiedNugetSource -Allowlist $nugetAllowlist
+        $restoredSnapshotPackages = @($restoredSnapshotInventory.Packages | ForEach-Object { ([string]$_.id).ToLowerInvariant() + '/' + [string]$_.version + '/' + [string]$_.sha256 + '/' + [string]$_.contentHash } | Sort-Object)
+        if ($restoredSnapshotInventory.FileCount -ne $verifiedNugetInventory.FileCount -or
+            [string]::Join("`n", $restoredSnapshotPackages) -cne [string]::Join("`n", $verifiedPackages)) { throw 'beta_offline_nuget_snapshot_mismatch' }
+        $stage = 'restore_only_receipt'
+        $null = Assert-OfflineSourceIdentityStable -ExpectedCommit $commit -ExpectedTree $tree -IdentityReader { Get-OfflineSourceState -SourceRoot $source }
+        Assert-OfflinePlainPath -LiteralPath $restoreOnlyReceiptPath -AllowMissingLeaf
+        if (Test-Path -LiteralPath $restoreOnlyReceiptPath) { throw 'beta_offline_restore_receipt_exists' }
+        $restoreReceipt = [ordered]@{
+            format = 1; receiptType = 'HostAgent.OfflineRestoreOnly'; status = 'OFFLINE_RESTORE_ONLY_SUCCEEDED'; buildMode = 'offline-restore-only'
+            version = $Version; sourceCommit = $commit; sourceTree = $tree; sdkVersion = $dotnetVersion
+            verifiedVm = [ordered]@{ computerName = $vm.ComputerName; model = $vm.Model; productUuid = $vm.ProductUuid; guestServiceStatus = $vm.VBoxServiceStatus; elevated = [bool]$vm.IsAdministrator }
+            nugetAllowlistSha256 = $nugetAllowlistSha
+            nugetSourcePackageCount = [int]$nugetSourceInventory.PackageCount; nugetRestoredPackageCount = [int]$restoreInventory.PackageCount
+            nugetSnapshotPackagesSha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes([string]::Join("`n", $verifiedPackages))))
+            restoredPackageKeys = @($restoreInventory.PackageKeys)
+            restoreCompleted = $true; restoredAssetsAndPackageHashesVerified = $true; snapshotDescriptorRestored = [bool]$nugetSnapshot.Lease.SecurityRestored
+            publishExecuted = $false; packageDirectoryCreated = $false; wixInvoked = $false; msiCreated = $false; zipCreated = $false
+            installerExecuted = $false; uploaded = $false; released = $false; signedArtifact = $false
+        }
+        $restoreReceiptBytes = [Text.UTF8Encoding]::new($false).GetBytes(($restoreReceipt | ConvertTo-Json -Depth 6))
+        $restoreReceiptStream = [IO.FileStream]::new($restoreOnlyReceiptPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+        try { $restoreReceiptStream.Write($restoreReceiptBytes, 0, $restoreReceiptBytes.Length); $restoreReceiptStream.Flush($true) }
+        finally { $restoreReceiptStream.Dispose() }
+        Assert-OfflinePlainPath -LiteralPath $restoreOnlyReceiptPath
+        $receiptSha = (Get-FileHash -LiteralPath $restoreOnlyReceiptPath -Algorithm SHA256).Hash
+        [ordered]@{ status = $restoreReceipt.status; receiptType = $restoreReceipt.receiptType; buildMode = $restoreReceipt.buildMode; sourceCommit = $commit; sourceTree = $tree; sdkVersion = $dotnetVersion; nugetAllowlistSha256 = $nugetAllowlistSha; nugetSourcePackageCount = $restoreReceipt.nugetSourcePackageCount; nugetRestoredPackageCount = $restoreReceipt.nugetRestoredPackageCount; restoredPackageKeys = $restoreReceipt.restoredPackageKeys; snapshotDescriptorRestored = $restoreReceipt.snapshotDescriptorRestored; receiptPath = $restoreOnlyReceiptPath; receiptSha256 = $receiptSha; publishExecuted = $false; wixInvoked = $false; msiCreated = $false; zipCreated = $false } | ConvertTo-Json -Compress
+        return
+    }
 
     $stage = 'publish'
     $payload = Join-Path $work 'release-payload'
