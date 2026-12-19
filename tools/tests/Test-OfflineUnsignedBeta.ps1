@@ -25,14 +25,17 @@ function Restore-TestSnapshotFixture([object]$Lease) {
 function New-TestNupkg([string]$LiteralPath, [string]$Id, [string]$Version, [string]$Payload) {
     $stream = [IO.File]::Open($LiteralPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
     $archive = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create, $false)
+    $fixedPackageTimestamp = [DateTimeOffset]::new(2000, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
     try {
         $nuspec = $archive.CreateEntry(($Id + '.nuspec'))
+        $nuspec.LastWriteTime = $fixedPackageTimestamp
         $nuspecStream = $nuspec.Open()
         try {
             $bytes = [Text.Encoding]::UTF8.GetBytes('<package><metadata><id>' + $Id + '</id><version>' + $Version + '</version></metadata></package>')
             $nuspecStream.Write($bytes, 0, $bytes.Length)
         } finally { $nuspecStream.Dispose() }
         $asset = $archive.CreateEntry('lib/net8.0/payload.txt')
+        $asset.LastWriteTime = $fixedPackageTimestamp
         $assetStream = $asset.Open()
         try { $bytes = [Text.Encoding]::UTF8.GetBytes($Payload); $assetStream.Write($bytes, 0, $bytes.Length) }
         finally { $assetStream.Dispose() }
@@ -558,6 +561,12 @@ try {
         $snapshotSource.Contains('MaximumTotalBytes = 1024L * 1024L * 1024L', [StringComparison]::Ordinal) -and
         -not $snapshotSource.Contains('File.Copy(', [StringComparison]::Ordinal)) 'snapshot uses pinned handles, identity checks and hard byte bounds without path-copy helper'
     $testHarnessSource = Get-Content -LiteralPath $PSCommandPath -Raw
+    $packageStart = $testHarnessSource.IndexOf('function New-TestNupkg', [StringComparison]::Ordinal)
+    $packageEnd = $testHarnessSource.IndexOf('function Get-TestPackagePin', $packageStart, [StringComparison]::Ordinal)
+    $packageHelper = if ($packageStart -ge 0 -and $packageEnd -gt $packageStart) { $testHarnessSource.Substring($packageStart, $packageEnd - $packageStart) } else { '' }
+    Assert-Offline ($packageHelper.Contains('$fixedPackageTimestamp = [DateTimeOffset]::new(2000, 1, 1, 0, 0, 0, [TimeSpan]::Zero)', [StringComparison]::Ordinal) -and
+        $packageHelper.Contains('$nuspec.LastWriteTime = $fixedPackageTimestamp', [StringComparison]::Ordinal) -and
+        $packageHelper.Contains('$asset.LastWriteTime = $fixedPackageTimestamp', [StringComparison]::Ordinal)) 'test NuGet package fixtures use deterministic archive timestamps'
     $snapshotStart = $testHarnessSource.IndexOf('function Get-TestDescriptorSnapshot', [StringComparison]::Ordinal)
     $snapshotEnd = $testHarnessSource.IndexOf('function Restore-TestDescriptorSnapshot', $snapshotStart, [StringComparison]::Ordinal)
     $snapshotHelper = if ($snapshotStart -ge 0 -and $snapshotEnd -gt $snapshotStart) { $testHarnessSource.Substring($snapshotStart, $snapshotEnd - $snapshotStart) } else { '' }
