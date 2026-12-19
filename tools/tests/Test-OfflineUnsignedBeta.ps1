@@ -648,7 +648,7 @@ try {
         $restoreOnlyBranch.Contains('zipCreated = $false', [StringComparison]::Ordinal) -and
         $builder.Contains("    `$stage = 'publish'", [StringComparison]::Ordinal) -and $builder.Contains('& dotnet publish', [StringComparison]::Ordinal)) 'restore-only exits before package generation while default full build remains present'
     $restoreSetupStart = $builder.IndexOf('$toolPins = $null', [StringComparison]::Ordinal)
-    $restoreSetupEnd = $builder.IndexOf('$dotnetCommand =', $restoreSetupStart, [StringComparison]::Ordinal)
+    $restoreSetupEnd = $builder.IndexOf('$restoreConfig =', $restoreSetupStart, [StringComparison]::Ordinal)
     $restoreSetup = if ($restoreSetupStart -ge 0 -and $restoreSetupEnd -gt $restoreSetupStart) { $builder.Substring($restoreSetupStart, $restoreSetupEnd - $restoreSetupStart) } else { '' }
     Assert-Offline ($restoreSetup.Contains('if (-not $RestoreOnly)', [StringComparison]::Ordinal) -and
         $restoreSetup.Contains('Assert-OfflinePinnedDependencies', [StringComparison]::Ordinal) -and
