@@ -23,7 +23,9 @@ public sealed class DashboardInteractionTests
         var tabs = Assert.IsType<TabControl>(window.FindName("DashboardTabs"));
         tabs.ApplyTemplate();
         var headerPanel = Assert.IsType<TabPanel>(tabs.Template.FindName("HeaderPanel", tabs));
-        Assert.Equal(Visibility.Collapsed, headerPanel.Visibility);
+        Assert.Equal(0, headerPanel.Height);
+        Assert.Equal(0, headerPanel.Opacity);
+        Assert.False(headerPanel.IsHitTestVisible);
         Assert.All(tabs.Items.OfType<TabItem>(), tab =>
         {
             Assert.False(tab.IsTabStop);
