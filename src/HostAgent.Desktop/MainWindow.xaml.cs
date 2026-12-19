@@ -1314,7 +1314,8 @@ public partial class MainWindow:Window
             return "SelectProcessBeforeAction";
         try{_ = DashboardCommands.ProposalArguments(view,incidentId,operation,alias,
             operation==HelperOperation.TerminateProcess?int.Parse(PidInput.Text,CultureInfo.InvariantCulture):null,
-            operation==HelperOperation.TerminateProcess?long.Parse(TicksInput.Text,CultureInfo.InvariantCulture):null);}
+            operation==HelperOperation.TerminateProcess?long.Parse(TicksInput.Text,CultureInfo.InvariantCulture):null,
+            requestId:operation==HelperOperation.TerminateProcess?null:Guid.NewGuid());}
         catch{return "ActionTargetNotRegisteredOrRequestInvalid";}
         return null;
     }
