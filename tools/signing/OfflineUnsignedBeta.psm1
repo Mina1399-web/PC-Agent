@@ -614,22 +614,30 @@ function Assert-OfflineRestoredPackages {
                     [string]::IsNullOrWhiteSpace([string]$project['restore']['projectUniqueName'])) {
                     throw ('beta_offline_restore_project_library_invalid:' + $file.FullName)
                 }
+                $assetsDirectoryPath = [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($file.FullName))
+                $assetsDirectoryInfo = [IO.DirectoryInfo]::new($assetsDirectoryPath)
+                $ownerDirectoryInfo = $assetsDirectoryInfo.Parent
+                if ($assetsDirectoryInfo.Name -cne 'obj' -or $null -eq $ownerDirectoryInfo -or
+                    [IO.Path]::GetFileName($file.FullName) -cne 'project.assets.json') {
+                    throw ('beta_offline_restore_project_library_invalid:' + $file.FullName)
+                }
+                $ownerProjectPath = [IO.Path]::GetFullPath((Join-Path $ownerDirectoryInfo.FullName ($ownerDirectoryInfo.Name + '.csproj')))
                 $currentProjectPath = [IO.Path]::GetFullPath([string]$project['restore']['projectPath'])
                 $currentProjectUniqueName = [IO.Path]::GetFullPath([string]$project['restore']['projectUniqueName'])
-                $projectDirectory = [IO.Path]::GetDirectoryName($currentProjectPath)
+                $projectDirectory = [IO.Path]::GetDirectoryName($ownerProjectPath)
                 $projectLibraryPath = [IO.Path]::GetFullPath((Join-Path $projectDirectory ([string]$library.Value['path'])))
                 $projectLibraryMsbuildPath = [IO.Path]::GetFullPath((Join-Path $projectDirectory ([string]$library.Value['msbuildProject'])))
-                $ownerRelativePath = [IO.Path]::GetRelativePath($sourceRootFull, $currentProjectPath).Replace('\', '/')
+                $ownerRelativePath = [IO.Path]::GetRelativePath($sourceRootFull, $ownerProjectPath).Replace('\', '/')
                 $projectIdentity = [string]$library.Key
                 if (-not $projectIdentityPaths.ContainsKey($projectIdentity) -or
                     -not $projectIdentitiesByPath.ContainsKey($ownerRelativePath) -or
-                    $currentProjectPath -ine $currentProjectUniqueName -or
+                    $currentProjectPath -ine $ownerProjectPath -or $currentProjectUniqueName -ine $ownerProjectPath -or
                     $projectIdentitiesByPath.ContainsKey($ownerRelativePath) -and [string]$project['restore']['projectName'] -cne $projectIdentitiesByPath[$ownerRelativePath] -or
                     -not $ownerProjectTargets.ContainsKey($ownerRelativePath) -or
                     $ownerProjectTargets.ContainsKey($ownerRelativePath) -and $projectIdentity -cnotin $ownerProjectTargets[$ownerRelativePath] -or
-                    -not $currentProjectPath.StartsWith($sourceRootFull + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or
-                    [IO.Path]::GetExtension($currentProjectPath) -ine '.csproj' -or
-                    -not (Test-Path -LiteralPath $currentProjectPath -PathType Leaf) -or
+                    -not $ownerProjectPath.StartsWith($sourceRootFull + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or
+                    [IO.Path]::GetExtension($ownerProjectPath) -ine '.csproj' -or
+                    -not (Test-Path -LiteralPath $ownerProjectPath -PathType Leaf) -or
                     $projectLibraryPath -ine $projectLibraryMsbuildPath -or
                     $projectLibraryPath -ine [IO.Path]::GetFullPath((Join-Path $sourceRootFull ($projectIdentityPaths[$projectIdentity] -replace '/', [IO.Path]::DirectorySeparatorChar))) -or
                     -not $projectLibraryPath.StartsWith($sourceRootFull + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or
@@ -655,7 +663,9 @@ function Assert-OfflineRestoredPackages {
             foreach ($targetGroup in $assets['targets'].GetEnumerator()) {
                 if ($targetGroup.Value -isnot [System.Collections.IDictionary]) { throw ('beta_offline_restore_targets_invalid:' + $file.FullName) }
                 foreach ($targetLibrary in $targetGroup.Value.GetEnumerator()) {
-                    if (-not $assets['libraries'].Contains($targetLibrary.Key)) { continue }
+                    if (-not $assets['libraries'].Contains($targetLibrary.Key)) {
+                        throw ('beta_offline_restore_target_library_orphaned:' + $file.FullName)
+                    }
                     $libraryValue = $assets['libraries'][$targetLibrary.Key]
                     if ($targetLibrary.Value -isnot [System.Collections.IDictionary] -or -not $targetLibrary.Value.Contains('type') -or
                         $libraryValue -isnot [System.Collections.IDictionary] -or -not $libraryValue.Contains('type') -or
