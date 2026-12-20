@@ -584,24 +584,27 @@ try {
         $projectFilePath = Join-Path $restoreRoot 'tests/HostAgent.Infrastructure.Tests/HostAgent.Infrastructure.Tests.csproj'
         $pipeProbeProjectPath = Join-Path $restoreRoot 'tests/HostAgent.PipeProbe/HostAgent.PipeProbe.csproj'
         $coreProjectPath = Join-Path $restoreRoot 'src/HostAgent.Core/HostAgent.Core.csproj'
+        $serviceProjectPath = Join-Path $restoreRoot 'src/HostAgent.Service/HostAgent.Service.csproj'
         $helperProjectPath = Join-Path $restoreRoot 'src/HostAgent.Helper/HostAgent.Helper.csproj'
         $helperAssetsPath = Join-Path (Join-Path $restoreRoot 'src/HostAgent.Helper/obj') 'project.assets.json'
         $null = New-Item -ItemType Directory -Path $assetsDirectory -Force
         $null = New-Item -ItemType Directory -Path $cachedPackageDirectory -Force
         $null = New-Item -ItemType Directory -Path (Split-Path -Parent $pipeProbeProjectPath) -Force
         $null = New-Item -ItemType Directory -Path (Split-Path -Parent $coreProjectPath) -Force
+        $null = New-Item -ItemType Directory -Path (Split-Path -Parent $serviceProjectPath) -Force
         $null = New-Item -ItemType Directory -Path (Split-Path -Parent $helperProjectPath) -Force
         $null = New-Item -ItemType Directory -Path (Split-Path -Parent $helperAssetsPath) -Force
         [IO.File]::WriteAllText($projectFilePath, '<Project Sdk="Microsoft.NET.Sdk" />', [Text.UTF8Encoding]::new($false))
         [IO.File]::WriteAllText($pipeProbeProjectPath, '<Project Sdk="Microsoft.NET.Sdk" />', [Text.UTF8Encoding]::new($false))
         [IO.File]::WriteAllText($coreProjectPath, '<Project Sdk="Microsoft.NET.Sdk" />', [Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText($serviceProjectPath, '<Project Sdk="Microsoft.NET.Sdk" />', [Text.UTF8Encoding]::new($false))
         [IO.File]::WriteAllText($helperProjectPath, '<Project Sdk="Microsoft.NET.Sdk" />', [Text.UTF8Encoding]::new($false))
         Copy-Item -LiteralPath $snapshotPackagePath -Destination (Join-Path $cachedPackageDirectory 'sample.package.1.0.0.nupkg')
         [IO.File]::WriteAllText((Join-Path $cachedPackageDirectory 'sample.package.1.0.0.nupkg.sha512'), $samplePin.archiveSha512, [Text.UTF8Encoding]::new($false))
         [IO.File]::WriteAllText((Join-Path $cachedPackageDirectory '.nupkg.metadata'), (ConvertTo-Json -InputObject ([ordered]@{ version = 2; contentHash = [string]$samplePin.nugetContentHash; source = 'offline-test-fixture' }) -Compress), [Text.UTF8Encoding]::new($false))
         Add-TestCachedPackage -PackageCache $packageCache -PackagePath $runtimePackage -Pin $runtimePin
         $assetsPath = Join-Path $assetsDirectory 'project.assets.json'
-        $assets = [ordered]@{ packageFolders = [ordered]@{ (([IO.Path]::GetFullPath($packageCache).TrimEnd('\', '/') + '\')) = [ordered]@{} }; targets = [ordered]@{ 'net8.0' = [ordered]@{ 'HostAgent.Core/1.0.0' = [ordered]@{ type = 'project' } } }; project = [ordered]@{ restore = [ordered]@{ projectName = 'HostAgent.Infrastructure.Tests'; projectPath = [IO.Path]::GetFullPath($projectFilePath); projectUniqueName = [IO.Path]::GetFullPath($projectFilePath) }; frameworks = [ordered]@{ 'net8.0' = [ordered]@{} } }; libraries = [ordered]@{ 'sample.package/1.0.0' = [ordered]@{ type = 'package'; sha512 = $samplePin.nugetContentHash }; 'HostAgent.PipeProbe/1.0.0' = [ordered]@{ type = 'project'; path = '../HostAgent.PipeProbe/HostAgent.PipeProbe.csproj'; msbuildProject = '../HostAgent.PipeProbe/HostAgent.PipeProbe.csproj' }; 'HostAgent.Core/1.0.0' = [ordered]@{ type = 'project'; path = '../../src/HostAgent.Core/HostAgent.Core.csproj'; msbuildProject = '../../src/HostAgent.Core/HostAgent.Core.csproj' } } }
+        $assets = [ordered]@{ packageFolders = [ordered]@{ (([IO.Path]::GetFullPath($packageCache).TrimEnd('\', '/') + '\')) = [ordered]@{} }; targets = [ordered]@{ 'net8.0' = [ordered]@{ 'HostAgent.Core/1.0.0' = [ordered]@{ type = 'project' }; 'HostAgent.Service/1.0.0' = [ordered]@{ type = 'project' } } }; project = [ordered]@{ restore = [ordered]@{ projectName = 'HostAgent.Infrastructure.Tests'; projectPath = [IO.Path]::GetFullPath($projectFilePath); projectUniqueName = [IO.Path]::GetFullPath($projectFilePath) }; frameworks = [ordered]@{ 'net8.0' = [ordered]@{} } }; libraries = [ordered]@{ 'sample.package/1.0.0' = [ordered]@{ type = 'package'; sha512 = $samplePin.nugetContentHash }; 'HostAgent.PipeProbe/1.0.0' = [ordered]@{ type = 'project'; path = '../HostAgent.PipeProbe/HostAgent.PipeProbe.csproj'; msbuildProject = '../HostAgent.PipeProbe/HostAgent.PipeProbe.csproj' }; 'HostAgent.Core/1.0.0' = [ordered]@{ type = 'project'; path = '../../src/HostAgent.Core/HostAgent.Core.csproj'; msbuildProject = '../../src/HostAgent.Core/HostAgent.Core.csproj' }; 'HostAgent.Service/1.0.0' = [ordered]@{ type = 'project'; path = '../../src/HostAgent.Service/HostAgent.Service.csproj'; msbuildProject = '../../src/HostAgent.Service/HostAgent.Service.csproj' } } }
         [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
         New-TestPublishAssets -SourceRoot $restoreRoot -PackageCache $packageCache -DownloadId $runtimePin.id -DownloadVersion $runtimePin.version
         $helperAssets = Get-Content -LiteralPath $helperAssetsPath -Raw | ConvertFrom-Json -AsHashtable
@@ -636,10 +639,6 @@ try {
         [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
         Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_project_library_invalid:'
         $assets.libraries.Remove('Unknown.Project/1.0.0')
-        $assets.libraries['HostAgent.Service/1.0.0'] = [ordered]@{ type = 'project'; path = '../../src/HostAgent.Service/HostAgent.Service.csproj'; msbuildProject = '../../src/HostAgent.Service/HostAgent.Service.csproj' }
-        [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
-        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_project_library_invalid:'
-        $assets.libraries.Remove('HostAgent.Service/1.0.0')
         $assets.targets['net8.0']['Orphan.Library/1.0.0'] = [ordered]@{ type = 'package' }
         [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
         Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_target_library_orphaned:'
