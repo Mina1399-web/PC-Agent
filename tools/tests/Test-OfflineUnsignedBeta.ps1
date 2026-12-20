@@ -603,7 +603,10 @@ try {
         $assetsPath = Join-Path $assetsDirectory 'project.assets.json'
         $assets = [ordered]@{ packageFolders = [ordered]@{ (([IO.Path]::GetFullPath($packageCache).TrimEnd('\', '/') + '\')) = [ordered]@{} }; targets = [ordered]@{ 'net8.0' = [ordered]@{ 'HostAgent.Core/1.0.0' = [ordered]@{ type = 'project' } } }; project = [ordered]@{ restore = [ordered]@{ projectName = 'HostAgent.Infrastructure.Tests'; projectPath = [IO.Path]::GetFullPath($projectFilePath); projectUniqueName = [IO.Path]::GetFullPath($projectFilePath) }; frameworks = [ordered]@{ 'net8.0' = [ordered]@{} } }; libraries = [ordered]@{ 'sample.package/1.0.0' = [ordered]@{ type = 'package'; sha512 = $samplePin.nugetContentHash }; 'HostAgent.PipeProbe/1.0.0' = [ordered]@{ type = 'project'; path = '../HostAgent.PipeProbe/HostAgent.PipeProbe.csproj'; msbuildProject = '../HostAgent.PipeProbe/HostAgent.PipeProbe.csproj' }; 'HostAgent.Core/1.0.0' = [ordered]@{ type = 'project'; path = '../../src/HostAgent.Core/HostAgent.Core.csproj'; msbuildProject = '../../src/HostAgent.Core/HostAgent.Core.csproj' } } }
         [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
-        $helperAssets = [ordered]@{ packageFolders = $assets.packageFolders; project = [ordered]@{ restore = [ordered]@{ projectName = 'HostAgent.Helper'; projectPath = [IO.Path]::GetFullPath($helperProjectPath); projectUniqueName = [IO.Path]::GetFullPath($helperProjectPath) }; frameworks = [ordered]@{ 'net10.0-windows' = [ordered]@{} } }; libraries = [ordered]@{ 'HostAgent.Core/1.0.0' = [ordered]@{ type = 'project'; path = '../HostAgent.Core/HostAgent.Core.csproj'; msbuildProject = '../HostAgent.Core/HostAgent.Core.csproj' } } }
+        New-TestPublishAssets -SourceRoot $restoreRoot -PackageCache $packageCache -DownloadId $runtimePin.id -DownloadVersion $runtimePin.version
+        $helperAssets = Get-Content -LiteralPath $helperAssetsPath -Raw | ConvertFrom-Json -AsHashtable
+        $helperAssets.libraries['HostAgent.Core/1.0.0'] = [ordered]@{ type = 'project'; path = '../HostAgent.Core/HostAgent.Core.csproj'; msbuildProject = '../HostAgent.Core/HostAgent.Core.csproj' }
+        $helperAssets.targets['net10.0-windows/win-x64']['HostAgent.Core/1.0.0'] = [ordered]@{ type = 'project' }
         [IO.File]::WriteAllText($helperAssetsPath, ($helperAssets | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
         $assets.project.restore.projectName = 'HostAgent.Core'
         $assets.project.restore.projectPath = [IO.Path]::GetFullPath($coreProjectPath)
@@ -698,7 +701,6 @@ try {
         $assets.libraries['sample.package/1.0.0'].Remove('msbuildProject')
         $assets.libraries['sample.package/1.0.0']['type'] = 'package'
         [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
-        New-TestPublishAssets -SourceRoot $restoreRoot -PackageCache $packageCache -DownloadId $runtimePin.id -DownloadVersion $runtimePin.version
         $serviceAssetsPath = Join-Path $restoreRoot 'src/HostAgent.Service/obj/project.assets.json'
         $serviceAssets = Get-Content -LiteralPath $serviceAssetsPath -Raw | ConvertFrom-Json -AsHashtable
         $serviceAssets['project']['restore'].Remove('projectName')
