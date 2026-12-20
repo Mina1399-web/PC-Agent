@@ -1473,6 +1473,8 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="WinInventoryUnavailable" xml:space="preserve"><value>Údaje nejsou dostupné.</value></data>
   <data name="WinInventoryPartial" xml:space="preserve"><value>Některé údaje se nepodařilo načíst.</value></data>
   <data name="WinInventoryEmpty" xml:space="preserve"><value>Žádné odpovídající záznamy.</value></data>
+  <data name="WinInventoryFilterEmpty" xml:space="preserve"><value>Vyhledávání v této oblasti nic nenašlo. Zrušením hledání zobrazíte všechny záznamy.</value></data>
+  <data name="WinInventoryFilterEmptyPartial" xml:space="preserve"><value>Vyhledávání nic nenašlo a některé údaje se nepodařilo načíst. Zrušením hledání zobrazíte dostupné záznamy.</value></data>
   <data name="WinInventoryLoaded" xml:space="preserve"><value>Údaje jsou načtené z tohoto počítače. Pro nové načtení zvolte Obnovit.</value></data>
   <data name="WinInventoryCritical" xml:space="preserve"><value>Kritická</value></data>
   <data name="WinInventoryError" xml:space="preserve"><value>Chyba</value></data>

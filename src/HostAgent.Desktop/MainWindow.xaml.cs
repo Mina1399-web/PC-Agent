@@ -1520,7 +1520,9 @@ public partial class MainWindow:Window
             WindowsInventoryGrid.ItemsSource=null;
             SetInventoryStatus("DataTrustStale");
         }
-        else SetInventoryStatus(inventory.Partial?"WinInventoryPartial":rows.Length==0?"WinInventoryEmpty":"WinInventoryLoaded");
+        else SetInventoryStatus(rows.Length==0&&search.Length>0
+            ? inventory.Partial?"WinInventoryFilterEmptyPartial":"WinInventoryFilterEmpty"
+            : inventory.Partial?"WinInventoryPartial":rows.Length==0?"WinInventoryEmpty":"WinInventoryLoaded");
         WindowsToolStatus.ToolTip=DescribeData(dataState,now);
         WindowsAreaCapabilityText.Text=T(WindowsInventoryArea.SelectedItem is ComboBoxItem {Tag:"Applications"}?"WinInventoryApplicationsReadOnly":
             WindowsInventoryArea.SelectedItem is ComboBoxItem {Tag:"Startup"}?"WinInventoryStartupReadOnly":
