@@ -87,7 +87,7 @@ public sealed class WindowsAdministrationTests
             TestLocalization.Czech(),null,area=>area switch
             {
                 WindowsArea.Processes=>new([new("Example","42","","30 MiB")]),
-                WindowsArea.Services=>new([],true),
+                WindowsArea.Services=>new([new("HostAgent","Monitor","Running","")],true),
                 _=>new([])
             });
         try
@@ -105,7 +105,36 @@ public sealed class WindowsAdministrationTests
             PumpUntil(()=>status.Text==window.Localization.Text("WinInventoryFilterEmptyPartial"));
             Assert.Empty(grid.Items);
             search.Clear();
-            PumpUntil(()=>status.Text==window.Localization.Text("WinInventoryPartial"));
+            PumpUntil(()=>grid.Items.Count==1&&status.Text==window.Localization.Text("WinInventoryPartial"));
+            Assert.Equal("HostAgent",Assert.Single(grid.Items.OfType<WindowsInventoryRow>()).Name);
+        }
+        finally{window.Close();}
+    });
+
+    [Fact]
+    public Task Active_filter_does_not_describe_an_empty_source_as_filtered_empty() => StaTest.RunAsync(() =>
+    {
+        var window=new MainWindow(new DashboardController((_,_)=>ValueTask.FromResult(AdminProtocol.Reply(false,"unavailable"))),
+            TestLocalization.Czech(),null,area=>area switch
+            {
+                WindowsArea.Processes=>new([new("Example","42","","30 MiB")]),
+                WindowsArea.Services=>new([]),
+                _=>new([])
+            });
+        try
+        {
+            window.Show();
+            ((TabItem)window.FindName("WindowsAdministrationTab")).IsSelected=true;
+            var search=(TextBox)window.FindName("WindowsInventorySearch");
+            var area=(ComboBox)window.FindName("WindowsInventoryArea");
+            var status=(TextBlock)window.FindName("WindowsToolStatus");
+            var grid=(DataGrid)window.FindName("WindowsInventoryGrid");
+            PumpUntil(()=>grid.Items.Count==1);
+            search.Text="not-present";
+            area.SelectedIndex=1;
+            PumpUntil(()=>status.Text==window.Localization.Text("WinInventoryEmpty"));
+            Assert.Empty(grid.Items);
+            Assert.NotEqual(window.Localization.Text("WinInventoryFilterEmpty"),status.Text);
         }
         finally{window.Close();}
     });

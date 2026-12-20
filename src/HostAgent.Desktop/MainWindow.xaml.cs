@@ -1520,7 +1520,7 @@ public partial class MainWindow:Window
             WindowsInventoryGrid.ItemsSource=null;
             SetInventoryStatus("DataTrustStale");
         }
-        else SetInventoryStatus(rows.Length==0&&search.Length>0
+        else SetInventoryStatus(inventory.Rows.Count>0&&rows.Length==0&&search.Length>0
             ? inventory.Partial?"WinInventoryFilterEmptyPartial":"WinInventoryFilterEmpty"
             : inventory.Partial?"WinInventoryPartial":rows.Length==0?"WinInventoryEmpty":"WinInventoryLoaded");
         WindowsToolStatus.ToolTip=DescribeData(dataState,now);
