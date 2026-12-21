@@ -2219,6 +2219,15 @@ Quarantäneordner: {1}</value></data>
   <data name="WheaEventNextStep" xml:space="preserve"><value>Nächster Schritt: Wenn um diese Zeit ein Problem auftrat, teilen Sie diesen gespeicherten Eintrag dem Support mit.</value></data>
   <data name="DesignWheaEventRecorded" xml:space="preserve"><value>Gespeichertes Windows-Ereignis</value></data>
   <data name="OrbitSecurityScope" xml:space="preserve"><value>Microsoft Defender und lokale Firewall-Einstellungen werden getrennt angezeigt. Dies ist keine Gesamtbewertung der Sicherheit; die wirksame Firewallrichtlinie wird nicht geprüft.</value></data>
+  <data name="OrbitGpuEngineHeading" xml:space="preserve"><value>Aktivität einzelner GPU-Engines</value></data>
+  <data name="OrbitGpuEngineScope" xml:space="preserve"><value>Windows-GPU-Engine-Zähler werden getrennt angezeigt. Es wird keine GPU- oder Adaptergesamtauslastung berechnet, und die Anbieterschlüssel identifizieren keinen physischen Adapter. Ein Teilergebnis kann bedeuten, dass einige Instanzen oder einzelne Messwerte nicht verfügbar waren; das Anzeigelimit kann weitere Instanzen auslassen.</value></data>
+  <data name="OrbitGpuEngineListName" xml:space="preserve"><value>GPU-Engine-Zählerwerte</value></data>
+  <data name="OrbitGpuEngineListHelp" xml:space="preserve"><value>Jede Zeile ist eine Windows-GPU-Engine-Zählerinstanz. Weitere Zeilen finden Sie durch Scrollen; genaue Anbieterschlüssel stehen in den technischen Details.</value></data>
+  <data name="OrbitGpuEngineTechnicalDetails" xml:space="preserve"><value>Technische Details</value></data>
+  <data name="OrbitGpuEngineNoRows" xml:space="preserve"><value>Zurzeit sind keine Werte einzelner Engines verfügbar.</value></data>
+  <data name="OrbitGpuEngineRow" xml:space="preserve"><value>Engine-Eintrag {0}: {1}%</value></data>
+  <data name="OrbitGpuEngineRowUnavailable" xml:space="preserve"><value>Engine-Eintrag {0}: {1}</value></data>
+  <data name="OrbitGpuEngineTechnicalRow" xml:space="preserve"><value>#{0} · {1} · {2} · {3}</value></data>
   <data name="OrbitSecurityDefenderHeading" xml:space="preserve"><value>Microsoft Defender</value></data>
   <data name="OrbitSecurityFirewallHeading" xml:space="preserve"><value>Windows-Firewall · lokale Einstellungen</value></data>
   <data name="OrbitSecuritySecureBootHeading" xml:space="preserve"><value>Sicherer Start · Schutz beim Starten</value></data>

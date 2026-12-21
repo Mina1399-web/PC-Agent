@@ -243,6 +243,7 @@ public partial class MainWindow:Window
         _firewallPosture=null;
         _secureBootStatus=null;
         _tpmBitLockerStatus=null;
+        SubsystemView.SetGpuEngineStatus(null);
         SubsystemView.SetSecuritySources(null, null, null);
         RenderDefenderStatus();
         RenderFirewallPosture();
@@ -261,6 +262,8 @@ public partial class MainWindow:Window
                 RenderFirewallPosture();
                 _secureBootStatus=await _controller.ReadAsync<ViewSecureBootStatus>("secure-boot-status",new{},_closing.Token);
                 _tpmBitLockerStatus=await _controller.ReadAsync<ViewTpmBitLockerStatus>("tpm-bitlocker-status",new{},_closing.Token);
+                var gpuEngineStatus=await _controller.ReadAsync<ViewGpuEngineStatus>("gpu-engine-status",new{},_closing.Token);
+                SubsystemView.SetGpuEngineStatus(gpuEngineStatus);
                 SubsystemView.SetSecuritySources(_defenderStatus, _firewallPosture, _secureBootStatus, _tpmBitLockerStatus);
                 _cpuHistory=await _controller.ReadAsync<ViewMetric[]>("history",new{metric="cpu"},_closing.Token)??[];
                 var memoryHistory=await _controller.ReadAsync<ViewMetric[]>("history",new{metric="memory"},_closing.Token);

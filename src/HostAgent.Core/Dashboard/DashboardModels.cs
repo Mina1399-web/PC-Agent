@@ -84,6 +84,13 @@ public sealed record ViewBitLockerVolume(string? DriveLetter, string State, stri
 public sealed record ViewBitLockerStatus(string Source, string State, DateTimeOffset? ObservedAtUtc, string? Reason,
     IReadOnlyList<ViewBitLockerVolume> Volumes);
 public sealed record ViewTpmBitLockerStatus(ViewTpmStatus Tpm, ViewBitLockerStatus BitLocker);
+public sealed record ViewGpuEngineUtilization(string ProviderKey, string State, string? Reason,
+    double? UtilizationPercent);
+public sealed record ViewGpuEngineStatus(string Source, string State, DateTimeOffset? ObservedAtUtc,
+    string? Reason, IReadOnlyList<ViewGpuEngineUtilization> Engines)
+{
+    public const string SourceName = GpuEngineTelemetry.SourceName;
+}
 public sealed record ViewEvidence(string Source, double? Value, DateTimeOffset AtUtc)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

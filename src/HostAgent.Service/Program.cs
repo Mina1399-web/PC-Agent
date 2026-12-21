@@ -108,6 +108,9 @@ builder.Services.AddHostedService<SecureBootStatusWorker>();
 builder.Services.AddSingleton<WindowsTpmBitLockerStatusReader>();
 builder.Services.AddSingleton<TpmBitLockerStatusCache>();
 builder.Services.AddHostedService<TpmBitLockerStatusWorker>();
+builder.Services.AddSingleton<IGpuEngineTelemetryReader, WindowsGpuEngineCounterReader>();
+builder.Services.AddSingleton<GpuEngineStatusCache>();
+builder.Services.AddHostedService<GpuEngineStatusWorker>();
 ServiceAdministration.Add(builder.Services,serviceSid);
 
 await builder.Build().RunAsync();

@@ -98,6 +98,7 @@ public partial class SituationSubsystemView : UserControl
     private ViewFirewallPosture? _firewallPosture;
     private ViewSecureBootStatus? _secureBootStatus;
     private ViewTpmBitLockerStatus? _tpmBitLockerStatus;
+    private ViewGpuEngineStatus? _gpuEngineStatus;
     private DesktopLocalization? _localization;
     private DateTimeOffset _now;
     private DateTimeOffset? _networkDiagnosticsCompletedAt;
@@ -331,6 +332,14 @@ public partial class SituationSubsystemView : UserControl
         }
         RenderCenter(loc);
         if (_selected == Subsystem.Security) RenderSelection();
+    }
+
+    internal void SetGpuEngineStatus(ViewGpuEngineStatus? status)
+    {
+        _gpuEngineStatus = status;
+        if (_localization is not { } loc) return;
+        RenderCenter(loc);
+        if (_selected == Subsystem.Gpu) RenderSelection();
     }
 
     internal void SetRamHistory(ViewMetric[] points, bool loaded)
@@ -587,6 +596,8 @@ public partial class SituationSubsystemView : UserControl
         id switch
         {
             Subsystem.Processes => ReadProcesses(loc).Value is not null || ReadServices(loc).Value is not null,
+        Subsystem.Gpu => _gpuEngineStatus is { State: "available" or "partial" }
+            && _gpuEngineStatus.Engines.Any(engine => engine.State == "available" && engine.UtilizationPercent.HasValue),
             Subsystem.Security => DefenderOrbitState(_defenderStatus, _now) is "active" or "passive" or "disabled" or "partial"
                 || FirewallOrbitState(_firewallPosture, _now) is "available" or "partial"
                 || SecureBootOrbitState(_secureBootStatus, _now) is "enabled" or "disabled" or "unsupported"
@@ -609,17 +620,19 @@ public partial class SituationSubsystemView : UserControl
         SecurityManagementAction.Visibility = _selected == Subsystem.Security ? Visibility.Visible : Visibility.Collapsed;
         WindowsEventsManagementAction.Visibility = _selected == Subsystem.Security ? Visibility.Visible : Visibility.Collapsed;
         HardwareContent.Visibility = _selected == Subsystem.Hardware ? Visibility.Visible : Visibility.Collapsed;
+        GpuContent.Visibility = _selected == Subsystem.Gpu ? Visibility.Visible : Visibility.Collapsed;
         RamContent.Visibility = _selected == Subsystem.Memory ? Visibility.Visible : Visibility.Collapsed;
         NetworkContent.Visibility = _selected == Subsystem.Network ? Visibility.Visible : Visibility.Collapsed;
         SecurityContent.Visibility = _selected == Subsystem.Security ? Visibility.Visible : Visibility.Collapsed;
         DiskContent.Visibility = _selected == Subsystem.Disks ? Visibility.Visible : Visibility.Collapsed;
         TopicManagementActions.Visibility = Visibility.Visible;
         OrbitCenterIncidentSummaryContent.Visibility = _showingOrbitIncidents ? Visibility.Visible : Visibility.Collapsed;
-        DetailValue.Visibility = _selected is Subsystem.Memory or Subsystem.Network or Subsystem.Disks or Subsystem.Security
+        DetailValue.Visibility = _selected is Subsystem.Gpu or Subsystem.Memory or Subsystem.Network or Subsystem.Disks or Subsystem.Security
             ? Visibility.Collapsed : Visibility.Visible;
         if (_showingOrbitIncidents)
         {
             HardwareContent.Visibility = Visibility.Collapsed;
+            GpuContent.Visibility = Visibility.Collapsed;
             RamContent.Visibility = Visibility.Collapsed;
             NetworkContent.Visibility = Visibility.Collapsed;
             SecurityContent.Visibility = Visibility.Collapsed;
@@ -638,6 +651,12 @@ public partial class SituationSubsystemView : UserControl
         {
             DetailStatus.Text = loc.Text("OrbitSecurityScope");
             RenderSecurityDetails(loc, _now);
+            return;
+        }
+        if (_selected == Subsystem.Gpu)
+        {
+            DetailStatus.Text = string.Empty;
+            RenderGpuEngineDetails(loc, _now);
             return;
         }
         if (_selected == Subsystem.Memory)
@@ -1701,6 +1720,58 @@ public partial class SituationSubsystemView : UserControl
             ? "DataTrustPartial" : "DataTrustUnknown";
     }
 
+    private void RenderGpuEngineDetails(DesktopLocalization loc, DateTimeOffset now)
+    {
+        var status = _gpuEngineStatus ?? new ViewGpuEngineStatus(ViewGpuEngineStatus.SourceName,
+            "unavailable", null, "waiting_for_sample", []);
+        if (status.ObservedAtUtc is { } observedAt && observedAt > now)
+            status = WithoutGpuValues(status, "unknown", "invalid_sample_time");
+        else if (status.ObservedAtUtc is { } sampledAt && now - sampledAt > TimeSpan.FromMinutes(15))
+            status = WithoutGpuValues(status, "stale", "sample_expired");
+
+        GpuEngineStatusText.Text = DataTrustDisplay.Describe(loc,
+            new ViewDataState(status.Source, status.ObservedAtUtc, status.State, status.Reason));
+        if (status.Engines.Count == 0)
+        {
+            GpuEngineRowsText.Text = loc.Text("OrbitGpuEngineNoRows");
+            GpuEngineDetailsText.Text = loc.Text("OrbitGpuEngineNoRows") + " · " + (status.Reason ?? status.State);
+            return;
+        }
+
+        var rows = new List<string>(status.Engines.Count);
+        var details = new List<string>(status.Engines.Count);
+        for (var index = 0; index < status.Engines.Count; index++)
+        {
+            var engine = status.Engines[index];
+            var rowState = new ViewDataState(status.Source, status.ObservedAtUtc, engine.State, engine.Reason);
+            if (engine.State == "available" && engine.UtilizationPercent is >= 0 and <= 100
+                && double.IsFinite(engine.UtilizationPercent.Value))
+                rows.Add(loc.Text("OrbitGpuEngineRow", index + 1,
+                    engine.UtilizationPercent.Value.ToString("F1", loc.Culture)));
+            else
+                rows.Add(loc.Text("OrbitGpuEngineRowUnavailable", index + 1,
+                    loc.Text(DataTrustDisplay.StatusKey(rowState))));
+
+            details.Add(loc.Text("OrbitGpuEngineTechnicalRow", index + 1,
+                engine.ProviderKey, loc.Text(DataTrustDisplay.StatusKey(rowState)),
+                engine.Reason ?? string.Empty));
+        }
+        GpuEngineRowsText.Text = string.Join(Environment.NewLine, rows);
+        GpuEngineDetailsText.Text = string.Join(Environment.NewLine, details);
+    }
+
+    private static ViewGpuEngineStatus WithoutGpuValues(ViewGpuEngineStatus value, string state, string reason) => value with
+    {
+        State = state,
+        Reason = reason,
+        Engines = value.Engines.Select(engine => engine with
+        {
+            State = state,
+            Reason = reason,
+            UtilizationPercent = null
+        }).ToArray()
+    };
+
     private void RenderSecurityDetails(DesktopLocalization loc, DateTimeOffset now)
     {
         var defender = _defenderStatus;
@@ -2067,7 +2138,14 @@ internal static class DataTrustDisplay
             "access_denied" => "DataTrustAccessDenied", "invalid_sample" => "DataTrustInvalid",
             "missing_sample" => "DataTrustMissing", "sample_expired" => "DataTrustExpired",
             "collector_unavailable" or "read_timeout" => "DataTrustFailed", "waiting_for_sample" => "DataTrustWaiting",
-            "incomplete_sample" => "DataTrustIncomplete", "legacy_sample" => "DataTrustLegacy", _ => null
+            "incomplete_sample" or "provider_instance_limit" or "incomplete_counter_enumeration"
+                or "incomplete_counter_sample" => "DataTrustIncomplete",
+            "no_engine_counters" or "no_valid_engine_counters" => "DataTrustMissing",
+            "counter_provider_unavailable" or "counter_query_unavailable" or "counter_sample_unavailable"
+                or "counter_instances_unavailable" or "counter_instance_unavailable" => "DataTrustFailed",
+            "invalid_counter_sample" or "invalid_provider_instance" or "invalid_sample_time"
+                or "duplicate_provider_key" => "DataTrustInvalid",
+            "legacy_sample" => "DataTrustLegacy", _ => null
         };
         if (reason is not null) status += " · " + loc.Text(reason);
         if (state is null) return status;
