@@ -1232,9 +1232,10 @@ public sealed class DashboardInteractionTests
             {
                 EventData = new("Windows Event Log", now, "available", null)
             }));
-            var completeTemplate = window.Localization.Text("InvestigationNoMatchesComplete", "\u0001");
-            var completePrefix = completeTemplate[..completeTemplate.IndexOf('\u0001')];
-            PumpUntil(() => status.Text.StartsWith(completePrefix, StringComparison.Ordinal));
+            var queryTime = now.ToLocalTime().ToString("G zzz", window.Localization.Culture);
+            var completeStatus = window.Localization.Text("InvestigationNoMatchesComplete", queryTime);
+            PumpUntil(() => status.Text == completeStatus);
+            Assert.Contains(queryTime, status.Text);
 
             now = now.AddMinutes(20);
             if (refreshDashboard)
@@ -1253,6 +1254,26 @@ public sealed class DashboardInteractionTests
             Assert.Single(view.InvestigationRequests);
         }, readWindowsInventory: _ => new WindowsInventory([]), utcNow: () => now);
     }
+
+    [Fact]
+    public Task Saved_investigation_empty_partial_result_displays_query_time() => WithWindow((window, view) =>
+    {
+        var now = DateTimeOffset.UtcNow;
+        var queryAt = now.AddSeconds(-7);
+        ((TabControl)window.FindName("DashboardTabs")).SelectedItem = window.FindName("WindowsAdministrationTab");
+        var button = Assert.IsType<Button>(window.FindName("InvestigateButton"));
+        var status = Assert.IsType<TextBlock>(window.FindName("WindowsInvestigationStatus"));
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        view.InvestigationRequests[0].SetResult(AdminProtocol.Reply(true, "investigate", new ViewInvestigation(
+            queryAt, [], [], "stored_metadata_only")
+        {
+            EventData = new("Windows Event Log", now, "partial", "incomplete_sample")
+        }));
+        var queryTime = queryAt.ToLocalTime().ToString("G zzz", window.Localization.Culture);
+        var expected = window.Localization.Text("InvestigationNoMatchesPartial", queryTime);
+        PumpUntil(() => status.Text == expected);
+        Assert.Contains(queryTime, status.Text);
+    }, static _ => new WindowsInventory([]));
 
     [Fact]
     public Task Future_saved_investigation_sample_stays_unknown_after_clock_catches_up()
