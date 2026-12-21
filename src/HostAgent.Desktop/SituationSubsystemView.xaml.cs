@@ -83,6 +83,7 @@ public partial class SituationSubsystemView : UserControl
 
     private const double WideWidth = 760;
     private const double WideHeight = 450;
+    private const double SideBySideDetailWidth = WideWidth * 2;
     private static readonly TimeSpan NetworkRateFreshness = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan DiskHealthFreshness = TimeSpan.FromMinutes(5);
     private static readonly (int Row, int Column)[] MapPositions =
@@ -510,7 +511,10 @@ public partial class SituationSubsystemView : UserControl
         Center.MaxWidth = double.PositiveInfinity;
         Center.HorizontalAlignment = HorizontalAlignment.Stretch;
 
-        var sideBySide = showMap && Detail.Visibility == Visibility.Visible;
+        // A side-by-side detail halves the map width. Keep both columns at
+        // least as wide as the map-fit threshold so the center card does not
+        // collapse into narrow text fragments in a compact window.
+        var sideBySide = showMap && Detail.Visibility == Visibility.Visible && ActualWidth >= SideBySideDetailWidth;
         DetailColumn.Width = sideBySide ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
         Grid.SetColumn(Detail, sideBySide ? 1 : 0);
         Grid.SetRow(Detail, sideBySide ? 0 : 1);
