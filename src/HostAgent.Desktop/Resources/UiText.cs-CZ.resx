@@ -1471,7 +1471,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="WinInventoryValue" xml:space="preserve"><value>Měření / čas</value></data>
   <data name="WinInventoryLoading" xml:space="preserve"><value>Načítám živá data z tohoto počítače…</value></data>
   <data name="WinInventoryUnavailable" xml:space="preserve"><value>Údaje nejsou dostupné.</value></data>
-  <data name="WinInventoryPartial" xml:space="preserve"><value>Některé údaje se nepodařilo načíst.</value></data>
+  <data name="WinInventoryPartial" xml:space="preserve"><value>Některé údaje inventáře Windows se nepodařilo načíst.</value></data>
   <data name="WinInventoryEmpty" xml:space="preserve"><value>Žádné odpovídající záznamy.</value></data>
   <data name="WinInventoryFilterEmpty" xml:space="preserve"><value>Vyhledávání v této oblasti nic nenašlo. Zrušením hledání zobrazíte všechny záznamy.</value></data>
   <data name="WinInventoryFilterEmptyPartial" xml:space="preserve"><value>Vyhledávání nic nenašlo a některé údaje se nepodařilo načíst. Zrušením hledání zobrazíte dostupné záznamy.</value></data>
@@ -2244,15 +2244,16 @@ Složka karantény: {1}</value></data>
   <data name="InvestigationLoading" xml:space="preserve"><value>Načítám uložené údaje o událostech Windows…</value></data>
   <data name="InvestigationFailed" xml:space="preserve"><value>Kontrola uložených důkazů selhala. Zkuste to později; protokol událostí nebyl živě dotazován.</value></data>
   <data name="InvestigationUnavailable" xml:space="preserve"><value>Uložené důkazy o událostech Windows nejsou dostupné.</value></data>
+  <data name="InvestigationAttemptCompletedAt" xml:space="preserve"><value>Požadavek na uložené důkazy dokončen v {0} (místní čas).</value></data>
   <data name="InvestigationUnavailableNextStep" xml:space="preserve"><value>Obnovte přehled a zkuste to znovu. Kontrola čte pouze uložená metadata.</value></data>
   <data name="InvestigationRecordsFound" xml:space="preserve"><value>Nalezené uložené záznamy událostí: {0}. Kontrola zaznamenána v {1} (místní čas).</value></data>
   <data name="InvestigationRecordsFoundPartial" xml:space="preserve"><value>Nalezené uložené záznamy událostí: {0}, ale pokrytí protokolu je částečné. Kontrola zaznamenána v {1} (místní čas).</value></data>
   <data name="InvestigationRecordsFoundCoverageUnknown" xml:space="preserve"><value>Nalezené uložené záznamy událostí: {0}; pokrytí není známé. Kontrola zaznamenána v {1} (místní čas).</value></data>
   <data name="InvestigationNoMatchesComplete" xml:space="preserve"><value>V úplném uloženém vzorku nebyla nalezena odpovídající událost. To nedokazuje, že v protokolu Windows žádná není. Kontrola zaznamenána v {0} (místní čas).</value></data>
   <data name="InvestigationNoMatchesPartial" xml:space="preserve"><value>Uložený záznam nebyl nalezen, ale pokrytí je částečné, takže výsledek není průkazný. Kontrola zaznamenána v {0} (místní čas).</value></data>
-  <data name="InvestigationNoMatchesStale" xml:space="preserve"><value>Uložený záznam nebyl nalezen; údaje o událostech jsou zastaralé, výsledek tedy není znám.</value></data>
-  <data name="InvestigationNoMatchesUnavailable" xml:space="preserve"><value>Uložený záznam nebyl nalezen; údaje o událostech nejsou dostupné, výsledek tedy není znám.</value></data>
-  <data name="InvestigationNoMatchesUnknown" xml:space="preserve"><value>Uložený záznam nebyl nalezen, ale pokrytí událostí není známé. Nelze potvrdit, že k události nedošlo.</value></data>
+  <data name="InvestigationNoMatchesStale" xml:space="preserve"><value>Uložený záznam nebyl nalezen; údaje o událostech jsou zastaralé, výsledek tedy není znám. Kontrola zaznamenána v {0} (místní čas).</value></data>
+  <data name="InvestigationNoMatchesUnavailable" xml:space="preserve"><value>Uložený záznam nebyl nalezen; údaje o událostech nejsou dostupné, výsledek tedy není znám. Kontrola zaznamenána v {0} (místní čas).</value></data>
+  <data name="InvestigationNoMatchesUnknown" xml:space="preserve"><value>Uložený záznam nebyl nalezen, ale pokrytí událostí není známé. Nelze potvrdit, že k události nedošlo. Kontrola zaznamenána v {0} (místní čas).</value></data>
   <data name="InvestigationQueryTime" xml:space="preserve"><value>Kontrola uložených důkazů zaznamenána v {0} (místní čas).</value></data>
   <data name="InvestigationEventCoverage" xml:space="preserve"><value>Pokrytí uložených událostí: {0}</value></data>
   <data name="InvestigationEventSampleTime" xml:space="preserve"><value>Vzorek údajů o událostech: {0} · {1}</value></data>

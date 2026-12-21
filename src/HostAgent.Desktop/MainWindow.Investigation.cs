@@ -35,10 +35,12 @@ public partial class MainWindow
         catch (OperationCanceledException) when (_closing.IsCancellationRequested) { return; }
         catch (OperationCanceledException)
         {
+            _windowsInvestigationReceivedAtUtc = _utcNow();
             _windowsInvestigationFailed = true;
         }
         catch
         {
+            _windowsInvestigationReceivedAtUtc = _utcNow();
             _windowsInvestigationFailed = true;
         }
         if (_closing.IsCancellationRequested) return;
@@ -69,7 +71,7 @@ public partial class MainWindow
         if (_windowsInvestigationFailed)
         {
             _windowsInvestigationAnnouncementState = "failed";
-            WindowsInvestigationStatus.Text = T("InvestigationFailed");
+            WindowsInvestigationStatus.Text = InvestigationAttemptStatus("InvestigationFailed");
             WindowsInvestigationDetails.Text = "";
             WindowsInvestigationDetailsExpander.Visibility = Visibility.Collapsed;
             return;
@@ -78,7 +80,7 @@ public partial class MainWindow
         if (_windowsInvestigation is not { } result)
         {
             _windowsInvestigationAnnouncementState = "unavailable";
-            WindowsInvestigationStatus.Text = T("InvestigationUnavailable");
+            WindowsInvestigationStatus.Text = InvestigationAttemptStatus("InvestigationUnavailable");
             WindowsInvestigationDetails.Text = T("InvestigationUnavailableNextStep");
             WindowsInvestigationDetailsExpander.Visibility = Visibility.Visible;
             return;
@@ -147,6 +149,11 @@ public partial class MainWindow
 
     private string CoverageText(ViewDataState? state) =>
         DataTrustDisplay.Describe(Localization, state);
+
+    private string InvestigationAttemptStatus(string key) =>
+        _windowsInvestigationReceivedAtUtc is { } completedAt
+            ? T(key) + Environment.NewLine + T("InvestigationAttemptCompletedAt", LocalTime(completedAt))
+            : T(key);
 
     private ViewDataState? InvestigationStateAt(ViewDataState? state, DateTimeOffset now)
     {

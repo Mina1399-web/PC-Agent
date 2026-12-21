@@ -1471,7 +1471,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="WinInventoryValue" xml:space="preserve"><value>Messwert / Zeit</value></data>
   <data name="WinInventoryLoading" xml:space="preserve"><value>Aktuelle Daten dieses PCs werden gelesen…</value></data>
   <data name="WinInventoryUnavailable" xml:space="preserve"><value>Daten sind nicht verfügbar.</value></data>
-  <data name="WinInventoryPartial" xml:space="preserve"><value>Einige Daten konnten nicht gelesen werden.</value></data>
+  <data name="WinInventoryPartial" xml:space="preserve"><value>Einige Windows-Inventardaten konnten nicht gelesen werden.</value></data>
   <data name="WinInventoryEmpty" xml:space="preserve"><value>Keine passenden Einträge.</value></data>
   <data name="WinInventoryFilterEmpty" xml:space="preserve"><value>Die Suche findet in diesem Bereich keine Einträge. Löschen Sie die Suche, um alle Einträge dieses Bereichs anzuzeigen.</value></data>
   <data name="WinInventoryFilterEmptyPartial" xml:space="preserve"><value>Die Suche findet keine Einträge; einige Daten konnten außerdem nicht gelesen werden. Löschen Sie die Suche, um verfügbare Einträge anzuzeigen.</value></data>
@@ -2244,15 +2244,16 @@ Quarantäneordner: {1}</value></data>
   <data name="InvestigationLoading" xml:space="preserve"><value>Gespeicherte Windows-Ereignismetadaten werden gelesen…</value></data>
   <data name="InvestigationFailed" xml:space="preserve"><value>Die Prüfung der gespeicherten Nachweise ist fehlgeschlagen. Versuchen Sie es später erneut; das Ereignisprotokoll wurde nicht live abgefragt.</value></data>
   <data name="InvestigationUnavailable" xml:space="preserve"><value>Gespeicherte Windows-Ereignisnachweise sind nicht verfügbar.</value></data>
+  <data name="InvestigationAttemptCompletedAt" xml:space="preserve"><value>Abfrage der gespeicherten Nachweise abgeschlossen um {0} (Ortszeit).</value></data>
   <data name="InvestigationUnavailableNextStep" xml:space="preserve"><value>Aktualisieren Sie das Dashboard und versuchen Sie es erneut. Diese Prüfung liest nur gespeicherte Metadaten.</value></data>
   <data name="InvestigationRecordsFound" xml:space="preserve"><value>Gefundene gespeicherte Ereignisdatensätze: {0}. Prüfung erfasst um {1} (Ortszeit).</value></data>
   <data name="InvestigationRecordsFoundPartial" xml:space="preserve"><value>Gefundene gespeicherte Ereignisdatensätze: {0}, aber die Protokollabdeckung ist teilweise. Prüfung erfasst um {1} (Ortszeit).</value></data>
   <data name="InvestigationRecordsFoundCoverageUnknown" xml:space="preserve"><value>Gefundene gespeicherte Ereignisdatensätze: {0}; Abdeckungsstatus unbekannt. Prüfung erfasst um {1} (Ortszeit).</value></data>
   <data name="InvestigationNoMatchesComplete" xml:space="preserve"><value>Im vollständigen gespeicherten Zeitraum wurde kein passender Datensatz gefunden. Das beweist nicht, dass kein Ereignis im Windows-Ereignisprotokoll existiert. Prüfung erfasst um {0} (Ortszeit).</value></data>
   <data name="InvestigationNoMatchesPartial" xml:space="preserve"><value>Kein passender gespeicherter Datensatz gefunden, aber die Abdeckung ist teilweise und das Ergebnis daher offen. Prüfung erfasst um {0} (Ortszeit).</value></data>
-  <data name="InvestigationNoMatchesStale" xml:space="preserve"><value>Kein passender Datensatz gefunden; die gespeicherten Ereignisdaten sind veraltet, daher ist das Ergebnis unbekannt.</value></data>
-  <data name="InvestigationNoMatchesUnavailable" xml:space="preserve"><value>Kein passender Datensatz gefunden; Ereignisdaten sind nicht verfügbar, daher ist das Ergebnis unbekannt.</value></data>
-  <data name="InvestigationNoMatchesUnknown" xml:space="preserve"><value>Kein passender gespeicherter Datensatz gefunden, aber die Ereignisabdeckung ist unbekannt. Eine Abwesenheit des Ereignisses ist nicht belegt.</value></data>
+  <data name="InvestigationNoMatchesStale" xml:space="preserve"><value>Kein passender Datensatz gefunden; die gespeicherten Ereignisdaten sind veraltet, daher ist das Ergebnis unbekannt. Prüfung erfasst um {0} (Ortszeit).</value></data>
+  <data name="InvestigationNoMatchesUnavailable" xml:space="preserve"><value>Kein passender Datensatz gefunden; Ereignisdaten sind nicht verfügbar, daher ist das Ergebnis unbekannt. Prüfung erfasst um {0} (Ortszeit).</value></data>
+  <data name="InvestigationNoMatchesUnknown" xml:space="preserve"><value>Kein passender gespeicherter Datensatz gefunden, aber die Ereignisabdeckung ist unbekannt. Eine Abwesenheit des Ereignisses ist nicht belegt. Prüfung erfasst um {0} (Ortszeit).</value></data>
   <data name="InvestigationQueryTime" xml:space="preserve"><value>Prüfung der gespeicherten Nachweise erfasst um {0} (Ortszeit).</value></data>
   <data name="InvestigationEventCoverage" xml:space="preserve"><value>Abdeckung gespeicherter Ereignisse: {0}</value></data>
   <data name="InvestigationEventSampleTime" xml:space="preserve"><value>Messung der Ereignisdaten: {0} · {1}</value></data>

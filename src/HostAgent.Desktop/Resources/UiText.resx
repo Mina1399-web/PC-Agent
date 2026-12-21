@@ -1474,7 +1474,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="WinInventoryValue" xml:space="preserve"><value>Measurement / time</value></data>
   <data name="WinInventoryLoading" xml:space="preserve"><value>Reading live data from this PC…</value></data>
   <data name="WinInventoryUnavailable" xml:space="preserve"><value>Data is unavailable.</value></data>
-  <data name="WinInventoryPartial" xml:space="preserve"><value>Some data could not be read.</value></data>
+  <data name="WinInventoryPartial" xml:space="preserve"><value>Some Windows inventory data could not be read.</value></data>
   <data name="WinInventoryEmpty" xml:space="preserve"><value>No matching records.</value></data>
   <data name="WinInventoryFilterEmpty" xml:space="preserve"><value>No rows match the current search. Clear the search to show all records in this area.</value></data>
   <data name="WinInventoryFilterEmptyPartial" xml:space="preserve"><value>No rows match the current search, and some data could not be read. Clear the search to show available records.</value></data>
@@ -2247,15 +2247,16 @@ Quarantine folder: {1}</value></data>
   <data name="InvestigationLoading" xml:space="preserve"><value>Reading saved Windows event metadata…</value></data>
   <data name="InvestigationFailed" xml:space="preserve"><value>The saved evidence check failed. Try again later; no live Event Log query was made.</value></data>
   <data name="InvestigationUnavailable" xml:space="preserve"><value>Saved Windows event evidence is unavailable.</value></data>
+  <data name="InvestigationAttemptCompletedAt" xml:space="preserve"><value>Saved-evidence request completed at {0} (local time).</value></data>
   <data name="InvestigationUnavailableNextStep" xml:space="preserve"><value>Refresh the dashboard and try again. This check reads saved metadata only.</value></data>
   <data name="InvestigationRecordsFound" xml:space="preserve"><value>Found {0} saved event record(s). Check recorded at {1} (local time).</value></data>
   <data name="InvestigationRecordsFoundPartial" xml:space="preserve"><value>Found {0} saved event record(s), but event log coverage is partial. Check recorded at {1} (local time).</value></data>
   <data name="InvestigationRecordsFoundCoverageUnknown" xml:space="preserve"><value>Found {0} saved event record(s); coverage status is unknown. Check recorded at {1} (local time).</value></data>
   <data name="InvestigationNoMatchesComplete" xml:space="preserve"><value>No matching record was found in the complete saved sample. This does not prove that no event exists in Windows Event Log. Check recorded at {0} (local time).</value></data>
   <data name="InvestigationNoMatchesPartial" xml:space="preserve"><value>No matching saved record was found, but coverage is partial, so the result is inconclusive. Check recorded at {0} (local time).</value></data>
-  <data name="InvestigationNoMatchesStale" xml:space="preserve"><value>No matching saved record was found; saved event data are stale, so the result is unknown.</value></data>
-  <data name="InvestigationNoMatchesUnavailable" xml:space="preserve"><value>No matching saved record was found; event data are unavailable, so the result is unknown.</value></data>
-  <data name="InvestigationNoMatchesUnknown" xml:space="preserve"><value>No matching saved record was found, but event coverage is unknown. This does not establish that no event occurred.</value></data>
+  <data name="InvestigationNoMatchesStale" xml:space="preserve"><value>No matching saved record was found; saved event data are stale, so the result is unknown. Check recorded at {0} (local time).</value></data>
+  <data name="InvestigationNoMatchesUnavailable" xml:space="preserve"><value>No matching saved record was found; event data are unavailable, so the result is unknown. Check recorded at {0} (local time).</value></data>
+  <data name="InvestigationNoMatchesUnknown" xml:space="preserve"><value>No matching saved record was found, but event coverage is unknown. This does not establish that no event occurred. Check recorded at {0} (local time).</value></data>
   <data name="InvestigationQueryTime" xml:space="preserve"><value>Saved-evidence check recorded at {0} (local time).</value></data>
   <data name="InvestigationEventCoverage" xml:space="preserve"><value>Saved event coverage: {0}</value></data>
   <data name="InvestigationEventSampleTime" xml:space="preserve"><value>Event-data sample: {0} · {1}</value></data>
