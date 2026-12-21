@@ -1473,6 +1473,8 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="WinInventoryUnavailable" xml:space="preserve"><value>Daten sind nicht verfügbar.</value></data>
   <data name="WinInventoryPartial" xml:space="preserve"><value>Einige Daten konnten nicht gelesen werden.</value></data>
   <data name="WinInventoryEmpty" xml:space="preserve"><value>Keine passenden Einträge.</value></data>
+  <data name="WinInventoryFilterEmpty" xml:space="preserve"><value>Die Suche findet in diesem Bereich keine Einträge. Löschen Sie die Suche, um alle Einträge dieses Bereichs anzuzeigen.</value></data>
+  <data name="WinInventoryFilterEmptyPartial" xml:space="preserve"><value>Die Suche findet keine Einträge; einige Daten konnten außerdem nicht gelesen werden. Löschen Sie die Suche, um verfügbare Einträge anzuzeigen.</value></data>
   <data name="WinInventoryLoaded" xml:space="preserve"><value>Daten dieses PCs wurden gelesen. Zum erneuten Lesen Aktualisieren wählen.</value></data>
   <data name="WinInventoryCritical" xml:space="preserve"><value>Kritisch</value></data>
   <data name="WinInventoryError" xml:space="preserve"><value>Fehler</value></data>

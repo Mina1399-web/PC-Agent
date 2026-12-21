@@ -36,9 +36,13 @@ public sealed class WindowsAdministrationTests
             var search = (TextBox)window.FindName("WindowsInventorySearch");
             search.Text = "57";
             Assert.Equal("Other", Assert.Single(grid.Items.OfType<WindowsInventoryRow>()).Name);
-            search.Clear();
+            var status=(TextBlock)window.FindName("WindowsToolStatus");
             ((ComboBox)window.FindName("WindowsInventoryArea")).SelectedIndex = 1;
+            PumpUntil(()=>grid.Items.Count==0&&status.Text==language.Text("WinInventoryFilterEmpty"));
+            Assert.Equal("57",search.Text);
+            search.Clear();
             PumpUntil(() => grid.Items.Count == 1 && grid.Items[0] is WindowsInventoryRow { Name: "HostAgent" });
+            Assert.Equal(language.Text("WinInventoryLoaded"),status.Text);
             language.SelectLanguage("de");
             Assert.Equal("Gestartet", Assert.Single(grid.Items.OfType<WindowsInventoryRow>()).State);
             var area=(ComboBox)window.FindName("WindowsInventoryArea");
@@ -75,6 +79,65 @@ public sealed class WindowsAdministrationTests
         }
         Assert.True(condition());
     }
+
+    [Fact]
+    public Task Filter_empty_inventory_preserves_partial_collection_state() => StaTest.RunAsync(() =>
+    {
+        var window=new MainWindow(new DashboardController((_,_)=>ValueTask.FromResult(AdminProtocol.Reply(false,"unavailable"))),
+            TestLocalization.Czech(),null,area=>area switch
+            {
+                WindowsArea.Processes=>new([new("Example","42","","30 MiB")]),
+                WindowsArea.Services=>new([new("HostAgent","Monitor","Running","")],true),
+                _=>new([])
+            });
+        try
+        {
+            window.Show();
+            ((TabItem)window.FindName("WindowsAdministrationTab")).IsSelected=true;
+            var search=(TextBox)window.FindName("WindowsInventorySearch");
+            var area=(ComboBox)window.FindName("WindowsInventoryArea");
+            var status=(TextBlock)window.FindName("WindowsToolStatus");
+            var grid=(DataGrid)window.FindName("WindowsInventoryGrid");
+            PumpUntil(()=>grid.Items.Count==1);
+            search.Text="not-present";
+            Assert.Empty(grid.Items);
+            area.SelectedIndex=1;
+            PumpUntil(()=>status.Text==window.Localization.Text("WinInventoryFilterEmptyPartial"));
+            Assert.Empty(grid.Items);
+            search.Clear();
+            PumpUntil(()=>grid.Items.Count==1&&status.Text==window.Localization.Text("WinInventoryPartial"));
+            Assert.Equal("HostAgent",Assert.Single(grid.Items.OfType<WindowsInventoryRow>()).Name);
+        }
+        finally{window.Close();}
+    });
+
+    [Fact]
+    public Task Active_filter_does_not_describe_an_empty_source_as_filtered_empty() => StaTest.RunAsync(() =>
+    {
+        var window=new MainWindow(new DashboardController((_,_)=>ValueTask.FromResult(AdminProtocol.Reply(false,"unavailable"))),
+            TestLocalization.Czech(),null,area=>area switch
+            {
+                WindowsArea.Processes=>new([new("Example","42","","30 MiB")]),
+                WindowsArea.Services=>new([]),
+                _=>new([])
+            });
+        try
+        {
+            window.Show();
+            ((TabItem)window.FindName("WindowsAdministrationTab")).IsSelected=true;
+            var search=(TextBox)window.FindName("WindowsInventorySearch");
+            var area=(ComboBox)window.FindName("WindowsInventoryArea");
+            var status=(TextBlock)window.FindName("WindowsToolStatus");
+            var grid=(DataGrid)window.FindName("WindowsInventoryGrid");
+            PumpUntil(()=>grid.Items.Count==1);
+            search.Text="not-present";
+            area.SelectedIndex=1;
+            PumpUntil(()=>status.Text==window.Localization.Text("WinInventoryEmpty"));
+            Assert.Empty(grid.Items);
+            Assert.NotEqual(window.Localization.Text("WinInventoryFilterEmpty"),status.Text);
+        }
+        finally{window.Close();}
+    });
 
     [Fact]
     public Task Findings_offer_cleanup_for_the_temp_volume_and_explain_dns_failure() => StaTest.RunAsync(() =>
