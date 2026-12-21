@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace HostAgent.Infrastructure.Maintenance;
 
@@ -11,6 +12,7 @@ public sealed record MaintenancePreview(string Id, DateTimeOffset ExpiresAtUtc, 
 {
     public string Code { get; init; } = "preview_ready";
     public string ScopePath { get; init; } = string.Empty;
+    public string? ScopeIdentity { get; init; }
     public string QuarantinePath { get; init; } = string.Empty;
     public uint? ScopeVolumeId { get; init; }
     public int InspectedFiles { get; init; }
@@ -93,6 +95,7 @@ public sealed class UserMaintenance
     private readonly Action? _beforeCandidateHash;
     private readonly Action? _beforePreviewHash;
     private readonly Action? _afterQuarantineMove;
+    private readonly Action? _afterRestoreMove;
     private readonly Func<long?>? _freeSpaceReader;
     private readonly Func<string, bool>? _rejectJournalState;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -110,7 +113,11 @@ public sealed class UserMaintenance
     private sealed record Candidate(MaintenanceItem Item, FileProof Proof);
     private sealed record Plan(MaintenancePreview Preview, DateTimeOffset CreatedAtUtc, Candidate[] Candidates);
     private sealed record Journal(string Id, string Name, long Bytes, DateTimeOffset ModifiedAtUtc,
-        string Sha256, string Identity, DateTimeOffset CreatedAtUtc, string State);
+        string Sha256, string Identity, DateTimeOffset CreatedAtUtc, string State)
+    {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? RootIdentity { get; init; }
+    }
     private sealed record JournalInventory(Journal[] Entries, bool HasInvalidEntries, long PayloadBytes = 0);
 
     internal UserMaintenance(string source, string quarantine, TimeProvider clock,
@@ -118,7 +125,7 @@ public sealed class UserMaintenance
         Func<string, bool>? rejectJournalState = null, Action<string>? afterPrivateAcl = null, Action? beforeJournalHash = null,
         Action? beforeCandidateHash = null, bool selectedDirectory = false, Action? beforePreviewHash = null,
         Action? afterQuarantineMove = null, Func<long?>? freeSpaceReader = null, string? legacyQuarantine = null,
-        Func<string, Exception?>? legacyReadFailure = null)
+        Func<string, Exception?>? legacyReadFailure = null, Action? afterRestoreMove = null)
     {
         _source = Path.GetFullPath(source).TrimEnd(Path.DirectorySeparatorChar);
         _quarantine = Path.GetFullPath(quarantine).TrimEnd(Path.DirectorySeparatorChar);
@@ -126,6 +133,7 @@ public sealed class UserMaintenance
         _rejectJournalState = rejectJournalState; _afterPrivateAcl = afterPrivateAcl; _beforeJournalHash = beforeJournalHash;
         _beforeCandidateHash = beforeCandidateHash; _beforePreviewHash = beforePreviewHash;
         _afterQuarantineMove = afterQuarantineMove;
+        _afterRestoreMove = afterRestoreMove;
         _freeSpaceReader = freeSpaceReader;
         _legacyReadFailure = legacyReadFailure;
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -169,6 +177,9 @@ public sealed class UserMaintenance
     private static bool SafeSelectedDirectory(string path)
     {
         if (!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal) || path.Length <= 3) return false;
+        var quarantineName = SelectedQuarantineDirectoryName(MaintenanceSecurity.UserSid);
+        for (var directory = new DirectoryInfo(path); directory is not null; directory = directory.Parent)
+            if (string.Equals(directory.Name, quarantineName, StringComparison.OrdinalIgnoreCase)) return false;
         foreach (var folder in new[] { Environment.SpecialFolder.Windows, Environment.SpecialFolder.ProgramFiles,
             Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.CommonApplicationData })
         {
@@ -189,6 +200,7 @@ public sealed class UserMaintenance
             var now = _clock.GetUtcNow();
             var candidates = new List<Candidate>(); var skippedItems = new List<MaintenanceSkippedItem>(); var inspected = 0; long bytes = 0; var truncated = false;
             uint? scopeVolumeId = null;
+            string? scopeIdentity = null;
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token); deadline.CancelAfter(TimeSpan.FromSeconds(PreviewTimeoutSeconds));
             void Skip(string name, string reasonCode) => skippedItems.Add(new(
                 MaintenanceSecurity.SafeName(name) ? name : string.Empty, reasonCode));
@@ -196,6 +208,7 @@ public sealed class UserMaintenance
             {
                 using var source = PinnedDirectory.Open(_source, true);
                 scopeVolumeId = source.Volume;
+                scopeIdentity = source.Identity;
                 foreach (var path in Directory.EnumerateFiles(_source, "*", SearchOption.TopDirectoryOnly))
                 {
                     deadline.Token.ThrowIfCancellationRequested();
@@ -247,6 +260,7 @@ public sealed class UserMaintenance
                     Code = "maintenance_root_unavailable",
                     ScopePath = _source,
                     QuarantinePath = _quarantine,
+                    ScopeIdentity = scopeIdentity,
                     EligibilityLimits = CurrentEligibilityLimits,
                     InspectedFiles = inspected,
                     SkippedItems = Array.AsReadOnly(skippedItems.ToArray())
@@ -257,6 +271,7 @@ public sealed class UserMaintenance
             {
                 ScopePath = _source,
                 QuarantinePath = _quarantine,
+                ScopeIdentity = scopeIdentity,
                 ScopeVolumeId = scopeVolumeId,
                 InspectedFiles = inspected,
                 EligibilityLimits = CurrentEligibilityLimits,
@@ -321,21 +336,20 @@ public sealed class UserMaintenance
                 return BlockAll("quarantine_cancelled", MaintenanceActionReasonCodes.Cancelled);
             }
 
-            // The selected-folder writer is intentionally closed until every create/open/rename
-            // is handle-relative. Do not fall back to path-based ACL repair or copy/delete.
-            if (_selectedDirectory)
-                return BlockAll("maintenance_target_binding_unavailable", MaintenanceActionReasonCodes.SelectedTargetBindingUnavailable);
-
-            try { EnsurePrivateRoot(); }
-            catch (Exception error) when (MaintenanceSecurity.Expected(error))
-            { return BlockAll("maintenance_root_unavailable", "quarantine_root_unavailable"); }
-
             PinnedDirectory source;
             try { source = PinnedDirectory.Open(_source, true); }
             catch (Exception error) when (MaintenanceSecurity.Expected(error))
             { return BlockAll("maintenance_root_unavailable", "source_root_unavailable"); }
             using (source)
             {
+                if (!string.Equals(source.Identity, plan.Preview.ScopeIdentity, StringComparison.Ordinal)
+                    || source.Volume != plan.Preview.ScopeVolumeId)
+                    return BlockAll("maintenance_root_changed", MaintenanceActionReasonCodes.SourceIdentityChanged);
+
+                try { EnsurePrivateRoot(); }
+                catch (Exception error) when (MaintenanceSecurity.Expected(error))
+                { return BlockAll("maintenance_root_unavailable", "quarantine_root_unavailable"); }
+
                 PinnedDirectory quarantine;
                 try { quarantine = PinnedDirectory.Open(_quarantine, true); }
                 catch (Exception error) when (MaintenanceSecurity.Expected(error))
@@ -393,7 +407,7 @@ public sealed class UserMaintenance
 
                             var journal = new Journal(candidate.Item.Id, candidate.Item.Name, candidate.Proof.Bytes,
                                 candidate.Proof.ModifiedAtUtc, candidate.Proof.Sha256, candidate.Proof.Identity,
-                                _clock.GetUtcNow(), "Intent");
+                                _clock.GetUtcNow(), "Intent") { RootIdentity = _selectedDirectory ? source.Identity : null };
                             var payloadPath = PayloadPath(journal.Id);
                             var opened = false; var journalWriteAttempted = false; var intentWritten = false; var itemRecorded = false;
                             try
@@ -437,6 +451,23 @@ public sealed class UserMaintenance
                                 intentWritten = true;
                                 reservedJournals++; reservedBytes += journal.Bytes;
                                 MaintenanceNative.Rename(file.Handle, payloadPath);
+                                file.Dispose();
+                                var outcome = await VerifyQuarantineOutcomeAsync(journal, CancellationToken.None);
+                                if (outcome != "moved")
+                                {
+                                    if (outcome == "not_moved")
+                                    {
+                                        failed++;
+                                        items.Add(ActionItem(candidate, MaintenanceActionStates.Failed, MaintenanceActionReasonCodes.OperationFailed));
+                                    }
+                                    else
+                                    {
+                                        unknown++;
+                                        items.Add(ActionItem(candidate, MaintenanceActionStates.Unknown, MaintenanceActionReasonCodes.OutcomeUnverified));
+                                    }
+                                    AddRemaining(index + 1, MaintenanceActionStates.Blocked, MaintenanceActionReasonCodes.OperationFailed);
+                                    break;
+                                }
                                 moved++; bytes += journal.Bytes;
                                 var itemJournalWarning = false;
                                 journal = journal with { State = "Quarantined" };
@@ -522,37 +553,41 @@ public sealed class UserMaintenance
         await _gate.WaitAsync(token);
         try
         {
-            if (_selectedDirectory) return ReadLegacySelectedEntries(token);
-            if (!Directory.Exists(_quarantine)) return Array.Empty<QuarantineItem>();
-            using var root = PinnedDirectory.Open(_quarantine, true);
             var result = new List<QuarantineItem>();
-            using var source = PinnedDirectory.Open(_source, true);
-            var inventory = ReadJournals();
-            foreach (var journal in inventory.Entries.Take(256))
+            if (Directory.Exists(_quarantine))
             {
-                token.ThrowIfCancellationRequested();
-                var state = journal.State;
-                var payload = System.IO.File.Exists(PayloadPath(journal.Id));
-                var original = System.IO.File.Exists(Path.Combine(_source, journal.Name));
-                // These states come from a removed development-only delete flow. Keep their
-                // journals readable, but never treat them as restorable or as proof of success.
-                if (state is "DeleteIntent" or "Deleted") state = "NeedsReview";
-                if (state is "Intent" or "RestoreIntent" or "Quarantined")
+                using var root = PinnedDirectory.Open(_quarantine, true);
+                using var source = PinnedDirectory.Open(_source, true);
+                var inventory = ReadJournals();
+                foreach (var journal in inventory.Entries.Take(256))
                 {
-                    if (payload && !original)
-                        state = await MatchesPathAsync(PayloadPath(journal.Id), journal, token) ? "Quarantined" : "NeedsReview";
-                    else if (!payload && original)
-                        state = state is "Intent" or "RestoreIntent"
-                            ? await MatchesPathAsync(Path.Combine(_source, journal.Name), journal, token)
-                                ? state == "Intent" ? "NotMoved" : "Restored"
-                                : "NeedsReview"
-                            : "NeedsReview";
-                    else state = "NeedsReview";
+                    token.ThrowIfCancellationRequested();
+                    var state = journal.State;
+                    if (_selectedDirectory && !string.Equals(journal.RootIdentity, source.Identity, StringComparison.Ordinal))
+                        state = "NeedsReview";
+                    else
+                    {
+                        // These states come from a removed development-only delete flow. Keep their
+                        // journals readable, but never treat them as restorable or as proof of success.
+                        if (state is "DeleteIntent" or "Deleted") state = "NeedsReview";
+                        if (state is "Intent" or "RestoreIntent" or "Quarantined")
+                        {
+                            var payloadState = await InspectPathAsync(PayloadPath(journal.Id), journal, token);
+                            var originalState = await InspectPathAsync(Path.Combine(_source, journal.Name), journal, token);
+                            if (payloadState == PathProofState.Matches && originalState == PathProofState.Missing)
+                                state = "Quarantined";
+                            else if (payloadState == PathProofState.Missing && originalState == PathProofState.Matches)
+                                state = state == "Intent" ? "NotMoved"
+                                    : state == "RestoreIntent" ? "Restored" : "NeedsReview";
+                            else state = "NeedsReview";
+                        }
+                    }
+                    result.Add(new(journal.Id, journal.Name, journal.Bytes, journal.CreatedAtUtc, state));
                 }
-                result.Add(new(journal.Id, journal.Name, journal.Bytes, journal.CreatedAtUtc, state));
+                if (inventory.HasInvalidEntries)
+                    result.Add(new("requires-review", "Poškozený záznam karantény", 0, _clock.GetUtcNow(), "NeedsReview"));
             }
-            if (inventory.HasInvalidEntries)
-                result.Add(new("requires-review", "Poškozený záznam karantény", 0, _clock.GetUtcNow(), "NeedsReview"));
+            if (_selectedDirectory) result.AddRange(ReadLegacySelectedEntries(token));
             return result.AsReadOnly();
         }
         finally { _gate.Release(); }
@@ -564,13 +599,6 @@ public sealed class UserMaintenance
         try
         {
             if (!Guid.TryParseExact(entryId, "N", out _) || !string.Equals(entryId, confirmation, StringComparison.Ordinal)) return Result("maintenance_confirmation_required");
-            if (_selectedDirectory)
-                return new MaintenanceResult("maintenance_target_binding_unavailable", 0, 0, 0)
-                {
-                    Items = Array.AsReadOnly(new[] { new MaintenanceActionItem(entryId, string.Empty, 0,
-                        string.Empty, string.Empty, MaintenanceActionStates.Blocked,
-                        MaintenanceActionReasonCodes.SelectedTargetBindingUnavailable) })
-                };
             JournalInventory inventory;
             try { inventory = ReadJournals(); }
             catch (Exception error) when (MaintenanceSecurity.Expected(error)) { return Result("maintenance_journal_integrity"); }
@@ -605,6 +633,9 @@ public sealed class UserMaintenance
             { return Finish("maintenance_root_unavailable", MaintenanceActionStates.Blocked, "source_root_unavailable"); }
             using (source)
             {
+                if (_selectedDirectory && !string.Equals(journal.RootIdentity, source.Identity, StringComparison.Ordinal))
+                    return Finish("maintenance_root_changed", MaintenanceActionStates.Blocked,
+                        MaintenanceActionReasonCodes.SourceIdentityChanged);
                 PinnedDirectory quarantine;
                 try { quarantine = PinnedDirectory.Open(_quarantine, true); }
                 catch (Exception error) when (MaintenanceSecurity.Expected(error))
@@ -659,6 +690,15 @@ public sealed class UserMaintenance
                                     ? Finish("restore_failed", MaintenanceActionStates.Failed, MaintenanceActionReasonCodes.OperationFailed)
                                     : Finish("restore_outcome_unknown", MaintenanceActionStates.Unknown, MaintenanceActionReasonCodes.OutcomeUnverified);
                             }
+                            payload.Dispose();
+                            _afterRestoreMove?.Invoke();
+                            string restoredOutcome;
+                            try { restoredOutcome = await VerifyRestoreOutcomeAsync(journal, CancellationToken.None); }
+                            catch (Exception) { restoredOutcome = "unknown"; }
+                            if (restoredOutcome != "restored")
+                                return restoredOutcome == "not_restored"
+                                    ? Finish("restore_failed", MaintenanceActionStates.Failed, MaintenanceActionReasonCodes.OperationFailed)
+                                    : Finish("restore_outcome_unknown", MaintenanceActionStates.Unknown, MaintenanceActionReasonCodes.OutcomeUnverified);
                             try { WriteJournal(journal with { State = "Restored" }); }
                             catch (Exception error) when (MaintenanceSecurity.Expected(error))
                             { return Finish("restore_recovery_required", MaintenanceActionStates.Restored, "journal_recovery_required", 1, warnings: 1, readback: true); }
@@ -836,7 +876,11 @@ public sealed class UserMaintenance
         && journal.Bytes >= 0 && journal.Bytes <= MaximumFileBytes && journal.Sha256.Length == 64 && journal.Sha256.All(Uri.IsHexDigit)
         && journal.Identity.Length == 25 && journal.Identity[8] == ':'
         && journal.Identity.Where((_, index) => index != 8).All(Uri.IsHexDigit)
+        && (journal.RootIdentity is null || IsFileIdentity(journal.RootIdentity))
         && journal.State is "Intent" or "Quarantined" or "RestoreIntent" or "Restored" or "DeleteIntent" or "Deleted";
+
+    private static bool IsFileIdentity(string identity) => identity.Length == 25 && identity[8] == ':'
+        && identity.Where((_, index) => index != 8).All(Uri.IsHexDigit);
 
     private IReadOnlyList<QuarantineItem> ReadLegacySelectedEntries(CancellationToken token)
     {
@@ -928,7 +972,7 @@ public sealed class UserMaintenance
 
     private static bool SameJournalPayload(Journal left, Journal right) => left.Id == right.Id && left.Name == right.Name
         && left.Bytes == right.Bytes && left.ModifiedAtUtc == right.ModifiedAtUtc && left.Sha256 == right.Sha256
-        && left.Identity == right.Identity && left.CreatedAtUtc == right.CreatedAtUtc;
+        && left.Identity == right.Identity && left.CreatedAtUtc == right.CreatedAtUtc && left.RootIdentity == right.RootIdentity;
 
     private async ValueTask<bool> MatchesPathAsync(string path, Journal journal, CancellationToken token)
     {
@@ -944,11 +988,11 @@ public sealed class UserMaintenance
     {
         using var document = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 3 });
         if (document.RootElement.ValueKind != JsonValueKind.Object) return null;
-        var allowed = new HashSet<string>(["Id", "Name", "Bytes", "ModifiedAtUtc", "Sha256", "Identity", "CreatedAtUtc", "State"], StringComparer.Ordinal);
+        var required = new HashSet<string>(["Id", "Name", "Bytes", "ModifiedAtUtc", "Sha256", "Identity", "CreatedAtUtc", "State"], StringComparer.Ordinal);
         var observed = new HashSet<string>(StringComparer.Ordinal);
         foreach (var property in document.RootElement.EnumerateObject())
-            if (!allowed.Contains(property.Name) || !observed.Add(property.Name)) return null;
-        if (observed.Count != allowed.Count) return null;
+            if ((!required.Contains(property.Name) && property.Name != "RootIdentity") || !observed.Add(property.Name)) return null;
+        if (!required.IsSubsetOf(observed)) return null;
         return document.RootElement.Deserialize<Journal>();
     }
 
@@ -981,22 +1025,37 @@ public sealed class UserMaintenance
         UnauthorizedAccessException => MaintenanceSkipReasonCodes.AccessDenied,
         _ => MaintenanceSkipReasonCodes.FileUnavailable
     };
+    private enum PathProofState { Missing, Matches, Different, Unavailable }
+
+    private async ValueTask<PathProofState> InspectPathAsync(string path, Journal journal, CancellationToken token)
+    {
+        try
+        {
+            using var file = PinnedFile.Open(path);
+            return await MatchesJournalAsync(file, journal, token) ? PathProofState.Matches : PathProofState.Different;
+        }
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+        { return PathProofState.Missing; }
+        catch (Win32Exception error) when (error.NativeErrorCode is 2 or 3) { return PathProofState.Missing; }
+        catch (Exception error) when (MaintenanceSecurity.Expected(error)) { return PathProofState.Unavailable; }
+    }
+
     private async ValueTask<string> VerifyQuarantineOutcomeAsync(Journal journal, CancellationToken token)
     {
         var payload = PayloadPath(journal.Id);
         var source = Path.Combine(_source, journal.Name);
-        var payloadMatches = await MatchesPathAsync(payload, journal, token);
-        var sourceMatches = await MatchesPathAsync(source, journal, token);
-        if (payloadMatches && !sourceMatches) return "moved";
-        if (sourceMatches && !System.IO.File.Exists(payload)) return "not_moved";
+        var payloadState = await InspectPathAsync(payload, journal, token);
+        var sourceState = await InspectPathAsync(source, journal, token);
+        if (payloadState == PathProofState.Matches && sourceState == PathProofState.Missing) return "moved";
+        if (sourceState == PathProofState.Matches && payloadState == PathProofState.Missing) return "not_moved";
         return "unknown";
     }
     private async ValueTask<string> VerifyRestoreOutcomeAsync(Journal journal, CancellationToken token)
     {
-        var payloadMatches = await MatchesPathAsync(PayloadPath(journal.Id), journal, token);
-        var sourceMatches = await MatchesPathAsync(Path.Combine(_source, journal.Name), journal, token);
-        if (sourceMatches && !payloadMatches) return "restored";
-        if (payloadMatches && !sourceMatches) return "not_restored";
+        var payloadState = await InspectPathAsync(PayloadPath(journal.Id), journal, token);
+        var sourceState = await InspectPathAsync(Path.Combine(_source, journal.Name), journal, token);
+        if (sourceState == PathProofState.Matches && payloadState == PathProofState.Missing) return "restored";
+        if (payloadState == PathProofState.Matches && sourceState == PathProofState.Missing) return "not_restored";
         return "unknown";
     }
     private MaintenanceFreeSpaceReadback ReadFreeSpaceReadback()

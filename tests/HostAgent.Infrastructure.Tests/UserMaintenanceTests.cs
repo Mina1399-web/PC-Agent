@@ -22,7 +22,7 @@ public sealed class UserMaintenanceTests
         Assert.Single(preview.Items);
         Assert.Equal(fixture.Source, preview.ScopePath);
         Assert.Equal(quarantine, preview.QuarantinePath);
-        Assert.NotNull(preview.ScopeVolumeId);
+        Assert.True(preview.ScopeVolumeId.HasValue, $"{preview.Code}; skipped={preview.SkippedItems.Count}");
         Assert.Equal(1, preview.InspectedFiles);
         Assert.True(preview.EligibilityLimits.TopLevelOnly);
         Assert.Equal(500, preview.EligibilityLimits.MaximumInspectedFiles);
@@ -38,7 +38,7 @@ public sealed class UserMaintenanceTests
     }
 
     [Fact]
-    public async Task Selected_directory_action_fails_closed_without_handle_relative_storage_and_keeps_source()
+    public async Task Selected_directory_quarantines_and_restores_exact_previewed_file()
     {
         using var fixture = new Fixture();
         SecureForCurrentUser(fixture.Source);
@@ -50,13 +50,149 @@ public sealed class UserMaintenanceTests
         var preview = await service.PreviewAsync();
         var result = await service.QuarantineAsync(preview.Id, preview.Id);
 
-        Assert.Equal("maintenance_target_binding_unavailable", result.Code);
-        var item = Assert.Single(result.Items);
-        Assert.Equal(MaintenanceActionStates.Blocked, item.State);
-        Assert.Equal(MaintenanceActionReasonCodes.SelectedTargetBindingUnavailable, item.ReasonCode);
-        Assert.Equal(0, result.Moved);
-        Assert.True(System.IO.File.Exists(original));
+        Assert.Equal("quarantine_complete", result.Code);
+        Assert.Equal(1, result.Moved);
+        Assert.False(System.IO.File.Exists(original));
+        var entry = Assert.Single(await service.ListAsync());
+        Assert.Equal("Quarantined", entry.State);
+        using (var journal = System.Text.Json.JsonDocument.Parse(await System.IO.File.ReadAllTextAsync(
+            Path.Combine(preview.QuarantinePath, entry.Id + ".json"))))
+            Assert.Equal(preview.ScopeIdentity, journal.RootElement.GetProperty("RootIdentity").GetString());
+        var restored = await service.RestoreAsync(entry.Id, entry.Id);
+        Assert.Equal("restore_complete", restored.Code);
+        Assert.Equal("must remain in place", await System.IO.File.ReadAllTextAsync(original));
+    }
+
+    [Fact]
+    public void Selected_quarantine_and_descendants_cannot_be_selected_as_a_maintenance_scope()
+    {
+        using var fixture = new Fixture();
+        SecureForCurrentUser(fixture.Source);
+        var quarantine = Path.Combine(fixture.Source, UserMaintenance.SelectedQuarantineDirectoryName(MaintenanceSecurity.UserSid));
+        var child = Path.Combine(quarantine, "nested");
+        Directory.CreateDirectory(child);
+        SecureForCurrentUser(quarantine);
+        SecureForCurrentUser(child);
+        ValueTask<DashboardSnapshot?> ReadState(CancellationToken _) => ValueTask.FromResult<DashboardSnapshot?>(null);
+
+        Assert.Throws<UnauthorizedAccessException>(() => UserMaintenance.CreateForSelectedDirectory(quarantine, ReadState));
+        Assert.Throws<UnauthorizedAccessException>(() => UserMaintenance.CreateForSelectedDirectory(child, ReadState));
+    }
+
+    [Fact]
+    public async Task Default_temp_journal_omits_selected_folder_root_identity_for_compatibility()
+    {
+        using var fixture = new Fixture("Confirmation");
+        fixture.File("ordinary.tmp", "ordinary temp file", 9);
+        var preview = await fixture.Service.PreviewAsync();
+
+        Assert.Equal("quarantine_complete", (await fixture.Service.QuarantineAsync(preview.Id, preview.Id)).Code);
+        var entry = Assert.Single(await fixture.Service.ListAsync());
+        using var journal = System.Text.Json.JsonDocument.Parse(await System.IO.File.ReadAllTextAsync(
+            Path.Combine(fixture.Quarantine, entry.Id + ".json")));
+
+        Assert.False(journal.RootElement.TryGetProperty("RootIdentity", out _));
+    }
+
+    [Fact]
+    public async Task Selected_directory_replacement_after_preview_blocks_without_creating_quarantine()
+    {
+        using var fixture = new Fixture();
+        SecureForCurrentUser(fixture.Source);
+        var original = fixture.File("selected-safe.tmp", "still in old root", 0);
+        var service = UserMaintenance.CreateForSelectedDirectory(fixture.Source,
+            _ => ValueTask.FromResult<DashboardSnapshot?>(new DashboardSnapshot(DateTimeOffset.UtcNow,
+                "Confirmation", false, false, null, null, null, [], [], [], null, [], [], [], []) { KillSwitch = false }));
+        var preview = await service.PreviewAsync();
+        var movedRoot = fixture.Source + "-old";
+        Directory.Move(fixture.Source, movedRoot);
+        Directory.CreateDirectory(fixture.Source);
+        SecureForCurrentUser(fixture.Source);
+
+        var result = await service.QuarantineAsync(preview.Id, preview.Id);
+
+        Assert.Equal("maintenance_root_changed", result.Code);
+        Assert.Equal(MaintenanceActionStates.Blocked, Assert.Single(result.Items).State);
+        Assert.True(System.IO.File.Exists(original.Replace(fixture.Source, movedRoot, StringComparison.Ordinal)));
         Assert.False(Directory.Exists(preview.QuarantinePath));
+    }
+
+    [Fact]
+    public async Task Selected_directory_quarantine_collision_does_not_replace_existing_payload()
+    {
+        using var fixture = new Fixture();
+        SecureForCurrentUser(fixture.Source);
+        var original = fixture.File("selected-safe.tmp", "original", 0);
+        string? collision = null;
+        var service = new UserMaintenance(fixture.Source,
+            Path.Combine(fixture.Source, UserMaintenance.SelectedQuarantineDirectoryName(MaintenanceSecurity.UserSid)),
+            TimeProvider.System,
+            _ => ValueTask.FromResult<DashboardSnapshot?>(new DashboardSnapshot(DateTimeOffset.UtcNow,
+                "Confirmation", false, false, null, null, null, [], [], [], null, [], [], [], []) { KillSwitch = false }),
+            beforeCandidateHash: () => System.IO.File.WriteAllText(collision!, "existing payload"), selectedDirectory: true);
+        var preview = await service.PreviewAsync();
+        collision = Path.Combine(preview.QuarantinePath, Assert.Single(preview.Items).Id + ".payload");
+
+        var result = await service.QuarantineAsync(preview.Id, preview.Id);
+
+        Assert.Equal(0, result.Moved);
+        Assert.Equal(MaintenanceActionReasonCodes.DestinationAlreadyExists, Assert.Single(result.Items).ReasonCode);
+        Assert.True(System.IO.File.Exists(original));
+        Assert.Equal("existing payload", await System.IO.File.ReadAllTextAsync(collision));
+    }
+
+    [Fact]
+    public async Task Quarantine_keeps_intent_when_original_path_is_replaced_before_success_readback()
+    {
+        using var fixture = new Fixture("Confirmation");
+        var original = fixture.File("old.tmp", "original", 9);
+        var replacementCreated = false;
+        var service = fixture.NewService("Confirmation", beforeJournalHash: () =>
+        {
+            if (replacementCreated) return;
+            System.IO.File.WriteAllText(original, "replacement");
+            replacementCreated = true;
+        });
+        var preview = await service.PreviewAsync();
+
+        var result = await service.QuarantineAsync(preview.Id, preview.Id);
+
+        Assert.Equal("quarantine_outcome_unknown", result.Code);
+        Assert.Equal(MaintenanceActionStates.Unknown, Assert.Single(result.Items).State);
+        Assert.Equal("replacement", await System.IO.File.ReadAllTextAsync(original));
+        Assert.Equal("NeedsReview", Assert.Single(await service.ListAsync()).State);
+    }
+
+    [Fact]
+    public async Task Selected_directory_restore_rejects_a_root_replaced_after_quarantine()
+    {
+        using var fixture = new Fixture();
+        SecureForCurrentUser(fixture.Source);
+        var original = fixture.File("selected-safe.tmp", "quarantined bytes", 0);
+        var service = UserMaintenance.CreateForSelectedDirectory(fixture.Source,
+            _ => ValueTask.FromResult<DashboardSnapshot?>(new DashboardSnapshot(DateTimeOffset.UtcNow,
+                "Confirmation", false, false, null, null, null, [], [], [], null, [], [], [], []) { KillSwitch = false }));
+        var preview = await service.PreviewAsync();
+        Assert.Equal("quarantine_complete", (await service.QuarantineAsync(preview.Id, preview.Id)).Code);
+        var entry = Assert.Single(await service.ListAsync());
+        var oldRoot = fixture.Source + "-old";
+        Directory.Move(fixture.Source, oldRoot);
+        Directory.CreateDirectory(fixture.Source);
+        SecureForCurrentUser(fixture.Source);
+        var newQuarantine = Path.Combine(fixture.Source, UserMaintenance.SelectedQuarantineDirectoryName(MaintenanceSecurity.UserSid));
+        Directory.CreateDirectory(newQuarantine);
+        SecureForCurrentUser(newQuarantine);
+        var oldQuarantine = Path.Combine(oldRoot, UserMaintenance.SelectedQuarantineDirectoryName(MaintenanceSecurity.UserSid));
+        foreach (var path in Directory.GetFiles(oldQuarantine))
+            System.IO.File.Copy(path, Path.Combine(newQuarantine, Path.GetFileName(path)));
+
+        var restored = await service.RestoreAsync(entry.Id, entry.Id);
+
+        Assert.Equal("maintenance_root_changed", restored.Code);
+        Assert.Equal(MaintenanceActionStates.Blocked, Assert.Single(restored.Items).State);
+        Assert.False(System.IO.File.Exists(Path.Combine(fixture.Source, "selected-safe.tmp")));
+        Assert.True(System.IO.File.Exists(Path.Combine(newQuarantine, entry.Id + ".payload")));
+        Assert.True(System.IO.File.Exists(Path.Combine(oldQuarantine, entry.Id + ".payload")));
     }
 
     [Fact]
@@ -87,8 +223,8 @@ public sealed class UserMaintenanceTests
 
         Assert.Equal(id, listed.Id);
         Assert.Equal("NeedsReview", listed.State);
-        Assert.Equal("maintenance_target_binding_unavailable", restore.Code);
-        Assert.Equal(MaintenanceActionStates.Blocked, Assert.Single(restore.Items).State);
+        Assert.Equal("maintenance_entry_unavailable", restore.Code);
+        Assert.Empty(restore.Items);
         Assert.True(System.IO.File.Exists(payload));
         Assert.False(System.IO.File.Exists(Path.Combine(fixture.Source, "legacy.tmp")));
     }
@@ -150,12 +286,11 @@ public sealed class UserMaintenanceTests
     {
         using var fixture = new Fixture();
         fixture.File("old.tmp", "eligible", 9);
-
         var preview = await fixture.Service.PreviewAsync();
 
         Assert.Equal(fixture.Source, preview.ScopePath);
         Assert.Equal(fixture.Quarantine, preview.QuarantinePath);
-        Assert.NotNull(preview.ScopeVolumeId);
+        Assert.True(preview.ScopeVolumeId.HasValue, $"{preview.Code}; skipped={preview.SkippedItems.Count}");
         Assert.Equal(1, preview.InspectedFiles);
         Assert.True(preview.EligibilityLimits.TopLevelOnly);
         Assert.Equal(500, preview.EligibilityLimits.MaximumInspectedFiles);
@@ -373,6 +508,25 @@ public sealed class UserMaintenanceTests
     }
 
     [Fact]
+    public async Task Restore_keeps_restore_intent_when_restored_path_changes_before_success_readback()
+    {
+        using var fixture = new Fixture("Confirmation");
+        var original = fixture.File("old.tmp", "synthetic", 9);
+        var preview = await fixture.Service.PreviewAsync();
+        Assert.Equal("quarantine_complete", (await fixture.Service.QuarantineAsync(preview.Id, preview.Id)).Code);
+        var entry = Assert.Single(await fixture.Service.ListAsync());
+        var service = fixture.NewService("Confirmation", afterRestoreMove: () =>
+            System.IO.File.WriteAllText(original, "replacement"));
+
+        var result = await service.RestoreAsync(entry.Id, entry.Id);
+
+        Assert.Equal("restore_outcome_unknown", result.Code);
+        Assert.Equal(MaintenanceActionStates.Unknown, Assert.Single(result.Items).State);
+        Assert.Equal("replacement", await System.IO.File.ReadAllTextAsync(original));
+        Assert.Equal("NeedsReview", Assert.Single(await service.ListAsync()).State);
+    }
+
+    [Fact]
     public async Task Wrong_confirmation_does_not_move_or_consume_the_exact_approval()
     {
         using var fixture = new Fixture("Confirmation");
@@ -530,6 +684,24 @@ public sealed class UserMaintenanceTests
         Assert.Equal("synthetic", await System.IO.File.ReadAllTextAsync(original));
     }
 
+    [Fact]
+    public async Task Listing_marks_intent_for_review_when_original_path_is_unavailable_not_missing()
+    {
+        using var fixture = new Fixture("Confirmation");
+        var original = fixture.File("old.tmp", "synthetic", 9);
+        var preview = await fixture.Service.PreviewAsync();
+        Assert.Equal("quarantine_complete", (await fixture.Service.QuarantineAsync(preview.Id, preview.Id)).Code);
+        var entry = Assert.Single(await fixture.Service.ListAsync());
+        var journalPath = Path.Combine(fixture.Quarantine, entry.Id + ".json");
+        var journal = await System.IO.File.ReadAllTextAsync(journalPath);
+        await System.IO.File.WriteAllTextAsync(journalPath,
+            journal.Replace("\"State\":\"Quarantined\"", "\"State\":\"Intent\"", StringComparison.Ordinal));
+        await System.IO.File.WriteAllTextAsync(original, "replacement");
+        DenyCurrentUserFileDataRead(original);
+
+        Assert.Equal("NeedsReview", Assert.Single(await fixture.Service.ListAsync()).State);
+    }
+
     [Theory]
     [InlineData(",\"Injected\":\"unexpected\"")]
     [InlineData(",\"State\":\"Restored\"")]
@@ -577,6 +749,7 @@ public sealed class UserMaintenanceTests
         using var fixture = new Fixture("Confirmation");
         var candidate = fixture.File("old.tmp", "synthetic", 9);
         Directory.CreateDirectory(fixture.Quarantine);
+        SecureForCurrentUser(fixture.Quarantine);
         for (var index = 0; index < 257; index++)
             await System.IO.File.WriteAllTextAsync(Path.Combine(fixture.Quarantine, Guid.NewGuid().ToString("N") + ".json"), "{}");
         var preview = await fixture.Service.PreviewAsync();
@@ -595,6 +768,7 @@ public sealed class UserMaintenanceTests
         using var fixture = new Fixture("Confirmation");
         var candidate = fixture.File("old.tmp", "synthetic", 9);
         Directory.CreateDirectory(fixture.Quarantine);
+        SecureForCurrentUser(fixture.Quarantine);
         await System.IO.File.WriteAllTextAsync(Path.Combine(fixture.Quarantine, debrisName), "synthetic orphan");
         var preview = await fixture.Service.PreviewAsync();
 
@@ -941,6 +1115,18 @@ public sealed class UserMaintenanceTests
         new DirectoryInfo(path).SetAccessControl(security);
     }
 
+    private static void DenyCurrentUserFileDataRead(string path)
+    {
+        var security = new FileSecurity();
+        var current = new System.Security.Principal.SecurityIdentifier(MaintenanceSecurity.UserSid);
+        security.SetOwner(current);
+        security.SetAccessRuleProtection(true, false);
+        foreach (var sid in new[] { "S-1-5-18", "S-1-5-32-544" })
+            security.AddAccessRule(new FileSystemAccessRule(new System.Security.Principal.SecurityIdentifier(sid), FileSystemRights.FullControl,
+                AccessControlType.Allow));
+        new FileInfo(path).SetAccessControl(security);
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly string _root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Temp", "HostAgent-Maintenance-Test-" + Guid.NewGuid().ToString("N"));
@@ -957,15 +1143,17 @@ public sealed class UserMaintenanceTests
         {
             _mode = mode; _readOnly = readOnly; _killSwitch = killSwitch; _generatedAt = generatedAt; _clock = clock ?? TimeProvider.System;
             Directory.CreateDirectory(Source);
+            SecureForCurrentUser(Source);
             Service = NewService(mode);
         }
         public UserMaintenance NewService(string mode, Action<string>? afterDirectoryCreate = null,
             Func<string, bool>? rejectJournalState = null, Action<string>? afterPrivateAcl = null,
             Action? beforeJournalHash = null, Action? beforeCandidateHash = null, Action? afterQuarantineMove = null,
-            Func<long?>? freeSpaceReader = null) => new(Source, Quarantine, _clock,
+            Func<long?>? freeSpaceReader = null, Action? afterRestoreMove = null) => new(Source, Quarantine, _clock,
             _ => ValueTask.FromResult<DashboardSnapshot?>(new DashboardSnapshot(_generatedAt ?? _clock.GetUtcNow(), mode, _readOnly, false,
                 null, null, null, [], [], [], null, [], [], [], []) { KillSwitch = _killSwitch }), afterDirectoryCreate, rejectJournalState, afterPrivateAcl,
-            beforeJournalHash, beforeCandidateHash, afterQuarantineMove: afterQuarantineMove, freeSpaceReader: freeSpaceReader);
+            beforeJournalHash, beforeCandidateHash, afterQuarantineMove: afterQuarantineMove, freeSpaceReader: freeSpaceReader,
+            afterRestoreMove: afterRestoreMove);
         public string File(string name, string contents, int ageDays)
         {
             var path = Path.Combine(Source, name);

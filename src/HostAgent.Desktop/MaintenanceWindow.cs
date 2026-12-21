@@ -493,20 +493,18 @@ internal sealed class MaintenanceWindow : Window
             ? T("MovePreviewToQuarantine")
             : T("MovePreviewedFilesToQuarantine", preview.Items.Count);
         var blockReason = GetQuarantineBlockReasonResourceKey(
-            preview, DateTimeOffset.UtcNow, _maintenance.IsSelectedDirectory);
+            preview, DateTimeOffset.UtcNow);
         _quarantineButton.IsEnabled = blockReason.Length == 0;
         _quarantineBlockReason.Text = blockReason.Length == 0 ? string.Empty : T(blockReason);
         UpdateRestoreTarget();
     }
 
-    internal static string GetQuarantineBlockReasonResourceKey(MaintenancePreview? preview, DateTimeOffset now,
-        bool isSelectedDirectory)
+    internal static string GetQuarantineBlockReasonResourceKey(MaintenancePreview? preview, DateTimeOffset now)
     {
         if (preview is null) return "CreatePreviewBeforeQuarantine";
         if (preview.Truncated) return "IncompletePreviewBlocksQuarantine";
         if (now >= preview.ExpiresAtUtc) return "ExpiredPreviewBlocksQuarantine";
         if (preview.Items.Count == 0) return "NoEligibleFilesToQuarantine";
-        if (isSelectedDirectory) return "SelectedFolderQuarantineUnavailable";
         return CanQuarantinePreview(preview, now) ? string.Empty : "ExpiredPreviewBlocksQuarantine";
     }
 
