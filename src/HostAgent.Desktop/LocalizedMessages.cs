@@ -27,7 +27,13 @@ internal sealed class LocalizedMessages(DesktopLocalization localization)
         DockPanel.SetDock(actions,Dock.Bottom);panel.Children.Add(actions);
         panel.Children.Add(new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MaxHeight=480,Margin=new Thickness(0,0,0,20),
             Content=new TextBlock{Text=text,TextWrapping=TextWrapping.Wrap}});
-        window.Content=panel;window.ShowDialog();return result;
+        window.Content=panel;
+        if(owner is null) { window.ShowDialog(); return result; }
+        System.ComponentModel.CancelEventHandler closing = (_, _) => { if(window.IsVisible) window.DialogResult=false; };
+        owner.Closing += closing;
+        try { window.ShowDialog(); }
+        finally { owner.Closing -= closing; }
+        return result;
     }
 
     private static Window Create(Window? owner,string title) => new()
