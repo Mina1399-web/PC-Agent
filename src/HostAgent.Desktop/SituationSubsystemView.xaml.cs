@@ -14,6 +14,69 @@ using HostAgent.Core.Models.Telemetry;
 
 namespace HostAgent.Desktop;
 
+internal sealed record OrbitRecommendationSummary
+{
+    private const int MaximumItems = 2;
+
+    public DateTimeOffset? SnapshotAtUtc { get; }
+    public DateTimeOffset EvaluatedAtUtc { get; }
+    public string StatusText { get; }
+    public int TotalCount { get; }
+    public IReadOnlyList<OrbitRecommendationSummaryItem> Items { get; }
+
+    public OrbitRecommendationSummary(DateTimeOffset? snapshotAtUtc, DateTimeOffset evaluatedAtUtc,
+        string statusText, int totalCount, IEnumerable<OrbitRecommendationSummaryItem> items)
+    {
+        SnapshotAtUtc = snapshotAtUtc;
+        EvaluatedAtUtc = evaluatedAtUtc;
+        StatusText = statusText;
+        TotalCount = Math.Max(0, totalCount);
+        Items = Array.AsReadOnly(items.Take(MaximumItems).ToArray());
+    }
+}
+
+internal sealed record OrbitRecommendationSummaryItem
+{
+    private const int MaximumTitleLength = 96;
+    private const int MaximumEvidenceLength = 180;
+
+    public string Title { get; }
+    public string Evidence { get; }
+
+    public OrbitRecommendationSummaryItem(string title, string evidence)
+    {
+        Title = Limit(title, MaximumTitleLength);
+        Evidence = Limit(evidence, MaximumEvidenceLength);
+    }
+
+    private static string Limit(string value, int maximumLength) => value.Length <= maximumLength
+        ? value
+        : value[..(maximumLength - 1)] + "…";
+}
+
+internal static class OrbitRecommendationEvidenceAvailability
+{
+    internal static bool HasCurrentEvidence(DashboardSnapshot view, DateTimeOffset now)
+    {
+        var state = view.DataState;
+        if (HasCurrentMetric(view.RecentCpu, state?.Cpu, now)
+            || HasCurrentMetric(view.RecentMemory, state?.Memory, now))
+            return true;
+
+        if (view.Disks.Take(8).Any(disk => ViewFreshness.IsFresh(disk.AtUtc, now) && disk.LowSpaceStatus.HasValue))
+            return true;
+
+        return view.Incidents.Any(incident => incident.State is not ("Resolved" or "Failed")
+            && incident.AtUtc <= now && now - incident.AtUtc <= TimeSpan.FromHours(24)
+            && (incident.Code == "windows_bugcheck" || incident.Code.StartsWith("bugcheck_", StringComparison.Ordinal)));
+    }
+
+    private static bool HasCurrentMetric(IReadOnlyList<ViewMetric> metrics, ViewDataState? state, DateTimeOffset now) =>
+        (state is null || state.HasCurrentData(now))
+        && metrics.Any(metric => ViewFreshness.IsFresh(metric.AtUtc, now)
+            && double.IsFinite(metric.Value) && metric.Value is >= 0 and <= 100);
+}
+
 public partial class SituationSubsystemView : UserControl
 {
     private enum Subsystem { Cpu, Memory, Gpu, Disks, Network, Processes, Hardware, Security }
@@ -29,6 +92,7 @@ public partial class SituationSubsystemView : UserControl
     private Subsystem _selected;
     private FrameworkElement? _opener;
     private DashboardSnapshot? _snapshot;
+    private OrbitRecommendationSummary? _recommendationSummary;
     private ViewDefenderStatus? _defenderStatus;
     private ViewFirewallPosture? _firewallPosture;
     private ViewSecureBootStatus? _secureBootStatus;
@@ -104,6 +168,51 @@ public partial class SituationSubsystemView : UserControl
     internal void PresentHardwareInventory(string current, string history, string historyHeader, bool hasHistory)
     {
         OrbitHardwareInventoryView.Present(current, history, historyHeader, hasHistory);
+    }
+
+    internal void SetRecommendationSummary(OrbitRecommendationSummary summary)
+    {
+        _recommendationSummary = summary;
+        RenderRecommendationSummary(summary);
+    }
+
+    private void RenderRecommendationSummary(OrbitRecommendationSummary summary)
+    {
+        if (_localization is not { } loc) return;
+
+        var snapshotAt = summary.SnapshotAtUtc.GetValueOrDefault();
+        var snapshotIsCurrent = summary.SnapshotAtUtc.HasValue
+            && ViewFreshness.IsFresh(snapshotAt, _now);
+        OrbitRecommendationsSummaryStatusText.Text = snapshotIsCurrent
+            ? summary.StatusText
+            : loc.Text("OrbitRecommendationsSummaryUnavailable");
+        OrbitRecommendationsSummaryTimeText.Text = snapshotIsCurrent
+            ? loc.Text("OrbitRecommendationsSummarySnapshotTime", snapshotAt.ToLocalTime().ToString("G", loc.Culture))
+            : loc.Text("OrbitRecommendationsSummaryNoSnapshotTime");
+        OrbitRecommendationsSummaryItems.Children.Clear();
+        foreach (var item in snapshotIsCurrent ? summary.Items : Array.Empty<OrbitRecommendationSummaryItem>())
+        {
+            var panel = new StackPanel { Margin = new Thickness(0, 3, 0, 3) };
+            panel.Children.Add(new TextBlock
+            {
+                Text = item.Title,
+                FontWeight = FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap
+            });
+            panel.Children.Add(new TextBlock
+            {
+                Text = item.Evidence,
+                Style = TryFindResource("Caption") as Style,
+                TextWrapping = TextWrapping.Wrap
+            });
+            OrbitRecommendationsSummaryItems.Children.Add(panel);
+        }
+
+        var omittedCount = snapshotIsCurrent ? Math.Max(0, summary.TotalCount - summary.Items.Count) : 0;
+        OrbitRecommendationsSummaryMoreText.Text = omittedCount == 0
+            ? string.Empty
+            : loc.Text("OrbitRecommendationsSummaryMore", omittedCount);
+        AutomationProperties.SetHelpText(OrbitCenterRecommendationsAction, loc.Text("OrbitRecommendationsSummaryFullListHelp"));
     }
 
     internal void SelectOrbitArea(int index)
@@ -196,6 +305,8 @@ public partial class SituationSubsystemView : UserControl
         RenderProductComponents(localization);
         RenderCenter(localization);
         RenderSelection();
+        if (_recommendationSummary is { } recommendationSummary)
+            RenderRecommendationSummary(recommendationSummary);
         if (snapshotChanged && _selected == Subsystem.Memory) RequestRamProcessLoad();
         if (snapshotChanged && _selected == Subsystem.Network) RequestNetworkDiagnostics();
     }

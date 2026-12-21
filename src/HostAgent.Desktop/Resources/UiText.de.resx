@@ -2125,6 +2125,15 @@ Quarantäneordner: {1}</value></data>
   <data name="OrbitCenterIncidentRowTimeUnknown" xml:space="preserve"><value>Zeit unbekannt</value></data>
   <data name="OrbitCenterIncidentRowAccessible" xml:space="preserve"><value>Vorfall {0}, Status {1}, {2}. Verfügbare Nachweise öffnen.</value></data>
   <data name="OrbitCenterRecommendations" xml:space="preserve"><value>Empfehlungen</value></data>
+  <data name="OrbitRecommendationsSummaryHeading" xml:space="preserve"><value>Zusammenfassung der Empfehlungen</value></data>
+  <data name="OrbitRecommendationsSummaryUnavailable" xml:space="preserve"><value>Es ist keine aktuelle Empfehlungsauswertung verfügbar.</value></data>
+  <data name="OrbitRecommendationsSummaryEvidenceUnavailable" xml:space="preserve"><value>Empfehlungen sind nicht verfügbar, weil erforderliche aktuelle Nachweise fehlen.</value></data>
+  <data name="OrbitRecommendationsSummaryEmpty" xml:space="preserve"><value>Diese aktuelle Momentaufnahme stützt keine neue Empfehlung.</value></data>
+  <data name="OrbitRecommendationsSummaryCount" xml:space="preserve"><value>Die aktuellen Nachweise stützen {0} Empfehlung(en).</value></data>
+  <data name="OrbitRecommendationsSummarySnapshotTime" xml:space="preserve"><value>Momentaufnahme {0}.</value></data>
+  <data name="OrbitRecommendationsSummaryNoSnapshotTime" xml:space="preserve"><value>Die Zeit der aktuellen Momentaufnahme ist nicht verfügbar.</value></data>
+  <data name="OrbitRecommendationsSummaryMore" xml:space="preserve"><value>Weitere {0} in der vollständigen Liste.</value></data>
+  <data name="OrbitRecommendationsSummaryFullListHelp" xml:space="preserve"><value>Öffnet die vollständige Empfehlungsliste mit Details und verfügbaren Aktionen.</value></data>
   <data name="OrbitOpenProcessesManagement" xml:space="preserve"><value>Prozessliste öffnen</value></data>
   <data name="OrbitOpenHardwareManagement" xml:space="preserve"><value>Hardwareinventar öffnen</value></data>
   <data name="OrbitOpenApplications" xml:space="preserve"><value>Apps und installierte Software öffnen</value></data>
