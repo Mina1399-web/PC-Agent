@@ -51,6 +51,58 @@ public sealed class DashboardViewTests
         public override DateTimeOffset GetUtcNow() => now;
     }
 
+    private sealed class FixedNotificationHistoryReader(NotificationDeliveryHistory history) : INotificationHistoryReader
+    {
+        public int? RequestedLimit { get; private set; }
+        public ValueTask<NotificationDeliveryHistory> ReadRecentAsync(int limit, DateTimeOffset sampledAtUtc,
+            CancellationToken cancellationToken)
+        {
+            RequestedLimit = limit;
+            return ValueTask.FromResult(history);
+        }
+    }
+
+    [Fact]
+    public async Task Overview_exposes_only_bounded_notification_delivery_state_and_time()
+    {
+        var now = DateTimeOffset.Parse("2026-12-21T12:00:00Z");
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        var reader = new FixedNotificationHistoryReader(new("available", null, now,
+            [new(DeliveryState.Acknowledged, now.AddMinutes(-1))]));
+        var dispatcher = new DashboardDispatcher(fixture.Store, new(), new(), new FixedNow(now),
+            notificationHistory: reader);
+
+        using var reply = JsonDocument.Parse(await dispatcher.DispatchAsync(ViewProtocol.Request("overview", new { }), default));
+        var history = reply.RootElement.GetProperty("data").GetProperty("NotificationDeliveryHistory");
+
+        Assert.Equal(8, reader.RequestedLimit);
+        Assert.Equal("available", history.GetProperty("Status").GetString());
+        Assert.Single(history.GetProperty("Events").EnumerateArray());
+        Assert.Equal("Acknowledged", history.GetProperty("Events")[0].GetProperty("State").GetString());
+        Assert.False(history.GetProperty("Events")[0].TryGetProperty("IncidentId", out _));
+        Assert.False(history.GetProperty("Events")[0].TryGetProperty("Message", out _));
+        Assert.False(history.GetProperty("Events")[0].TryGetProperty("Receipt", out _));
+    }
+
+    [Fact]
+    public async Task Overview_marks_future_notification_sample_partial_and_drops_future_events()
+    {
+        var now = DateTimeOffset.Parse("2026-12-21T12:00:00Z");
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        var reader = new FixedNotificationHistoryReader(new("available", null, now.AddMinutes(1),
+            [new(DeliveryState.Sent, now.AddMinutes(2))]));
+        var dispatcher = new DashboardDispatcher(fixture.Store, new(), new(), new FixedNow(now),
+            notificationHistory: reader);
+
+        using var reply = JsonDocument.Parse(await dispatcher.DispatchAsync(ViewProtocol.Request("overview", new { }), default));
+        var history = reply.RootElement.GetProperty("data").GetProperty("NotificationDeliveryHistory");
+
+        Assert.Equal("partial", history.GetProperty("Status").GetString());
+        Assert.Equal("invalid_sample_time", history.GetProperty("Reason").GetString());
+        Assert.Empty(history.GetProperty("Events").EnumerateArray());
+        Assert.True(history.GetProperty("SampledAtUtc").GetDateTimeOffset() > now);
+    }
+
     [Fact]
     public void Overview_payload_preserves_provenance_in_process_and_serializes_exact_data_state_keys()
     {

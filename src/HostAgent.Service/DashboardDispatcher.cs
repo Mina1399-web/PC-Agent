@@ -19,7 +19,7 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
     TimeProvider clock,Action<DashboardDispatchDiagnostic>? reportDiagnostic=null, HardwareInventoryCache? hardwareInventory=null, DeviceHealthCache? deviceHealth=null,
     DefenderStatusCache? defenderStatus=null, FirewallPostureCache? firewallPosture=null,
     SecureBootStatusCache? secureBootStatus=null, TpmBitLockerStatusCache? tpmBitLockerStatus=null,
-    GpuEngineStatusCache? gpuEngineStatus=null)
+    GpuEngineStatusCache? gpuEngineStatus=null, INotificationHistoryReader? notificationHistory=null)
 {
     // CollectionIntervalSeconds is configurable down to 5s. A 24-hour event window
     // plus the maximum 3-minute source age needs at most 17,317 snapshots; leave
@@ -29,6 +29,7 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
     // 2 minutes before completion, so this comfortably exceeds the 5-minute bound
     // even at the minimum 5-second collection interval.
     private const int ServiceConditionServiceHistoryLimit = 128;
+    private const int NotificationDeliveryHistoryLimit = 8;
     private static readonly JsonSerializerOptions ServiceReadbackJsonOptions = new(JsonSerializerDefaults.Web);
 
     public async ValueTask<byte[]> DispatchAsync(byte[] payload,CancellationToken token)
@@ -107,6 +108,7 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                     var networkState=ListState(network, adapters?.Length,network.Value?.Adapters?.Count,"network",
                         "some_network_adapter_details_access_denied", "some_network_adapter_details_unavailable","no_network_adapters_available");
                     var incidents=await Timed("incident_heads",()=>Heads(token));
+                    var notificationDelivery = await Timed("notification_history", () => ReadNotificationHistory(notificationHistory, now, token));
                     var snapshot=new DashboardSnapshot(now,configuration.Mode.ToString(),configuration.ReadOnly,health.Degraded,
                         cpuPoint.Point,memoryPoint.Point,uptimePoint.Point,
                         volumes.Take(8).Select(x=>new ViewDisk(x.RootPath.TrimEnd('\\'),x.FreeBytes,x.CapacityBytes,disk.At!.Value) { IsLowSpace = x.IsLowSpace, UsedPercent = x.UsedPercent }).ToArray(),
@@ -116,6 +118,7 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                         networkState.Status=="available" ? adapters?.Count(x=>x.Status=="Up") : null,incidents,
                         health.Snapshot().Take(16).Select(x=>new ViewHealth(x.Component,x.Code,x.Degraded,x.Reasons)).ToArray(),MinuteMinimum(cpu),MinuteMinimum(memory))
                         {
+                            NotificationDeliveryHistory = notificationDelivery,
                             KillSwitch=configuration.KillSwitch,
                             SupportsIncidentHistory=true,
                             DataState=new(cpuPoint.State,memoryPoint.State,uptimePoint.State,diskState,processState,serviceState,networkState),
@@ -251,6 +254,37 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
         catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
         catch { /* Never echo exception text, paths, caller data or database payload. */ }
         return Reply("serialize_rejected",false,"view_request_rejected",null);
+    }
+
+    private static async ValueTask<ViewNotificationDeliveryHistory> ReadNotificationHistory(
+        INotificationHistoryReader? reader, DateTimeOffset now, CancellationToken token)
+    {
+        if (reader is null)
+            return new("unavailable", "store_unavailable", now, []);
+        try
+        {
+            var history = await reader.ReadRecentAsync(NotificationDeliveryHistoryLimit, now, token);
+            if (history.Status is not ("available" or "empty" or "partial" or "unavailable"))
+                return new("unavailable", "invalid_history", now, []);
+            if (history.SampledAtUtc > now)
+                return new("partial", "invalid_sample_time", history.SampledAtUtc, []);
+            if (history.Status is "empty" or "unavailable")
+                return new(history.Status, history.Reason is "store_missing" or "store_unavailable"
+                    ? history.Reason : null, history.SampledAtUtc, []);
+            var events = history.Entries.Where(item => item.State is { } state && Enum.IsDefined(state)
+                    && item.AtUtc <= now)
+                .Take(NotificationDeliveryHistoryLimit)
+                .Select(item => new ViewNotificationDeliveryEvent(item.State!.Value.ToString(), item.AtUtc))
+                .ToArray();
+            var dropped = events.Length != history.Entries.Count;
+            var status = dropped ? "partial" : history.Status;
+            if (status == "available" && events.Length == 0) status = "empty";
+            return new(status, history.Reason is "store_missing" or "store_unavailable" or "invalid_event" or "invalid_sample_time"
+                    ? history.Reason : status == "partial" ? "invalid_event" : null,
+                history.SampledAtUtc, events);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch { return new("unavailable", "store_unavailable", now, []); }
     }
 
     private static byte[] ReplyInventory(HardwareInventoryCategory inventory)

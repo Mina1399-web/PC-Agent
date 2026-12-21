@@ -308,11 +308,63 @@ public partial class SituationSubsystemView : UserControl
         }
         RenderProductComponents(localization);
         RenderCenter(localization);
+        RenderNotificationHistory();
         RenderSelection();
         if (_recommendationSummary is { } recommendationSummary)
             RenderRecommendationSummary(recommendationSummary);
         if (snapshotChanged && _selected == Subsystem.Memory) RequestRamProcessLoad();
         if (snapshotChanged && _selected == Subsystem.Network) RequestNetworkDiagnostics();
+    }
+
+    private void RenderNotificationHistory()
+    {
+        if (_localization is not { } loc) return;
+        var history = _snapshot?.NotificationDeliveryHistory;
+        OrbitNotificationHistoryRows.Children.Clear();
+        if (history is null)
+        {
+            OrbitNotificationHistoryStatusText.Text = loc.Text("NotificationDeliveryHistoryUnavailable");
+            OrbitNotificationHistoryTimeText.Text = loc.Text("NotificationDeliveryHistoryNoTime");
+            return;
+        }
+
+        var isFresh = ViewFreshness.IsFresh(history.SampledAtUtc, _now);
+        var statusKey = !isFresh ? "NotificationDeliveryHistoryStale" : history.Status switch
+        {
+            "available" => "NotificationDeliveryHistoryAvailable",
+            "empty" => "NotificationDeliveryHistoryEmpty",
+            "partial" => "NotificationDeliveryHistoryPartial",
+            _ => "NotificationDeliveryHistoryUnavailable"
+        };
+        OrbitNotificationHistoryStatusText.Text = loc.Text(statusKey);
+        OrbitNotificationHistoryTimeText.Text = isFresh
+            ? loc.Text("NotificationDeliveryHistorySampledAt", history.SampledAtUtc.ToLocalTime().ToString("G", loc.Culture))
+            : loc.Text("NotificationDeliveryHistoryNoTime");
+        if (!isFresh || history.Status is not ("available" or "partial")) return;
+
+        foreach (var item in history.Events.Take(8))
+        {
+            var stateKey = item.State switch
+            {
+                "Local" => "NotificationDeliveryStateLocal",
+                "Sent" => "NotificationDeliveryStateSent",
+                "PendingAcknowledgement" => "NotificationDeliveryStatePending",
+                "Acknowledged" => "NotificationDeliveryStateAcknowledged",
+                "Expired" => "NotificationDeliveryStateExpired",
+                "Failed" => "NotificationDeliveryStateFailed",
+                "Uncertain" => "NotificationDeliveryStateUncertain",
+                "Disabled" => "NotificationDeliveryStateDisabled",
+                "Queued" => "NotificationDeliveryStateQueued",
+                _ => "NotificationDeliveryStateUnknown"
+            };
+            OrbitNotificationHistoryRows.Children.Add(new TextBlock
+            {
+                Text = loc.Text("NotificationDeliveryHistoryEvent", loc.Text(stateKey),
+                    item.AtUtc.ToLocalTime().ToString("G", loc.Culture)),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 2, 0, 2)
+            });
+        }
     }
 
     internal void SetSecuritySources(ViewDefenderStatus? defender, ViewFirewallPosture? firewall,

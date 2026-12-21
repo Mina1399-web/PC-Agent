@@ -3,8 +3,60 @@ using HostAgent.Core.Models.Diagnosis;
 using Microsoft.Data.Sqlite;
 using System.Text.Json;
 namespace HostAgent.Infrastructure.Storage;
-public sealed class SqliteNotificationStore(string path) : INotificationStore
+public sealed class SqliteNotificationStore(string path) : INotificationStore, INotificationHistoryReader
 {
+    public async ValueTask<NotificationDeliveryHistory> ReadRecentAsync(int limit, DateTimeOffset sampledAtUtc,
+        CancellationToken cancellationToken)
+    {
+        if (limit is < 1 or > 16) throw new ArgumentOutOfRangeException(nameof(limit));
+        if (!File.Exists(path)) return new("unavailable", "store_missing", sampledAtUtc, []);
+
+        var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = path,
+            Mode = SqliteOpenMode.ReadOnly,
+            Pooling = false,
+            DefaultTimeout = 2
+        }.ToString());
+        try
+        {
+            await connection.OpenAsync(cancellationToken);
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                SELECT events.state, events.at
+                FROM notification_events AS events
+                INNER JOIN notifications AS current ON current.id = events.id
+                ORDER BY events.sequence DESC
+                LIMIT $limit;
+                """;
+            command.Parameters.AddWithValue("$limit", limit);
+            var entries = new List<NotificationDeliveryHistoryEntry>(limit);
+            var partial = false;
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var rawState = reader.GetInt32(0);
+                var ticks = reader.GetInt64(1);
+                if (!Enum.IsDefined((DeliveryState)rawState) || ticks < DateTimeOffset.MinValue.UtcTicks
+                    || ticks > DateTimeOffset.MaxValue.UtcTicks)
+                {
+                    partial = true;
+                    continue;
+                }
+                entries.Add(new((DeliveryState)rawState, new DateTimeOffset(ticks, TimeSpan.Zero)));
+            }
+            return entries.Count == 0
+                ? new(partial ? "partial" : "empty", partial ? "invalid_event" : null, sampledAtUtc, entries)
+                : new(partial ? "partial" : "available", partial ? "invalid_event" : null, sampledAtUtc, entries);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception error) when (error is SqliteException or IOException or UnauthorizedAccessException)
+        {
+            return new("unavailable", "store_unavailable", sampledAtUtc, []);
+        }
+        finally { await connection.DisposeAsync(); }
+    }
+
     public async ValueTask<bool> HasFailuresAsync(CancellationToken cancellationToken)
     {
         await using var connection=await OpenAsync(cancellationToken);
