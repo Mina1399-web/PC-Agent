@@ -419,6 +419,31 @@ public sealed class MaintenanceUiTests
     }
 
     [Fact]
+    public async Task Empty_quarantine_list_reports_successful_empty_state_and_localizes_it()
+    {
+        using var fixture = new Fixture();
+        var language = TestLocalization.Czech();
+        await RunSta(() =>
+        {
+            var window = new MaintenanceWindow(Controller(Snapshot("Confirmation")), fixture.Service("Confirmation"),
+                language, developerMode: () => false);
+            try
+            {
+                window.Show();
+                var listStatus = (TextBlock)window.FindName("MaintenanceQuarantineListStatus");
+                PumpUntil(() => listStatus.Text == language.Text("MaintenanceQuarantineListEmpty"));
+                Assert.Empty(((DataGrid)window.FindName("MaintenanceEntriesGrid")).Items);
+
+                language.SelectLanguage("de");
+                LocalizationSwitchTests.Drain();
+                Assert.Equal(language.Text("MaintenanceQuarantineListEmpty"), listStatus.Text);
+                Assert.DoesNotContain("nicht verfügbar", listStatus.Text, StringComparison.OrdinalIgnoreCase);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
     public async Task Confirmation_mode_moves_and_restores_one_selected_file_with_per_item_receipts()
     {
         using var fixture = new Fixture();

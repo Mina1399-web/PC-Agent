@@ -36,6 +36,7 @@ internal sealed class MaintenanceWindow : Window
     private readonly DataGrid _previewGrid = new() { IsReadOnly = true, AutoGenerateColumns = false, Height = 210 };
     private readonly DataGrid _skippedGrid = new() { IsReadOnly = true, AutoGenerateColumns = false, Height = 150 };
     private readonly DataGrid _entriesGrid = new() { IsReadOnly = true, AutoGenerateColumns = false, Height = 180 };
+    private readonly TextBlock _entriesListStatus = new() { Name = "MaintenanceQuarantineListStatus", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 8) };
     private readonly DataGrid _resultGrid = new() { IsReadOnly = true, AutoGenerateColumns = false, Height = 180 };
     private readonly Button _chooseFolderButton = new() { Content = "ChooseMaintenanceFolder", HorizontalAlignment = HorizontalAlignment.Left };
     private readonly Button _previewButton = new() { Name = "MaintenancePreviewButton", Content = "CreateSafePreview", HorizontalAlignment = HorizontalAlignment.Left };
@@ -54,6 +55,7 @@ internal sealed class MaintenanceWindow : Window
     private readonly System.Collections.Generic.List<(DataGridColumn Column, string Source)> _columns = [];
     private readonly System.Collections.Generic.List<DataGridColumn> _developerColumns = [];
     private Func<string>? _statusText;
+    private Func<string>? _entriesListStatusText;
     private bool _actionInProgress;
     private bool _exactLocationsShown;
     private bool? _lastDeveloperMode;
@@ -62,6 +64,7 @@ internal sealed class MaintenanceWindow : Window
     private string T(string source, params object?[] args) => _language.Text(source, args);
     private CancellationToken CurrentToken => _activeOperation?.Token ?? _closing.Token;
     private void SetStatus(Func<string> text) { _statusText = text; _status.Text = text(); }
+    private void SetEntriesListStatus(Func<string> text) { _entriesListStatusText = text; _entriesListStatus.Text = text(); }
     internal MaintenancePreview? CurrentPreview => _preview;
     internal bool ActionInProgress => _actionInProgress;
 
@@ -105,6 +108,7 @@ internal sealed class MaintenanceWindow : Window
         RegisterName("MaintenancePreviewGrid", _previewGrid);
         RegisterName("MaintenanceSkippedGrid", _skippedGrid);
         RegisterName("MaintenanceEntriesGrid", _entriesGrid);
+        RegisterName("MaintenanceQuarantineListStatus", _entriesListStatus);
         RegisterName("MaintenanceResultGrid", _resultGrid);
         RegisterName("MaintenancePreviewButton", _previewButton);
         RegisterName("MaintenanceQuarantineButton", _quarantineButton);
@@ -151,6 +155,7 @@ internal sealed class MaintenanceWindow : Window
         content.Children.Add(new TextBlock { Text = "QuarantineAndRestore", FontSize = 19, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 20, 0, 8) });
         _listButton.Click += async (_, _) => await RunActionAsync(RefreshListAsync);
         content.Children.Add(_listButton);
+        content.Children.Add(_entriesListStatus);
         content.Children.Add(_entriesGrid);
         content.Children.Add(_restoreInfo);
         _restoreButton.Click += async (_, _) => await RunActionAsync(RestoreAsync);
@@ -295,6 +300,7 @@ internal sealed class MaintenanceWindow : Window
         RenderPreviewDetails();
         UpdateRestoreTarget();
         if (_statusText is not null) _status.Text = _statusText();
+        if (_entriesListStatusText is not null) _entriesListStatus.Text = _entriesListStatusText();
         if (_targetDrive is not null) RenderDiskMeasurement();
         _previewGrid.Items.Refresh(); _skippedGrid.Items.Refresh(); _entriesGrid.Items.Refresh(); _resultGrid.Items.Refresh();
     }
@@ -424,16 +430,26 @@ internal sealed class MaintenanceWindow : Window
     private async Task RefreshListAsync()
     {
         if (!EnsureScopeAllowed()) return;
+        SetEntriesListStatus(() => T("MaintenanceQuarantineListLoading"));
         try
         {
             var selected = (_entriesGrid.SelectedItem as QuarantineItem)?.Id;
             var entries = await _maintenance.ListAsync(CurrentToken);
             _entriesGrid.ItemsSource = entries;
             if (selected is not null) _entriesGrid.SelectedItem = entries.FirstOrDefault(item => item.Id == selected);
+            SetEntriesListStatus(() => entries.Count == 0
+                ? T("MaintenanceQuarantineListEmpty")
+                : string.Empty);
             UpdateRestoreTarget();
         }
-        catch (OperationCanceledException) when (CurrentToken.IsCancellationRequested) { }
-        catch { SetStatus(() => T("TheQuarantineListIsUnavailableOrItsRecordsRequireReview")); }
+        catch (OperationCanceledException) when (CurrentToken.IsCancellationRequested)
+        {
+            SetEntriesListStatus(() => T("MaintenanceOperationCancelled"));
+        }
+        catch
+        {
+            SetEntriesListStatus(() => T("TheQuarantineListIsUnavailableOrItsRecordsRequireReview"));
+        }
     }
 
     private async Task RestoreAsync()
