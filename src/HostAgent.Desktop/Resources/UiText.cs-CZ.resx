@@ -2317,4 +2317,23 @@ Složka karantény: {1}</value></data>
   <data name="OrbitProductServiceUnavailable" xml:space="preserve"><value>Přehled nedostává data</value></data>
   <data name="OrbitProductHelperScope" xml:space="preserve"><value>Stav ve Windows ukazuje, zda je pomocná služba spuštěná. Její schopnost odpovídat nebyla ověřena.</value></data>
   <data name="OrbitProductWindowsState" xml:space="preserve"><value>Stav služby ve Windows · {0}</value></data>
+  <data name="NotificationDeliveryHistoryHeading" xml:space="preserve"><value>Nedávné doručování oznámení</value></data>
+  <data name="NotificationDeliveryHistoryAvailable" xml:space="preserve"><value>Nedávné výsledky doručování jsou k dispozici.</value></data>
+  <data name="NotificationDeliveryHistoryEmpty" xml:space="preserve"><value>Zatím nejsou uložené žádné výsledky doručení.</value></data>
+  <data name="NotificationDeliveryHistoryUnavailable" xml:space="preserve"><value>Historie doručování není k dispozici.</value></data>
+  <data name="NotificationDeliveryHistoryPartial" xml:space="preserve"><value>Historie doručování je neúplná; některé záznamy nelze zobrazit.</value></data>
+  <data name="NotificationDeliveryHistoryStale" xml:space="preserve"><value>Poslední načtená historie doručování je zastaralá.</value></data>
+  <data name="NotificationDeliveryHistoryNoTime" xml:space="preserve"><value>Čas načtení historie není znám.</value></data>
+  <data name="NotificationDeliveryHistorySampledAt" xml:space="preserve"><value>Načteno {0}.</value></data>
+  <data name="NotificationDeliveryHistoryEvent" xml:space="preserve"><value>{0} · {1}</value></data>
+  <data name="NotificationDeliveryStateLocal" xml:space="preserve"><value>Pouze místně</value></data>
+  <data name="NotificationDeliveryStateSent" xml:space="preserve"><value>Odesláno</value></data>
+  <data name="NotificationDeliveryStatePending" xml:space="preserve"><value>Čeká na potvrzení</value></data>
+  <data name="NotificationDeliveryStateAcknowledged" xml:space="preserve"><value>Potvrzeno</value></data>
+  <data name="NotificationDeliveryStateExpired" xml:space="preserve"><value>Vypršelo</value></data>
+  <data name="NotificationDeliveryStateFailed" xml:space="preserve"><value>Selhalo</value></data>
+  <data name="NotificationDeliveryStateUncertain" xml:space="preserve"><value>Výsledek není znám</value></data>
+  <data name="NotificationDeliveryStateDisabled" xml:space="preserve"><value>Vypnuto</value></data>
+  <data name="NotificationDeliveryStateQueued" xml:space="preserve"><value>Ve frontě</value></data>
+  <data name="NotificationDeliveryStateUnknown" xml:space="preserve"><value>Neznámý stav</value></data>
 </root>

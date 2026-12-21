@@ -2317,4 +2317,23 @@ Quarantäneordner: {1}</value></data>
   <data name="OrbitProductServiceUnavailable" xml:space="preserve"><value>Übersicht empfängt keine Daten</value></data>
   <data name="OrbitProductHelperScope" xml:space="preserve"><value>Der Windows-Dienststatus zeigt, ob der Hilfsdienst läuft. Ob er antwortet, wurde nicht geprüft.</value></data>
   <data name="OrbitProductWindowsState" xml:space="preserve"><value>Windows-Dienststatus · {0}</value></data>
+  <data name="NotificationDeliveryHistoryHeading" xml:space="preserve"><value>Letzte Benachrichtigungszustellung</value></data>
+  <data name="NotificationDeliveryHistoryAvailable" xml:space="preserve"><value>Letzte Zustellungsergebnisse sind verfügbar.</value></data>
+  <data name="NotificationDeliveryHistoryEmpty" xml:space="preserve"><value>Es wurden noch keine Zustellungsergebnisse gespeichert.</value></data>
+  <data name="NotificationDeliveryHistoryUnavailable" xml:space="preserve"><value>Der Zustellungsverlauf ist nicht verfügbar.</value></data>
+  <data name="NotificationDeliveryHistoryPartial" xml:space="preserve"><value>Der Zustellungsverlauf ist unvollständig; einige Einträge konnten nicht angezeigt werden.</value></data>
+  <data name="NotificationDeliveryHistoryStale" xml:space="preserve"><value>Die letzte Stichprobe des Zustellungsverlaufs ist veraltet.</value></data>
+  <data name="NotificationDeliveryHistoryNoTime" xml:space="preserve"><value>Der Zeitpunkt der Verlaufabfrage ist unbekannt.</value></data>
+  <data name="NotificationDeliveryHistorySampledAt" xml:space="preserve"><value>Abgerufen um {0}.</value></data>
+  <data name="NotificationDeliveryHistoryEvent" xml:space="preserve"><value>{0} · {1}</value></data>
+  <data name="NotificationDeliveryStateLocal" xml:space="preserve"><value>Nur lokal</value></data>
+  <data name="NotificationDeliveryStateSent" xml:space="preserve"><value>Gesendet</value></data>
+  <data name="NotificationDeliveryStatePending" xml:space="preserve"><value>Bestätigung ausstehend</value></data>
+  <data name="NotificationDeliveryStateAcknowledged" xml:space="preserve"><value>Bestätigt</value></data>
+  <data name="NotificationDeliveryStateExpired" xml:space="preserve"><value>Abgelaufen</value></data>
+  <data name="NotificationDeliveryStateFailed" xml:space="preserve"><value>Fehlgeschlagen</value></data>
+  <data name="NotificationDeliveryStateUncertain" xml:space="preserve"><value>Ergebnis unbekannt</value></data>
+  <data name="NotificationDeliveryStateDisabled" xml:space="preserve"><value>Deaktiviert</value></data>
+  <data name="NotificationDeliveryStateQueued" xml:space="preserve"><value>In Warteschlange</value></data>
+  <data name="NotificationDeliveryStateUnknown" xml:space="preserve"><value>Unbekannter Status</value></data>
 </root>

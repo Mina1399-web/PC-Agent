@@ -224,6 +224,9 @@ public sealed record ViewNetworkAdapter(string Status, int? GatewayCount, int? D
     public int? Ipv6DnsCount { get; init; }
 }
 public sealed record ViewNetworkDiagnosticProbe(string Kind, ViewDataState State, double? Milliseconds, double? PacketLossPercent);
+public sealed record ViewNotificationDeliveryEvent(string State, DateTimeOffset AtUtc);
+public sealed record ViewNotificationDeliveryHistory(string Status, string? Reason, DateTimeOffset SampledAtUtc,
+    IReadOnlyList<ViewNotificationDeliveryEvent> Events);
 public sealed record DashboardSnapshot(DateTimeOffset GeneratedAtUtc, string Mode, bool ReadOnly, bool Degraded,
     ViewMetric? Cpu, ViewMetric? Memory, ViewMetric? Uptime, IReadOnlyList<ViewDisk> Disks,
     IReadOnlyList<ViewProcess> Processes, IReadOnlyList<ViewService> Services, int? ConnectedAdapters,
@@ -244,6 +247,8 @@ public sealed record DashboardSnapshot(DateTimeOffset GeneratedAtUtc, string Mod
     public IReadOnlyList<ViewDiskHealth>? DiskHealth {get;init;}
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ViewDataState? DiskHealthState {get;init;}
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ViewNotificationDeliveryHistory? NotificationDeliveryHistory { get; init; }
 }
 public enum GuidedAction { None, Storage, Apps, Startup, Investigate }
 public sealed record Recommendation(string Code, string Title, string Evidence, string Benefit, string Impact,

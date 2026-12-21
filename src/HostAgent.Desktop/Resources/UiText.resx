@@ -2320,4 +2320,23 @@ Quarantine folder: {1}</value></data>
   <data name="OrbitProductServiceUnavailable" xml:space="preserve"><value>Dashboard connection unavailable</value></data>
   <data name="OrbitProductHelperScope" xml:space="preserve"><value>The Windows service state only shows whether Helper is running. Its ability to respond has not been checked.</value></data>
   <data name="OrbitProductWindowsState" xml:space="preserve"><value>Windows service state · {0}</value></data>
+  <data name="NotificationDeliveryHistoryHeading" xml:space="preserve"><value>Recent notification delivery</value></data>
+  <data name="NotificationDeliveryHistoryAvailable" xml:space="preserve"><value>Recent delivery outcomes are available.</value></data>
+  <data name="NotificationDeliveryHistoryEmpty" xml:space="preserve"><value>No delivery outcomes have been recorded yet.</value></data>
+  <data name="NotificationDeliveryHistoryUnavailable" xml:space="preserve"><value>Delivery history is unavailable.</value></data>
+  <data name="NotificationDeliveryHistoryPartial" xml:space="preserve"><value>Delivery history is incomplete; some entries could not be shown.</value></data>
+  <data name="NotificationDeliveryHistoryStale" xml:space="preserve"><value>The last delivery history sample is stale.</value></data>
+  <data name="NotificationDeliveryHistoryNoTime" xml:space="preserve"><value>History sample time is unknown.</value></data>
+  <data name="NotificationDeliveryHistorySampledAt" xml:space="preserve"><value>Read at {0}.</value></data>
+  <data name="NotificationDeliveryHistoryEvent" xml:space="preserve"><value>{0} · {1}</value></data>
+  <data name="NotificationDeliveryStateLocal" xml:space="preserve"><value>Local only</value></data>
+  <data name="NotificationDeliveryStateSent" xml:space="preserve"><value>Sent</value></data>
+  <data name="NotificationDeliveryStatePending" xml:space="preserve"><value>Awaiting acknowledgement</value></data>
+  <data name="NotificationDeliveryStateAcknowledged" xml:space="preserve"><value>Acknowledged</value></data>
+  <data name="NotificationDeliveryStateExpired" xml:space="preserve"><value>Expired</value></data>
+  <data name="NotificationDeliveryStateFailed" xml:space="preserve"><value>Failed</value></data>
+  <data name="NotificationDeliveryStateUncertain" xml:space="preserve"><value>Outcome unknown</value></data>
+  <data name="NotificationDeliveryStateDisabled" xml:space="preserve"><value>Disabled</value></data>
+  <data name="NotificationDeliveryStateQueued" xml:space="preserve"><value>Queued</value></data>
+  <data name="NotificationDeliveryStateUnknown" xml:space="preserve"><value>Unknown state</value></data>
 </root>

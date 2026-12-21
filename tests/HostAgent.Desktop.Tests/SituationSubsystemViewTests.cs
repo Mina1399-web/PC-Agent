@@ -27,6 +27,69 @@ public sealed class SituationSubsystemViewTests
     private static readonly ViewDataState Available = new("collector", Now, "available", null);
 
     [Theory]
+    [InlineData("en", "NotificationDeliveryHistoryAvailable", "NotificationDeliveryStateAcknowledged")]
+    [InlineData("cs-CZ", "NotificationDeliveryHistoryAvailable", "NotificationDeliveryStateAcknowledged")]
+    [InlineData("de", "NotificationDeliveryHistoryAvailable", "NotificationDeliveryStateAcknowledged")]
+    public Task Orbit_notification_history_localizes_redacted_recent_outcomes(string language,
+        string statusKey, string stateKey) => StaTest.RunAsync(() =>
+    {
+        var loc = new DesktopLocalization(new TranslationPreferences(language), CultureInfo.GetCultureInfo(language));
+        var snapshot = Snapshot() with
+        {
+            NotificationDeliveryHistory = new("available", null, Now,
+                [new("Acknowledged", Now.AddMinutes(-1))])
+        };
+        var view = new SituationSubsystemView();
+        view.Render(snapshot, loc, Now);
+
+        Assert.Equal(loc.Text(statusKey), Text(view, "OrbitNotificationHistoryStatusText"));
+        Assert.Contains(loc.Text(stateKey), string.Join(" ", Find<StackPanel>(view, "OrbitNotificationHistoryRows")
+            .Children.OfType<TextBlock>().Select(block => block.Text)));
+        Assert.Contains(loc.Text("NotificationDeliveryHistorySampledAt", Now.ToLocalTime().ToString("G", loc.Culture)),
+            Text(view, "OrbitNotificationHistoryTimeText"));
+    });
+
+    [Fact]
+    public Task Orbit_notification_history_keeps_empty_unavailable_and_stale_distinct() => StaTest.RunAsync(() =>
+    {
+        var loc = new DesktopLocalization(new TranslationPreferences("en"), CultureInfo.GetCultureInfo("en"));
+        var view = new SituationSubsystemView();
+        view.Render(Snapshot() with
+        {
+            NotificationDeliveryHistory = new("empty", null, Now, [])
+        }, loc, Now);
+        Assert.Equal(loc.Text("NotificationDeliveryHistoryEmpty"), Text(view, "OrbitNotificationHistoryStatusText"));
+
+        view.Render(Snapshot(), loc, Now);
+        Assert.Equal(loc.Text("NotificationDeliveryHistoryUnavailable"), Text(view, "OrbitNotificationHistoryStatusText"));
+
+        view.Render(Snapshot() with
+        {
+            NotificationDeliveryHistory = new("available", null, Now.AddMinutes(-4),
+                [new("Sent", Now.AddMinutes(-5))])
+        }, loc, Now);
+        Assert.Equal(loc.Text("NotificationDeliveryHistoryStale"), Text(view, "OrbitNotificationHistoryStatusText"));
+        Assert.Empty(Find<StackPanel>(view, "OrbitNotificationHistoryRows").Children);
+    });
+
+    [Fact]
+    public Task Orbit_notification_history_marks_partial_records_and_unknown_states()
+        => StaTest.RunAsync(() =>
+        {
+            var loc = new DesktopLocalization(new TranslationPreferences("en"), CultureInfo.GetCultureInfo("en"));
+            var view = new SituationSubsystemView();
+            view.Render(Snapshot() with
+            {
+                NotificationDeliveryHistory = new("partial", "invalid_event", Now,
+                    [new("NotAState", Now.AddMinutes(-1))])
+            }, loc, Now);
+
+            Assert.Equal(loc.Text("NotificationDeliveryHistoryPartial"), Text(view, "OrbitNotificationHistoryStatusText"));
+            Assert.Contains(loc.Text("NotificationDeliveryStateUnknown"), string.Join(" ",
+                Find<StackPanel>(view, "OrbitNotificationHistoryRows").Children.OfType<TextBlock>().Select(block => block.Text)));
+        });
+
+    [Theory]
     [InlineData("en", "some instances or individual readings were unavailable")]
     [InlineData("cs-CZ", "některé instance nebo jednotlivá čtení nebyly dostupné")]
     [InlineData("de", "einige Instanzen oder einzelne Messwerte nicht verfügbar waren")]

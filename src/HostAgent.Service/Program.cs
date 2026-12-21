@@ -28,6 +28,8 @@ builder.Services.AddSingleton<ProtectedSecretStore>(_=>new ProtectedSecretStore(
     Path.Combine(dataDirectory,builder.Environment.IsDevelopment()?"secrets-development":"secrets-production"),serviceSid));
 builder.Services.AddSingleton<ISecretStore>(services=>services.GetRequiredService<ProtectedSecretStore>());
 builder.Services.AddSingleton<INotificationStore>(_=>new SqliteNotificationStore(Path.Combine(dataDirectory,"notifications.db")));
+builder.Services.AddSingleton<INotificationHistoryReader>(services=>
+    (INotificationHistoryReader)services.GetRequiredService<INotificationStore>());
 builder.Services.AddSingleton(_=>OutboundHttp.CreateClient());
 builder.Services.AddSingleton<INotificationSender>(services=>configuration.EnablePushover?
     new PushoverNotifier(services.GetRequiredService<HttpClient>(),services.GetRequiredService<ISecretStore>(),TimeSpan.FromSeconds(configuration.RequestTimeoutSeconds)):
