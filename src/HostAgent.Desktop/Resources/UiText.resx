@@ -2128,6 +2128,15 @@ Quarantine folder: {1}</value></data>
   <data name="OrbitCenterIncidentRowTimeUnknown" xml:space="preserve"><value>time unknown</value></data>
   <data name="OrbitCenterIncidentRowAccessible" xml:space="preserve"><value>Incident {0}, state {1}, {2}. Open available evidence.</value></data>
   <data name="OrbitCenterRecommendations" xml:space="preserve"><value>Recommendations</value></data>
+  <data name="OrbitRecommendationsSummaryHeading" xml:space="preserve"><value>Recommendation summary</value></data>
+  <data name="OrbitRecommendationsSummaryUnavailable" xml:space="preserve"><value>No current recommendation snapshot is available.</value></data>
+  <data name="OrbitRecommendationsSummaryEvidenceUnavailable" xml:space="preserve"><value>Recommendations are unavailable because required current evidence is missing.</value></data>
+  <data name="OrbitRecommendationsSummaryEmpty" xml:space="preserve"><value>No new recommendation is supported by this current snapshot.</value></data>
+  <data name="OrbitRecommendationsSummaryCount" xml:space="preserve"><value>Current evidence supports {0} recommendation(s).</value></data>
+  <data name="OrbitRecommendationsSummarySnapshotTime" xml:space="preserve"><value>Snapshot {0}.</value></data>
+  <data name="OrbitRecommendationsSummaryNoSnapshotTime" xml:space="preserve"><value>No current snapshot time.</value></data>
+  <data name="OrbitRecommendationsSummaryMore" xml:space="preserve"><value>{0} more in the full list.</value></data>
+  <data name="OrbitRecommendationsSummaryFullListHelp" xml:space="preserve"><value>Open the full recommendations list with details and available actions.</value></data>
   <data name="OrbitOpenProcessesManagement" xml:space="preserve"><value>Open process list</value></data>
   <data name="OrbitOpenHardwareManagement" xml:space="preserve"><value>Open hardware inventory</value></data>
   <data name="OrbitOpenApplications" xml:space="preserve"><value>Open applications and installed software</value></data>

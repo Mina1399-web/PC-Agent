@@ -309,6 +309,7 @@ public partial class MainWindow:Window
                 _diskHistory=null;
                 _diskHistoryLoading=false;
                 _cpuHistory=[];_memoryHistory=[];_memoryHistoryLoaded=false;SubsystemView.SetRamHistory([],false);DrawChart();RecommendationsPanel.Children.Clear();OperationButton.IsEnabled=false;
+                SubsystemView.SetRecommendationSummary(new(null, now, T("OrbitRecommendationsSummaryUnavailable"), 0, []));
                 RecommendationsPanel.Children.Add(Notice(T("RecommendationsAreUnavailableWithoutCurrentMeasurementsCheckTheLocal")));
                 OperationHintText.Text=T("ActionsAreBlockedTheCurrentServiceStatusIsUnavailable");
                 _selectedDetail=null;DetailText.Text=T("DetailsAreUnavailableAPreviousStatusIsNotCurrentEvidence");return;
@@ -564,7 +565,21 @@ public partial class MainWindow:Window
     private void RenderRecommendations(DashboardSnapshot view)
     {
         RecommendationsPanel.Children.Clear();
-        var cards=new RecommendationEngine().Evaluate(view,DateTimeOffset.UtcNow);
+        var evaluatedAt = DateTimeOffset.UtcNow;
+        var cards = new RecommendationEngine().Evaluate(view, evaluatedAt);
+        var localizedCards = cards.Select(card => (Card: card, Text: RecommendationText.Localize(card, view, Localization))).ToArray();
+        var currentRecommendationEvidence = OrbitRecommendationEvidenceAvailability.HasCurrentEvidence(view, evaluatedAt);
+        var summaryStatus = cards.Count > 0
+            ? T("OrbitRecommendationsSummaryCount", cards.Count)
+            : currentRecommendationEvidence
+                ? T("OrbitRecommendationsSummaryEmpty")
+                : T("OrbitRecommendationsSummaryEvidenceUnavailable");
+        SubsystemView.SetRecommendationSummary(new(
+            view.GeneratedAtUtc,
+            evaluatedAt,
+            summaryStatus,
+            cards.Count,
+            localizedCards.Select(item => new OrbitRecommendationSummaryItem(item.Text.Title, item.Text.Evidence))));
         if(cards.Count==0)
         {
             var content=new StackPanel();
@@ -574,9 +589,8 @@ public partial class MainWindow:Window
             content.Children.Add(review);
             RecommendationsPanel.Children.Add(new Border{Child=content,Style=(Style)FindResource("Card"),Margin=new Thickness(0,0,0,16)});
         }
-        foreach(var card in cards)
+        foreach(var (card, textCard) in localizedCards)
         {
-            var textCard=RecommendationText.Localize(card,view,Localization);
             var panel=new StackPanel();
             panel.Children.Add(new TextBlock{Text=textCard.Title,FontSize=20,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,0,12)});
             foreach(var text in new[]{T("Evidence")+textCard.Evidence,T("Benefit")+textCard.Benefit,T("Impact")+textCard.Impact,T("Recovery")+textCard.Rollback})

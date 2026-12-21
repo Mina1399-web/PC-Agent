@@ -78,6 +78,14 @@
                                     <Button x:Name="OrbitCenterIncidentsAction" Content="{DynamicResource Loc.OrbitCenterIncidents}" Click="OpenOrbitCenterIncidents"/>
                                     <Button x:Name="OrbitCenterRecommendationsAction" Content="{DynamicResource Loc.OrbitCenterRecommendations}" Click="OpenOrbitCenterRecommendations"/>
                                 </WrapPanel>
+                                <TextBlock Text="{DynamicResource Loc.OrbitRecommendationsSummaryHeading}" FontWeight="SemiBold" Margin="0,8,0,0"/>
+                                <TextBlock x:Name="OrbitRecommendationsSummaryStatusText" TextWrapping="Wrap" Margin="0,4,0,0"
+                                           AutomationProperties.LiveSetting="Polite"/>
+                                <TextBlock x:Name="OrbitRecommendationsSummaryTimeText" TextWrapping="Wrap"
+                                           Style="{DynamicResource Caption}" Margin="0,2,0,0"/>
+                                <StackPanel x:Name="OrbitRecommendationsSummaryItems" Margin="0,4,0,0"/>
+                                <TextBlock x:Name="OrbitRecommendationsSummaryMoreText" TextWrapping="Wrap"
+                                           Style="{DynamicResource Caption}" Margin="0,2,0,0"/>
                             </StackPanel>
                         </Border>
                     </Grid>

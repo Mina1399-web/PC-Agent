@@ -26,6 +26,131 @@ public sealed class SituationSubsystemViewTests
     private static readonly ViewDataState Available = new("collector", Now, "available", null);
 
     [Fact]
+    public Task Orbit_recommendation_summary_is_bounded_localized_and_keeps_full_list_route() =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = new DesktopLocalization(new TranslationPreferences("en"), CultureInfo.GetCultureInfo("en"));
+            var view = new SituationSubsystemView();
+            var requestedRoutes = new List<DesktopRoute>();
+            view.OrbitCenterRequested = requestedRoutes.Add;
+            view.Render(Snapshot(), loc, Now);
+
+            Assert.Equal(new[] { "EvaluatedAtUtc", "Items", "SnapshotAtUtc", "StatusText", "TotalCount" },
+                typeof(OrbitRecommendationSummary).GetProperties().Select(property => property.Name).OrderBy(name => name, StringComparer.Ordinal));
+            Assert.Equal(new[] { "Evidence", "Title" },
+                typeof(OrbitRecommendationSummaryItem).GetProperties().Select(property => property.Name).OrderBy(name => name, StringComparer.Ordinal));
+
+            view.SetRecommendationSummary(new(Now, Now, loc.Text("OrbitRecommendationsSummaryCount", 4), 4,
+            [
+                new(new string('T', 110), new string('E', 200)),
+                new("Review memory use", "Recent measurements show sustained pressure."),
+                new("Third item is omitted", "This item is beyond the summary cap."),
+                new("Fourth item is omitted", "This item is also beyond the summary cap.")
+            ]));
+
+            Assert.Equal(loc.Text("OrbitRecommendationsSummaryCount", 4), Text(view, "OrbitRecommendationsSummaryStatusText"));
+            Assert.Equal(loc.Text("OrbitRecommendationsSummarySnapshotTime", Now.ToLocalTime().ToString("G", loc.Culture)),
+                Text(view, "OrbitRecommendationsSummaryTimeText"));
+            var items = Find<StackPanel>(view, "OrbitRecommendationsSummaryItems").Children.OfType<StackPanel>().ToArray();
+            Assert.Equal(2, items.Length);
+            var title = Assert.IsType<TextBlock>(items[0].Children[0]).Text;
+            var evidence = Assert.IsType<TextBlock>(items[0].Children[1]).Text;
+            Assert.Equal(96, title.Length);
+            Assert.EndsWith("…", title);
+            Assert.Equal(180, evidence.Length);
+            Assert.EndsWith("…", evidence);
+            Assert.Equal("Review memory use", Assert.IsType<TextBlock>(items[1].Children[0]).Text);
+            Assert.Equal(loc.Text("OrbitRecommendationsSummaryMore", 2), Text(view, "OrbitRecommendationsSummaryMoreText"));
+
+            var fullList = Find<Button>(view, "OrbitCenterRecommendationsAction");
+            Assert.True(fullList.Focusable);
+            Assert.Equal(loc.Text("OrbitRecommendationsSummaryFullListHelp"), AutomationProperties.GetHelpText(fullList));
+            fullList.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Assert.Equal(new[] { DesktopRoute.Recommendations }, requestedRoutes);
+
+            view.SetRecommendationSummary(new(Now, Now, loc.Text("OrbitRecommendationsSummaryEmpty"), 0, []));
+            Assert.Equal(loc.Text("OrbitRecommendationsSummaryEmpty"), Text(view, "OrbitRecommendationsSummaryStatusText"));
+            Assert.Empty(Find<StackPanel>(view, "OrbitRecommendationsSummaryItems").Children);
+            Assert.Equal(string.Empty, Text(view, "OrbitRecommendationsSummaryMoreText"));
+
+            view.SetRecommendationSummary(new(Now, Now, loc.Text("OrbitRecommendationsSummaryEvidenceUnavailable"), 0, []));
+            Assert.Equal(loc.Text("OrbitRecommendationsSummaryEvidenceUnavailable"), Text(view, "OrbitRecommendationsSummaryStatusText"));
+
+            view.SetRecommendationSummary(new(Now.AddMinutes(-4), Now, loc.Text("OrbitRecommendationsSummaryCount", 4), 4,
+                [new("Stale recommendation", "This evidence is no longer current.")]));
+            Assert.Equal(loc.Text("OrbitRecommendationsSummaryUnavailable"), Text(view, "OrbitRecommendationsSummaryStatusText"));
+            Assert.Empty(Find<StackPanel>(view, "OrbitRecommendationsSummaryItems").Children);
+            Assert.Equal(string.Empty, Text(view, "OrbitRecommendationsSummaryMoreText"));
+
+            view.SetRecommendationSummary(new(Now.AddMinutes(1), Now, loc.Text("OrbitRecommendationsSummaryCount", 4), 4,
+                [new("Future recommendation", "A future snapshot is not current evidence.")]));
+            Assert.Equal(loc.Text("OrbitRecommendationsSummaryUnavailable"), Text(view, "OrbitRecommendationsSummaryStatusText"));
+            Assert.Empty(Find<StackPanel>(view, "OrbitRecommendationsSummaryItems").Children);
+
+            view.SetRecommendationSummary(new(null, Now, loc.Text("OrbitRecommendationsSummaryUnavailable"), 0, []));
+            Assert.Equal(loc.Text("OrbitRecommendationsSummaryUnavailable"), Text(view, "OrbitRecommendationsSummaryStatusText"));
+            Assert.Equal(loc.Text("OrbitRecommendationsSummaryNoSnapshotTime"), Text(view, "OrbitRecommendationsSummaryTimeText"));
+
+            var refreshView = new SituationSubsystemView();
+            var currentSnapshot = Snapshot();
+            refreshView.Render(currentSnapshot, loc, Now);
+            refreshView.SetRecommendationSummary(new(Now, Now, loc.Text("OrbitRecommendationsSummaryCount", 1), 1,
+                [new("Review current evidence", "The current snapshot supports this recommendation.")]));
+            Assert.Single(Find<StackPanel>(refreshView, "OrbitRecommendationsSummaryItems").Children);
+            refreshView.Render(currentSnapshot, loc, Now.AddMinutes(4));
+            Assert.Equal(loc.Text("OrbitRecommendationsSummaryUnavailable"), Text(refreshView, "OrbitRecommendationsSummaryStatusText"));
+            Assert.Empty(Find<StackPanel>(refreshView, "OrbitRecommendationsSummaryItems").Children);
+            Assert.Equal(string.Empty, Text(refreshView, "OrbitRecommendationsSummaryMoreText"));
+        });
+
+    [Fact]
+    public void Orbit_empty_recommendation_status_requires_usable_current_evidence()
+    {
+        var missing = Snapshot() with
+        {
+            DataState = new(new("collector", null, "unavailable", null),
+                new("collector", null, "unavailable", null),
+                new("collector", null, "unavailable", null),
+                new("filesystem", null, "unavailable", null),
+                Available, Available, Available)
+        };
+        Assert.False(OrbitRecommendationEvidenceAvailability.HasCurrentEvidence(missing, Now));
+
+        var cpuEvidence = missing with
+        {
+            DataState = missing.DataState! with { Cpu = Available },
+            RecentCpu = [new(Now.AddSeconds(-10), 42)]
+        };
+        Assert.True(OrbitRecommendationEvidenceAvailability.HasCurrentEvidence(cpuEvidence, Now));
+        Assert.False(OrbitRecommendationEvidenceAvailability.HasCurrentEvidence(cpuEvidence with
+        {
+            DataState = cpuEvidence.DataState! with { Cpu = new("collector", null, "unavailable", null) }
+        }, Now));
+
+        var disk = new ViewDisk("C:\\", 20, 100, Now) { IsLowSpace = false };
+        var diskWithoutAggregateState = missing with
+        {
+            Disks = [disk]
+        };
+        Assert.True(OrbitRecommendationEvidenceAvailability.HasCurrentEvidence(diskWithoutAggregateState, Now));
+        Assert.Empty(new RecommendationEngine().Evaluate(diskWithoutAggregateState, Now));
+        var outsideDiskLimit = Enumerable.Range(0, 9)
+            .Select(index => new ViewDisk($"{index}:\\", 0, 0, Now))
+            .Append(disk)
+            .ToArray();
+        Assert.False(OrbitRecommendationEvidenceAvailability.HasCurrentEvidence(missing with
+        {
+            DataState = missing.DataState! with { Disks = Available },
+            Disks = outsideDiskLimit
+        }, Now));
+
+        var unrelatedIncident = new ViewIncident("event", "Active", "windows_update", 90, "High", Now, 1);
+        var currentCrash = unrelatedIncident with { Code = "windows_bugcheck", AtUtc = Now.AddHours(-1) };
+        Assert.False(OrbitRecommendationEvidenceAvailability.HasCurrentEvidence(missing with { Incidents = [unrelatedIncident] }, Now));
+        Assert.True(OrbitRecommendationEvidenceAvailability.HasCurrentEvidence(missing with { Incidents = [currentCrash] }, Now));
+    }
+
+    [Fact]
     public Task Orbit_hardware_inventory_is_embedded_and_load_is_explicitly_invoked() =>
         StaTest.RunAsync(() =>
         {
