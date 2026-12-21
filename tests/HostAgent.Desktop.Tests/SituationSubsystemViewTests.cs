@@ -1647,7 +1647,7 @@ public sealed class SituationSubsystemViewTests
             using var preferences = new DesktopLocalizationTests.PreferencesFixture();
             var loc = new DesktopLocalization(preferences.Preferences, CultureInfo.GetCultureInfo(language));
             var view = new SituationSubsystemView();
-            var window = new Window { Content = view, Width = 800, Height = 650, ShowInTaskbar = false };
+            var window = new Window { Content = view, Width = 1600, Height = 650, ShowInTaskbar = false };
             loc.Apply(window);
             OrbitTheme.SetPalette(window, dark);
             try
@@ -1677,6 +1677,18 @@ public sealed class SituationSubsystemViewTests
                 Assert.Equal("RAM", Text(view, "DetailTitle"));
                 Assert.Contains("0 %", Text(view, "DetailValue"));
                 Assert.Equal(1, Grid.GetColumn(detail));
+                Assert.Equal(0, Grid.GetRow(detail));
+                Assert.True(Find<Border>(view, "Center").ActualWidth >= 280,
+                    $"Wide map center collapsed to {Find<Border>(view, "Center").ActualWidth:0}px with side-by-side details.");
+
+                window.Width = 800;
+                window.UpdateLayout();
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                Assert.True(view.ActualWidth >= 760, $"Test view did not keep the map layout: {view.ActualWidth:0} DIP.");
+                Assert.Equal(0, Grid.GetColumn(detail));
+                Assert.Equal(1, Grid.GetRow(detail));
+                Assert.True(Find<Border>(view, "Center").ActualWidth >= 280,
+                    $"Compact map center collapsed to {Find<Border>(view, "Center").ActualWidth:0}px after opening details.");
 
                 window.Width = 500;
                 window.UpdateLayout();
