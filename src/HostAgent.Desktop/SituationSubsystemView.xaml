@@ -128,6 +128,12 @@
                                           AutomationProperties.HelpText="{DynamicResource Loc.OrbitCenterIncidentListHelp}">
                                 <StackPanel x:Name="OrbitCenterIncidentRows"/>
                             </ScrollViewer>
+                            <StackPanel x:Name="OrbitCenterSelectedIncidentPanel" Visibility="Collapsed" Margin="0,8,0,0">
+                                <TextBlock x:Name="OrbitCenterSelectedIncidentText" TextWrapping="Wrap"
+                                           AutomationProperties.LiveSetting="Polite"/>
+                                <Button x:Name="OrbitCenterOpenSelectedIncidentEvidenceAction" Margin="0,8,0,0"
+                                        HorizontalAlignment="Left" Click="OpenSelectedOrbitIncidentEvidence"/>
+                            </StackPanel>
                             <Button x:Name="OrbitCenterOpenIncidentHistoryAction" Margin="0,8,0,0"
                                     HorizontalAlignment="Left" Click="OpenOrbitCenterIncidentHistory"/>
                         </StackPanel>

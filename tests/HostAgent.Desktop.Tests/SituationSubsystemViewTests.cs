@@ -389,11 +389,66 @@ public sealed class SituationSubsystemViewTests
                 Assert.Same(history, Keyboard.FocusedElement);
                 Assert.False(string.IsNullOrWhiteSpace(AutomationProperties.GetName(rows[0])));
                 rows[0].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Equal(Visibility.Visible, Find<StackPanel>(view, "OrbitCenterSelectedIncidentPanel").Visibility);
+                Assert.Empty(evidenceIds);
+                Find<Button>(view, "OrbitCenterOpenSelectedIncidentEvidenceAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 Assert.Equal(new[] { "incident-1" }, evidenceIds);
                 Assert.Empty(routes);
 
                 history.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 Assert.Equal(new[] { DesktopRoute.Events }, routes);
+            }
+            finally { window.Close(); }
+        });
+
+    [Theory]
+    [InlineData("en")]
+    [InlineData("cs-CZ")]
+    [InlineData("de")]
+    public Task Orbit_center_incident_rows_show_a_localized_loaded_summary_and_keep_the_evidence_route(string language) =>
+        StaTest.RunAsync(() =>
+        {
+            var culture = CultureInfo.GetCultureInfo(language);
+            var loc = new DesktopLocalization(new TranslationPreferences(language), culture);
+            var incident = new ViewIncident("orbit-detail", "Detected", "service_stopped", 82, "Warning",
+                Now.AddMinutes(-8), 3)
+            {
+                CreatedAtUtc = Now.AddMinutes(-12),
+                UpdatedAtUtc = Now.AddMinutes(-8),
+                AffectedService = "ExampleService"
+            };
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            var evidenceIds = new List<string?>();
+            view.IncidentEvidenceRequested = evidenceIds.Add;
+            try
+            {
+                window.Show();
+                view.Render(Snapshot() with { Incidents = [incident] }, loc, Now);
+                Find<Button>(view, "OrbitCenterIncidentsAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+                var row = Assert.Single(Find<StackPanel>(view, "OrbitCenterIncidentRows").Children.OfType<Button>());
+                var detailPanel = Find<StackPanel>(view, "OrbitCenterSelectedIncidentPanel");
+                var openEvidence = Find<Button>(view, "OrbitCenterOpenSelectedIncidentEvidenceAction");
+                Assert.Equal(Visibility.Collapsed, detailPanel.Visibility);
+                Assert.Contains(loc.Text("IncidentDetailsAndLimitedEvidence"), AutomationProperties.GetName(row));
+                row.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Equal(Visibility.Visible, detailPanel.Visibility);
+                var detail = Text(view, "OrbitCenterSelectedIncidentText");
+                Assert.Contains(loc.Text("IncidentCodeStatusConfidence",
+                    loc.Text("IncidentSummary", TechnicalText.Format(incident.Code, culture), incident.AtUtc.ToUniversalTime().ToString("u")),
+                    TechnicalText.Format(incident.Code, culture), TechnicalText.Format(incident.State, culture), incident.Confidence), detail);
+                Assert.Contains($"{loc.Text("DesignSeverity")}: {TechnicalText.Format(incident.Severity, culture)}", detail);
+                Assert.Contains($"{loc.Text("Occurrences")}: 3", detail);
+                Assert.Contains(loc.Text("IncidentHistoryCreated"), detail);
+                Assert.Contains(loc.Text("IncidentHistoryUpdated"), detail);
+                Assert.Contains(loc.Text("AffectedService", "ExampleService"), detail);
+                Assert.Equal(loc.Text("ReviewSavedEvidence"), openEvidence.Content);
+
+                openEvidence.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Equal(new[] { "orbit-detail" }, evidenceIds);
             }
             finally { window.Close(); }
         });
