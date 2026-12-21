@@ -1647,15 +1647,26 @@ public sealed class SituationSubsystemViewTests
             using var preferences = new DesktopLocalizationTests.PreferencesFixture();
             var loc = new DesktopLocalization(preferences.Preferences, CultureInfo.GetCultureInfo(language));
             var view = new SituationSubsystemView();
-            var window = new Window { Content = view, Width = 1800, Height = 650, ShowInTaskbar = false };
+            var viewport = new ScrollViewer
+            {
+                Content = view,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                Height = 520
+            };
+            var window = new Window { Content = viewport, Width = 1000, Height = 650, ShowInTaskbar = false };
             loc.Apply(window);
             OrbitTheme.SetPalette(window, dark);
             try
             {
                 view.Render(Snapshot(), loc, Now);
+                view.Width = 1600;
                 window.Show();
                 window.UpdateLayout();
                 window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                view.Measure(new Size(1600, viewport.ViewportHeight));
+                view.Arrange(new Rect(0, 0, 1600, viewport.ViewportHeight));
+                view.UpdateLayout();
                 var detail = Find<Border>(view, "Detail");
                 Assert.Equal(Visibility.Collapsed, detail.Visibility);
                 var map = Choices(view, "Map");
@@ -1685,8 +1696,10 @@ public sealed class SituationSubsystemViewTests
                 Assert.True(Find<Border>(view, "Center").ActualWidth >= 280,
                     $"Wide map center collapsed to {Find<Border>(view, "Center").ActualWidth:0}px with side-by-side details.");
 
-                window.Width = 800;
-                window.UpdateLayout();
+                view.Width = 800;
+                view.Measure(new Size(800, viewport.ViewportHeight));
+                view.Arrange(new Rect(0, 0, 800, viewport.ViewportHeight));
+                view.UpdateLayout();
                 window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
                 Assert.True(view.ActualWidth >= 760, $"Test view did not keep the map layout: {view.ActualWidth:0} DIP.");
                 Assert.Equal(0, Grid.GetColumn(detail));
@@ -1694,8 +1707,11 @@ public sealed class SituationSubsystemViewTests
                 Assert.True(Find<Border>(view, "Center").ActualWidth >= 280,
                     $"Compact map center collapsed to {Find<Border>(view, "Center").ActualWidth:0}px after opening details.");
 
-                window.Width = 500;
-                window.UpdateLayout();
+                view.Width = 500;
+                view.Measure(new Size(500, viewport.ViewportHeight));
+                view.Arrange(new Rect(0, 0, 500, viewport.ViewportHeight));
+                view.UpdateLayout();
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
                 Assert.Same(detail, Find<Border>(view, "Detail"));
                 Assert.Equal(0, Grid.GetColumn(detail));
                 Assert.Equal(1, Grid.GetRow(detail));
