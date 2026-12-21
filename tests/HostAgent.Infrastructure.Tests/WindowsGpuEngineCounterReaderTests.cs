@@ -49,6 +49,7 @@ public sealed class WindowsGpuEngineCounterReaderTests
         var result = await CreateReader(api).ReadAsync(CancellationToken.None);
 
         Assert.Equal("partial", result.State);
+        Assert.Equal("incomplete_counter_sample", result.Reason);
         Assert.Equal("available", result.Engines[0].State);
         Assert.Equal(20, result.Engines[0].UtilizationPercent);
         Assert.Equal("unavailable", result.Engines[1].State);
@@ -66,7 +67,7 @@ public sealed class WindowsGpuEngineCounterReaderTests
         var result = await CreateReader(api).ReadAsync(CancellationToken.None);
 
         Assert.Equal("partial", result.State);
-        Assert.Equal("incomplete_counter_sample", result.Reason);
+        Assert.Equal("incomplete_counter_enumeration", result.Reason);
         Assert.Equal(WindowsGpuEngineCounterReader.MaximumEngineInstances, result.Engines.Count);
         Assert.Equal(WindowsGpuEngineCounterReader.MaximumEngineInstances, api.AddedPaths.Count);
     }
@@ -98,7 +99,22 @@ public sealed class WindowsGpuEngineCounterReaderTests
     }
 
     [Fact]
-    public async Task Read_reports_expansion_failure_and_does_not_open_a_query()
+    public async Task Read_prefers_enumeration_reason_when_enumeration_and_sampling_are_both_incomplete()
+    {
+        var malformed = CounterPath("pid_2_\\\"luid");
+        var valid = CounterPath("pid_1_luid_0xA_eng_1");
+        var api = new FakePdhApi([malformed, valid], [new(0xC0000BC6, 0xC0000BC6, 20)]);
+
+        var result = await CreateReader(api).ReadAsync(CancellationToken.None);
+
+        Assert.Equal("unavailable", result.State);
+        Assert.Equal("incomplete_counter_enumeration", result.Reason);
+        Assert.Single(result.Engines);
+        Assert.Null(result.Engines[0].UtilizationPercent);
+    }
+
+    [Fact]
+    public async Task Read_reports_expansion_failure_without_adding_exact_counters()
     {
         var api = new FakePdhApi([], []) { ExpansionStatus = 0xC0000BC6 };
 

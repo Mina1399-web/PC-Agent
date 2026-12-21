@@ -78,7 +78,8 @@ public sealed partial class WindowsGpuEngineCounterReader : IGpuEngineTelemetryR
                 return Unavailable("counter_provider_unavailable");
 
             var paths = expansion.Paths.Take(MaximumEngineInstances).ToArray();
-            var partial = expansion.Truncated || expansion.Paths.Count > paths.Length;
+            var enumerationPartial = expansion.Truncated || expansion.Paths.Count > paths.Length;
+            var partial = enumerationPartial;
             var rows = new List<GpuEngineUtilization>(paths.Length);
             var duplicateKeys = paths.GroupBy(path => path, StringComparer.Ordinal)
                 .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
@@ -86,17 +87,19 @@ public sealed partial class WindowsGpuEngineCounterReader : IGpuEngineTelemetryR
 
             foreach (var path in paths)
             {
-                if (string.IsNullOrWhiteSpace(path) || Encoding.UTF8.GetByteCount(path) > MaximumProviderKeyUtf8Bytes
+                if (string.IsNullOrWhiteSpace(path)
                     || !path.StartsWith(expansion.CounterPathPrefix, StringComparison.OrdinalIgnoreCase)
                     || !path.EndsWith(expansion.CounterPathSuffix, StringComparison.OrdinalIgnoreCase)
                     || !HasBoundedOpaqueKey(path, expansion.CounterPathPrefix, expansion.CounterPathSuffix))
                 {
                     partial = true;
+                    enumerationPartial = true;
                     continue;
                 }
                 if (duplicateKeys.Contains(path))
                 {
                     partial = true;
+                    enumerationPartial = true;
                     rows.Add(new(path, "unknown", "duplicate_provider_key", null));
                     continue;
                 }
@@ -126,7 +129,7 @@ public sealed partial class WindowsGpuEngineCounterReader : IGpuEngineTelemetryR
 
             if (handles.Count == 0)
                 return new(Source, partial ? "partial" : "unavailable", clock.GetUtcNow(),
-                    partial ? "incomplete_counter_enumeration" : "counter_instances_unavailable",
+                    partial ? enumerationPartial ? "incomplete_counter_enumeration" : "incomplete_counter_sample" : "counter_instances_unavailable",
                     Array.AsReadOnly(rows.ToArray()));
 
             status = pdh.CollectQueryData(query);
@@ -157,7 +160,8 @@ public sealed partial class WindowsGpuEngineCounterReader : IGpuEngineTelemetryR
 
             var observedAtUtc = clock.GetUtcNow();
             var state = partial ? usableValues > 0 ? "partial" : "unavailable" : "available";
-            var reason = partial ? usableValues > 0 ? "incomplete_counter_sample" : "counter_sample_unavailable" : null;
+            var reason = partial ? enumerationPartial ? "incomplete_counter_enumeration"
+                : usableValues > 0 ? "incomplete_counter_sample" : "counter_sample_unavailable" : null;
             return new(Source, state, observedAtUtc, reason, Array.AsReadOnly(rows.ToArray()));
         }
         catch (DllNotFoundException)
@@ -180,8 +184,9 @@ public sealed partial class WindowsGpuEngineCounterReader : IGpuEngineTelemetryR
     private static bool HasBoundedOpaqueKey(string path, string prefix, string suffix)
     {
         var key = path.AsSpan(prefix.Length, path.Length - prefix.Length - suffix.Length);
-        return key.Length is > 0 and <= MaximumProviderKeyUtf8Bytes
-            && key.ToString().All(character => !char.IsControl(character));
+        return key.Length > 0 && Encoding.UTF8.GetByteCount(key) <= MaximumProviderKeyUtf8Bytes
+            && key.ToString().All(character => !char.IsControl(character)
+                && character is not ('\\' or '/' or '(' or ')'));
     }
 
     private sealed class PdhApi : IGpuEnginePdhApi
