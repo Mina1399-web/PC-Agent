@@ -444,12 +444,21 @@ internal sealed class MaintenanceWindow : Window
         }
         catch (OperationCanceledException) when (CurrentToken.IsCancellationRequested)
         {
+            ClearQuarantineListAfterFailedRefresh();
             SetEntriesListStatus(() => T("MaintenanceOperationCancelled"));
         }
         catch
         {
+            ClearQuarantineListAfterFailedRefresh();
             SetEntriesListStatus(() => T("TheQuarantineListIsUnavailableOrItsRecordsRequireReview"));
         }
+    }
+
+    private void ClearQuarantineListAfterFailedRefresh()
+    {
+        _entriesGrid.SelectedItem = null;
+        _entriesGrid.ItemsSource = null;
+        UpdateRestoreTarget();
     }
 
     private async Task RestoreAsync()

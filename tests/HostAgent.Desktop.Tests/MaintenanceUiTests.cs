@@ -444,6 +444,40 @@ public sealed class MaintenanceUiTests
     }
 
     [Fact]
+    public async Task Failed_quarantine_refresh_clears_stale_entries_and_disables_restore()
+    {
+        using var fixture = new Fixture();
+        Directory.CreateDirectory(fixture.Quarantine);
+        var language = TestLocalization.Czech();
+        await RunSta(() =>
+        {
+            var window = new MaintenanceWindow(Controller(Snapshot("Confirmation")), fixture.Service("Confirmation"),
+                language, developerMode: () => false);
+            window.Show();
+            try
+            {
+                var grid = (DataGrid)window.FindName("MaintenanceEntriesGrid");
+                PumpUntil(() => !window.ActionInProgress);
+                grid.ItemsSource = new[] { new QuarantineItem("synthetic-stale-id", "synthetic.tmp", 1,
+                    DateTimeOffset.UtcNow, "Quarantined") };
+                grid.SelectedIndex = 0;
+                var restore = (Button)window.FindName("MaintenanceRestoreButton");
+                Assert.True(restore.IsEnabled);
+
+                fixture.ReplaceSourceWithFile();
+                Click(window, "MaintenanceListButton");
+
+                Assert.Empty(grid.Items);
+                Assert.Null(grid.SelectedItem);
+                Assert.False(restore.IsEnabled);
+                Assert.Equal(language.Text("TheQuarantineListIsUnavailableOrItsRecordsRequireReview"),
+                    ((TextBlock)window.FindName("MaintenanceQuarantineListStatus")).Text);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
     public async Task Confirmation_mode_moves_and_restores_one_selected_file_with_per_item_receipts()
     {
         using var fixture = new Fixture();
@@ -614,6 +648,12 @@ public sealed class MaintenanceUiTests
             TimeProvider.System, _ => ValueTask.FromResult<DashboardSnapshot?>(Snapshot(mode)));
         public UserMaintenance SelectedService(string mode) => new(Source, Quarantine, TimeProvider.System,
             _ => ValueTask.FromResult<DashboardSnapshot?>(Snapshot(mode)), selectedDirectory: true);
+        public void ReplaceSourceWithFile()
+        {
+            var preserved = Source + ".preserved";
+            Directory.Move(Source, preserved);
+            System.IO.File.WriteAllText(Source, "not a directory");
+        }
         public void Dispose()
         {
             if (!Directory.Exists(_root)) return;
