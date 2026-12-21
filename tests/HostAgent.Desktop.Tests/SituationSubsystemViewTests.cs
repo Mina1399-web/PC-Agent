@@ -26,6 +26,46 @@ public sealed class SituationSubsystemViewTests
     private static readonly DateTimeOffset Now = new(2026, 11, 21, 12, 0, 0, TimeSpan.Zero);
     private static readonly ViewDataState Available = new("collector", Now, "available", null);
 
+    [Theory]
+    [InlineData("en")]
+    [InlineData("cs-CZ")]
+    [InlineData("de")]
+    public Task Orbit_gpu_area_shows_separate_engine_samples_and_redacts_stale_or_future_values(string language) =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = new DesktopLocalization(new TranslationPreferences(language), CultureInfo.GetCultureInfo(language));
+            var view = new SituationSubsystemView();
+            view.Render(Snapshot(), loc, Now);
+            view.SelectOrbitArea(2);
+
+            var key = @"\GPU Engine(pid_42_luid_0xA_eng_1)\Utilization Percentage";
+            view.SetGpuEngineStatus(new(ViewGpuEngineStatus.SourceName, "partial", Now.AddSeconds(-20),
+                "incomplete_counter_sample",
+                [new(key, "available", null, 31.5), new(@"\GPU Engine(pid_77_luid_0xB_eng_2)\Utilization Percentage",
+                    "unavailable", "counter_instance_unavailable", null)]));
+
+            Assert.Equal(Visibility.Visible, Find<StackPanel>(view, "GpuContent").Visibility);
+            Assert.Contains(31.5.ToString("F1", loc.Culture), Text(view, "GpuEngineRowsText"));
+            Assert.Contains(loc.Text("DataTrustUnavailable"), Text(view, "GpuEngineRowsText"));
+            Assert.Contains(loc.Text("DataTrustPartial"), Text(view, "GpuEngineStatusText"));
+            Assert.Contains(Now.AddSeconds(-20).ToLocalTime().ToString("G", loc.Culture), Text(view, "GpuEngineStatusText"));
+            Assert.DoesNotContain("luid_", Text(view, "GpuEngineRowsText"));
+            Assert.NotEmpty(loc.Text("OrbitGpuEngineScope"));
+            Assert.Contains(key, Text(view, "GpuEngineDetailsText"));
+
+            view.SetGpuEngineStatus(new(ViewGpuEngineStatus.SourceName, "available", Now.AddMinutes(-16), null,
+                [new(key, "available", null, 72.0)]));
+            Assert.Equal(loc.Text("DataTrustStale") + " · " + loc.Text("DataTrustExpired") + "\n"
+                + loc.Text("DataTrustMeta", ViewGpuEngineStatus.SourceName,
+                    Now.AddMinutes(-16).ToLocalTime().ToString("G", loc.Culture)), Text(view, "GpuEngineStatusText"));
+            Assert.DoesNotContain("72.0", Text(view, "GpuEngineRowsText"));
+
+            view.SetGpuEngineStatus(new(ViewGpuEngineStatus.SourceName, "available", Now.AddMinutes(1), null,
+                [new(key, "available", null, 72.0)]));
+            Assert.Contains(loc.Text("DataTrustUnknown"), Text(view, "GpuEngineStatusText"));
+            Assert.DoesNotContain("72.0", Text(view, "GpuEngineRowsText"));
+        });
+
     [Fact]
     public Task Orbit_recommendation_summary_is_bounded_localized_and_keeps_full_list_route() =>
         StaTest.RunAsync(() =>

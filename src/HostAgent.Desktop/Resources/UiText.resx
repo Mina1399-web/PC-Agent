@@ -2222,6 +2222,15 @@ Quarantine folder: {1}</value></data>
   <data name="WheaEventNextStep" xml:space="preserve"><value>Next step: if something went wrong around this time, share this saved detail with support.</value></data>
   <data name="DesignWheaEventRecorded" xml:space="preserve"><value>Saved Windows event</value></data>
   <data name="OrbitSecurityScope" xml:space="preserve"><value>Microsoft Defender and local firewall settings are shown separately. This is not an overall security rating; effective firewall policy is not assessed.</value></data>
+  <data name="OrbitGpuEngineHeading" xml:space="preserve"><value>GPU engine activity</value></data>
+  <data name="OrbitGpuEngineScope" xml:space="preserve"><value>Windows GPU Engine counters are shown separately. They are not summed into a GPU or adapter total, and their provider keys do not identify a physical adapter. If the list is partial, some provider instances exceeded the display limit.</value></data>
+  <data name="OrbitGpuEngineListName" xml:space="preserve"><value>GPU engine counter readings</value></data>
+  <data name="OrbitGpuEngineListHelp" xml:space="preserve"><value>Each row is one Windows GPU Engine counter instance. Scroll for more rows; exact provider keys are in technical details.</value></data>
+  <data name="OrbitGpuEngineTechnicalDetails" xml:space="preserve"><value>Technical details</value></data>
+  <data name="OrbitGpuEngineNoRows" xml:space="preserve"><value>No per-engine values are currently available.</value></data>
+  <data name="OrbitGpuEngineRow" xml:space="preserve"><value>Engine entry {0}: {1}%</value></data>
+  <data name="OrbitGpuEngineRowUnavailable" xml:space="preserve"><value>Engine entry {0}: {1}</value></data>
+  <data name="OrbitGpuEngineTechnicalRow" xml:space="preserve"><value>#{0} · {1} · {2} · {3}</value></data>
   <data name="OrbitSecurityDefenderHeading" xml:space="preserve"><value>Microsoft Defender</value></data>
   <data name="OrbitSecurityFirewallHeading" xml:space="preserve"><value>Windows Firewall · local settings</value></data>
   <data name="OrbitSecuritySecureBootHeading" xml:space="preserve"><value>Secure Boot · protection during startup</value></data>

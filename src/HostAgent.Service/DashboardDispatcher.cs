@@ -18,7 +18,8 @@ namespace HostAgent.Service;
 public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceConfiguration configuration,AgentRuntimeHealth health,
     TimeProvider clock,Action<DashboardDispatchDiagnostic>? reportDiagnostic=null, HardwareInventoryCache? hardwareInventory=null, DeviceHealthCache? deviceHealth=null,
     DefenderStatusCache? defenderStatus=null, FirewallPostureCache? firewallPosture=null,
-    SecureBootStatusCache? secureBootStatus=null, TpmBitLockerStatusCache? tpmBitLockerStatus=null)
+    SecureBootStatusCache? secureBootStatus=null, TpmBitLockerStatusCache? tpmBitLockerStatus=null,
+    GpuEngineStatusCache? gpuEngineStatus=null)
 {
     // CollectionIntervalSeconds is configurable down to 5s. A 24-hour event window
     // plus the maximum 3-minute source age needs at most 17,317 snapshots; leave
@@ -59,6 +60,10 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                                 null, null, null, null),
                             new ViewBitLockerStatus(BitLockerStatusEvidence.WmiSource, "unavailable", null,
                                 "waiting_for_sample", [])));
+                case "gpu-engine-status":
+                    return Reply("serialize_gpu_engine_status", true, "gpu-engine-status",
+                        gpuEngineStatus?.Read(now) ?? new ViewGpuEngineStatus(
+                            WindowsGpuEngineCounterReader.Source, "unavailable", null, "waiting_for_sample", []));
                 case "hardware-inventory":
                     var category = request.Body.GetProperty("category").GetString()!;
                     var inventory = hardwareInventory?.Read(category, now)

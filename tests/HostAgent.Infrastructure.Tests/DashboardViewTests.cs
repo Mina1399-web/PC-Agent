@@ -8,6 +8,7 @@ using HostAgent.Core.Models.Telemetry;
 using HostAgent.Core.Models.Security;
 using HostAgent.Infrastructure.Dashboard;
 using HostAgent.Infrastructure.Administration;
+using HostAgent.Infrastructure.Collectors;
 using HostAgent.Infrastructure.Pipes;
 using HostAgent.Service;
 using HostAgent.Core.Orchestration;
@@ -18,6 +19,38 @@ namespace HostAgent.Infrastructure.Tests;
 
 public sealed class DashboardViewTests
 {
+    [Fact]
+    public async Task Gpu_engine_status_command_returns_only_bounded_cached_per_instance_values()
+    {
+        var now = DateTimeOffset.Parse("2026-12-21T12:00:00Z");
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        var cache = new GpuEngineStatusCache();
+        cache.Publish(new(WindowsGpuEngineCounterReader.Source, "available", now, null,
+        [
+            new(@"\GPU Engine(pid_1_luid_0xA_eng_1)\Utilization Percentage", "available", null, 25.5),
+            new(@"\GPU Engine(pid_2_luid_0xB_eng_2)\Utilization Percentage", "available", null, 74.25)
+        ]), CancellationToken.None);
+        var dispatcher = new DashboardDispatcher(fixture.Store, new(), new(), new FixedNow(now), gpuEngineStatus: cache);
+
+        using var reply = JsonDocument.Parse(await dispatcher.DispatchAsync(ViewProtocol.Request("gpu-engine-status", new { }), default));
+        var data = reply.RootElement.GetProperty("data");
+
+        Assert.True(reply.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal("available", data.GetProperty("State").GetString());
+        Assert.Equal(now, data.GetProperty("ObservedAtUtc").GetDateTimeOffset());
+        Assert.Equal(2, data.GetProperty("Engines").GetArrayLength());
+        Assert.Equal(25.5, data.GetProperty("Engines")[0].GetProperty("UtilizationPercent").GetDouble());
+        Assert.Equal(74.25, data.GetProperty("Engines")[1].GetProperty("UtilizationPercent").GetDouble());
+        Assert.False(data.TryGetProperty("TotalPercent", out _));
+        Assert.False(data.TryGetProperty("AdapterPercent", out _));
+        Assert.StartsWith(@"\GPU Engine(", data.GetProperty("Engines")[0].GetProperty("ProviderKey").GetString());
+    }
+
+    private sealed class FixedNow(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
     [Fact]
     public void Overview_payload_preserves_provenance_in_process_and_serializes_exact_data_state_keys()
     {

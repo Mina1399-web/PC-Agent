@@ -116,6 +116,26 @@
                                    Focusable="True" KeyboardNavigation.IsTabStop="False"/>
                         <TextBlock x:Name="DetailStatus" TextWrapping="Wrap" Margin="0,8,0,0"/>
                         <TextBlock x:Name="DetailValue" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                        <StackPanel x:Name="GpuContent" Visibility="Collapsed" Margin="0,8,0,0">
+                            <TextBlock Text="{DynamicResource Loc.OrbitGpuEngineHeading}" FontWeight="SemiBold"/>
+                            <TextBlock Text="{DynamicResource Loc.OrbitGpuEngineScope}" TextWrapping="Wrap"
+                                       Style="{DynamicResource Caption}" Margin="0,4,0,0"/>
+                            <TextBlock x:Name="GpuEngineStatusText" TextWrapping="Wrap"
+                                       AutomationProperties.LiveSetting="Polite" Margin="0,6,0,0"/>
+                            <ScrollViewer x:Name="GpuEngineRowsScroll" MaxHeight="220"
+                                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                          Focusable="True" IsTabStop="True"
+                                          AutomationProperties.Name="{DynamicResource Loc.OrbitGpuEngineListName}"
+                                          AutomationProperties.HelpText="{DynamicResource Loc.OrbitGpuEngineListHelp}">
+                                <TextBlock x:Name="GpuEngineRowsText" TextWrapping="Wrap"/>
+                            </ScrollViewer>
+                            <Expander x:Name="GpuEngineDetailsExpander"
+                                      Header="{DynamicResource Loc.OrbitGpuEngineTechnicalDetails}"
+                                      IsExpanded="False" Margin="0,4,0,0">
+                                <TextBlock x:Name="GpuEngineDetailsText" TextWrapping="Wrap"
+                                           Style="{DynamicResource Caption}"/>
+                            </Expander>
+                        </StackPanel>
                         <StackPanel x:Name="OrbitCenterIncidentSummaryContent" Visibility="Collapsed" Margin="0,8,0,0">
                             <TextBlock x:Name="OrbitCenterIncidentScopeText" Text="{DynamicResource Loc.OrbitCenterIncidentScope}" TextWrapping="Wrap"
                                        Style="{DynamicResource Caption}"/>
