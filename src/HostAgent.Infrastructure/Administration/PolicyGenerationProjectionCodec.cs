@@ -16,7 +16,13 @@ internal static class PolicyGenerationProjectionCodec
 {
     private static readonly JsonSerializerOptions ProjectionOptions = CreateOptions();
 
-    internal static bool TryEncode(PolicyGenerationTransitionPlan plan, out PolicyGenerationProjectionBytes? projections)
+    internal static bool TryEncode(PolicyGenerationTransitionPlan plan, out PolicyGenerationProjectionBytes? projections) =>
+        TryEncode(plan, existingHelperBytes: null, out projections);
+
+    internal static bool TryEncode(
+        PolicyGenerationTransitionPlan plan,
+        byte[]? existingHelperBytes,
+        out PolicyGenerationProjectionBytes? projections)
     {
         projections = null;
         if (plan is null || plan.Status != PolicyGenerationTransitionPlanStatus.Planned
@@ -28,27 +34,35 @@ internal static class PolicyGenerationProjectionCodec
         var expectedOrder = service.Mode == OperatingMode.Shadow
             ? ImmutableArray.Create(InstallerProjectionKind.Helper, InstallerProjectionKind.Service)
             : ImmutableArray.Create(InstallerProjectionKind.Service, InstallerProjectionKind.Helper);
-        if (plan.WriteOrder is null || !plan.WriteOrder.SequenceEqual(expectedOrder)) return false;
+        var serviceOnly = plan.WriteOrder is not null &&
+            plan.WriteOrder.SequenceEqual(new[] { InstallerProjectionKind.Service });
+        if (plan.WriteOrder is null ||
+            (!serviceOnly && !plan.WriteOrder.SequenceEqual(expectedOrder))) return false;
 
         try
         {
+            if (serviceOnly && (existingHelperBytes is null ||
+                !SameHelper(helper, HelperConfiguration.Parse(existingHelperBytes))))
+                return false;
             var serviceBytes = JsonSerializer.SerializeToUtf8Bytes(new
             {
                 mode = service.Mode.ToString(), service.ReadOnly, service.KillSwitch,
                 service.CollectionIntervalSeconds, service.HeartbeatIntervalSeconds, service.RequestTimeoutSeconds,
                 service.EnablePushover, service.EnableHeartbeat, service.EnableNetworkProbes
             }, ProjectionOptions);
-            var helperBytes = JsonSerializer.SerializeToUtf8Bytes(new
-            {
-                helper.ReadOnly, helper.Shadow, helper.KillSwitch, helper.ExecutionTimeoutSeconds,
-                helper.Services, helper.Processes, helper.ApproverSids
-            }, ProjectionOptions);
+            var helperBytes = serviceOnly
+                ? existingHelperBytes!.ToArray()
+                : JsonSerializer.SerializeToUtf8Bytes(new
+                {
+                    helper.ReadOnly, helper.Shadow, helper.KillSwitch, helper.ExecutionTimeoutSeconds,
+                    helper.Services, helper.Processes, helper.ApproverSids
+                }, ProjectionOptions);
 
             var parsedService = ServiceConfiguration.Parse(serviceBytes);
             var parsedHelper = HelperConfiguration.Parse(helperBytes);
             if (!SameService(service, parsedService) || !SameHelper(helper, parsedHelper)) return false;
 
-            projections = new(serviceBytes.ToImmutableArray(), helperBytes.ToImmutableArray(), expectedOrder);
+            projections = new(serviceBytes.ToImmutableArray(), helperBytes.ToImmutableArray(), plan.WriteOrder.ToImmutableArray());
             return true;
         }
         catch (Exception error) when (error is ArgumentException or InvalidDataException or JsonException or

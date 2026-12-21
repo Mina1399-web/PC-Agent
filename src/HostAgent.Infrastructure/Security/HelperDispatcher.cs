@@ -11,22 +11,44 @@ public interface IOperationExecutor
 }
 public sealed record HelperSettings(bool ReadOnly = true, bool Shadow = true, bool KillSwitch = false,
     bool ConfigurationAvailable = true, int ExecutionTimeoutSeconds = 15);
+public sealed record HelperPolicyGenerationSnapshot(
+    HelperSettings Settings,
+    HelperAllowlist Allowlist,
+    IReadOnlySet<string> ApproverSids);
+public enum HelperPolicyGenerationGateStatus { Authorized, Busy, Unavailable, RecoveryRequired, Rejected }
+public sealed class HelperPolicyGenerationDispatchLease : IDisposable
+{
+    private IDisposable? transactionLease;
+    public HelperPolicyGenerationSnapshot Snapshot { get; }
+    public HelperPolicyGenerationDispatchLease(IDisposable transactionLease, HelperPolicyGenerationSnapshot snapshot)
+    { this.transactionLease = transactionLease; Snapshot = snapshot; }
+    public void Dispose() => Interlocked.Exchange(ref transactionLease, null)?.Dispose();
+}
+public sealed record HelperPolicyGenerationGateAcquireResult(
+    HelperPolicyGenerationGateStatus Status, string Reason, HelperPolicyGenerationDispatchLease? Lease = null);
+public interface IHelperPolicyGenerationGate
+{
+    HelperPolicyGenerationGateAcquireResult Acquire();
+}
 public sealed class HelperDispatcher
 {
     private readonly SqliteHelperJournal _journal;
-    private readonly HelperAllowlist _allowlist;
     private readonly IOperationExecutor _executor;
     private readonly IPolicyEngine _policy;
-    private readonly Func<HelperSettings> _settings;
+    private readonly IHelperPolicyGenerationGate _policyGenerationGate;
     private readonly GuardLimits _limits;
     private readonly TimeProvider _clock;
     private readonly Action<string>? _stageObserver;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private bool _auditFailed;
-    public HelperDispatcher(SqliteHelperJournal journal, HelperAllowlist allowlist, IOperationExecutor executor,
-        IPolicyEngine policy, Func<HelperSettings> settings, GuardLimits? limits = null, TimeProvider? timeProvider = null,
+    public HelperDispatcher(SqliteHelperJournal journal, IOperationExecutor executor,
+        IPolicyEngine policy, IHelperPolicyGenerationGate policyGenerationGate,
+        GuardLimits? limits = null, TimeProvider? timeProvider = null,
         Action<string>? stageObserver = null)
-    { _journal = journal; _allowlist = allowlist; _executor = executor; _policy = policy; _settings = settings;
+    { _journal = journal ?? throw new ArgumentNullException(nameof(journal));
+        _executor = executor ?? throw new ArgumentNullException(nameof(executor));
+        _policy = policy ?? throw new ArgumentNullException(nameof(policy));
+        _policyGenerationGate = policyGenerationGate ?? throw new ArgumentNullException(nameof(policyGenerationGate));
         _limits = limits ?? new(); _clock = timeProvider ?? TimeProvider.System; _stageObserver = stageObserver; }
     private void ReportStage(string stage)
     {
@@ -36,7 +58,6 @@ public sealed class HelperDispatcher
     public async ValueTask<HelperOperationResponse> ExecuteAsync(HelperOperationRequest request, string authenticatedSid,
         CancellationToken cancellationToken)
     {
-        var entered = false; var executionStarted = false;
         HelperOperationResponse Response(HelperResult result, string code) => new(1, request.RequestId, result, code);
         try
         {
@@ -44,8 +65,53 @@ public sealed class HelperDispatcher
             request = HelperProtocol.ParseRequest(HelperProtocol.SerializeRequest(request));
             ReportStage("request_validated");
             if (string.IsNullOrWhiteSpace(authenticatedSid)) return Response(HelperResult.Denied, "unauthorized");
-            await _gate.WaitAsync(cancellationToken); entered = true;
+            await _gate.WaitAsync(cancellationToken);
             ReportStage("dispatcher_gate_acquired");
+            try
+            {
+                // Mutex ownership is thread-affine. Keep acquisition, the complete async dispatch,
+                // and release on this worker thread so a policy transition cannot cross execution.
+                return await Task.Run(() => ExecuteUnderPolicyLock(request, authenticatedSid, cancellationToken),
+                    CancellationToken.None);
+            }
+            finally { _gate.Release(); }
+        }
+        catch (OperationCanceledException) { return Response(HelperResult.Denied, "cancelled"); }
+        catch (Exception error) when (error is System.Text.Json.JsonException or InvalidDataException or ArgumentException)
+        { return Response(HelperResult.Denied, "invalid_request"); }
+        catch
+        {
+            _auditFailed = true;
+            return Response(HelperResult.Denied, "audit_unavailable");
+        }
+    }
+
+    private HelperOperationResponse ExecuteUnderPolicyLock(HelperOperationRequest request, string authenticatedSid,
+        CancellationToken cancellationToken)
+    {
+        HelperOperationResponse Response(HelperResult result, string code) => new(1, request.RequestId, result, code);
+        try
+        {
+            var acquired = _policyGenerationGate.Acquire();
+            if (acquired.Status != HelperPolicyGenerationGateStatus.Authorized || acquired.Lease is null)
+                return Response(HelperResult.Denied, "policy_generation_" + acquired.Reason);
+            using var policyLease = acquired.Lease;
+            return ExecuteWithValidatedPolicyAsync(request, authenticatedSid, cancellationToken, policyLease.Snapshot)
+                .AsTask().GetAwaiter().GetResult();
+        }
+        catch
+        {
+            return Response(HelperResult.Denied, "policy_generation_unavailable");
+        }
+    }
+
+    private async ValueTask<HelperOperationResponse> ExecuteWithValidatedPolicyAsync(HelperOperationRequest request,
+        string authenticatedSid, CancellationToken cancellationToken, HelperPolicyGenerationSnapshot snapshot)
+    {
+        var executionStarted = false;
+        HelperOperationResponse Response(HelperResult result, string code) => new(1, request.RequestId, result, code);
+        try
+        {
             if (_auditFailed) return Response(HelperResult.Denied, "audit_unavailable");
             OperationApproval? approval = null;
             var timeoutSeconds = 0;
@@ -59,7 +125,12 @@ public sealed class HelperDispatcher
             ReportStage("proposal_recorded");
             approval = request.ApprovalId is { } id ? await _journal.ReadApprovalAsync(id, cancellationToken) : null;
             ReportStage("approval_loaded");
-            var binding = _allowlist.Resolve(request);
+            if (approval is not null && !snapshot.ApproverSids.Contains(approval.ApproverSid, StringComparer.Ordinal))
+            {
+                await _journal.AppendAsync(Record(AuditEvent.Decision, PolicyDecision.DENIED, "approver_not_active"), cancellationToken);
+                return Response(HelperResult.Denied, "approver_not_active");
+            }
+            var binding = snapshot.Allowlist.Resolve(request);
             ReportStage("allowlist_resolved");
             if (approval is not null && (approval.Target is null || binding is null ||
                 approval.Target != new ApprovedTarget(binding.ServiceName, binding.ExecutablePath, binding.Sha256)))
@@ -71,7 +142,7 @@ public sealed class HelperDispatcher
             PolicyDecision decision;
             try
             {
-                settings = _settings();
+                settings = snapshot.Settings;
                 timeoutSeconds = settings.ExecutionTimeoutSeconds;
                 decision = _policy.Evaluate(new PolicyContext { ReadOnly = settings.ReadOnly, Shadow = settings.Shadow,
                     KillSwitch = settings.KillSwitch, ConfigurationAvailable = settings.ConfigurationAvailable && settings.ExecutionTimeoutSeconds is >= 1 and <= 30,
@@ -94,7 +165,7 @@ public sealed class HelperDispatcher
                 return Response(HelperResult.Denied, denial);
             }
             // A kill switch changed during persistence must still prevent invocation.
-            var current = _settings();
+            var current = snapshot.Settings;
             if (current.KillSwitch || current.ReadOnly || current.Shadow || !current.ConfigurationAvailable)
             {
                 await _journal.AppendAsync(Record(AuditEvent.Decision, PolicyDecision.DENIED, "disabled_before_execution"), cancellationToken);
@@ -133,6 +204,5 @@ public sealed class HelperDispatcher
             _auditFailed = true;
             return Response(executionStarted ? HelperResult.Indeterminate : HelperResult.Denied, "audit_unavailable");
         }
-        finally { if (entered) _gate.Release(); }
     }
 }

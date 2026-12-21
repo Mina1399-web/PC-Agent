@@ -6,6 +6,23 @@ using WixToolset.Dtf.WindowsInstaller;
 public static class Preflight
 {
     [CustomAction]
+    public static ActionResult PrepareBootstrapTransaction(Session session)
+    {
+        try
+        {
+            if (!String.IsNullOrEmpty(session["DISABLEROLLBACK"]) || !String.IsNullOrEmpty(session["RollbackDisabled"]))
+                throw new InvalidOperationException("bootstrap_rollback_required");
+            session["BOOTSTRAP_OPERATION_ID"] = Guid.NewGuid().ToString("D").ToUpperInvariant();
+            return ActionResult.Success;
+        }
+        catch
+        {
+            session.Log("HostAgent policy bootstrap transaction preparation refused; MSI rollback is required.");
+            return ActionResult.Failure;
+        }
+    }
+
+    [CustomAction]
     public static ActionResult ValidateInstallTree(Session session)
     {
         try

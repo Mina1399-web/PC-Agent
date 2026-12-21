@@ -259,9 +259,14 @@ internal sealed class Task3Fixture : IAsyncDisposable
     public Task3Fixture() => Journal = new(Path, [ApproverSid]);
     public static HelperOperationRequest Request() => HelperProtocol.ParseRequest(System.Text.Encoding.UTF8.GetBytes(HelperProtocolTests.ValidJson)) with { RequestId = Guid.NewGuid() };
     public HelperDispatcher Dispatcher(HelperSettings? settings = null, IPolicyEngine? policy = null, SqliteHelperJournal? journal = null,
-        Action<string>? stageObserver = null) =>
-        new(journal ?? Journal, new HelperAllowlist([new("test-service", "FixtureService", [HelperOperation.StartService, HelperOperation.RestartService])], []),
-            Executor, policy ?? new PolicyEngine(), () => settings ?? new(false, false), timeProvider: Clock, stageObserver: stageObserver);
+        Action<string>? stageObserver = null)
+    {
+        var allowlist = new HelperAllowlist([new("test-service", "FixtureService", [HelperOperation.StartService, HelperOperation.RestartService])], []);
+        return new(journal ?? Journal, Executor, policy ?? new PolicyEngine(),
+            new TestHelperPolicyGenerationGate(() => new(settings ?? new(false, false), allowlist,
+                new HashSet<string>(StringComparer.Ordinal) { ApproverSid })),
+            timeProvider: Clock, stageObserver: stageObserver);
+    }
     public async Task<HelperOperationRequest> Approve(HelperOperationRequest request)
     {
         var approval = new OperationApproval(Guid.NewGuid(), request.RequestId, request.IncidentId, request.DiagnosisId,

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Threading;
@@ -66,6 +67,45 @@ public sealed class PolicyGenerationTransactionMutexTests
     }
 
     [Fact]
+    public async Task Separate_process_cannot_enter_while_another_process_holds_install_mutex()
+    {
+        var (directory, serviceSid) = CreateProtectedDirectory();
+        Process? owner = null;
+        Process? contender = null;
+        var releasePath = Path.Combine(directory, "release-owner");
+        try
+        {
+            owner = StartMutexProbe(directory, serviceSid, timeoutMs: 2500, holdMs: 0, releasePath: releasePath);
+            Assert.Equal("Acquired", await owner.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10)));
+
+            File.WriteAllBytes(Path.Combine(directory, "policy-generation.journal"), []);
+            contender = StartMutexProbe(directory, serviceSid, timeoutMs: 150, holdMs: 0, apply: true);
+            Assert.Equal("Busy", await contender.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10)));
+            await contender.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(10, contender.ExitCode);
+
+            File.WriteAllText(releasePath, "release");
+            await owner.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(0, owner.ExitCode);
+        }
+        finally
+        {
+            if (owner is { HasExited: false }) File.WriteAllText(releasePath, "release");
+            foreach (var process in new[] { contender, owner })
+            {
+                if (process is null) continue;
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                    await process.WaitForExitAsync();
+                }
+                process.Dispose();
+            }
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Reports_abandoned_mutex_as_owned_so_the_caller_can_validate_recovery_state()
     {
         var (directory, serviceSid) = CreateProtectedDirectory();
@@ -124,5 +164,30 @@ public sealed class PolicyGenerationTransactionMutexTests
         var directory = Path.Combine(Path.GetTempPath(), $"host-agent-mutex-{Guid.NewGuid():N}");
         HostAgentDataDirectory.EnsureSecure(directory, sid);
         return (directory, sid);
+    }
+
+    private static Process StartMutexProbe(string directory, SecurityIdentifier serviceSid, int timeoutMs, int holdMs,
+        bool apply = false, string? releasePath = null)
+    {
+        var probe = Path.Combine(AppContext.BaseDirectory, "HostAgent.PipeProbe.dll");
+        Assert.True(File.Exists(probe), $"Expected test probe at {probe}");
+        var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        start.ArgumentList.Add(probe);
+        start.ArgumentList.Add(apply ? "isolated-policy-apply" : "isolated-policy-mutex");
+        start.ArgumentList.Add(directory);
+        start.ArgumentList.Add(serviceSid.Value);
+        start.ArgumentList.Add(timeoutMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (!apply)
+        {
+            start.ArgumentList.Add(holdMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            if (releasePath is not null) start.ArgumentList.Add(releasePath);
+        }
+        return Process.Start(start) ?? throw new InvalidOperationException("policy_mutex_probe_start_failed");
     }
 }

@@ -17,7 +17,12 @@ internal enum PolicyGenerationTransactionLockStatus
 internal sealed record PolicyGenerationTransactionLockResult(
     PolicyGenerationTransactionLockStatus Status,
     string Reason,
-    PolicyGenerationTransactionMutexLease? Lease = null);
+    IPolicyGenerationTransactionLease? Lease = null);
+
+internal interface IPolicyGenerationTransactionLease : IDisposable
+{
+    bool WasAbandoned { get; }
+}
 
 /// <summary>
 /// A cross-session transaction mutex for an installation. Its DACL is derived only after the
@@ -112,11 +117,11 @@ internal static class PolicyGenerationTransactionMutex
     }
 }
 
-internal sealed class PolicyGenerationTransactionMutexLease(Mutex mutex, bool wasAbandoned) : IDisposable
+internal sealed class PolicyGenerationTransactionMutexLease(Mutex mutex, bool wasAbandoned) : IPolicyGenerationTransactionLease
 {
     private Mutex? ownedMutex = mutex;
 
-    internal bool WasAbandoned { get; } = wasAbandoned;
+    public bool WasAbandoned { get; } = wasAbandoned;
 
     public void Dispose()
     {

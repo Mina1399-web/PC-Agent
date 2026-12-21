@@ -11,7 +11,8 @@ internal enum PolicyGenerationApplyStatus
     NoChange,
     Rejected,
     JournalInitializationRequired,
-    RecoveryRequired
+    RecoveryRequired,
+    Busy
 }
 
 internal sealed record PolicyGenerationApplyResult(
@@ -23,7 +24,8 @@ internal sealed record PolicyGenerationApplyResult(
 internal sealed class PolicyGenerationApplyCoordinator(
     PolicyGenerationJournalV2FileStore journal,
     Func<InstallerProjectionKind, byte[]> readProjection,
-    Action<InstallerProjectionKind, byte[]> writeProjection)
+    Action<InstallerProjectionKind, byte[]> writeProjection,
+    Func<PolicyGenerationTransactionLockResult> acquireTransactionLock)
 {
     private static readonly object ProcessGate = new();
     private static readonly string ZeroHash = new('0', 64);
@@ -37,8 +39,26 @@ internal sealed class PolicyGenerationApplyCoordinator(
         ArgumentNullException.ThrowIfNull(journal);
         ArgumentNullException.ThrowIfNull(readProjection);
         ArgumentNullException.ThrowIfNull(writeProjection);
+        ArgumentNullException.ThrowIfNull(acquireTransactionLock);
         ArgumentException.ThrowIfNullOrWhiteSpace(approverSid);
         _ = new SecurityIdentifier(approverSid);
+
+        PolicyGenerationTransactionLockResult lockResult;
+        try
+        {
+            lockResult = acquireTransactionLock();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+            SecurityException or ArgumentException or InvalidOperationException)
+        {
+            return Reject("transaction_lock_unavailable");
+        }
+        if (lockResult.Status == PolicyGenerationTransactionLockStatus.Busy)
+            return new(PolicyGenerationApplyStatus.Busy, "transaction_lock_busy");
+        if (lockResult.Status != PolicyGenerationTransactionLockStatus.Acquired || lockResult.Lease is null)
+            return Reject("transaction_lock_unavailable");
+
+        using var transactionLease = lockResult.Lease;
 
         lock (ProcessGate)
         {
@@ -76,7 +96,7 @@ internal sealed class PolicyGenerationApplyCoordinator(
                     plan.TargetGeneration is not { } generation)
                     return Reject("transition_generation_unavailable");
 
-                if (!PolicyGenerationProjectionCodec.TryEncode(plan, out var output) || output is null)
+                if (!PolicyGenerationProjectionCodec.TryEncode(plan, helperBytes, out var output) || output is null)
                     return Reject("projection_encode_rejected");
 
                 var proposedPair = InstallerProjectionPairParser.Capture(

@@ -121,10 +121,10 @@ public sealed partial class PolicyGenerationJournalV2Tests
 
         Assert.Equal(PolicyGenerationTransitionPlanStatus.Planned, plan.Status);
         Assert.Equal(chain.PolicyGenerationHighWater + 1, plan.TargetGeneration);
-        Assert.Equal(new[] { InstallerProjectionKind.Helper, InstallerProjectionKind.Service }, plan.WriteOrder);
+        Assert.Equal(new[] { InstallerProjectionKind.Service }, plan.WriteOrder);
         Assert.Equal(OperatingMode.Shadow, plan.Service!.Mode);
         Assert.True(plan.Service.EnablePushover);
-        Assert.True(plan.Helper!.ApproverSids.Contains("S-1-5-18", StringComparer.Ordinal));
+        Assert.Equal(helper.ApproverSids, plan.Helper!.ApproverSids);
     }
 
     [Fact]
@@ -197,7 +197,8 @@ public sealed partial class PolicyGenerationJournalV2Tests
         var writes = new List<InstallerProjectionKind>();
         var coordinator = new PolicyGenerationApplyCoordinator(store,
             kind => projections[kind].ToArray(),
-            (kind, bytes) => { writes.Add(kind); projections[kind] = bytes.ToArray(); });
+            (kind, bytes) => { writes.Add(kind); projections[kind] = bytes.ToArray(); },
+            CreateTestTransactionLock());
 
         var result = coordinator.Apply(OperatingMode.Confirmation, enablePushover: true, enableHeartbeat: false, "S-1-5-18");
 
@@ -221,14 +222,15 @@ public sealed partial class PolicyGenerationJournalV2Tests
         var writeCount = 0;
         var coordinator = new PolicyGenerationApplyCoordinator(store,
             kind => projections[kind].ToArray(),
-            (kind, bytes) => { writeCount++; projections[kind] = bytes.ToArray(); });
+            (kind, bytes) => { writeCount++; projections[kind] = bytes.ToArray(); },
+            CreateTestTransactionLock());
         var updated = coordinator.Apply(OperatingMode.Shadow, true, false, "S-1-5-18");
         Assert.True(updated.Status == PolicyGenerationApplyStatus.Applied, $"{updated.Status}: {updated.Reason}");
-        Assert.Equal(2, writeCount);
+        Assert.Equal(1, writeCount);
         var journalBefore = File.ReadAllBytes(fixture.Path);
         var noChange = coordinator.Apply(OperatingMode.Shadow, true, false, "S-1-5-18");
         Assert.Equal(PolicyGenerationApplyStatus.NoChange, noChange.Status);
-        Assert.Equal(2, writeCount);
+        Assert.Equal(1, writeCount);
         Assert.Equal(journalBefore, File.ReadAllBytes(fixture.Path));
 
         using var emptyFixture = new JournalFileFixture();
@@ -236,11 +238,58 @@ public sealed partial class PolicyGenerationJournalV2Tests
         var emptyStore = new PolicyGenerationJournalV2FileStore(emptyFixture.Path);
         var emptyCoordinator = new PolicyGenerationApplyCoordinator(emptyStore,
             kind => projections[kind].ToArray(),
-            (_, _) => emptyWriteCount++);
+            (_, _) => emptyWriteCount++,
+            CreateTestTransactionLock());
         var initialization = emptyCoordinator.Apply(OperatingMode.Confirmation, false, false, "S-1-5-18");
         Assert.Equal(PolicyGenerationApplyStatus.JournalInitializationRequired, initialization.Status);
         Assert.Equal(0, emptyWriteCount);
         Assert.Empty(File.ReadAllBytes(emptyFixture.Path));
+    }
+
+    [Fact]
+    public void Same_mode_notification_change_commits_service_only_and_preserves_helper_bytes()
+    {
+        using var fixture = new JournalFileFixture();
+        var (store, projections) = SeedApplyCoordinator(fixture.Path);
+        var originalHelper = projections[InstallerProjectionKind.Helper].ToArray();
+        var writes = new List<InstallerProjectionKind>();
+        var coordinator = new PolicyGenerationApplyCoordinator(store,
+            kind => projections[kind].ToArray(),
+            (kind, bytes) => { writes.Add(kind); projections[kind] = bytes.ToArray(); },
+            CreateTestTransactionLock());
+
+        var applied = coordinator.Apply(OperatingMode.Shadow, enablePushover: true, enableHeartbeat: false, "S-1-5-18");
+        Assert.Equal(PolicyGenerationApplyStatus.Applied, applied.Status);
+        Assert.Equal(new[] { InstallerProjectionKind.Service }, writes);
+        Assert.Equal(originalHelper, projections[InstallerProjectionKind.Helper]);
+        Assert.Equal(Convert.ToHexString(SHA256.HashData(originalHelper)),
+            store.Read().Version2Chain!.ActivePolicy!.HelperProjectionSha256);
+
+        var beforeNoChange = File.ReadAllBytes(fixture.Path);
+        var noChange = coordinator.Apply(OperatingMode.Shadow, enablePushover: true, enableHeartbeat: false, "S-1-5-18");
+        Assert.Equal(PolicyGenerationApplyStatus.NoChange, noChange.Status);
+        Assert.Equal(beforeNoChange, File.ReadAllBytes(fixture.Path));
+        Assert.Equal(new[] { InstallerProjectionKind.Service }, writes);
+    }
+
+    [Fact]
+    public void Apply_coordinator_returns_busy_before_reading_journal_or_projections()
+    {
+        using var fixture = new JournalFileFixture();
+        var store = new PolicyGenerationJournalV2FileStore(fixture.Path);
+        var projectionReads = 0;
+        var projectionWrites = 0;
+        var coordinator = new PolicyGenerationApplyCoordinator(store,
+            _ => { projectionReads++; throw new InvalidOperationException("projection_read_must_not_run"); },
+            (_, _) => projectionWrites++,
+            () => new(PolicyGenerationTransactionLockStatus.Busy, "synthetic_busy"));
+
+        var result = coordinator.Apply(OperatingMode.Confirmation, false, false, "S-1-5-18");
+
+        Assert.Equal(PolicyGenerationApplyStatus.Busy, result.Status);
+        Assert.Equal(0, projectionReads);
+        Assert.Equal(0, projectionWrites);
+        Assert.Empty(File.ReadAllBytes(fixture.Path));
     }
 
     [Fact]
@@ -251,7 +300,8 @@ public sealed partial class PolicyGenerationJournalV2Tests
         var writeCount = 0;
         var coordinator = new PolicyGenerationApplyCoordinator(store,
             kind => projections[kind].ToArray(),
-            (kind, bytes) => { writeCount++; projections[kind] = bytes.ToArray(); });
+            (kind, bytes) => { writeCount++; projections[kind] = bytes.ToArray(); },
+            CreateTestTransactionLock());
 
         var results = await Task.WhenAll(
             Task.Run(() => coordinator.Apply(OperatingMode.Confirmation, true, false, "S-1-5-18")),
@@ -274,7 +324,8 @@ public sealed partial class PolicyGenerationJournalV2Tests
             {
                 if (kind == InstallerProjectionKind.Helper) throw new IOException("synthetic_second_projection_failure");
                 projections[kind] = bytes.ToArray();
-            });
+            },
+            CreateTestTransactionLock());
 
         var result = coordinator.Apply(OperatingMode.Confirmation, true, false, "S-1-5-18");
 
@@ -296,7 +347,8 @@ public sealed partial class PolicyGenerationJournalV2Tests
         var mismatchWrites = 0;
         var mismatchCoordinator = new PolicyGenerationApplyCoordinator(mismatchStore,
             kind => mismatchProjections[kind].ToArray(),
-            (_, _) => mismatchWrites++);
+            (_, _) => mismatchWrites++,
+            CreateTestTransactionLock());
         Assert.Equal(PolicyGenerationApplyStatus.Rejected,
             mismatchCoordinator.Apply(OperatingMode.Confirmation, false, false, "S-1-5-18").Status);
         Assert.Equal(0, mismatchWrites);
@@ -314,7 +366,8 @@ public sealed partial class PolicyGenerationJournalV2Tests
         var pendingWrites = 0;
         var pendingCoordinator = new PolicyGenerationApplyCoordinator(pendingStore,
             kind => pendingProjections[kind].ToArray(),
-            (_, _) => pendingWrites++);
+            (_, _) => pendingWrites++,
+            CreateTestTransactionLock());
         Assert.Equal(PolicyGenerationApplyStatus.RecoveryRequired,
             pendingCoordinator.Apply(OperatingMode.Confirmation, false, false, "S-1-5-18").Status);
         Assert.Equal(0, pendingWrites);
@@ -758,6 +811,61 @@ public sealed partial class PolicyGenerationJournalV2Tests
         var mismatchedPending = CreatePendingInstaller(mismatchedFrames, PolicyGenerationJournalV2RecordPurpose.Upgrade);
         Append(mismatchedFrames, Rebuild(mismatchedPending, service: Hash("changed-service-projection")));
         Assert.Throws<InvalidDataException>(() => PolicyGenerationJournalV2Codec.DecodeChain(mismatchedFrames));
+    }
+
+    [Fact]
+    public void Upgrade_bootstrap_records_preserve_active_policy_and_rollback_restores_source_identity()
+    {
+        foreach (var rollbackAfterCommit in new[] { false, true })
+        {
+            var frames = FreshInstallSuccess();
+            var sourceChain = PolicyGenerationJournalV2Codec.DecodeChain(frames);
+            var sourceActive = sourceChain.ActivePolicy!;
+            var serviceBytes = FlatService();
+            var helperBytes = FlatHelper();
+            var upgrade = PolicyGenerationJournalV2Bootstrap.CreateUpgradeRecords(sourceChain,
+                UpgradeTargetIdentity, serviceBytes, helperBytes, DateTimeOffset.UnixEpoch);
+
+            Append(frames, upgrade[0]);
+            if (rollbackAfterCommit)
+            {
+                Append(frames, upgrade[1]);
+                var upgraded = PolicyGenerationJournalV2Codec.DecodeChain(frames);
+                Assert.False(upgraded.RecoveryRequired);
+                Assert.Equal(UpgradeTargetIdentity, upgraded.ActivePolicy!.InstalledIdentity);
+                Assert.Equal(sourceActive.PolicyGeneration, upgraded.EffectivePolicyGeneration);
+            }
+            var pendingChain = PolicyGenerationJournalV2Codec.DecodeChain(frames);
+            var rollback = PolicyGenerationJournalV2Bootstrap.CreateUpgradeRollbackRecord(pendingChain,
+                upgrade[0].CorrelationId);
+            Append(frames, rollback);
+
+            var restored = PolicyGenerationJournalV2Codec.DecodeChain(frames);
+            Assert.False(restored.RecoveryRequired);
+            Assert.Null(restored.PendingRecord);
+            Assert.Equal(sourceActive.InstalledIdentity, restored.ActivePolicy!.InstalledIdentity);
+            Assert.Equal(sourceActive.PolicyGeneration, restored.EffectivePolicyGeneration);
+            Assert.Equal(sourceActive.ServiceProjectionSha256, restored.ActivePolicy.ServiceProjectionSha256);
+            Assert.Equal(sourceActive.HelperProjectionSha256, restored.ActivePolicy.HelperProjectionSha256);
+        }
+    }
+
+    [Fact]
+    public void Upgrade_rollback_is_bound_to_the_current_installer_operation_id()
+    {
+        var frames = FreshInstallSuccess();
+        var chain = PolicyGenerationJournalV2Codec.DecodeChain(frames);
+        var operationId = Guid.NewGuid();
+        var upgrade = PolicyGenerationJournalV2Bootstrap.CreateUpgradeRecords(chain, UpgradeTargetIdentity,
+            FlatService(), FlatHelper(), DateTimeOffset.UnixEpoch, operationId);
+        Append(frames, upgrade[0]);
+        var pending = PolicyGenerationJournalV2Codec.DecodeChain(frames);
+
+        Assert.Throws<InvalidDataException>(() => PolicyGenerationJournalV2Bootstrap.CreateUpgradeRollbackRecord(
+            pending, Guid.NewGuid()));
+        var exactRollback = PolicyGenerationJournalV2Bootstrap.CreateUpgradeRollbackRecord(pending, operationId);
+        Assert.Equal(operationId, exactRollback.CorrelationId);
+        Assert.Equal(PolicyGenerationJournalV2RecordPurpose.UpgradeRollback, exactRollback.RecordPurpose);
     }
 
     [Theory]
@@ -1265,4 +1373,26 @@ public sealed partial class PolicyGenerationJournalV2Tests
 
     private static byte[] EncodePreflight(InstallerPreflightSnapshot snapshot) =>
         PolicyGenerationJournalV2PreflightCodec.Encode(snapshot);
+
+    private static Func<PolicyGenerationTransactionLockResult> CreateTestTransactionLock()
+    {
+        var semaphore = new SemaphoreSlim(1, 1);
+        return () =>
+        {
+            semaphore.Wait();
+            return new(PolicyGenerationTransactionLockStatus.Acquired, "test_lock_acquired",
+                new TestTransactionLease(semaphore));
+        };
+    }
+
+    private sealed class TestTransactionLease(SemaphoreSlim semaphore) : IPolicyGenerationTransactionLease
+    {
+        private int disposed;
+        public bool WasAbandoned => false;
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref disposed, 1) == 0)
+                semaphore.Release();
+        }
+    }
 }
