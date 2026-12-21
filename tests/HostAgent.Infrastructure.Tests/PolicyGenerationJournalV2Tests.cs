@@ -110,6 +110,68 @@ public sealed partial class PolicyGenerationJournalV2Tests
         Assert.Equal("generation_overflow", PolicyGenerationTransitionPlanner.Plan(chain with { PolicyGenerationHighWater = ulong.MaxValue }, service, helper, OperatingMode.Confirmation).Reason);
     }
 
+    [Fact]
+    public void Projection_codec_round_trips_planned_pair_and_preserves_every_projection_field()
+    {
+        var chain = PolicyGenerationJournalV2Codec.DecodeChain(FreshInstallSuccess());
+        var service = ServiceConfiguration.Parse(FlatService(enablePushover: true, enableHeartbeat: true,
+            enableNetworkProbes: true, collectionInterval: 90, heartbeatInterval: 120, requestTimeout: 12));
+        var helper = HelperConfiguration.Parse(FlatHelper(executionTimeout: 22,
+            servicesJson: "[{\"id\":\"spooler\",\"serviceName\":\"Spooler\",\"enabledOperations\":[\"StartService\",\"StopService\"]}]",
+            processesJson: "[{\"id\":\"viewer\",\"executablePath\":\"C:\\\\Agent\\\\viewer.exe\",\"sha256\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"enabled\":true}]",
+            approverSidsJson: "[\"S-1-5-18\"]"));
+        var plan = PolicyGenerationTransitionPlanner.Plan(chain, service, helper, OperatingMode.Confirmation);
+
+        Assert.True(PolicyGenerationProjectionCodec.TryEncode(plan, out var encoded));
+        Assert.NotNull(encoded);
+        Assert.Equal(new[] { InstallerProjectionKind.Service, InstallerProjectionKind.Helper }, encoded.WriteOrder);
+        var parsedService = ServiceConfiguration.Parse(encoded.ServiceBytes.ToArray());
+        Assert.Equal(OperatingMode.Confirmation, parsedService.Mode);
+        Assert.False(parsedService.ReadOnly);
+        Assert.Equal(90, parsedService.CollectionIntervalSeconds);
+        Assert.Equal(120, parsedService.HeartbeatIntervalSeconds);
+        Assert.Equal(12, parsedService.RequestTimeoutSeconds);
+        Assert.True(parsedService.EnablePushover);
+        Assert.True(parsedService.EnableHeartbeat);
+        Assert.True(parsedService.EnableNetworkProbes);
+
+        var parsedHelper = HelperConfiguration.Parse(encoded.HelperBytes.ToArray());
+        Assert.False(parsedHelper.Shadow);
+        Assert.False(parsedHelper.ReadOnly);
+        Assert.Equal(22, parsedHelper.ExecutionTimeoutSeconds);
+        Assert.Equal(helper.Services[0].Id, parsedHelper.Services[0].Id);
+        Assert.Equal(helper.Services[0].ServiceName, parsedHelper.Services[0].ServiceName);
+        Assert.Equal(helper.Services[0].EnabledOperations, parsedHelper.Services[0].EnabledOperations);
+        Assert.Equal(helper.Processes, parsedHelper.Processes);
+        Assert.Equal(helper.ApproverSids, parsedHelper.ApproverSids);
+    }
+
+    [Fact]
+    public void Projection_codec_returns_no_bytes_for_rejected_no_change_or_unsafe_plan()
+    {
+        var chain = PolicyGenerationJournalV2Codec.DecodeChain(FreshInstallSuccess());
+        var service = ServiceConfiguration.Parse(FlatService());
+        var helper = HelperConfiguration.Parse(FlatHelper());
+        var noChange = PolicyGenerationTransitionPlanner.Plan(chain, service, helper, OperatingMode.Shadow);
+        var rejected = noChange with { Status = PolicyGenerationTransitionPlanStatus.Rejected };
+        var planned = PolicyGenerationTransitionPlanner.Plan(chain, service, helper, OperatingMode.Confirmation);
+        var unsafeOrder = planned
+            with { WriteOrder = new[] { InstallerProjectionKind.Helper, InstallerProjectionKind.Service } };
+        var missingPair = planned with { Helper = null };
+        var missingGeneration = planned with { TargetGeneration = null };
+
+        Assert.False(PolicyGenerationProjectionCodec.TryEncode(noChange, out var noChangeBytes));
+        Assert.Null(noChangeBytes);
+        Assert.False(PolicyGenerationProjectionCodec.TryEncode(rejected, out var rejectedBytes));
+        Assert.Null(rejectedBytes);
+        Assert.False(PolicyGenerationProjectionCodec.TryEncode(unsafeOrder, out var unsafeBytes));
+        Assert.Null(unsafeBytes);
+        Assert.False(PolicyGenerationProjectionCodec.TryEncode(missingPair, out var missingPairBytes));
+        Assert.Null(missingPairBytes);
+        Assert.False(PolicyGenerationProjectionCodec.TryEncode(missingGeneration, out var missingGenerationBytes));
+        Assert.Null(missingGenerationBytes);
+    }
+
     private static readonly string ZeroHash = new('0', 64);
     private static readonly InstallerBinaryIdentity SourceIdentity = new(Guid.Parse("11111111-2222-3333-4444-555555555555"), Hash("source-service"), Hash("source-helper"));
     private static readonly InstallerBinaryIdentity TargetIdentity = new(Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"), Hash("target-service"), Hash("target-helper"));
