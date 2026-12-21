@@ -86,21 +86,21 @@
                                 <StackPanel x:Name="OrbitRecommendationsSummaryItems" Margin="0,4,0,0"/>
                                 <TextBlock x:Name="OrbitRecommendationsSummaryMoreText" TextWrapping="Wrap"
                                            Style="{DynamicResource Caption}" Margin="0,2,0,0"/>
-                                <Expander x:Name="OrbitNotificationHistoryExpander"
-                                          Header="{DynamicResource Loc.NotificationDeliveryHistoryHeading}"
-                                          IsExpanded="False" Margin="0,6,0,0"
-                                          AutomationProperties.Name="{DynamicResource Loc.NotificationDeliveryHistoryHeading}">
-                                    <StackPanel Margin="0,4,0,0">
-                                        <TextBlock x:Name="OrbitNotificationHistoryStatusText" TextWrapping="Wrap"
-                                                   AutomationProperties.LiveSetting="Polite"/>
-                                        <TextBlock x:Name="OrbitNotificationHistoryTimeText" TextWrapping="Wrap"
-                                                   Style="{DynamicResource Caption}" Margin="0,2,0,0"/>
-                                        <StackPanel x:Name="OrbitNotificationHistoryRows" Margin="0,4,0,0"/>
-                                    </StackPanel>
-                                </Expander>
                             </StackPanel>
                         </Border>
                     </Grid>
+                    <Expander x:Name="OrbitNotificationHistoryExpander"
+                              Header="{DynamicResource Loc.NotificationDeliveryHistoryHeading}"
+                              IsExpanded="False" Margin="8,4,8,0"
+                              AutomationProperties.Name="{DynamicResource Loc.NotificationDeliveryHistoryHeading}">
+                        <StackPanel Margin="0,4,0,0">
+                            <TextBlock x:Name="OrbitNotificationHistoryStatusText" TextWrapping="Wrap"
+                                       AutomationProperties.LiveSetting="Polite"/>
+                            <TextBlock x:Name="OrbitNotificationHistoryTimeText" TextWrapping="Wrap"
+                                       Style="{DynamicResource Caption}" Margin="0,2,0,0"/>
+                            <StackPanel x:Name="OrbitNotificationHistoryRows" Margin="0,4,0,0"/>
+                        </StackPanel>
+                    </Expander>
                     <StackPanel Margin="8,8,8,0">
                         <TextBlock x:Name="OrbitProductServiceText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                         <TextBlock x:Name="OrbitProductHelperText" Margin="0,4,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
