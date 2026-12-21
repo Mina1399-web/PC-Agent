@@ -10,7 +10,8 @@ public static class OperatorConfiguration
     public static void Apply(string programData,SecurityIdentifier monitor,SecurityIdentifier system,string approverSid,string[] args)
     {
         _=new SecurityIdentifier(approverSid);
-        var servicePath=Path.Combine(HostAgentDataDirectory.EnsureSecure(Path.Combine(programData,"HostAgent"),monitor),"service.json");
+        var serviceDirectory=HostAgentDataDirectory.EnsureSecure(Path.Combine(programData,"HostAgent"),monitor);
+        var servicePath=Path.Combine(serviceDirectory,"service.json");
         var helperPath=Path.Combine(HostAgentDataDirectory.EnsureSecure(Path.Combine(programData,"HostAgent.Helper"),system),"helper.json");
         HelperProtectedFiles.ValidateExisting(servicePath,monitor);HelperProtectedFiles.ValidateExisting(helperPath,system);
         var service=ServiceConfiguration.LoadSafe(servicePath,monitor);var helper=HelperConfiguration.LoadSafe(helperPath);
@@ -22,7 +23,19 @@ public static class OperatorConfiguration
             case ["network-probes",var enabledProbes] when enabledProbes is "on" or "off":
                 service=service with{EnableNetworkProbes=enabledProbes=="on"};break;
             case ["configure",var mode,var pushover,var heartbeat] when mode is "Shadow" or "Confirmation" && pushover is "on" or "off" && heartbeat is "on" or "off":
-                var shadow=mode=="Shadow";
+                var target=mode=="Shadow"?OperatingMode.Shadow:OperatingMode.Confirmation;
+                if(target!=service.Mode)
+                {
+                    var journalPath=Path.Combine(serviceDirectory,"policy-generation-v2.journal");
+                    if(!File.Exists(journalPath))throw new InvalidOperationException("policy_generation_journal_initialization_required");
+                    HelperProtectedFiles.ValidateExisting(journalPath,monitor);
+                    var coordinator=new PolicyGenerationApplyCoordinator(new PolicyGenerationJournalV2FileStore(journalPath),ReadProjection,WriteProjection);
+                    var result=coordinator.Apply(target,pushover=="on",heartbeat=="on",approverSid);
+                    if(result.Status is not (PolicyGenerationApplyStatus.Applied or PolicyGenerationApplyStatus.NoChange))
+                        throw new InvalidOperationException(result.Reason);
+                    return;
+                }
+                var shadow=target==OperatingMode.Shadow;
                 service=service with{Mode=shadow?OperatingMode.Shadow:OperatingMode.Confirmation,ReadOnly=shadow,EnablePushover=pushover=="on",EnableHeartbeat=heartbeat=="on"};
                 helper=helper with{Shadow=shadow,ReadOnly=shadow};break;
             case ["allow-service",var alias,var name,var operations]:
@@ -52,6 +65,19 @@ public static class OperatorConfiguration
         // Enabling the helper first cannot authorize a mutation: the monitor remains Shadow until its own atomic replacement.
         // Disabling the helper first blocks mutation before the monitor is changed. Approvals remain mandatory in both cases.
         Replace(helperPath,helperBytes);Replace(servicePath,serviceBytes);
+
+        byte[] ReadProjection(InstallerProjectionKind kind)
+        {
+            var path=kind==InstallerProjectionKind.Service?servicePath:helperPath;
+            HelperProtectedFiles.ValidateExisting(path,kind==InstallerProjectionKind.Service?monitor:system);
+            return File.ReadAllBytes(path);
+        }
+        void WriteProjection(InstallerProjectionKind kind,byte[] bytes)
+        {
+            var path=kind==InstallerProjectionKind.Service?servicePath:helperPath;
+            HelperProtectedFiles.ValidateExisting(path,kind==InstallerProjectionKind.Service?monitor:system);
+            Replace(path,bytes);
+        }
     }
     private static void Replace(string path,byte[] bytes)
     {
