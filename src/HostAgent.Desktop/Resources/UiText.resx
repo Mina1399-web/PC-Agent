@@ -2223,7 +2223,7 @@ Quarantine folder: {1}</value></data>
   <data name="DesignWheaEventRecorded" xml:space="preserve"><value>Saved Windows event</value></data>
   <data name="OrbitSecurityScope" xml:space="preserve"><value>Microsoft Defender and local firewall settings are shown separately. This is not an overall security rating; effective firewall policy is not assessed.</value></data>
   <data name="OrbitGpuEngineHeading" xml:space="preserve"><value>GPU engine activity</value></data>
-  <data name="OrbitGpuEngineScope" xml:space="preserve"><value>Windows GPU Engine counters are shown separately. They are not summed into a GPU or adapter total, and their provider keys do not identify a physical adapter. If the list is partial, some provider instances exceeded the display limit.</value></data>
+  <data name="OrbitGpuEngineScope" xml:space="preserve"><value>Windows GPU Engine counters are shown separately. No GPU or adapter total is calculated, and provider keys do not identify a physical adapter. A partial result can mean some instances or individual readings were unavailable; the display limit may also omit instances.</value></data>
   <data name="OrbitGpuEngineListName" xml:space="preserve"><value>GPU engine counter readings</value></data>
   <data name="OrbitGpuEngineListHelp" xml:space="preserve"><value>Each row is one Windows GPU Engine counter instance. Scroll for more rows; exact provider keys are in technical details.</value></data>
   <data name="OrbitGpuEngineTechnicalDetails" xml:space="preserve"><value>Technical details</value></data>

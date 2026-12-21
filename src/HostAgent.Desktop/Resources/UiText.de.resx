@@ -2220,7 +2220,7 @@ Quarantäneordner: {1}</value></data>
   <data name="DesignWheaEventRecorded" xml:space="preserve"><value>Gespeichertes Windows-Ereignis</value></data>
   <data name="OrbitSecurityScope" xml:space="preserve"><value>Microsoft Defender und lokale Firewall-Einstellungen werden getrennt angezeigt. Dies ist keine Gesamtbewertung der Sicherheit; die wirksame Firewallrichtlinie wird nicht geprüft.</value></data>
   <data name="OrbitGpuEngineHeading" xml:space="preserve"><value>Aktivität einzelner GPU-Engines</value></data>
-  <data name="OrbitGpuEngineScope" xml:space="preserve"><value>Windows-GPU-Engine-Zähler werden getrennt angezeigt. Sie werden nicht zu einer GPU- oder Adapterauslastung summiert, und ihre Anbieterschlüssel identifizieren keinen physischen Adapter. Bei einer unvollständigen Liste lagen einige Instanzen über dem Anzeigelimit.</value></data>
+  <data name="OrbitGpuEngineScope" xml:space="preserve"><value>Windows-GPU-Engine-Zähler werden getrennt angezeigt. Es wird keine GPU- oder Adaptergesamtauslastung berechnet, und die Anbieterschlüssel identifizieren keinen physischen Adapter. Ein Teilergebnis kann bedeuten, dass einige Instanzen oder einzelne Messwerte nicht verfügbar waren; das Anzeigelimit kann weitere Instanzen auslassen.</value></data>
   <data name="OrbitGpuEngineListName" xml:space="preserve"><value>GPU-Engine-Zählerwerte</value></data>
   <data name="OrbitGpuEngineListHelp" xml:space="preserve"><value>Jede Zeile ist eine Windows-GPU-Engine-Zählerinstanz. Weitere Zeilen finden Sie durch Scrollen; genaue Anbieterschlüssel stehen in den technischen Details.</value></data>
   <data name="OrbitGpuEngineTechnicalDetails" xml:space="preserve"><value>Technische Details</value></data>

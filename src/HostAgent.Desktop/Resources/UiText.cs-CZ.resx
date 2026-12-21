@@ -2220,7 +2220,7 @@ Složka karantény: {1}</value></data>
   <data name="DesignWheaEventRecorded" xml:space="preserve"><value>Uložená událost Windows</value></data>
   <data name="OrbitSecurityScope" xml:space="preserve"><value>Microsoft Defender a místní nastavení brány firewall jsou zobrazena odděleně. Nejde o celkové hodnocení zabezpečení a účinná zásada brány firewall se zde neověřuje.</value></data>
   <data name="OrbitGpuEngineHeading" xml:space="preserve"><value>Aktivita jednotlivých GPU enginů</value></data>
-  <data name="OrbitGpuEngineScope" xml:space="preserve"><value>Čítače Windows GPU Engine jsou uvedeny samostatně. Nesčítají se na vytížení GPU ani adaptéru a jejich klíče poskytovatele neurčují fyzický adaptér. Pokud je seznam částečný, část instancí překročila limit zobrazení.</value></data>
+  <data name="OrbitGpuEngineScope" xml:space="preserve"><value>Čítače Windows GPU Engine jsou uvedeny samostatně. Vytížení GPU ani adaptéru se nesčítá a klíče poskytovatele neurčují fyzický adaptér. Částečný výsledek může znamenat, že některé instance nebo jednotlivá čtení nebyly dostupné; limit zobrazení může vynechat další instance.</value></data>
   <data name="OrbitGpuEngineListName" xml:space="preserve"><value>Vzorky čítačů GPU Engine</value></data>
   <data name="OrbitGpuEngineListHelp" xml:space="preserve"><value>Každý řádek je jedna instance čítače Windows GPU Engine. Další řádky zobrazíte posunutím; přesné klíče jsou v technických podrobnostech.</value></data>
   <data name="OrbitGpuEngineTechnicalDetails" xml:space="preserve"><value>Technické podrobnosti</value></data>

@@ -27,10 +27,11 @@ public sealed class SituationSubsystemViewTests
     private static readonly ViewDataState Available = new("collector", Now, "available", null);
 
     [Theory]
-    [InlineData("en")]
-    [InlineData("cs-CZ")]
-    [InlineData("de")]
-    public Task Orbit_gpu_area_shows_separate_engine_samples_and_redacts_stale_or_future_values(string language) =>
+    [InlineData("en", "some instances or individual readings were unavailable")]
+    [InlineData("cs-CZ", "některé instance nebo jednotlivá čtení nebyly dostupné")]
+    [InlineData("de", "einige Instanzen oder einzelne Messwerte nicht verfügbar waren")]
+    public Task Orbit_gpu_area_shows_separate_engine_samples_and_redacts_stale_or_future_values(
+        string language, string partialExplanation) =>
         StaTest.RunAsync(() =>
         {
             var loc = new DesktopLocalization(new TranslationPreferences(language), CultureInfo.GetCultureInfo(language));
@@ -48,9 +49,10 @@ public sealed class SituationSubsystemViewTests
             Assert.Contains(31.5.ToString("F1", loc.Culture), Text(view, "GpuEngineRowsText"));
             Assert.Contains(loc.Text("DataTrustUnavailable"), Text(view, "GpuEngineRowsText"));
             Assert.Contains(loc.Text("DataTrustPartial"), Text(view, "GpuEngineStatusText"));
+            Assert.Contains(loc.Text("DataTrustIncomplete"), Text(view, "GpuEngineStatusText"));
             Assert.Contains(Now.AddSeconds(-20).ToLocalTime().ToString("G", loc.Culture), Text(view, "GpuEngineStatusText"));
             Assert.DoesNotContain("luid_", Text(view, "GpuEngineRowsText"));
-            Assert.NotEmpty(loc.Text("OrbitGpuEngineScope"));
+            Assert.Contains(partialExplanation, loc.Text("OrbitGpuEngineScope"), StringComparison.OrdinalIgnoreCase);
             Assert.Contains(key, Text(view, "GpuEngineDetailsText"));
 
             view.SetGpuEngineStatus(new(ViewGpuEngineStatus.SourceName, "available", Now.AddMinutes(-16), null,
