@@ -420,6 +420,8 @@ CLI vyžádá UAC a potvrzení APPLY. Restartují se pouze služby Host Agent. O
     <value>Seznam karantény není dostupný nebo jeho záznamy vyžadují kontrolu.</value>
     <comment>Source (cs-CZ): Seznam karantény není dostupný nebo jeho záznamy vyžadují kontrolu.</comment>
   </data>
+  <data xml:space="preserve" name="MaintenanceQuarantineListLoading"><value>Kontrolují se uložené položky karantény…</value></data>
+  <data xml:space="preserve" name="MaintenanceQuarantineListEmpty"><value>V karanténě nejsou aktuálně uloženy žádné soubory.</value></data>
   <data xml:space="preserve" name="SelectAnItemInQuarantine">
     <value>Vyberte položku z karantény.</value>
     <comment>Source (cs-CZ): Vyberte položku z karantény.</comment>

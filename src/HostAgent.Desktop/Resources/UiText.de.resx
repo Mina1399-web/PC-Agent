@@ -420,6 +420,8 @@ CLI vyžádá UAC a potvrzení APPLY. Restartují se pouze služby Host Agent. O
     <value>Die Quarantäneliste ist nicht verfügbar oder ihre Einträge müssen geprüft werden.</value>
     <comment>Source (cs-CZ): Seznam karantény není dostupný nebo jeho záznamy vyžadují kontrolu.</comment>
   </data>
+  <data xml:space="preserve" name="MaintenanceQuarantineListLoading"><value>Gespeicherte Quarantäneeinträge werden geprüft…</value></data>
+  <data xml:space="preserve" name="MaintenanceQuarantineListEmpty"><value>Derzeit sind keine Dateien in Quarantäne gespeichert.</value></data>
   <data xml:space="preserve" name="SelectAnItemInQuarantine">
     <value>Wählen Sie einen Eintrag aus der Quarantäne aus.</value>
     <comment>Source (cs-CZ): Vyberte položku z karantény.</comment>
