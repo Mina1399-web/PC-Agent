@@ -2333,12 +2333,14 @@ public sealed class SituationSubsystemViewTests
         Assert.DoesNotContain("0", Text(view, "CenterCollection"));
 
         var list = Choices(view, "SubsystemList");
-        foreach (var index in new[] { 2, 6 })
-        {
-            list[index].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            Assert.Equal(loc.Text("DataTrustUnknown"), Text(view, "DetailStatus"));
-            Assert.Equal(loc.Text("SubsystemNoCurrentValue"), Text(view, "DetailValue"));
-        }
+        list[2].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Assert.Contains(loc.Text("DataTrustUnavailable"), Text(view, "GpuEngineStatusText"));
+        Assert.Contains(loc.Text("DataTrustWaiting"), Text(view, "GpuEngineStatusText"));
+        Assert.Equal(loc.Text("OrbitGpuEngineNoRows"), Text(view, "GpuEngineRowsText"));
+
+        list[6].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Assert.Equal(loc.Text("DataTrustUnknown"), Text(view, "DetailStatus"));
+        Assert.Equal(loc.Text("SubsystemNoCurrentValue"), Text(view, "DetailValue"));
 
         list[7].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Assert.Equal(loc.Text("OrbitSecurityScope"), Text(view, "DetailStatus"));
