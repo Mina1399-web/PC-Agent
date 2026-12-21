@@ -12,9 +12,12 @@ public sealed class WindowsGpuEngineCounterReaderTests
     [Fact]
     public async Task Read_keeps_each_opaque_provider_instance_as_an_independent_value()
     {
-        var first = CounterPath("pid_42_luid_0x00000000_0x0000A001_phys_0_eng_3");
-        var second = CounterPath("pid_77_luid_0x00000000_0x0000B002_phys_0_eng_1");
-        var api = new FakePdhApi([first, second], [Sample(73.5), Sample(61.25)]);
+        const string localizedWildcard = @"\Moteur GPU(*)\Pourcentage d'utilisation";
+        var prefix = @"\Moteur GPU(";
+        var suffix = @")\Pourcentage d'utilisation";
+        var first = CounterPath("pid_42_luid_0x00000000_0x0000A001_phys_0_eng_3", prefix, suffix);
+        var second = CounterPath("pid_77_luid_0x00000000_0x0000B002_phys_0_eng_1_activité", prefix, suffix);
+        var api = new FakePdhApi([first, second], [Sample(73.5), Sample(61.25)], localizedWildcard);
         var reader = CreateReader(api);
 
         var result = await reader.ReadAsync(CancellationToken.None);
@@ -28,6 +31,12 @@ public sealed class WindowsGpuEngineCounterReaderTests
         Assert.Equal(61.25, result.Engines[1].UtilizationPercent);
         Assert.Equal(2, api.AddedPaths.Count);
         Assert.Equal(new[] { first, second }, api.AddedPaths);
+        Assert.Equal("open", api.Calls[0]);
+        Assert.Equal("addEnglishWildcard:\\GPU Engine(*)\\Utilization Percentage", api.Calls[1]);
+        Assert.Equal("getLocalizedWildcard", api.Calls[2]);
+        Assert.Equal($"expand:{localizedWildcard}", api.Calls[3]);
+        Assert.Equal("removeWildcard", api.Calls[4]);
+        Assert.StartsWith("addExact:", api.Calls[5], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -140,7 +149,8 @@ public sealed class WindowsGpuEngineCounterReaderTests
 
     private static GpuEngineCounterValue Sample(double value) => new(0, 0, value);
 
-    private static string CounterPath(string providerKey) => $@"\GPU Engine({providerKey})\Utilization Percentage";
+    private static string CounterPath(string providerKey, string prefix = @"\GPU Engine(",
+        string suffix = @")\Utilization Percentage") => $"{prefix}{providerKey}{suffix}";
 
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
     {
@@ -149,22 +159,53 @@ public sealed class WindowsGpuEngineCounterReaderTests
 
     private sealed record GpuEngineCounterValue(uint Status, uint DataStatus, double Value);
 
-    private sealed class FakePdhApi(string[] paths, GpuEngineCounterValue[] values) : IGpuEnginePdhApi
+    private sealed class FakePdhApi(string[] paths, GpuEngineCounterValue[] values,
+        string localizedWildcardPath = @"\GPU Engine(*)\Utilization Percentage") : IGpuEnginePdhApi
     {
         private int nextCounter;
         public List<string> AddedPaths { get; } = [];
+        public List<string> Calls { get; } = [];
 
         public uint ExpansionStatus { get; init; }
-        public GpuEngineCounterExpansion ExpandCounterPaths() => new(ExpansionStatus, paths, false);
+        public GpuEngineCounterExpansion ExpandCounterPaths(string localizedPath)
+        {
+            Calls.Add($"expand:{localizedPath}");
+            var marker = localizedPath.IndexOf("(*)", StringComparison.Ordinal);
+            return new(ExpansionStatus, paths, false,
+                marker >= 0 ? localizedPath[..(marker + 1)] : string.Empty,
+                marker >= 0 ? localizedPath[(marker + 2)..] : string.Empty);
+        }
 
         public uint OpenQuery(out IntPtr query)
         {
+            Calls.Add("open");
             query = new IntPtr(1);
+            return 0;
+        }
+
+        public uint AddEnglishWildcardCounter(IntPtr query, string englishWildcardPath, out IntPtr counter)
+        {
+            Calls.Add($"addEnglishWildcard:{englishWildcardPath}");
+            counter = new IntPtr(-1);
+            return 0;
+        }
+
+        public uint GetLocalizedCounterPath(IntPtr counter, out string localizedPath)
+        {
+            Calls.Add("getLocalizedWildcard");
+            localizedPath = localizedWildcardPath;
+            return 0;
+        }
+
+        public uint RemoveCounter(IntPtr counter)
+        {
+            Calls.Add("removeWildcard");
             return 0;
         }
 
         public uint AddCounter(IntPtr query, string exactPath, out IntPtr counter)
         {
+            Calls.Add($"addExact:{exactPath}");
             AddedPaths.Add(exactPath);
             counter = new IntPtr(++nextCounter);
             return 0;

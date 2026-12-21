@@ -14,8 +14,11 @@ internal sealed record GpuEngineCounterExpansion(uint Status, IReadOnlyList<stri
 
 internal interface IGpuEnginePdhApi
 {
-    GpuEngineCounterExpansion ExpandCounterPaths();
     uint OpenQuery(out IntPtr query);
+    uint AddEnglishWildcardCounter(IntPtr query, string englishWildcardPath, out IntPtr counter);
+    uint GetLocalizedCounterPath(IntPtr counter, out string localizedWildcardPath);
+    GpuEngineCounterExpansion ExpandCounterPaths(string localizedWildcardPath);
+    uint RemoveCounter(IntPtr counter);
     uint AddCounter(IntPtr query, string exactPath, out IntPtr counter);
     uint CollectQueryData(IntPtr query);
     uint ReadFormattedValue(IntPtr counter, out uint dataStatus, out double value);
@@ -34,6 +37,7 @@ public sealed partial class WindowsGpuEngineCounterReader : IGpuEngineTelemetryR
     private const uint PdhValidData = 0;
     private const uint PdhNewData = 1;
     private const int MaximumExpandedPathCharacters = 1_048_576;
+    private const string EnglishWildcardPath = @"\GPU Engine(*)\Utilization Percentage";
 
     private readonly IGpuEnginePdhApi pdh;
     private readonly TimeProvider clock;
@@ -52,51 +56,59 @@ public sealed partial class WindowsGpuEngineCounterReader : IGpuEngineTelemetryR
     public async ValueTask<GpuEngineTelemetry> ReadAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var expansion = pdh.ExpandCounterPaths();
-        if (expansion.Status != Success)
-            return expansion.Truncated || expansion.Status == PdhMoreData
-                ? new(Source, "partial", clock.GetUtcNow(), "provider_instance_limit", [])
-                : Unavailable("counter_provider_unavailable");
-
-        var paths = expansion.Paths.Take(MaximumEngineInstances).ToArray();
-        var partial = expansion.Truncated || expansion.Paths.Count > paths.Length;
-        var rows = new List<GpuEngineUtilization>(paths.Length);
-        var duplicateKeys = paths.GroupBy(path => path, StringComparer.Ordinal)
-            .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
-        var usablePaths = new List<(string Path, int RowIndex)>();
-
-        foreach (var path in paths)
-        {
-            if (string.IsNullOrWhiteSpace(path) || Encoding.UTF8.GetByteCount(path) > MaximumProviderKeyUtf8Bytes
-                || !path.StartsWith(expansion.CounterPathPrefix, StringComparison.OrdinalIgnoreCase)
-                || !path.EndsWith(expansion.CounterPathSuffix, StringComparison.OrdinalIgnoreCase)
-                || !HasBoundedOpaqueKey(path, expansion.CounterPathPrefix, expansion.CounterPathSuffix))
-            {
-                partial = true;
-                continue;
-            }
-            if (duplicateKeys.Contains(path))
-            {
-                partial = true;
-                rows.Add(new(path, "unknown", "duplicate_provider_key", null));
-                continue;
-            }
-            usablePaths.Add((path, rows.Count));
-            rows.Add(new(path, "unavailable", "counter_not_sampled", null));
-        }
-
-        if (usablePaths.Count == 0)
-            return paths.Length == 0 && !partial
-                ? Unavailable("no_engine_counters")
-                : new(Source, partial ? "partial" : "unavailable", clock.GetUtcNow(),
-                    partial ? "incomplete_counter_enumeration" : "no_valid_engine_counters", Array.AsReadOnly(rows.ToArray()));
-
         IntPtr query = IntPtr.Zero;
         try
         {
             var status = pdh.OpenQuery(out query);
             if (status != Success || query == IntPtr.Zero)
                 return Unavailable("counter_query_unavailable");
+
+            status = pdh.AddEnglishWildcardCounter(query, EnglishWildcardPath, out var wildcardCounter);
+            if (status != Success || wildcardCounter == IntPtr.Zero)
+                return Unavailable("counter_provider_unavailable");
+            status = pdh.GetLocalizedCounterPath(wildcardCounter, out var localizedWildcardPath);
+            if (status != Success || string.IsNullOrWhiteSpace(localizedWildcardPath))
+                return Unavailable("counter_provider_unavailable");
+            var expansion = pdh.ExpandCounterPaths(localizedWildcardPath);
+            if (expansion.Status != Success)
+                return expansion.Truncated || expansion.Status == PdhMoreData
+                    ? new(Source, "partial", clock.GetUtcNow(), "provider_instance_limit", [])
+                    : Unavailable("counter_provider_unavailable");
+            if (pdh.RemoveCounter(wildcardCounter) != Success)
+                return Unavailable("counter_provider_unavailable");
+
+            var paths = expansion.Paths.Take(MaximumEngineInstances).ToArray();
+            var partial = expansion.Truncated || expansion.Paths.Count > paths.Length;
+            var rows = new List<GpuEngineUtilization>(paths.Length);
+            var duplicateKeys = paths.GroupBy(path => path, StringComparer.Ordinal)
+                .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
+            var usablePaths = new List<(string Path, int RowIndex)>();
+
+            foreach (var path in paths)
+            {
+                if (string.IsNullOrWhiteSpace(path) || Encoding.UTF8.GetByteCount(path) > MaximumProviderKeyUtf8Bytes
+                    || !path.StartsWith(expansion.CounterPathPrefix, StringComparison.OrdinalIgnoreCase)
+                    || !path.EndsWith(expansion.CounterPathSuffix, StringComparison.OrdinalIgnoreCase)
+                    || !HasBoundedOpaqueKey(path, expansion.CounterPathPrefix, expansion.CounterPathSuffix))
+                {
+                    partial = true;
+                    continue;
+                }
+                if (duplicateKeys.Contains(path))
+                {
+                    partial = true;
+                    rows.Add(new(path, "unknown", "duplicate_provider_key", null));
+                    continue;
+                }
+                usablePaths.Add((path, rows.Count));
+                rows.Add(new(path, "unavailable", "counter_not_sampled", null));
+            }
+
+            if (usablePaths.Count == 0)
+                return paths.Length == 0 && !partial
+                    ? Unavailable("no_engine_counters")
+                    : new(Source, partial ? "partial" : "unavailable", clock.GetUtcNow(),
+                        partial ? "incomplete_counter_enumeration" : "no_valid_engine_counters", Array.AsReadOnly(rows.ToArray()));
 
             var handles = new List<(int RowIndex, IntPtr Counter)>(usablePaths.Count);
             foreach (var (path, rowIndex) in usablePaths)
@@ -169,88 +181,84 @@ public sealed partial class WindowsGpuEngineCounterReader : IGpuEngineTelemetryR
     {
         var key = path.AsSpan(prefix.Length, path.Length - prefix.Length - suffix.Length);
         return key.Length is > 0 and <= MaximumProviderKeyUtf8Bytes
-            && key.ToString().All(character => char.IsAsciiLetterOrDigit(character)
-                || character is '_' or '-' or '.');
+            && key.ToString().All(character => !char.IsControl(character));
     }
 
     private sealed class PdhApi : IGpuEnginePdhApi
     {
-        private const string WildcardPath = @"\GPU Engine(*)\Utilization Percentage";
         private const uint MaximumCounterInfoBytes = 1_048_576;
 
-        public GpuEngineCounterExpansion ExpandCounterPaths()
+        public GpuEngineCounterExpansion ExpandCounterPaths(string localizedWildcard)
         {
-            var status = PdhMethods.PdhOpenQuery(null, 0, out var query);
-            if (status != Success || query == IntPtr.Zero) return new(status, [], false);
+            var instanceMarker = localizedWildcard.IndexOf("(*)", StringComparison.Ordinal);
+            if (instanceMarker < 0 || localizedWildcard.IndexOf("(*)", instanceMarker + 3, StringComparison.Ordinal) >= 0)
+                return new(0xC0000BC6, [], false);
+
+            var prefix = localizedWildcard[..(instanceMarker + 1)];
+            var suffix = localizedWildcard[(instanceMarker + 2)..];
+            uint required = 0;
+            var status = PdhMethods.PdhExpandWildCardPath(null, localizedWildcard, IntPtr.Zero, ref required, 0);
+            if (status != PdhMoreData)
+                return new(status, [], false, prefix, suffix);
+            if (required == 0 || required > MaximumExpandedPathCharacters)
+                return new(PdhMoreData, [], true, prefix, suffix);
+
+            var bytes = checked((int)required * sizeof(char));
+            var buffer = Marshal.AllocHGlobal(bytes);
             try
             {
-                status = PdhMethods.PdhAddEnglishCounter(query, WildcardPath, 0, out var wildcardCounter);
-                if (status != Success || wildcardCounter == IntPtr.Zero) return new(status, [], false);
-                uint infoBytes = 0;
-                status = PdhMethods.PdhGetCounterInfo(wildcardCounter, false, ref infoBytes, IntPtr.Zero);
-                if (status != PdhMoreData || infoBytes == 0 || infoBytes > MaximumCounterInfoBytes)
-                    return new(status, [], false);
+                var capacity = required;
+                status = PdhMethods.PdhExpandWildCardPath(null, localizedWildcard, buffer, ref capacity, 0);
+                if (status != Success) return new(status, [], false, prefix, suffix);
 
-                var info = Marshal.AllocHGlobal(checked((int)infoBytes));
-                try
+                var paths = new List<string>();
+                var offset = 0;
+                while (offset + sizeof(char) <= bytes)
                 {
-                    status = PdhMethods.PdhGetCounterInfo(wildcardCounter, false, ref infoBytes, info);
-                    if (status != Success) return new(status, [], false);
-                    var fullPathOffset = Marshal.OffsetOf<PdhCounterInfo>(nameof(PdhCounterInfo.FullPath)).ToInt32();
-                    var localizedWildcard = Marshal.PtrToStringUni(Marshal.ReadIntPtr(info, fullPathOffset));
-                    if (string.IsNullOrWhiteSpace(localizedWildcard)) return new(0xC0000BC6, [], false);
-                    var instanceMarker = localizedWildcard.IndexOf("(*)", StringComparison.Ordinal);
-                    if (instanceMarker < 0 || localizedWildcard.IndexOf("(*)", instanceMarker + 3, StringComparison.Ordinal) >= 0)
-                        return new(0xC0000BC6, [], false);
-
-                    var prefix = localizedWildcard[..(instanceMarker + 1)];
-                    var suffix = localizedWildcard[(instanceMarker + 2)..];
-                    uint required = 0;
-                    status = PdhMethods.PdhExpandWildCardPath(null, localizedWildcard, IntPtr.Zero, ref required, 0);
-                    if (status != PdhMoreData)
-                        return new(status, [], false, prefix, suffix);
-                    if (required == 0 || required > MaximumExpandedPathCharacters)
-                        return new(PdhMoreData, [], true, prefix, suffix);
-
-                    var bytes = checked((int)required * sizeof(char));
-                    var buffer = Marshal.AllocHGlobal(bytes);
-                    try
-                    {
-                        var capacity = required;
-                        status = PdhMethods.PdhExpandWildCardPath(null, localizedWildcard, buffer, ref capacity, 0);
-                        if (status != Success) return new(status, [], false, prefix, suffix);
-
-                        var paths = new List<string>();
-                        var offset = 0;
-                        while (offset + sizeof(char) <= bytes)
-                        {
-                            if (Marshal.ReadInt16(buffer, offset) == 0) break;
-                            var value = Marshal.PtrToStringUni(IntPtr.Add(buffer, offset));
-                            if (string.IsNullOrEmpty(value)) break;
-                            paths.Add(value);
-                            offset += (value.Length + 1) * sizeof(char);
-                            if (paths.Count > MaximumEngineInstances)
-                                return new(Success, paths.Take(MaximumEngineInstances).ToArray(), true, prefix, suffix);
-                        }
-                        return new(Success, paths, false, prefix, suffix);
-                    }
-                    finally
-                    {
-                        Marshal.FreeHGlobal(buffer);
-                    }
+                    if (Marshal.ReadInt16(buffer, offset) == 0) break;
+                    var value = Marshal.PtrToStringUni(IntPtr.Add(buffer, offset));
+                    if (string.IsNullOrEmpty(value)) break;
+                    paths.Add(value);
+                    offset += (value.Length + 1) * sizeof(char);
+                    if (paths.Count > MaximumEngineInstances)
+                        return new(Success, paths.Take(MaximumEngineInstances).ToArray(), true, prefix, suffix);
                 }
-                finally
-                {
-                    Marshal.FreeHGlobal(info);
-                }
+                return new(Success, paths, false, prefix, suffix);
             }
             finally
             {
-                _ = PdhMethods.PdhCloseQuery(query);
+                Marshal.FreeHGlobal(buffer);
             }
         }
 
         public uint OpenQuery(out IntPtr query) => PdhMethods.PdhOpenQuery(null, 0, out query);
+        public uint AddEnglishWildcardCounter(IntPtr query, string englishWildcardPath, out IntPtr counter) =>
+            PdhMethods.PdhAddEnglishCounter(query, englishWildcardPath, 0, out counter);
+
+        public uint GetLocalizedCounterPath(IntPtr counter, out string localizedWildcardPath)
+        {
+            localizedWildcardPath = string.Empty;
+            uint infoBytes = 0;
+            var status = PdhMethods.PdhGetCounterInfo(counter, false, ref infoBytes, IntPtr.Zero);
+            if (status != PdhMoreData || infoBytes == 0 || infoBytes > MaximumCounterInfoBytes)
+                return status;
+
+            var info = Marshal.AllocHGlobal(checked((int)infoBytes));
+            try
+            {
+                status = PdhMethods.PdhGetCounterInfo(counter, false, ref infoBytes, info);
+                if (status != Success) return status;
+                var fullPathOffset = Marshal.OffsetOf<PdhCounterInfo>(nameof(PdhCounterInfo.FullPath)).ToInt32();
+                localizedWildcardPath = Marshal.PtrToStringUni(Marshal.ReadIntPtr(info, fullPathOffset)) ?? string.Empty;
+                return string.IsNullOrWhiteSpace(localizedWildcardPath) ? 0xC0000BC6u : Success;
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(info);
+            }
+        }
+
+        public uint RemoveCounter(IntPtr counter) => PdhMethods.PdhRemoveCounter(counter);
         public uint AddCounter(IntPtr query, string exactPath, out IntPtr counter) =>
             PdhMethods.PdhAddCounter(query, exactPath, 0, out counter);
         public uint CollectQueryData(IntPtr query) => PdhMethods.PdhCollectQueryData(query);
@@ -292,6 +300,9 @@ public sealed partial class WindowsGpuEngineCounterReader : IGpuEngineTelemetryR
 
         [LibraryImport("pdh.dll", EntryPoint = "PdhAddCounterW", StringMarshalling = StringMarshalling.Utf16)]
         internal static partial uint PdhAddCounter(IntPtr query, string exactPath, nuint userData, out IntPtr counter);
+
+        [LibraryImport("pdh.dll", EntryPoint = "PdhRemoveCounter")]
+        internal static partial uint PdhRemoveCounter(IntPtr counter);
 
         [LibraryImport("pdh.dll", EntryPoint = "PdhGetCounterInfoW")]
         internal static partial uint PdhGetCounterInfo(IntPtr counter, [MarshalAs(UnmanagedType.U1)] bool retrieveExplainText,
