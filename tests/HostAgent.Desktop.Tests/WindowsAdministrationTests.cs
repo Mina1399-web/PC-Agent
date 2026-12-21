@@ -38,10 +38,7 @@ public sealed class WindowsAdministrationTests
             Assert.Equal("Other", Assert.Single(grid.Items.OfType<WindowsInventoryRow>()).Name);
             var status=(TextBlock)window.FindName("WindowsToolStatus");
             ((ComboBox)window.FindName("WindowsInventoryArea")).SelectedIndex = 1;
-            PumpUntil(()=>grid.Items.Count==0&&status.Text==language.Text("WinInventoryFilterEmpty"));
-            Assert.Equal("57",search.Text);
-            search.Clear();
-            PumpUntil(() => grid.Items.Count == 1 && grid.Items[0] is WindowsInventoryRow { Name: "HostAgent" });
+            PumpUntil(() => search.Text.Length == 0 && grid.Items.Count == 1 && grid.Items[0] is WindowsInventoryRow { Name: "HostAgent" });
             Assert.Equal(language.Text("WinInventoryLoaded"),status.Text);
             language.SelectLanguage("de");
             Assert.Equal("Gestartet", Assert.Single(grid.Items.OfType<WindowsInventoryRow>()).State);
@@ -102,7 +99,9 @@ public sealed class WindowsAdministrationTests
             search.Text="not-present";
             Assert.Empty(grid.Items);
             area.SelectedIndex=1;
-            PumpUntil(()=>status.Text==window.Localization.Text("WinInventoryFilterEmptyPartial"));
+            PumpUntil(()=>search.Text.Length==0&&grid.Items.Count==1&&status.Text==window.Localization.Text("WinInventoryPartial"));
+            search.Text="not-present";
+            Assert.Equal(window.Localization.Text("WinInventoryFilterEmptyPartial"),status.Text);
             Assert.Empty(grid.Items);
             search.Clear();
             PumpUntil(()=>grid.Items.Count==1&&status.Text==window.Localization.Text("WinInventoryPartial"));
@@ -111,14 +110,19 @@ public sealed class WindowsAdministrationTests
         finally{window.Close();}
     });
 
-    [Fact]
-    public Task Active_filter_does_not_describe_an_empty_source_as_filtered_empty() => StaTest.RunAsync(() =>
+    [Theory]
+    [InlineData("cs-CZ")]
+    [InlineData("en")]
+    [InlineData("de")]
+    public Task Scope_change_clears_stale_filter_and_empty_source_copy_is_localized(string culture) => StaTest.RunAsync(() =>
     {
+        using var preferences = new DesktopLocalizationTests.PreferencesFixture();
         var window=new MainWindow(new DashboardController((_,_)=>ValueTask.FromResult(AdminProtocol.Reply(false,"unavailable"))),
-            TestLocalization.Czech(),null,area=>area switch
+            new DesktopLocalization(preferences.Preferences,System.Globalization.CultureInfo.GetCultureInfo(culture)),null,area=>area switch
             {
                 WindowsArea.Processes=>new([new("Example","42","","30 MiB")]),
-                WindowsArea.Services=>new([]),
+                WindowsArea.Services=>new([new("HostAgent","Monitor","Running","")]),
+                WindowsArea.Network=>new([]),
                 _=>new([])
             });
         try
@@ -132,8 +136,11 @@ public sealed class WindowsAdministrationTests
             PumpUntil(()=>grid.Items.Count==1);
             search.Text="not-present";
             area.SelectedIndex=1;
-            PumpUntil(()=>status.Text==window.Localization.Text("WinInventoryEmpty"));
-            Assert.Empty(grid.Items);
+            PumpUntil(()=>search.Text.Length==0&&grid.Items.Count==1);
+            Assert.Equal(window.Localization.Text("WinInventoryLoaded"),status.Text);
+            area.SelectedIndex=3;
+            PumpUntil(()=>grid.Items.Count==0&&status.Text==window.Localization.Text("WinInventoryEmpty"));
+            Assert.Equal(window.Localization.Text("WinInventoryEmpty"),status.Text);
             Assert.NotEqual(window.Localization.Text("WinInventoryFilterEmpty"),status.Text);
         }
         finally{window.Close();}
