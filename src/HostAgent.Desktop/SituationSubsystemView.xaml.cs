@@ -115,6 +115,7 @@ public partial class SituationSubsystemView : UserControl
     private bool _canOpenNetworkTools;
     private bool _canOpenDiskCleanup;
     private bool _showingOrbitIncidents;
+    private string? _selectedOrbitIncidentId;
     private Window? _layoutWindow;
     private ScrollViewer? _viewport;
 
@@ -683,7 +684,11 @@ public partial class SituationSubsystemView : UserControl
     private void RenderOrbitCenterIncidents(DesktopLocalization loc, DateTimeOffset now)
     {
         OrbitCenterIncidentRows.Children.Clear();
+        OrbitCenterSelectedIncidentPanel.Visibility = Visibility.Collapsed;
         OrbitCenterOpenIncidentHistoryAction.Content = loc.Text("OrbitCenterIncidentHistory");
+        OrbitCenterOpenSelectedIncidentEvidenceAction.Content = loc.Text("ReviewSavedEvidence");
+        AutomationProperties.SetName(OrbitCenterOpenSelectedIncidentEvidenceAction, loc.Text("ReviewSavedEvidence"));
+        AutomationProperties.SetHelpText(OrbitCenterIncidentRowsScroll, loc.Text("IncidentDetailsAndLimitedEvidence"));
 
         if (_snapshot is not { } snapshot)
         {
@@ -723,17 +728,46 @@ public partial class SituationSubsystemView : UserControl
                     incidentTime.ToLocalTime().ToString("G", loc.Culture));
             var button = new Button
             {
-                Content = $"{incident.Code} · {incident.State} · {timeText}",
+                Content = $"{TechnicalText.Format(incident.Code, loc.Culture)} · {TechnicalText.Format(incident.State, loc.Culture)} · {timeText}",
                 Tag = incident.Id,
                 HorizontalContentAlignment = HorizontalAlignment.Left,
                 Margin = new Thickness(0, 6, 0, 0),
                 MinHeight = 36
             };
-            AutomationProperties.SetName(button, loc.Text("OrbitCenterIncidentRowAccessible", incident.Code, incident.State, timeText));
-            button.Click += (_, _) => IncidentEvidenceRequested?.Invoke(incident.Id);
+            AutomationProperties.SetName(button, loc.Text("IncidentSummary",
+                TechnicalText.Format(incident.Code, loc.Culture), timeText) + " · " + loc.Text("IncidentDetailsAndLimitedEvidence"));
+            button.Click += (_, _) => ShowOrbitIncidentDetails(incident, loc);
             OrbitCenterIncidentRows.Children.Add(button);
         }
+        var selected = incidents.FirstOrDefault(incident => incident.Id == _selectedOrbitIncidentId);
+        if (selected is not null) ShowOrbitIncidentDetails(selected, loc);
     }
+
+    private void ShowOrbitIncidentDetails(ViewIncident incident, DesktopLocalization loc)
+    {
+        _selectedOrbitIncidentId = incident.Id;
+        var lines = new List<string>
+        {
+            loc.Text("IncidentCodeStatusConfidence",
+                loc.Text("IncidentSummary", TechnicalText.Format(incident.Code, loc.Culture), incident.AtUtc.ToUniversalTime().ToString("u")),
+                TechnicalText.Format(incident.Code, loc.Culture),
+                TechnicalText.Format(incident.State, loc.Culture), incident.Confidence),
+            $"{loc.Text("DesignSeverity")}: {TechnicalText.Format(incident.Severity, loc.Culture)}",
+            $"{loc.Text("Occurrences")}: {incident.Recurrences}"
+        };
+        if (incident.CreatedAtUtc is { } createdAt)
+            lines.Add($"{loc.Text("IncidentHistoryCreated")}: {createdAt.ToUniversalTime():u}");
+        if (incident.UpdatedAtUtc is { } updatedAt)
+            lines.Add($"{loc.Text("IncidentHistoryUpdated")}: {updatedAt.ToUniversalTime():u}");
+        if (!string.IsNullOrWhiteSpace(incident.AffectedService))
+            lines.Add(loc.Text("AffectedService", incident.AffectedService));
+
+        OrbitCenterSelectedIncidentText.Text = string.Join(Environment.NewLine, lines);
+        OrbitCenterSelectedIncidentPanel.Visibility = Visibility.Visible;
+    }
+
+    private void OpenSelectedOrbitIncidentEvidence(object sender, RoutedEventArgs e) =>
+        IncidentEvidenceRequested?.Invoke(_selectedOrbitIncidentId);
 
     private static DateTimeOffset IncidentSortTime(ViewIncident incident)
     {
