@@ -109,11 +109,13 @@ public partial class MainWindow
             };
         }
 
-        var announcementState = $"{outcomeKey}|{eventState?.Status}|{systemState?.Status}|{result.Events.Count}";
+        var queryTime = LocalTime(result.AtUtc);
+        var announcementState = $"{outcomeKey}|{eventState?.Status}|{systemState?.Status}|{result.Events.Count}|{queryTime}";
         if (!string.Equals(_windowsInvestigationAnnouncementState, announcementState, StringComparison.Ordinal))
         {
-            WindowsInvestigationStatus.Text = T(outcomeKey, result.Events.Count,
-                LocalTime(result.AtUtc), CoverageText(eventState));
+            WindowsInvestigationStatus.Text = result.Events.Count == 0
+                ? T(outcomeKey, queryTime, CoverageText(eventState))
+                : T(outcomeKey, result.Events.Count, queryTime, CoverageText(eventState));
             _windowsInvestigationAnnouncementState = announcementState;
         }
         var detailLines = new System.Collections.Generic.List<string>
