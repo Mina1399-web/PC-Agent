@@ -20,7 +20,7 @@ public static class ViewProtocol
             var command=root.GetProperty("command").GetString();var body=root.GetProperty("body");
             switch(command)
             {
-                case "overview":case "investigate":case "process-load":case "device-health":case "defender-status":case "firewall-posture":case "secure-boot-status":HelperProtocol.Exact(body);break;
+                case "overview":case "investigate":case "process-load":case "device-health":case "defender-status":case "firewall-posture":case "secure-boot-status":case "tpm-bitlocker-status":HelperProtocol.Exact(body);break;
                 case "network-diagnostics":
                     if (body.ValueKind == JsonValueKind.Object && body.EnumerateObject().Any())
                     {

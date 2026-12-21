@@ -97,6 +97,7 @@ public partial class SituationSubsystemView : UserControl
     private ViewDefenderStatus? _defenderStatus;
     private ViewFirewallPosture? _firewallPosture;
     private ViewSecureBootStatus? _secureBootStatus;
+    private ViewTpmBitLockerStatus? _tpmBitLockerStatus;
     private DesktopLocalization? _localization;
     private DateTimeOffset _now;
     private DateTimeOffset? _networkDiagnosticsCompletedAt;
@@ -314,11 +315,12 @@ public partial class SituationSubsystemView : UserControl
     }
 
     internal void SetSecuritySources(ViewDefenderStatus? defender, ViewFirewallPosture? firewall,
-        ViewSecureBootStatus? secureBoot = null)
+        ViewSecureBootStatus? secureBoot = null, ViewTpmBitLockerStatus? tpmBitLocker = null)
     {
         _defenderStatus = defender;
         _firewallPosture = firewall;
         _secureBootStatus = secureBoot;
+        _tpmBitLockerStatus = tpmBitLocker;
         if (_localization is not { } loc) return;
         var help = loc.Text("OrbitSecuritySourceLimits");
         var status = loc.Text(AvailabilityKey(Subsystem.Security, loc));
@@ -587,7 +589,9 @@ public partial class SituationSubsystemView : UserControl
             Subsystem.Processes => ReadProcesses(loc).Value is not null || ReadServices(loc).Value is not null,
             Subsystem.Security => DefenderOrbitState(_defenderStatus, _now) is "active" or "passive" or "disabled" or "partial"
                 || FirewallOrbitState(_firewallPosture, _now) is "available" or "partial"
-                || SecureBootOrbitState(_secureBootStatus, _now) is "enabled" or "disabled" or "unsupported",
+                || SecureBootOrbitState(_secureBootStatus, _now) is "enabled" or "disabled" or "unsupported"
+                || TpmOrbitState(_tpmBitLockerStatus?.Tpm, _now) is "available" or "partial"
+                || BitLockerOrbitState(_tpmBitLockerStatus?.BitLocker, _now) is "available" or "partial",
             _ => ReadArea(id, loc).Value is not null
         };
 
@@ -1677,7 +1681,9 @@ public partial class SituationSubsystemView : UserControl
             {
                 DefenderOrbitState(_defenderStatus, _now),
                 FirewallOrbitState(_firewallPosture, _now),
-                SecureBootOrbitState(_secureBootStatus, _now)
+                SecureBootOrbitState(_secureBootStatus, _now),
+                TpmOrbitState(_tpmBitLockerStatus?.Tpm, _now),
+                BitLockerOrbitState(_tpmBitLockerStatus?.BitLocker, _now)
             };
             if (states.Any(state => state is "active" or "passive" or "disabled" or "available" or "partial" or "enabled" or "unsupported"))
                 return "DataTrustPartial";
@@ -1743,7 +1749,104 @@ public partial class SituationSubsystemView : UserControl
             : loc.Text("FirewallEvidenceMeta", firewall.Source, firewall.Scope,
                 firewall.ObservedAtUtc?.ToLocalTime().ToString("G", loc.Culture) ?? loc.Text("DataTrustNoTime"),
                 firewall.Reason is null ? "" : loc.Text("FirewallStatusReason", loc.Text(FirewallOrbitReasonKey(firewall.Reason))));
+
+        var tpm = _tpmBitLockerStatus?.Tpm;
+        var tpmState = TpmOrbitState(tpm, now);
+        OrbitSecurityTpmStatusText.Text = loc.Text(TpmStatusKey(tpmState));
+        OrbitSecurityTpmDetailsText.Text = tpm is null
+            ? loc.Text("TpmEvidenceUnavailable")
+            : loc.Text("TpmEvidenceDetails", tpm.Source,
+                loc.Text(SecureBootEvidenceBooleanKey(tpm.Enabled)),
+                loc.Text(SecureBootEvidenceBooleanKey(tpm.Activated)),
+                loc.Text(SecureBootEvidenceBooleanKey(tpm.Owned)),
+                string.IsNullOrEmpty(tpm.SpecVersion) ? loc.Text("SecureBootEvidenceBooleanUnknown") : tpm.SpecVersion,
+                tpm.ObservedAtUtc?.ToLocalTime().ToString("G", loc.Culture) ?? loc.Text("DataTrustNoTime"));
+
+        var bitLocker = _tpmBitLockerStatus?.BitLocker;
+        var bitLockerState = BitLockerOrbitState(bitLocker, now);
+        OrbitSecurityBitLockerStatusText.Text = loc.Text(BitLockerStatusKey(bitLockerState));
+        var bitLockerCurrent = bitLocker?.ObservedAtUtc is { } bitLockerAt
+            && bitLockerAt <= now && now - bitLockerAt <= BitLockerStatusEvidence.MaximumAge
+            && bitLockerState is "available" or "partial";
+        OrbitSecurityBitLockerVolumesText.Text = bitLockerCurrent && bitLocker!.Volumes.Count > 0
+            ? string.Join(Environment.NewLine, bitLocker.Volumes.Select(volume =>
+                volume.State is "available" or "partial"
+                    ? loc.Text("BitLockerVolumeLine", volume.DriveLetter ?? loc.Text("BitLockerUnknownVolume"),
+                        loc.Text(BitLockerProtectionKey(volume.ProtectionStatus)),
+                        loc.Text(BitLockerConversionKey(volume.ConversionStatus)),
+                        volume.EncryptionPercentage is { } percent ? loc.Text("BitLockerPercentage", percent)
+                            : loc.Text("BitLockerValueUnknown"))
+                    : loc.Text("BitLockerVolumeUnavailable", volume.DriveLetter ?? loc.Text("BitLockerUnknownVolume"),
+                        loc.Text(BitLockerStatusKey(volume.State)))))
+            : string.Empty;
+        OrbitSecurityBitLockerDetailsText.Text = bitLocker is null
+            ? loc.Text("BitLockerEvidenceUnavailable")
+            : loc.Text("BitLockerEvidenceDetails", bitLocker.Source,
+                bitLocker.ObservedAtUtc?.ToLocalTime().ToString("G", loc.Culture) ?? loc.Text("DataTrustNoTime"));
     }
+
+    private static string TpmOrbitState(ViewTpmStatus? status, DateTimeOffset now)
+    {
+        if (status is null) return "unavailable";
+        if (status.State == "stale") return "stale";
+        if (status.State == "access_denied" || status.Reason == "access_denied") return "access_denied";
+        if (status.ObservedAtUtc is not { } observed) return status.State == "unknown" ? "unknown" : "unavailable";
+        if (observed > now || now - observed > TpmStatusEvidence.MaximumAge) return "stale";
+        if (status.Source != TpmStatusEvidence.WmiSource) return "unknown";
+        return status.State is "available" or "partial" or "unknown" or "unsupported" ? status.State : "unavailable";
+    }
+
+    private static string BitLockerOrbitState(ViewBitLockerStatus? status, DateTimeOffset now)
+    {
+        if (status is null) return "unavailable";
+        if (status.State == "stale") return "stale";
+        if (status.State == "access_denied" || status.Reason == "access_denied") return "access_denied";
+        if (status.ObservedAtUtc is not { } observed) return status.State == "unknown" ? "unknown" : "unavailable";
+        if (observed > now || now - observed > BitLockerStatusEvidence.MaximumAge) return "stale";
+        if (status.Source != BitLockerStatusEvidence.WmiSource) return "unknown";
+        return status.State is "available" or "partial" or "unknown" or "unsupported" ? status.State : "unavailable";
+    }
+
+    private static string TpmStatusKey(string state) => state switch
+    {
+        "available" => "TpmStatusAvailable",
+        "partial" => "TpmStatusPartial",
+        "access_denied" => "TpmStatusAccessDenied",
+        "unsupported" => "TpmStatusUnsupported",
+        "stale" => "TpmStatusStale",
+        "unknown" => "TpmStatusUnknown",
+        _ => "TpmStatusUnavailable"
+    };
+
+    private static string BitLockerStatusKey(string state) => state switch
+    {
+        "available" => "BitLockerStatusAvailable",
+        "partial" => "BitLockerStatusPartial",
+        "access_denied" => "BitLockerStatusAccessDenied",
+        "unsupported" => "BitLockerStatusUnsupported",
+        "stale" => "BitLockerStatusStale",
+        "unknown" => "BitLockerStatusUnknown",
+        _ => "BitLockerStatusUnavailable"
+    };
+
+    private static string BitLockerProtectionKey(int? value) => value switch
+    {
+        0 => "BitLockerProtectionOff",
+        1 => "BitLockerProtectionOn",
+        2 => "BitLockerProtectionUnknown",
+        _ => "BitLockerProtectionUnknown"
+    };
+
+    private static string BitLockerConversionKey(int? value) => value switch
+    {
+        0 => "BitLockerConversionDecrypted",
+        1 => "BitLockerConversionEncrypted",
+        2 => "BitLockerConversionEncrypting",
+        3 => "BitLockerConversionDecrypting",
+        4 => "BitLockerConversionEncryptionPaused",
+        5 => "BitLockerConversionDecryptionPaused",
+        _ => "BitLockerValueUnknown"
+    };
 
     private static string DefenderOrbitState(ViewDefenderStatus? status, DateTimeOffset now)
     {

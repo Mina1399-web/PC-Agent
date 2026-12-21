@@ -105,6 +105,9 @@ builder.Services.AddSingleton<WindowsSecureBootStatusReader>();
 builder.Services.AddSingleton<SecureBootStatusCache>();
 builder.Services.AddSingleton<ISecureBootStatusEvidenceSource>(services => services.GetRequiredService<SecureBootStatusCache>());
 builder.Services.AddHostedService<SecureBootStatusWorker>();
+builder.Services.AddSingleton<WindowsTpmBitLockerStatusReader>();
+builder.Services.AddSingleton<TpmBitLockerStatusCache>();
+builder.Services.AddHostedService<TpmBitLockerStatusWorker>();
 ServiceAdministration.Add(builder.Services,serviceSid);
 
 await builder.Build().RunAsync();
