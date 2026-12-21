@@ -1,24 +1,16 @@
 # HostAgent repository guidance
 
-This repository builds HostAgent, a Windows-first C#/.NET 10 product. For the 1.2.20 program, use the following current execution policy.
+HostAgent is a Windows-first C#/.NET 10 product. This is the current product-workflow policy. Prior dated plans and earlier guidance are historical evidence, not additional active procedural rules. Current owner instructions and actual tool, OS, sandbox, repository and safety boundaries remain authoritative.
 
-## Current 1.2.20 workflow
+## Delivery
+- Default GO for routine approved implementation, ordinary Git branch/commit/push/PR operations and standard CI. A HOLD requires a concrete technical, access or safety blocker. Continue independent work while blocked.
+- Complete coherent functional areas end to end (backend, UI, integration and relevant tests). Reuse existing code and valid evidence. Distinguish implemented features from runtime acceptance still outstanding. Prioritize active management/mode coordination, maintenance, safe repair automation, missing diagnostics, notifications, then UX/performance/stability and final acceptance.
+- Use existing roles and isolated, non-overlapping worktrees; do not overwrite another developer's work or create new threads/models without an owner instruction. Leader stays active while assigned threads work, uses useful independent work or event-based waiting, then integrates and assigns the next task. Avoid polling, duplicate analysis and paperwork.
+- Architecture consults on complex contracts; Critical reviews material security, privilege, privacy, integrity and destructive risks. QA checks completed functional changes proportionately. Routine UI/docs/diagnostics do not require Critical approval. No per-commit receipt, hash or repeated check absent a concrete reason. Retain relevant focused tests, Windows CI and CodeQL for integration.
 
-- MINAPC is the approved environment for ordinary development, non-risky builds, focused tests, and practical acceptance. AGENTPC/DEV VM is reserved for risky or destructive tests, fault injection, rollback, and recovery scenarios.
-- Before build or test, verify hostname, user, checkout, and exact source revision. Do not bypass UAC, Smart App Control, Code Integrity, or Windows access controls. Preserve production security posture.
-- The owner authorizes routine Git work: branch, commit, push, and PR operations. Use focused changed-slice tests, exact-head Windows CI and CodeQL, and the normal QA review. Critical review is required for material security, privilege, data-integrity, privacy, or destructive-risk changes; do not make it a routine per-commit gate for ordinary UI or docs work.
-- Do not require a separate source-bound receipt or repeat unchanged checks for every commit. Keep evidence proportional to the change, preserve valid focused results when source blobs are unchanged, and rerun only when a relevant source change or failure requires it.
-- The unsigned beta is for internal use only and only after complete-product internal acceptance. Do not create a package or installer unless the owner explicitly requests that work. Stable public releases may use the approved SignPath process when its release-specific gates are complete; this does not authorize public beta distribution or signing-policy bypass.
-
-## Risk and product boundaries
-
-- Keep ordinary diagnostics read-only. Preserve explicit, exact confirmation for each supported system action and the existing typed allowlists, authenticated local IPC, audit, and recovery protections.
-- Use the DEV VM only where the test itself is risky, destructive, fault-oriented, or validates rollback/recovery. Never use VM testing to justify changing the host's security settings.
-- Update verification records only with work actually performed. Clearly distinguish source review, focused tests, hosted CI, package inspection, and runtime acceptance.
-- Do not commit credentials, chat attachments, VM configuration, SDK caches, or build outputs.
-
-## Historical and conditional guidance
-
-The earlier V1/Task-4 and SignPath preparation sections in older revisions described AGENTPC as the ordinary build/test environment and discussed a future public signing route. Those statements are superseded for routine 1.2.20 work by the current policy above. Their technical safeguards remain relevant where applicable. SignPath is conditional stable-release guidance only; internal unsigned beta remains the 1.2.20 distribution scope unless the owner explicitly changes it.
-
-Older plans, verification records, and environment IDs are historical evidence. Consult them for context, but follow current owner decisions, Beads, current source, and fresh exact-head evidence when they differ.
+## Environment and protection
+- MINAPC for ordinary development, non-risky builds/tests and non-invasive practical verification. Verify environment and source before actions. AGENTPC/DEV VM for risky/destructive/fault/rollback/recovery tests with scoped recoverable fixtures.
+- Preserve OS access controls, UAC, Smart App Control, Code Integrity, sandbox boundaries, authenticated IPC, typed operations and allowlists, explicit user confirmation where required, audit, data protection and recovery. Live privileged/system changes require appropriate authorization. Routine source implementation is not authorization for live execution.
+- Preserve existing valid test results; report actual results only, distinguish source review, tests, CI and runtime acceptance. Use Beads for task status, succinct meaningful handoffs, and completed functional outcomes.
+- Do not commit credentials, private coordination records, chat attachments, VM configuration, SDK caches or build outputs.
+- No new package or installer without explicit owner request. Complete internal functional acceptance before any external beta; distribution and SignPath signing require their respective owner and release gates.
