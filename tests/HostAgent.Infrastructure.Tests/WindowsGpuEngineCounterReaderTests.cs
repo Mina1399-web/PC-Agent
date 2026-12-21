@@ -40,6 +40,19 @@ public sealed class WindowsGpuEngineCounterReaderTests
     }
 
     [Fact]
+    public async Task Read_preserves_slash_in_provider_enumerated_instance_key()
+    {
+        var path = CounterPath("pid_42_luid_0xA_eng_1/parent_instance");
+        var api = new FakePdhApi([path], [Sample(44.5)]);
+
+        var result = await CreateReader(api).ReadAsync(CancellationToken.None);
+
+        Assert.Equal("available", result.State);
+        Assert.Equal(path, Assert.Single(result.Engines).ProviderKey);
+        Assert.Equal(path, Assert.Single(api.AddedPaths));
+    }
+
+    [Fact]
     public async Task Read_marks_an_invalid_instance_partial_without_carrying_a_value()
     {
         var first = CounterPath("pid_1_luid_0xA_eng_1");

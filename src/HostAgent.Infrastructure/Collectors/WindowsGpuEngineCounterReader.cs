@@ -186,7 +186,7 @@ public sealed partial class WindowsGpuEngineCounterReader : IGpuEngineTelemetryR
         var key = path.AsSpan(prefix.Length, path.Length - prefix.Length - suffix.Length);
         return key.Length > 0 && Encoding.UTF8.GetByteCount(key) <= MaximumProviderKeyUtf8Bytes
             && key.ToString().All(character => !char.IsControl(character)
-                && character is not ('\\' or '/' or '(' or ')'));
+                && character is not ('\\' or '(' or ')'));
     }
 
     private sealed class PdhApi : IGpuEnginePdhApi
