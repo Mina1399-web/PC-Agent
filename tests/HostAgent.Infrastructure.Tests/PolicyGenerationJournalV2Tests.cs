@@ -1,12 +1,98 @@
 using System.Security.Cryptography;
 using System.Text;
 using HostAgent.Infrastructure.Administration;
+using HostAgent.Infrastructure.Security;
 using Xunit;
 
 namespace HostAgent.Infrastructure.Tests;
 
 public sealed partial class PolicyGenerationJournalV2Tests
 {
+    [Fact]
+    public void Transition_planner_returns_noop_and_ordered_targets_without_mutating_sources()
+    {
+        var frames = FreshInstallSuccess();
+        var chain = PolicyGenerationJournalV2Codec.DecodeChain(frames);
+        var service = ServiceConfiguration.Parse(FlatService());
+        var helper = HelperConfiguration.Parse(FlatHelper());
+        var noop = PolicyGenerationTransitionPlanner.Plan(chain, service, helper, OperatingMode.Shadow);
+        Assert.Equal(PolicyGenerationTransitionPlanStatus.NoChange, noop.Status);
+        Assert.Empty(noop.WriteOrder);
+        var confirmation = PolicyGenerationTransitionPlanner.Plan(chain, service, helper, OperatingMode.Confirmation);
+        Assert.Equal(PolicyGenerationTransitionPlanStatus.Planned, confirmation.Status);
+        Assert.Equal(new[] { InstallerProjectionKind.Service, InstallerProjectionKind.Helper }, confirmation.WriteOrder);
+        Assert.Equal(OperatingMode.Confirmation, confirmation.Service!.Mode);
+        Assert.False(confirmation.Service.ReadOnly);
+        Assert.False(confirmation.Helper!.Shadow);
+        Assert.False(confirmation.Helper.KillSwitch);
+        Assert.Equal(service, ServiceConfiguration.Parse(FlatService()));
+    }
+
+    [Fact]
+    public void Transition_planner_returns_restrictive_shadow_order_and_preserves_configuration()
+    {
+        var frames = FreshInstallSuccess();
+        var (prepare, active) = AddOrdinaryPair(frames);
+        var chain = PolicyGenerationJournalV2Codec.DecodeChain(frames);
+        var service = ServiceConfiguration.Parse(FlatService(confirmation: true, readOnly: false,
+            collectionInterval: 90, heartbeatInterval: 120, requestTimeout: 12, enablePushover: true, enableHeartbeat: true));
+        var helper = HelperConfiguration.Parse(FlatHelper(confirmation: true));
+        var plan = PolicyGenerationTransitionPlanner.Plan(chain, service, helper, OperatingMode.Shadow);
+        Assert.Equal(PolicyGenerationTransitionPlanStatus.Planned, plan.Status);
+        Assert.Equal(new[] { InstallerProjectionKind.Helper, InstallerProjectionKind.Service }, plan.WriteOrder);
+        Assert.True(plan.Service!.ReadOnly);
+        Assert.True(plan.Helper!.Shadow);
+        Assert.Equal(90, plan.Service.CollectionIntervalSeconds);
+        Assert.True(plan.Service.EnablePushover);
+        Assert.Equal(helper.Services, plan.Helper.Services);
+        Assert.Equal(helper.Processes, plan.Helper.Processes);
+        Assert.Equal(active.TargetPolicyGeneration + 1, plan.TargetGeneration);
+        var pendingFrames = FreshInstallSuccess();
+        AddOrdinaryPair(pendingFrames, appendActive: false);
+        var pending = PolicyGenerationJournalV2Codec.DecodeChain(pendingFrames);
+        Assert.Equal("pending_record", PolicyGenerationTransitionPlanner.Plan(pending, service, helper, OperatingMode.Shadow).Reason);
+        Assert.NotNull(prepare);
+    }
+
+    [Fact]
+    public void Transition_planner_rejects_recovery_missing_active_and_generation_mismatch()
+    {
+        var chain = PolicyGenerationJournalV2Codec.DecodeChain(FreshInstallSuccess());
+        var service = ServiceConfiguration.Parse(FlatService());
+        var helper = HelperConfiguration.Parse(FlatHelper());
+        Assert.Equal("recovery_required", PolicyGenerationTransitionPlanner.Plan(chain with { RecoveryRequired = true }, service, helper, OperatingMode.Confirmation).Reason);
+        Assert.Equal("active_policy_missing", PolicyGenerationTransitionPlanner.Plan(chain with { ActivePolicy = null }, service, helper, OperatingMode.Confirmation).Reason);
+        Assert.Equal("generation_mismatch", PolicyGenerationTransitionPlanner.Plan(chain with { EffectivePolicyGeneration = 99 }, service, helper, OperatingMode.Confirmation).Reason);
+        Assert.Equal("projection_mismatch", PolicyGenerationTransitionPlanner.Plan(chain, ServiceConfiguration.Parse(FlatService(killSwitch: true)), helper, OperatingMode.Confirmation).Reason);
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("duplicate")]
+    [InlineData("non-bool")]
+    [InlineData("domain-mismatch")]
+    public void Transition_planner_rejects_invalid_canonical_kill_switch(string invalid)
+    {
+        var invalidJson = invalid switch
+        {
+            "missing" => "{\"service\":{},\"helper\":{\"killSwitch\":false}}",
+            "duplicate" => "{\"service\":{\"killSwitch\":false,\"killSwitch\":false},\"helper\":{\"killSwitch\":false}}",
+            "non-bool" => "{\"service\":{\"killSwitch\":null},\"helper\":{\"killSwitch\":false}}",
+            "domain-mismatch" => "{\"service\":{\"killSwitch\":false},\"helper\":{\"killSwitch\":true}}",
+            _ => throw new ArgumentOutOfRangeException(nameof(invalid))
+        };
+        Assert.False(PolicyGenerationTransitionPlanner.TryReadKillSwitch(Encoding.UTF8.GetBytes(invalidJson), out _));
+    }
+
+    [Fact]
+    public void Transition_planner_rejects_generation_overflow()
+    {
+        var chain = PolicyGenerationJournalV2Codec.DecodeChain(FreshInstallSuccess());
+        var service = ServiceConfiguration.Parse(FlatService());
+        var helper = HelperConfiguration.Parse(FlatHelper());
+        Assert.Equal("generation_overflow", PolicyGenerationTransitionPlanner.Plan(chain with { PolicyGenerationHighWater = ulong.MaxValue }, service, helper, OperatingMode.Confirmation).Reason);
+    }
+
     private static readonly string ZeroHash = new('0', 64);
     private static readonly InstallerBinaryIdentity SourceIdentity = new(Guid.Parse("11111111-2222-3333-4444-555555555555"), Hash("source-service"), Hash("source-helper"));
     private static readonly InstallerBinaryIdentity TargetIdentity = new(Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"), Hash("target-service"), Hash("target-helper"));
