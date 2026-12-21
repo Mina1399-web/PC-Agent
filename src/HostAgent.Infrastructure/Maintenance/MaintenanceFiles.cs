@@ -40,6 +40,7 @@ internal sealed class PinnedDirectory : IDisposable
 {
     private readonly List<SafeFileHandle> _handles = [];
     internal uint Volume { get; private set; }
+    internal string Identity { get; private set; } = string.Empty;
     internal static PinnedDirectory Open(string path, bool requirePrivate = false)
     {
         var pinned = new PinnedDirectory();
@@ -56,6 +57,7 @@ internal sealed class PinnedDirectory : IDisposable
                 if ((info.Attributes & (uint)FileAttributes.ReparsePoint) != 0 || (info.Attributes & (uint)FileAttributes.Directory) == 0)
                     throw new UnauthorizedAccessException("maintenance_directory");
                 pinned.Volume = info.Volume;
+                pinned.Identity = info.Identity;
             }
             if (requirePrivate) MaintenanceSecurity.DemandPrivate(new DirectoryInfo(path).GetAccessControl());
             return pinned;

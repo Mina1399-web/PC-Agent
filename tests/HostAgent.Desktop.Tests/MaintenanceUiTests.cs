@@ -3,6 +3,8 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Threading;
 using System.IO;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using HostAgent.Core.Dashboard;
 using HostAgent.Desktop;
 using HostAgent.Infrastructure.Administration;
@@ -167,7 +169,7 @@ public sealed class MaintenanceUiTests
     }
 
     [Fact]
-    public void Quarantine_action_state_keeps_default_temp_available_and_blocks_selected_folder()
+    public void Quarantine_action_state_allows_current_selected_folder_preview()
     {
         var now = DateTimeOffset.UtcNow;
         var item = new MaintenanceItem("item", "file.tmp", 1, now, new string('0', 64));
@@ -178,15 +180,13 @@ public sealed class MaintenanceUiTests
 
         Assert.True(MaintenanceWindow.CanQuarantinePreview(valid, now));
         Assert.Equal(string.Empty,
-            MaintenanceWindow.GetQuarantineBlockReasonResourceKey(valid, now, isSelectedDirectory: false));
-        Assert.Equal("SelectedFolderQuarantineUnavailable",
-            MaintenanceWindow.GetQuarantineBlockReasonResourceKey(valid, now, isSelectedDirectory: true));
+            MaintenanceWindow.GetQuarantineBlockReasonResourceKey(valid, now));
         Assert.Equal("IncompletePreviewBlocksQuarantine",
-            MaintenanceWindow.GetQuarantineBlockReasonResourceKey(incomplete, now, isSelectedDirectory: true));
+            MaintenanceWindow.GetQuarantineBlockReasonResourceKey(incomplete, now));
         Assert.Equal("ExpiredPreviewBlocksQuarantine",
-            MaintenanceWindow.GetQuarantineBlockReasonResourceKey(expired, now, isSelectedDirectory: true));
+            MaintenanceWindow.GetQuarantineBlockReasonResourceKey(expired, now));
         Assert.Equal("NoEligibleFilesToQuarantine",
-            MaintenanceWindow.GetQuarantineBlockReasonResourceKey(empty, now, isSelectedDirectory: true));
+            MaintenanceWindow.GetQuarantineBlockReasonResourceKey(empty, now));
         foreach (var culture in SupportedCultures())
         {
             var message = DesktopLocalization.Text(culture, "SelectedFolderQuarantineUnavailable");
@@ -398,11 +398,13 @@ public sealed class MaintenanceUiTests
                 Click(window, "MaintenancePreviewButton");
                 PumpUntil(() => window.CurrentPreview is { Items.Count: 1 });
                 var preview = window.CurrentPreview!;
-                Assert.Contains(preview.Id, ((TextBlock)window.FindName("MaintenancePreviewInfo")).Text);
+                var technicalExpander = (Expander)window.FindName("MaintenancePreviewTechnicalExpander");
+                technicalExpander.IsExpanded = true;
+                Assert.Contains(preview.Id, ((TextBlock)window.FindName("MaintenancePreviewTechnicalDetails")).Text);
                 language.SelectLanguage("de");
                 LocalizationSwitchTests.Drain();
                 Assert.Same(preview, window.CurrentPreview);
-                Assert.Contains(preview.Id, ((TextBlock)window.FindName("MaintenancePreviewInfo")).Text);
+                Assert.Contains(preview.Id, ((TextBlock)window.FindName("MaintenancePreviewTechnicalDetails")).Text);
                 Assert.Equal(language.Text("HostAgentSafeMaintenance"), window.Title);
                 Assert.Equal(language.Text("CreateSafePreview"), ((Button)window.FindName("MaintenancePreviewButton")).Content);
                 Assert.Equal("Liste aktualisieren", ((Button)window.FindName("MaintenanceListButton")).Content);
@@ -634,7 +636,20 @@ public sealed class MaintenanceUiTests
         private readonly string _root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Temp", "HostAgent-Maintenance-UI-" + Guid.NewGuid().ToString("N"));
         public string Source => Path.Combine(_root, "source");
         public string Quarantine => Path.Combine(_root, "quarantine");
-        public Fixture() => Directory.CreateDirectory(Source);
+        public Fixture()
+        {
+            Directory.CreateDirectory(Source);
+            var security = new DirectorySecurity();
+            security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+            security.SetOwner(WindowsIdentity.GetCurrent().User!);
+            security.AddAccessRule(new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.FullControl,
+                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+            security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier("S-1-5-18"), FileSystemRights.FullControl,
+                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+            security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier("S-1-5-32-544"), FileSystemRights.FullControl,
+                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+            new DirectoryInfo(Source).SetAccessControl(security);
+        }
         public string File(string name, string contents, int ageDays = 9)
         {
             var path = Path.Combine(Source, name);
@@ -646,7 +661,8 @@ public sealed class MaintenanceUiTests
             _ => ValueTask.FromResult<DashboardSnapshot?>(Snapshot(mode)));
         public UserMaintenance MissingRootService(string mode) => new(Path.Combine(Source, "missing-preview-root"), Quarantine,
             TimeProvider.System, _ => ValueTask.FromResult<DashboardSnapshot?>(Snapshot(mode)));
-        public UserMaintenance SelectedService(string mode) => new(Source, Quarantine, TimeProvider.System,
+        public UserMaintenance SelectedService(string mode) => new(Source,
+            Path.Combine(Source, UserMaintenance.SelectedQuarantineDirectoryName(MaintenanceSecurity.UserSid)), TimeProvider.System,
             _ => ValueTask.FromResult<DashboardSnapshot?>(Snapshot(mode)), selectedDirectory: true);
         public void ReplaceSourceWithFile()
         {
