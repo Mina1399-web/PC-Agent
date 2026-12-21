@@ -11,11 +11,11 @@ public sealed class OperatorConfigurationTests
     {
         WithRoot((root,sid)=>
         {
-            OperatorConfiguration.Apply(root,sid,sid,sid.Value,["configure","Confirmation","on","off"]);
+            OperatorConfiguration.Apply(root,sid,sid,sid.Value,["configure","Shadow","on","off"]);
             OperatorConfiguration.Apply(root,sid,sid,sid.Value,["kill-switch","on"]);
             var service=ServiceConfiguration.LoadSafe(Path.Combine(root,"HostAgent","service.json"),sid);
             Assert.True(service.KillSwitch);Assert.True(HelperConfiguration.LoadSafe(Path.Combine(root,"HostAgent.Helper","helper.json")).KillSwitch);
-            Assert.Equal(OperatingMode.Confirmation,service.Mode);Assert.True(service.EnablePushover);Assert.False(service.EnableHeartbeat);
+            Assert.Equal(OperatingMode.Shadow,service.Mode);Assert.True(service.EnablePushover);Assert.False(service.EnableHeartbeat);
         });
     }
     // Defect: the operator cannot explicitly enable/revoke probes independently of privileged operations or notifications.
@@ -56,7 +56,7 @@ public sealed class OperatorConfigurationTests
         });
     }
     [Fact]
-    public void Explicit_configuration_enables_confirmation_without_broadening_registrations_and_can_return_to_shadow()
+    public void Mode_change_without_initialized_valid_journal_fails_closed_without_changing_projections()
     {
         WithRoot((root,sid)=>
         {
@@ -66,13 +66,11 @@ public sealed class OperatorConfigurationTests
             Assert.True(helper.Shadow);Assert.True(helper.ReadOnly);Assert.Single(helper.Services);
             Assert.Equal("Spooler",helper.Services[0].ServiceName);Assert.Equal(new[]{HelperOperation.RestartService},helper.Services[0].EnabledOperations);
             Assert.Equal(new[]{sid.Value},helper.ApproverSids);
-            OperatorConfiguration.Apply(root,sid,sid,sid.Value,["configure","Confirmation","on","off"]);
-            var service=ServiceConfiguration.LoadSafe(Path.Combine(root,"HostAgent","service.json"),sid);
-            helper=HelperConfiguration.LoadSafe(helperPath);
-            Assert.Equal(OperatingMode.Confirmation,service.Mode);Assert.False(service.ReadOnly);Assert.True(service.EnablePushover);Assert.False(service.EnableHeartbeat);
-            Assert.False(helper.Shadow);Assert.False(helper.ReadOnly);Assert.Single(helper.Services);Assert.Empty(helper.Processes);
-            OperatorConfiguration.Apply(root,sid,sid,sid.Value,["configure","Shadow","off","off"]);
-            Assert.True(HelperConfiguration.LoadSafe(helperPath).Shadow);Assert.True(ServiceConfiguration.LoadSafe(Path.Combine(root,"HostAgent","service.json"),sid).ReadOnly);
+            var servicePath=Path.Combine(root,"HostAgent","service.json");
+            var serviceBefore=File.ReadAllBytes(servicePath);var helperBefore=File.ReadAllBytes(helperPath);
+            var error=Assert.Throws<InvalidOperationException>(()=>OperatorConfiguration.Apply(root,sid,sid,sid.Value,["configure","Confirmation","on","off"]));
+            Assert.Equal("policy_generation_journal_initialization_required",error.Message);
+            Assert.Equal(serviceBefore,File.ReadAllBytes(servicePath));Assert.Equal(helperBefore,File.ReadAllBytes(helperPath));
         });
     }
     [Fact]
