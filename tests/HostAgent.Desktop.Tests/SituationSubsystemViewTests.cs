@@ -1664,9 +1664,8 @@ public sealed class SituationSubsystemViewTests
                 window.Show();
                 window.UpdateLayout();
                 window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-                view.Measure(new Size(1600, viewport.ViewportHeight));
-                view.Arrange(new Rect(0, 0, 1600, viewport.ViewportHeight));
-                view.UpdateLayout();
+                Assert.True(viewport.ViewportHeight > 450);
+                Assert.Equal(1600, view.ActualWidth, 0);
                 var detail = Find<Border>(view, "Detail");
                 Assert.Equal(Visibility.Collapsed, detail.Visibility);
                 var map = Choices(view, "Map");
@@ -1697,21 +1696,18 @@ public sealed class SituationSubsystemViewTests
                     $"Wide map center collapsed to {Find<Border>(view, "Center").ActualWidth:0}px with side-by-side details.");
 
                 view.Width = 800;
-                view.Measure(new Size(800, viewport.ViewportHeight));
-                view.Arrange(new Rect(0, 0, 800, viewport.ViewportHeight));
-                view.UpdateLayout();
+                window.UpdateLayout();
                 window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-                Assert.True(view.ActualWidth >= 760, $"Test view did not keep the map layout: {view.ActualWidth:0} DIP.");
+                Assert.Equal(800, view.ActualWidth, 0);
                 Assert.Equal(0, Grid.GetColumn(detail));
                 Assert.Equal(1, Grid.GetRow(detail));
                 Assert.True(Find<Border>(view, "Center").ActualWidth >= 280,
                     $"Compact map center collapsed to {Find<Border>(view, "Center").ActualWidth:0}px after opening details.");
 
                 view.Width = 500;
-                view.Measure(new Size(500, viewport.ViewportHeight));
-                view.Arrange(new Rect(0, 0, 500, viewport.ViewportHeight));
-                view.UpdateLayout();
+                window.UpdateLayout();
                 window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                Assert.Equal(500, view.ActualWidth, 0);
                 Assert.Same(detail, Find<Border>(view, "Detail"));
                 Assert.Equal(0, Grid.GetColumn(detail));
                 Assert.Equal(1, Grid.GetRow(detail));
