@@ -111,6 +111,23 @@ public sealed partial class PolicyGenerationJournalV2Tests
     }
 
     [Fact]
+    public void Transition_planner_generates_journaled_update_for_same_mode_settings()
+    {
+        var chain = PolicyGenerationJournalV2Codec.DecodeChain(FreshInstallSuccess());
+        var service = ServiceConfiguration.Parse(FlatService());
+        var helper = HelperConfiguration.Parse(FlatHelper());
+        var plan = PolicyGenerationTransitionPlanner.PlanConfiguration(chain, service, helper,
+            OperatingMode.Shadow, enablePushover: true, enableHeartbeat: false, approverSid: "S-1-5-18");
+
+        Assert.Equal(PolicyGenerationTransitionPlanStatus.Planned, plan.Status);
+        Assert.Equal(chain.PolicyGenerationHighWater + 1, plan.TargetGeneration);
+        Assert.Equal(new[] { InstallerProjectionKind.Helper, InstallerProjectionKind.Service }, plan.WriteOrder);
+        Assert.Equal(OperatingMode.Shadow, plan.Service!.Mode);
+        Assert.True(plan.Service.EnablePushover);
+        Assert.True(plan.Helper!.ApproverSids.Contains("S-1-5-18", StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void Projection_codec_round_trips_planned_pair_and_preserves_every_projection_field()
     {
         var chain = PolicyGenerationJournalV2Codec.DecodeChain(FreshInstallSuccess());
@@ -204,21 +221,25 @@ public sealed partial class PolicyGenerationJournalV2Tests
         var writeCount = 0;
         var coordinator = new PolicyGenerationApplyCoordinator(store,
             kind => projections[kind].ToArray(),
-            (_, _) => writeCount++);
+            (kind, bytes) => { writeCount++; projections[kind] = bytes.ToArray(); });
+        var updated = coordinator.Apply(OperatingMode.Shadow, true, false, "S-1-5-18");
+        Assert.True(updated.Status == PolicyGenerationApplyStatus.Applied, $"{updated.Status}: {updated.Reason}");
+        Assert.Equal(2, writeCount);
         var journalBefore = File.ReadAllBytes(fixture.Path);
-        var noChange = coordinator.Apply(OperatingMode.Shadow, false, false, "S-1-5-18");
+        var noChange = coordinator.Apply(OperatingMode.Shadow, true, false, "S-1-5-18");
         Assert.Equal(PolicyGenerationApplyStatus.NoChange, noChange.Status);
-        Assert.Equal(0, writeCount);
+        Assert.Equal(2, writeCount);
         Assert.Equal(journalBefore, File.ReadAllBytes(fixture.Path));
 
         using var emptyFixture = new JournalFileFixture();
+        var emptyWriteCount = 0;
         var emptyStore = new PolicyGenerationJournalV2FileStore(emptyFixture.Path);
         var emptyCoordinator = new PolicyGenerationApplyCoordinator(emptyStore,
             kind => projections[kind].ToArray(),
-            (_, _) => writeCount++);
+            (_, _) => emptyWriteCount++);
         var initialization = emptyCoordinator.Apply(OperatingMode.Confirmation, false, false, "S-1-5-18");
         Assert.Equal(PolicyGenerationApplyStatus.JournalInitializationRequired, initialization.Status);
-        Assert.Equal(0, writeCount);
+        Assert.Equal(0, emptyWriteCount);
         Assert.Empty(File.ReadAllBytes(emptyFixture.Path));
     }
 

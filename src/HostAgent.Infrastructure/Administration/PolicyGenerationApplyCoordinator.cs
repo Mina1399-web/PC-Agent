@@ -65,7 +65,8 @@ internal sealed class PolicyGenerationApplyCoordinator(
                     !currentPair.CanonicalPolicyPayload.AsSpan().SequenceEqual(chain.ActivePolicy.CanonicalPolicyPayload.AsSpan()))
                     return Reject("projection_pair_mismatch");
 
-                var plan = PolicyGenerationTransitionPlanner.Plan(chain, service, helper, target);
+                var plan = PolicyGenerationTransitionPlanner.PlanConfiguration(
+                    chain, service, helper, target, enablePushover, enableHeartbeat, approverSid);
                 if (plan.Status == PolicyGenerationTransitionPlanStatus.Rejected)
                     return Reject(plan.Reason ?? "transition_rejected");
                 if (plan.Status == PolicyGenerationTransitionPlanStatus.NoChange)
@@ -75,13 +76,7 @@ internal sealed class PolicyGenerationApplyCoordinator(
                     plan.TargetGeneration is not { } generation)
                     return Reject("transition_generation_unavailable");
 
-                var nextService = plan.Service with { EnablePushover = enablePushover, EnableHeartbeat = enableHeartbeat };
-                var nextHelper = plan.Helper with
-                {
-                    ApproverSids = plan.Helper.ApproverSids.Append(approverSid).Distinct(StringComparer.Ordinal).ToArray()
-                };
-                var adjustedPlan = plan with { Service = nextService, Helper = nextHelper };
-                if (!PolicyGenerationProjectionCodec.TryEncode(adjustedPlan, out var output) || output is null)
+                if (!PolicyGenerationProjectionCodec.TryEncode(plan, out var output) || output is null)
                     return Reject("projection_encode_rejected");
 
                 var proposedPair = InstallerProjectionPairParser.Capture(
