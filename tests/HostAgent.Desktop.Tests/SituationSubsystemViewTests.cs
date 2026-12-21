@@ -1647,7 +1647,7 @@ public sealed class SituationSubsystemViewTests
             using var preferences = new DesktopLocalizationTests.PreferencesFixture();
             var loc = new DesktopLocalization(preferences.Preferences, CultureInfo.GetCultureInfo(language));
             var view = new SituationSubsystemView();
-            var window = new Window { Content = view, Width = 1600, Height = 650, ShowInTaskbar = false };
+            var window = new Window { Content = view, Width = 1800, Height = 650, ShowInTaskbar = false };
             loc.Apply(window);
             OrbitTheme.SetPalette(window, dark);
             try
@@ -1655,10 +1655,14 @@ public sealed class SituationSubsystemViewTests
                 view.Render(Snapshot(), loc, Now);
                 window.Show();
                 window.UpdateLayout();
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
                 var detail = Find<Border>(view, "Detail");
                 Assert.Equal(Visibility.Collapsed, detail.Visibility);
                 var map = Choices(view, "Map");
                 var list = Choices(view, "SubsystemList");
+                Assert.True(view.ActualWidth >= 1520,
+                    $"Test view did not reach the side-by-side threshold: {view.ActualWidth:0} DIP.");
+                Assert.All(map, choice => Assert.True(choice.IsVisible));
                 AssertEightIdentities(map, list);
                 string[] labels = ["CPU", "RAM", "GPU", loc.Text("OrbitAreaDisksAndStorage"), loc.Text("Network"),
                     loc.Text("ProcessesAndServices"), loc.Text("OrbitAreaHardwareAndDevices"), loc.Text("OrbitAreaSecurityAndSystem")];
@@ -2133,7 +2137,8 @@ public sealed class SituationSubsystemViewTests
             RaisePreviewKey(map[7], Key.Space);
             var title = Find<TextBlock>(view, "DetailTitle");
             Assert.Same(title, Keyboard.FocusedElement);
-            Assert.Equal(1, Grid.GetColumn(detail));
+            Assert.Equal(0, Grid.GetColumn(detail));
+            Assert.Equal(1, Grid.GetRow(detail));
 
             viewport.Height = 300;
             window.UpdateLayout();
