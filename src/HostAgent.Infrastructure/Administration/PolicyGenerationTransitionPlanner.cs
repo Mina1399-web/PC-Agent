@@ -26,6 +26,7 @@ public static class PolicyGenerationTransitionPlanner
         ArgumentNullException.ThrowIfNull(service);
         ArgumentNullException.ThrowIfNull(helper);
 
+        if (target is not (OperatingMode.Shadow or OperatingMode.Confirmation)) return Reject("target_mode_invalid");
         if (current.PendingRecord is not null) return Reject("pending_record");
         if (current.RecoveryRequired) return Reject("recovery_required");
         if (current.ActivePolicy is null || current.EffectivePolicyGeneration is null) return Reject("active_policy_missing");

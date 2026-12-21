@@ -29,6 +29,23 @@ public sealed partial class PolicyGenerationJournalV2Tests
     }
 
     [Fact]
+    public void Transition_planner_rejects_undefined_target_mode_before_planning()
+    {
+        var chain = PolicyGenerationJournalV2Codec.DecodeChain(FreshInstallSuccess());
+        var service = ServiceConfiguration.Parse(FlatService());
+        var helper = HelperConfiguration.Parse(FlatHelper());
+
+        var plan = PolicyGenerationTransitionPlanner.Plan(chain, service, helper, (OperatingMode)int.MaxValue);
+
+        Assert.Equal(PolicyGenerationTransitionPlanStatus.Rejected, plan.Status);
+        Assert.Equal("target_mode_invalid", plan.Reason);
+        Assert.Null(plan.TargetGeneration);
+        Assert.Null(plan.Service);
+        Assert.Null(plan.Helper);
+        Assert.Empty(plan.WriteOrder);
+    }
+
+    [Fact]
     public void Transition_planner_returns_restrictive_shadow_order_and_preserves_configuration()
     {
         var frames = FreshInstallSuccess();
