@@ -1470,7 +1470,9 @@ public partial class MainWindow:Window
 
     private async void WindowsAreaChanged(object sender,SelectionChangedEventArgs e)
     {
-        if(WindowsAdministrationTab?.IsSelected==true)await ReadWindowsInventory();
+        if(WindowsAdministrationTab?.IsSelected!=true)return;
+        if(!string.IsNullOrEmpty(WindowsInventorySearch.Text))WindowsInventorySearch.Clear();
+        await ReadWindowsInventory();
     }
 
     private async void WindowsInventoryRefresh(object sender,RoutedEventArgs e)=>await ReadWindowsInventory();
