@@ -60,6 +60,7 @@ public partial class MainWindow:Window
     private ViewDefenderStatus? _defenderStatus;
     private ViewFirewallPosture? _firewallPosture;
     private ViewSecureBootStatus? _secureBootStatus;
+    private ViewTpmBitLockerStatus? _tpmBitLockerStatus;
     private string _renderedState="disconnected";
     private string T(string source, params object?[] args) => Localization.Text(source, args);
     private LocalizedMessages Messages => new(Localization);
@@ -241,6 +242,7 @@ public partial class MainWindow:Window
         _defenderStatus=null;
         _firewallPosture=null;
         _secureBootStatus=null;
+        _tpmBitLockerStatus=null;
         SubsystemView.SetSecuritySources(null, null, null);
         RenderDefenderStatus();
         RenderFirewallPosture();
@@ -258,7 +260,8 @@ public partial class MainWindow:Window
                 _firewallPosture=await _controller.ReadAsync<ViewFirewallPosture>("firewall-posture",new{},_closing.Token);
                 RenderFirewallPosture();
                 _secureBootStatus=await _controller.ReadAsync<ViewSecureBootStatus>("secure-boot-status",new{},_closing.Token);
-                SubsystemView.SetSecuritySources(_defenderStatus, _firewallPosture, _secureBootStatus);
+                _tpmBitLockerStatus=await _controller.ReadAsync<ViewTpmBitLockerStatus>("tpm-bitlocker-status",new{},_closing.Token);
+                SubsystemView.SetSecuritySources(_defenderStatus, _firewallPosture, _secureBootStatus, _tpmBitLockerStatus);
                 _cpuHistory=await _controller.ReadAsync<ViewMetric[]>("history",new{metric="cpu"},_closing.Token)??[];
                 var memoryHistory=await _controller.ReadAsync<ViewMetric[]>("history",new{metric="memory"},_closing.Token);
                 _memoryHistoryLoaded=memoryHistory is not null;

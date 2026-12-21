@@ -14,6 +14,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using System.Threading.Tasks;
 using HostAgent.Core.Dashboard;
+using HostAgent.Core.Models.Security;
 using HostAgent.Core.Models.Telemetry;
 using HostAgent.Desktop;
 using Xunit;
@@ -563,6 +564,56 @@ public sealed class SituationSubsystemViewTests
                 Assert.Contains(loc.Text("OrbitSecuritySampledAt", Now.ToLocalTime().ToString("G", loc.Culture)),
                     Text(view, "OrbitSecuritySecureBootStatusText"));
                 Assert.DoesNotContain("available", Text(view, "OrbitSecuritySecureBootStatusText"));
+            }
+            finally { window.Close(); }
+        });
+
+    [Theory]
+    [InlineData("cs-CZ")]
+    [InlineData("en")]
+    [InlineData("de")]
+    public Task Security_area_shows_separate_TPM_and_BitLocker_freshness_and_denial(string language) =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = new DesktopLocalization(new TranslationPreferences(language), CultureInfo.GetCultureInfo(language));
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                view.Render(Snapshot(), loc, Now);
+                view.SetSecuritySources(null, null, null, new(
+                    new(TpmStatusEvidence.WmiSource, "available", Now, null, true, true, false, "2.0"),
+                    new(BitLockerStatusEvidence.WmiSource, "partial", Now, "some_volume_status_unavailable", [
+                        new("C:", "available", null, 1, 1, 100),
+                        new("D:", "access_denied", "access_denied", null, null, null)])));
+                window.Show();
+                Choices(view, "SubsystemList")[7].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                window.UpdateLayout();
+
+                Assert.Contains(loc.Text("TpmStatusAvailable"), Text(view, "OrbitSecurityTpmStatusText"));
+                Assert.Contains(loc.Text("BitLockerStatusPartial"), Text(view, "OrbitSecurityBitLockerStatusText"));
+                Assert.Contains(loc.Text("BitLockerProtectionOn"), Text(view, "OrbitSecurityBitLockerVolumesText"));
+                Assert.Contains(loc.Text("BitLockerStatusAccessDenied"), Text(view, "OrbitSecurityBitLockerVolumesText"));
+                Assert.Contains(TpmStatusEvidence.WmiSource, Text(view, "OrbitSecurityTpmDetailsText"));
+                Assert.Contains(BitLockerStatusEvidence.WmiSource, Text(view, "OrbitSecurityBitLockerDetailsText"));
+                Assert.Contains(Now.ToLocalTime().ToString("G", loc.Culture),
+                    Text(view, "OrbitSecurityTpmDetailsText"));
+
+                view.SetSecuritySources(null, null, null, new(
+                    new(TpmStatusEvidence.WmiSource, "access_denied", Now, "access_denied", null, null, null, null),
+                    new(BitLockerStatusEvidence.WmiSource, "unsupported", Now, "unsupported", [])));
+                Assert.Contains(loc.Text("TpmStatusAccessDenied"), Text(view, "OrbitSecurityTpmStatusText"));
+                Assert.Contains(loc.Text("BitLockerStatusUnsupported"), Text(view, "OrbitSecurityBitLockerStatusText"));
+                Assert.Empty(Text(view, "OrbitSecurityBitLockerVolumesText"));
+                Assert.DoesNotContain("access_denied", Text(view, "OrbitSecurityTpmStatusText"));
+
+                view.SetSecuritySources(null, null, null, new(
+                    new(TpmStatusEvidence.WmiSource, "stale", Now.AddMinutes(-16), "sample_expired", null, null, null, null),
+                    new(BitLockerStatusEvidence.WmiSource, "stale", Now.AddMinutes(-16), "sample_expired", [])));
+                Assert.Contains(loc.Text("TpmStatusStale"), Text(view, "OrbitSecurityTpmStatusText"));
+                Assert.Contains(loc.Text("BitLockerStatusStale"), Text(view, "OrbitSecurityBitLockerStatusText"));
             }
             finally { window.Close(); }
         });

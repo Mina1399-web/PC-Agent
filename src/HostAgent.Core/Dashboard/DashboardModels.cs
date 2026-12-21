@@ -77,6 +77,13 @@ public sealed record ViewFirewallPosture(string Source, string Scope, DateTimeOf
     string State, string? Reason, int? ActiveProfileMask, IReadOnlyList<ViewFirewallProfile> Profiles);
 public sealed record ViewSecureBootStatus(string Source, string State, DateTimeOffset? ObservedAtUtc,
     string? Reason, bool? Enabled, bool? Capable);
+public sealed record ViewTpmStatus(string Source, string State, DateTimeOffset? ObservedAtUtc, string? Reason,
+    bool? Enabled, bool? Activated, bool? Owned, string? SpecVersion);
+public sealed record ViewBitLockerVolume(string? DriveLetter, string State, string? Reason,
+    int? ProtectionStatus, int? ConversionStatus, int? EncryptionPercentage);
+public sealed record ViewBitLockerStatus(string Source, string State, DateTimeOffset? ObservedAtUtc, string? Reason,
+    IReadOnlyList<ViewBitLockerVolume> Volumes);
+public sealed record ViewTpmBitLockerStatus(ViewTpmStatus Tpm, ViewBitLockerStatus BitLocker);
 public sealed record ViewEvidence(string Source, double? Value, DateTimeOffset AtUtc)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

@@ -18,7 +18,7 @@ namespace HostAgent.Service;
 public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceConfiguration configuration,AgentRuntimeHealth health,
     TimeProvider clock,Action<DashboardDispatchDiagnostic>? reportDiagnostic=null, HardwareInventoryCache? hardwareInventory=null, DeviceHealthCache? deviceHealth=null,
     DefenderStatusCache? defenderStatus=null, FirewallPostureCache? firewallPosture=null,
-    SecureBootStatusCache? secureBootStatus=null)
+    SecureBootStatusCache? secureBootStatus=null, TpmBitLockerStatusCache? tpmBitLockerStatus=null)
 {
     // CollectionIntervalSeconds is configurable down to 5s. A 24-hour event window
     // plus the maximum 3-minute source age needs at most 17,317 snapshots; leave
@@ -52,6 +52,13 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                     return Reply("serialize_secure_boot_status", true, "secure-boot-status",
                         secureBootStatus?.Read(now) ?? new ViewSecureBootStatus(WindowsSecureBootStatusReader.Source,
                             "unavailable", null, "waiting_for_sample", null, null));
+                case "tpm-bitlocker-status":
+                    return Reply("serialize_tpm_bitlocker_status", true, "tpm-bitlocker-status",
+                        tpmBitLockerStatus?.Read(now) ?? new ViewTpmBitLockerStatus(
+                            new ViewTpmStatus(TpmStatusEvidence.WmiSource, "unavailable", null, "waiting_for_sample",
+                                null, null, null, null),
+                            new ViewBitLockerStatus(BitLockerStatusEvidence.WmiSource, "unavailable", null,
+                                "waiting_for_sample", [])));
                 case "hardware-inventory":
                     var category = request.Body.GetProperty("category").GetString()!;
                     var inventory = hardwareInventory?.Read(category, now)

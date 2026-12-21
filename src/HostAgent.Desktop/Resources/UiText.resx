@@ -2225,10 +2225,12 @@ Quarantine folder: {1}</value></data>
   <data name="OrbitSecurityDefenderHeading" xml:space="preserve"><value>Microsoft Defender</value></data>
   <data name="OrbitSecurityFirewallHeading" xml:space="preserve"><value>Windows Firewall · local settings</value></data>
   <data name="OrbitSecuritySecureBootHeading" xml:space="preserve"><value>Secure Boot · protection during startup</value></data>
+  <data name="OrbitSecurityTpmHeading" xml:space="preserve"><value>TPM</value></data>
+  <data name="OrbitSecurityBitLockerHeading" xml:space="preserve"><value>BitLocker · drive encryption</value></data>
   <data name="SecureBootEvidenceUnavailable" xml:space="preserve"><value>No Secure Boot reading is available yet.</value></data>
   <data name="OrbitSecurityTechnicalDetails" xml:space="preserve"><value>Technical source details</value></data>
   <data name="OrbitSecuritySampledAt" xml:space="preserve"><value>Measured {0}</value></data>
-  <data name="OrbitSecuritySourceLimits" xml:space="preserve"><value>Shows separate cached observations from Defender, local firewall settings and Windows Secure Boot; these do not rate overall PC security or effective firewall policy, and Host Agent never changes firmware.</value></data>
+  <data name="OrbitSecuritySourceLimits" xml:space="preserve"><value>Shows separate cached observations from Defender, local firewall settings, Windows Secure Boot, TPM and BitLocker; these do not rate overall PC security or effective firewall policy, and Host Agent never changes firmware or encryption settings.</value></data>
   <data name="SecureBootStatusEnabled" xml:space="preserve"><value>Windows reports that Secure Boot is on.</value></data>
   <data name="SecureBootStatusDisabled" xml:space="preserve"><value>This device supports Secure Boot, but Windows reports that it is turned off.</value></data>
   <data name="SecureBootStatusNotSupported" xml:space="preserve"><value>Windows reports that this device does not support Secure Boot.</value></data>
@@ -2236,6 +2238,38 @@ Quarantine folder: {1}</value></data>
   <data name="SecureBootStatusUnavailable" xml:space="preserve"><value>Secure Boot status is not available.</value></data>
   <data name="SecureBootStatusStale" xml:space="preserve"><value>The last Secure Boot reading is out of date.</value></data>
   <data name="SecureBootStatusAccessDenied" xml:space="preserve"><value>Windows denied access to the Secure Boot status.</value></data>
+  <data name="TpmEvidenceUnavailable" xml:space="preserve"><value>No TPM reading is available.</value></data>
+  <data name="TpmStatusAvailable" xml:space="preserve"><value>Windows returned the displayed TPM fields. This is not a security rating.</value></data>
+  <data name="TpmStatusPartial" xml:space="preserve"><value>Windows returned only some TPM fields.</value></data>
+  <data name="TpmStatusUnknown" xml:space="preserve"><value>The TPM state could not be confirmed.</value></data>
+  <data name="TpmStatusUnavailable" xml:space="preserve"><value>TPM status is unavailable.</value></data>
+  <data name="TpmStatusUnsupported" xml:space="preserve"><value>This Windows installation does not provide the TPM status source.</value></data>
+  <data name="TpmStatusStale" xml:space="preserve"><value>The last TPM reading is out of date.</value></data>
+  <data name="TpmStatusAccessDenied" xml:space="preserve"><value>Windows denied access to TPM status.</value></data>
+  <data name="TpmEvidenceDetails" xml:space="preserve"><value>Source: {0}; enabled: {1}; activated: {2}; owned: {3}; specification: {4}; sampled: {5}.</value></data>
+  <data name="BitLockerEvidenceUnavailable" xml:space="preserve"><value>No BitLocker reading is available.</value></data>
+  <data name="BitLockerStatusAvailable" xml:space="preserve"><value>Windows returned status for the listed volumes.</value></data>
+  <data name="BitLockerStatusPartial" xml:space="preserve"><value>Windows returned status for only some volumes or fields.</value></data>
+  <data name="BitLockerStatusUnknown" xml:space="preserve"><value>BitLocker status could not be confirmed.</value></data>
+  <data name="BitLockerStatusUnavailable" xml:space="preserve"><value>BitLocker status is unavailable.</value></data>
+  <data name="BitLockerStatusUnsupported" xml:space="preserve"><value>This Windows installation does not provide the BitLocker status source.</value></data>
+  <data name="BitLockerStatusStale" xml:space="preserve"><value>The last BitLocker reading is out of date.</value></data>
+  <data name="BitLockerStatusAccessDenied" xml:space="preserve"><value>Windows denied access to BitLocker status.</value></data>
+  <data name="BitLockerEvidenceDetails" xml:space="preserve"><value>Source: {0}; sampled: {1}.</value></data>
+  <data name="BitLockerVolumeLine" xml:space="preserve"><value>Volume {0}: protection {1}; conversion {2}; progress {3}.</value></data>
+  <data name="BitLockerVolumeUnavailable" xml:space="preserve"><value>Volume {0}: {1}.</value></data>
+  <data name="BitLockerUnknownVolume" xml:space="preserve"><value>Unidentified volume</value></data>
+  <data name="BitLockerProtectionOff" xml:space="preserve"><value>off</value></data>
+  <data name="BitLockerProtectionOn" xml:space="preserve"><value>on</value></data>
+  <data name="BitLockerProtectionUnknown" xml:space="preserve"><value>unknown</value></data>
+  <data name="BitLockerConversionDecrypted" xml:space="preserve"><value>decrypted</value></data>
+  <data name="BitLockerConversionEncrypted" xml:space="preserve"><value>encrypted</value></data>
+  <data name="BitLockerConversionEncrypting" xml:space="preserve"><value>encryption in progress</value></data>
+  <data name="BitLockerConversionDecrypting" xml:space="preserve"><value>decryption in progress</value></data>
+  <data name="BitLockerConversionEncryptionPaused" xml:space="preserve"><value>encryption paused</value></data>
+  <data name="BitLockerConversionDecryptionPaused" xml:space="preserve"><value>decryption paused</value></data>
+  <data name="BitLockerPercentage" xml:space="preserve"><value>{0}%</value></data>
+  <data name="BitLockerValueUnknown" xml:space="preserve"><value>unknown</value></data>
   <data name="SecureBootEvidenceBooleanTrue" xml:space="preserve"><value>Yes</value></data>
   <data name="SecureBootEvidenceBooleanFalse" xml:space="preserve"><value>No</value></data>
   <data name="SecureBootEvidenceBooleanUnknown" xml:space="preserve"><value>Unknown</value></data>

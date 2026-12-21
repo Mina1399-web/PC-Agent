@@ -2222,10 +2222,12 @@ Složka karantény: {1}</value></data>
   <data name="OrbitSecurityDefenderHeading" xml:space="preserve"><value>Microsoft Defender</value></data>
   <data name="OrbitSecurityFirewallHeading" xml:space="preserve"><value>Brána firewall Windows · místní nastavení</value></data>
   <data name="OrbitSecuritySecureBootHeading" xml:space="preserve"><value>Zabezpečené spouštění · ochrana při startu</value></data>
+  <data name="OrbitSecurityTpmHeading" xml:space="preserve"><value>TPM</value></data>
+  <data name="OrbitSecurityBitLockerHeading" xml:space="preserve"><value>BitLocker · šifrování jednotek</value></data>
   <data name="SecureBootEvidenceUnavailable" xml:space="preserve"><value>Údaj o zabezpečeném spouštění zatím není k dispozici.</value></data>
   <data name="OrbitSecurityTechnicalDetails" xml:space="preserve"><value>Technické podrobnosti zdrojů</value></data>
   <data name="OrbitSecuritySampledAt" xml:space="preserve"><value>Měřeno {0}</value></data>
-  <data name="OrbitSecuritySourceLimits" xml:space="preserve"><value>Zobrazuje oddělená uložená zjištění Defenderu, místního nastavení brány firewall a zabezpečeného spouštění Windows; nehodnotí celkové zabezpečení počítače ani účinnou zásadu brány firewall a firmware nikdy nemění.</value></data>
+  <data name="OrbitSecuritySourceLimits" xml:space="preserve"><value>Zobrazuje oddělená uložená zjištění Defenderu, místního nastavení brány firewall, zabezpečeného spouštění Windows, TPM a BitLockeru; nehodnotí celkové zabezpečení počítače ani účinnou zásadu brány firewall a nemění firmware ani šifrování.</value></data>
   <data name="SecureBootStatusEnabled" xml:space="preserve"><value>Windows hlásí, že je zabezpečené spouštění zapnuté.</value></data>
   <data name="SecureBootStatusDisabled" xml:space="preserve"><value>Počítač zabezpečené spouštění podporuje, ale Windows hlásí, že je vypnuté.</value></data>
   <data name="SecureBootStatusNotSupported" xml:space="preserve"><value>Windows hlásí, že toto zařízení zabezpečené spouštění nepodporuje.</value></data>
@@ -2233,6 +2235,38 @@ Složka karantény: {1}</value></data>
   <data name="SecureBootStatusUnavailable" xml:space="preserve"><value>Stav zabezpečeného spouštění není dostupný.</value></data>
   <data name="SecureBootStatusStale" xml:space="preserve"><value>Poslední údaj o zabezpečeném spouštění je zastaralý.</value></data>
   <data name="SecureBootStatusAccessDenied" xml:space="preserve"><value>Windows odepřel přístup ke stavu zabezpečeného spouštění.</value></data>
+  <data name="TpmEvidenceUnavailable" xml:space="preserve"><value>Údaj o TPM není k dispozici.</value></data>
+  <data name="TpmStatusAvailable" xml:space="preserve"><value>Windows vrátil zobrazené údaje TPM. Nejde o hodnocení zabezpečení.</value></data>
+  <data name="TpmStatusPartial" xml:space="preserve"><value>Windows vrátil jen některé údaje TPM.</value></data>
+  <data name="TpmStatusUnknown" xml:space="preserve"><value>Stav TPM se nepodařilo potvrdit.</value></data>
+  <data name="TpmStatusUnavailable" xml:space="preserve"><value>Stav TPM není dostupný.</value></data>
+  <data name="TpmStatusUnsupported" xml:space="preserve"><value>Tato instalace Windows neposkytuje zdroj stavu TPM.</value></data>
+  <data name="TpmStatusStale" xml:space="preserve"><value>Poslední údaj o TPM je zastaralý.</value></data>
+  <data name="TpmStatusAccessDenied" xml:space="preserve"><value>Windows odepřel přístup ke stavu TPM.</value></data>
+  <data name="TpmEvidenceDetails" xml:space="preserve"><value>Zdroj: {0}; povoleno: {1}; aktivováno: {2}; vlastník: {3}; specifikace: {4}; měřeno: {5}.</value></data>
+  <data name="BitLockerEvidenceUnavailable" xml:space="preserve"><value>Údaj o BitLockeru není k dispozici.</value></data>
+  <data name="BitLockerStatusAvailable" xml:space="preserve"><value>Windows vrátil stav uvedených jednotek.</value></data>
+  <data name="BitLockerStatusPartial" xml:space="preserve"><value>Windows vrátil stav jen některých jednotek nebo údajů.</value></data>
+  <data name="BitLockerStatusUnknown" xml:space="preserve"><value>Stav BitLockeru se nepodařilo potvrdit.</value></data>
+  <data name="BitLockerStatusUnavailable" xml:space="preserve"><value>Stav BitLockeru není dostupný.</value></data>
+  <data name="BitLockerStatusUnsupported" xml:space="preserve"><value>Tato instalace Windows neposkytuje zdroj stavu BitLockeru.</value></data>
+  <data name="BitLockerStatusStale" xml:space="preserve"><value>Poslední údaj o BitLockeru je zastaralý.</value></data>
+  <data name="BitLockerStatusAccessDenied" xml:space="preserve"><value>Windows odepřel přístup ke stavu BitLockeru.</value></data>
+  <data name="BitLockerEvidenceDetails" xml:space="preserve"><value>Zdroj: {0}; měřeno: {1}.</value></data>
+  <data name="BitLockerVolumeLine" xml:space="preserve"><value>Jednotka {0}: ochrana {1}; šifrování {2}; průběh {3}.</value></data>
+  <data name="BitLockerVolumeUnavailable" xml:space="preserve"><value>Jednotka {0}: {1}.</value></data>
+  <data name="BitLockerUnknownVolume" xml:space="preserve"><value>Neurčená jednotka</value></data>
+  <data name="BitLockerProtectionOff" xml:space="preserve"><value>vypnuta</value></data>
+  <data name="BitLockerProtectionOn" xml:space="preserve"><value>zapnuta</value></data>
+  <data name="BitLockerProtectionUnknown" xml:space="preserve"><value>neznámá</value></data>
+  <data name="BitLockerConversionDecrypted" xml:space="preserve"><value>dešifrováno</value></data>
+  <data name="BitLockerConversionEncrypted" xml:space="preserve"><value>zašifrováno</value></data>
+  <data name="BitLockerConversionEncrypting" xml:space="preserve"><value>probíhá šifrování</value></data>
+  <data name="BitLockerConversionDecrypting" xml:space="preserve"><value>probíhá dešifrování</value></data>
+  <data name="BitLockerConversionEncryptionPaused" xml:space="preserve"><value>šifrování pozastaveno</value></data>
+  <data name="BitLockerConversionDecryptionPaused" xml:space="preserve"><value>dešifrování pozastaveno</value></data>
+  <data name="BitLockerPercentage" xml:space="preserve"><value>{0} %</value></data>
+  <data name="BitLockerValueUnknown" xml:space="preserve"><value>neznámé</value></data>
   <data name="SecureBootEvidenceBooleanTrue" xml:space="preserve"><value>Ano</value></data>
   <data name="SecureBootEvidenceBooleanFalse" xml:space="preserve"><value>Ne</value></data>
   <data name="SecureBootEvidenceBooleanUnknown" xml:space="preserve"><value>Není známo</value></data>
