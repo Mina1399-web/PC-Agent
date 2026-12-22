@@ -13,6 +13,7 @@ public enum ConfigurationWorkflowStatus
     ApplyFailedAndPreviousPolicyRestored,
     PolicySavedAfterApplyException,
     PolicySavedServicesStartFailed,
+    ServicesStartedForCommittedPolicy,
     RecoveryRequired,
     ActivePolicyUnverified
 }
@@ -21,11 +22,14 @@ public enum ConfigurationWorkflowStatus
 public sealed class ConfigurationWorkflow(
     Func<string[], bool> confirm,
     Func<IDisposable?> acquireTransaction,
-    Action stop,
+    Action<Action<string>> stop,
     Func<string[], OperatorConfigurationApplyResult> apply,
     Func<ulong?> readActiveGeneration,
     Action start,
-    Func<string>? describeServices = null)
+    Func<string>? describeServices = null,
+    Func<IReadOnlySet<string>>? captureInitiallyRunning = null,
+    Action<IReadOnlySet<string>>? restorePreviouslyRunning = null,
+    Action? retryStartMissing = null)
 {
     public string? LastFailure { get; private set; }
     public string? LastServiceStates { get; private set; }
@@ -58,11 +62,22 @@ public sealed class ConfigurationWorkflow(
             return ConfigurationWorkflowStatus.ActivePolicyUnverified;
         }
 
-        try { stop(); }
+        IReadOnlySet<string> initiallyRunning;
+        try { initiallyRunning = captureInitiallyRunning?.Invoke() ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase); }
         catch (Exception error)
         {
             LastFailure = error.GetType().Name;
-            return RestoreVerifiedActive(priorGeneration.Value, ConfigurationWorkflowStatus.StopFailedAndPreviousPolicyRestored);
+            CaptureServiceStates();
+            return ConfigurationWorkflowStatus.ActivePolicyUnverified;
+        }
+
+        var stoppedByWorkflow=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try { stop(name=>stoppedByWorkflow.Add(name)); }
+        catch (Exception error)
+        {
+            LastFailure = error.GetType().Name;
+            return RestoreVerifiedActive(priorGeneration.Value, Intersect(stoppedByWorkflow,initiallyRunning),
+                ConfigurationWorkflowStatus.StopFailedAndPreviousPolicyRestored);
         }
 
         OperatorConfigurationApplyResult result;
@@ -75,7 +90,7 @@ public sealed class ConfigurationWorkflow(
             var effectiveGeneration = TryReadActiveGeneration();
             if (effectiveGeneration == priorGeneration)
             {
-                if (!StartCommittedPolicy()) return ConfigurationWorkflowStatus.RecoveryRequired;
+                if (!RestorePreviouslyRunning(Intersect(stoppedByWorkflow,initiallyRunning))) return ConfigurationWorkflowStatus.RecoveryRequired;
                 CaptureServiceStates();
                 return ConfigurationWorkflowStatus.ApplyFailedAndPreviousPolicyRestored;
             }
@@ -108,19 +123,67 @@ public sealed class ConfigurationWorkflow(
             CaptureServiceStates();
             return ConfigurationWorkflowStatus.ActivePolicyUnverified;
         }
-        if (!StartCommittedPolicy()) return ConfigurationWorkflowStatus.PolicySavedServicesStartFailed;
         return result.Status switch
         {
-            OperatorConfigurationApplyStatus.Applied => ConfigurationWorkflowStatus.Applied,
-            OperatorConfigurationApplyStatus.NoChange => ConfigurationWorkflowStatus.NoChange,
-            _ => ConfigurationWorkflowStatus.RejectedAndPreviousPolicyRestored
+            OperatorConfigurationApplyStatus.Applied => StartCommittedPolicy()
+                ? ConfigurationWorkflowStatus.Applied
+                : ConfigurationWorkflowStatus.PolicySavedServicesStartFailed,
+            OperatorConfigurationApplyStatus.NoChange => RestoreAfterNoChange(Intersect(stoppedByWorkflow,initiallyRunning)),
+            _ => RestoreAfterRejected(Intersect(stoppedByWorkflow,initiallyRunning))
         };
     }
 
-    private ConfigurationWorkflowStatus RestoreVerifiedActive(ulong priorGeneration,
-        ConfigurationWorkflowStatus restoredStatus) => RestartVerifiedPolicy(priorGeneration, restoredStatus);
+    public ConfigurationWorkflowStatus RetryStart(string[] args, ulong expectedGeneration)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        LastFailure = null;
+        LastServiceStates = null;
+        LastPolicyGeneration = null;
+        if (expectedGeneration == 0 || !confirm(args)) return ConfigurationWorkflowStatus.Declined;
 
-    private ConfigurationWorkflowStatus RestartVerifiedPolicy(ulong expectedGeneration,
+        IDisposable? acquired;
+        try { acquired = acquireTransaction(); }
+        catch (Exception error)
+        {
+            LastFailure = error.GetType().Name;
+            return ConfigurationWorkflowStatus.TransactionUnavailable;
+        }
+        using var transaction = acquired;
+        if (transaction is null) return ConfigurationWorkflowStatus.TransactionUnavailable;
+
+        var activeGeneration = TryReadActiveGeneration();
+        LastPolicyGeneration = activeGeneration;
+        if (activeGeneration != expectedGeneration)
+        {
+            CaptureServiceStates();
+            return ConfigurationWorkflowStatus.RecoveryRequired;
+        }
+        if (retryStartMissing is null)
+        {
+            LastFailure = "retry_start_unavailable";
+            CaptureServiceStates();
+            return ConfigurationWorkflowStatus.PolicySavedServicesStartFailed;
+        }
+        try { retryStartMissing(); }
+        catch (Exception error)
+        {
+            LastFailure = error.GetType().Name;
+            CaptureServiceStates();
+            return ConfigurationWorkflowStatus.PolicySavedServicesStartFailed;
+        }
+        if (TryReadActiveGeneration() != expectedGeneration)
+        {
+            CaptureServiceStates();
+            return ConfigurationWorkflowStatus.RecoveryRequired;
+        }
+        CaptureServiceStates();
+        return ConfigurationWorkflowStatus.ServicesStartedForCommittedPolicy;
+    }
+
+    private ConfigurationWorkflowStatus RestoreVerifiedActive(ulong priorGeneration, IReadOnlySet<string> initiallyRunning,
+        ConfigurationWorkflowStatus restoredStatus) => RestartVerifiedPolicy(priorGeneration, initiallyRunning, restoredStatus);
+
+    private ConfigurationWorkflowStatus RestartVerifiedPolicy(ulong expectedGeneration, IReadOnlySet<string> initiallyRunning,
         ConfigurationWorkflowStatus restoredStatus)
     {
         if (TryReadActiveGeneration() != expectedGeneration)
@@ -128,10 +191,46 @@ public sealed class ConfigurationWorkflow(
             CaptureServiceStates();
             return ConfigurationWorkflowStatus.RecoveryRequired;
         }
-        if (!StartCommittedPolicy()) return ConfigurationWorkflowStatus.RecoveryRequired;
+        if (!RestorePreviouslyRunning(initiallyRunning)) return ConfigurationWorkflowStatus.RecoveryRequired;
         CaptureServiceStates();
         return restoredStatus;
     }
+
+    private ConfigurationWorkflowStatus RestoreAfterNoChange(IReadOnlySet<string> initiallyRunning)
+    {
+        if (!RestorePreviouslyRunning(initiallyRunning)) return ConfigurationWorkflowStatus.RecoveryRequired;
+        return ConfigurationWorkflowStatus.NoChange;
+    }
+
+    private ConfigurationWorkflowStatus RestoreAfterRejected(IReadOnlySet<string> initiallyRunning)
+    {
+        if (!RestorePreviouslyRunning(initiallyRunning)) return ConfigurationWorkflowStatus.RecoveryRequired;
+        return ConfigurationWorkflowStatus.RejectedAndPreviousPolicyRestored;
+    }
+
+    private bool RestorePreviouslyRunning(IReadOnlySet<string> initiallyRunning)
+    {
+        try
+        {
+            if (restorePreviouslyRunning is null)
+            {
+                LastFailure = "verified_service_restore_unavailable";
+                CaptureServiceStates();
+                return false;
+            }
+            restorePreviouslyRunning(initiallyRunning);
+            return true;
+        }
+        catch (Exception error)
+        {
+            LastFailure = error.GetType().Name;
+            CaptureServiceStates();
+            return false;
+        }
+    }
+
+    private static IReadOnlySet<string> Intersect(IReadOnlySet<string> stopped, IReadOnlySet<string> initiallyRunning)
+        => stopped.Where(initiallyRunning.Contains).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     private bool StartCommittedPolicy()
     {

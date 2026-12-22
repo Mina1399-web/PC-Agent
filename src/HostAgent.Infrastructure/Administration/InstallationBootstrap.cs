@@ -34,13 +34,15 @@ public static class InstallationBootstrap
 
     internal static void Provision(string programData, SecurityIdentifier monitorSid, SecurityIdentifier systemSid,
         InstallerBinaryIdentity identity, string serviceBinaryPath, string helperBinaryPath, Guid bootstrapOperationId,
-        Action<InstallationBootstrapPhase> afterPhase)
+        Action<InstallationBootstrapPhase> afterPhase,
+        Func<string, PolicyGenerationJournalReadResult>? readJournal = null)
         => ProvisionCore(programData, monitorSid, systemSid, identity, serviceBinaryPath, helperBinaryPath,
-            bootstrapOperationId, afterPhase ?? throw new ArgumentNullException(nameof(afterPhase)));
+            bootstrapOperationId, afterPhase ?? throw new ArgumentNullException(nameof(afterPhase)), readJournal);
 
     private static void ProvisionCore(string programData, SecurityIdentifier monitorSid, SecurityIdentifier systemSid,
         InstallerBinaryIdentity identity, string serviceBinaryPath, string helperBinaryPath, Guid bootstrapOperationId,
-        Action<InstallationBootstrapPhase>? afterPhase)
+        Action<InstallationBootstrapPhase>? afterPhase,
+        Func<string, PolicyGenerationJournalReadResult>? readJournal = null)
     {
         ArgumentNullException.ThrowIfNull(identity);
         ArgumentException.ThrowIfNullOrWhiteSpace(serviceBinaryPath);
@@ -64,7 +66,7 @@ public static class InstallationBootstrap
             // Fresh install journal creation is the durable commit of the exact identity + projection pair.
             // A missing receipt is recoverable only from that complete, verified first-install chain.
             RecoverFreshIdentityReceipt(journalPath, identityPath, servicePath, helperPath, monitorSid, systemSid,
-                identity, serviceBinaryPath, helperBinaryPath);
+                identity, serviceBinaryPath, helperBinaryPath, readJournal);
             afterPhase?.Invoke(InstallationBootstrapPhase.IdentityCommitted);
             return;
         }
@@ -143,13 +145,26 @@ public static class InstallationBootstrap
 
     private static void RecoverFreshIdentityReceipt(string journalPath, string identityPath, string servicePath,
         string helperPath, SecurityIdentifier monitorSid, SecurityIdentifier systemSid, InstallerBinaryIdentity identity,
-        string serviceBinaryPath, string helperBinaryPath)
+        string serviceBinaryPath, string helperBinaryPath,
+        Func<string, PolicyGenerationJournalReadResult>? readJournal)
     {
         if (ExistingFile(identityPath))
             throw RecoveryRequired("policy_generation_bootstrap_identity_appeared_during_recovery");
-        var serviceBytes = ReadProtectedProjection(servicePath, monitorSid);
-        var helperBytes = ReadProtectedProjection(helperPath, systemSid);
-        var chain = new PolicyGenerationJournalV2FileStore(journalPath, monitorSid).Read().Version2Chain;
+        byte[] serviceBytes;
+        byte[] helperBytes;
+        PolicyGenerationJournalReadResult journalRead;
+        try
+        {
+            serviceBytes = ReadProtectedProjection(servicePath, monitorSid);
+            helperBytes = ReadProtectedProjection(helperPath, systemSid);
+            journalRead = readJournal?.Invoke(journalPath) ?? new PolicyGenerationJournalV2FileStore(journalPath, monitorSid).Read();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+            System.Security.SecurityException or ArgumentException or InvalidOperationException)
+        {
+            throw RecoveryRequired("policy_generation_bootstrap_recovery_read_failed");
+        }
+        var chain = journalRead.Version2Chain;
         if (chain is not { RecoveryRequired: false, PendingRecord: null, ActivePolicy: { } active } ||
             chain.Records.Count != 2 ||
             chain.Records[0] is not { RecordKind: PolicyGenerationJournalV2RecordKind.PendingInstaller,

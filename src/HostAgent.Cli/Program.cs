@@ -1,5 +1,6 @@
 using System.Security.Principal;
 using System.ServiceProcess;
+using System.Globalization;
 using System.Text.Json;
 using HostAgent.Cli;
 using HostAgent.Core.Dashboard;
@@ -73,26 +74,36 @@ try
     var programData=Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
     if(args[0]=="configure")
     {
-        if(!OperatorConfiguration.IsValidConfigurationCommand(args))
+        ulong requestedGeneration=0;
+        var retryStart=args.Length==3&&args[1]=="retry-start"&&
+            ulong.TryParse(args[2],NumberStyles.None,CultureInfo.InvariantCulture,out requestedGeneration)&&
+            requestedGeneration>0&&requestedGeneration.ToString(CultureInfo.InvariantCulture)==args[2];
+        if(!retryStart&&!OperatorConfiguration.IsValidConfigurationCommand(args))
         {Console.Error.WriteLine("invalid_usage");Console.Error.WriteLine(CliApplication.Usage);return 2;}
-        var exactConfirmation=$"APPLY {args[1]} {args[2]} {args[3]}";
-        Console.WriteLine("This stops both Host Agent services, commits the journaled policy, and starts Helper before Service.");
+        var exactConfirmation=retryStart?$"RETRY START {args[2]}":$"APPLY {args[1]} {args[2]} {args[3]}";
+        Console.WriteLine(retryStart
+            ? "This verifies the committed policy generation and starts only stopped Host Agent services, Helper before Service."
+            : "This stops both Host Agent services, commits the journaled policy, and starts Helper before Service.");
         Console.WriteLine("Type exactly: "+exactConfirmation);
         var accepted=string.Equals(Console.ReadLine(),exactConfirmation,StringComparison.Ordinal);
         var lifecycle=ProductServiceLifecycle.Native();
         var workflow=new ConfigurationWorkflow(_=>accepted,
             ()=>OperatorConfiguration.TryEnterTransaction(programData,sid),
-            ()=>lifecycle.RunAsync(start:false,CancellationToken.None).GetAwaiter().GetResult(),
+            stopped=>lifecycle.StopRunningAsync(stopped,CancellationToken.None).GetAwaiter().GetResult(),
             command=>OperatorConfiguration.Apply(programData,sid,system,identity.User!.Value,command),
             ()=>OperatorConfiguration.ReadActivePolicyGeneration(programData,sid),
             ()=>lifecycle.RunAsync(start:true,CancellationToken.None).GetAwaiter().GetResult(),
-            lifecycle.DescribeStates);
-        var result=workflow.Run(args);
+            lifecycle.DescribeStates,
+            lifecycle.CaptureRunningServices,
+            running=>lifecycle.RestorePreviouslyRunningAsync(running,CancellationToken.None).GetAwaiter().GetResult(),
+            ()=>lifecycle.StartMissingAsync(CancellationToken.None).GetAwaiter().GetResult());
+        var result=retryStart?workflow.RetryStart(args,requestedGeneration):workflow.Run(args);
         Console.WriteLine("configuration_"+result.ToString().ToLowerInvariant());
         if(workflow.LastPolicyGeneration is { } generation) Console.WriteLine("policy_generation="+generation);
         if(workflow.LastFailure is { } failure) Console.WriteLine("failure_type="+failure);
         if(workflow.LastServiceStates is { } serviceStates) Console.WriteLine("service_states="+serviceStates);
-        return result is ConfigurationWorkflowStatus.Applied or ConfigurationWorkflowStatus.NoChange?0:1;
+        return result is ConfigurationWorkflowStatus.Applied or ConfigurationWorkflowStatus.NoChange or
+            ConfigurationWorkflowStatus.ServicesStartedForCommittedPolicy?0:1;
     }
     var client=new AdminPipeClient("HostAgent.Admin.v1",sid,TimeSpan.FromSeconds(30));
     using var cancellation=new CancellationTokenSource();

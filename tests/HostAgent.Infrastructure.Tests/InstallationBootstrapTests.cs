@@ -135,6 +135,39 @@ public sealed class InstallationBootstrapTests
     }
 
     [Fact]
+    public void Fresh_receipt_recovery_read_failure_is_typed_and_preserves_existing_files()
+    {
+        var root=Path.Combine(Path.GetTempPath(),"bootstrap-recovery-read-failure-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
+        try
+        {
+            var sid=WindowsIdentity.GetCurrent().User!;
+            var (identity,serviceBinary,helperBinary)=CreateIdentity(root);
+            Assert.Throws<IOException>(()=>InstallationBootstrap.Provision(root,sid,sid,identity,serviceBinary,helperBinary,
+                Guid.NewGuid(),phase=>
+                {
+                    if(phase==InstallationBootstrapPhase.JournalCommitted)throw new IOException("injected_after_journal");
+                }));
+
+            var servicePath=Path.Combine(root,"HostAgent","service.json");
+            var helperPath=Path.Combine(root,"HostAgent.Helper","helper.json");
+            var journalPath=Path.Combine(root,"HostAgent","policy-generation.journal");
+            var serviceBefore=File.ReadAllBytes(servicePath);
+            var helperBefore=File.ReadAllBytes(helperPath);
+            var journalBefore=File.ReadAllBytes(journalPath);
+
+            var error=Assert.Throws<InstallationBootstrapRecoveryRequiredException>(()=>InstallationBootstrap.Provision(
+                root,sid,sid,identity,serviceBinary,helperBinary,Guid.NewGuid(),_=>{},_=>throw new IOException("injected_read_failure")));
+
+            Assert.Equal("policy_generation_bootstrap_recovery_read_failed",error.Reason);
+            Assert.Equal(serviceBefore,File.ReadAllBytes(servicePath));
+            Assert.Equal(helperBefore,File.ReadAllBytes(helperPath));
+            Assert.Equal(journalBefore,File.ReadAllBytes(journalPath));
+            Assert.False(File.Exists(Path.Combine(root,"HostAgent","policy-install-identity.json")));
+        }
+        finally{Directory.Delete(root,true);}
+    }
+
+    [Fact]
     public void Interrupted_after_identity_receipt_is_idempotent_without_rewriting_chain_or_pair()
     {
         var root=Path.Combine(Path.GetTempPath(),"bootstrap-interrupted-identity-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);

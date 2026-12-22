@@ -73,18 +73,20 @@ public sealed class ConfigurationWorkflowTests
         var calls = new List<string>();
         var workflow = new ConfigurationWorkflow(_ => true,
             () => { calls.Add("acquire"); return new EmptyLease(); },
-            () => { calls.Add("stop-service"); throw new IOException("helper_stop_failed"); },
+            stopped => { calls.Add("stop-service"); stopped("HostAgent"); throw new IOException("helper_stop_failed"); },
             _ => { calls.Add("apply"); return new(OperatorConfigurationApplyStatus.Applied, "unexpected"); },
             Sequence(calls, 1, 1),
             () => { calls.Add("start-helper"); calls.Add("start-service"); },
-            () => "HostAgent=Stopped;HostAgent.Helper=Running");
+            () => "HostAgent=Running;HostAgent.Helper=Running",
+            () => Running("HostAgent","HostAgent.Helper"),
+            running => { if(running.Contains("HostAgent.Helper"))calls.Add("start-helper"); if(running.Contains("HostAgent"))calls.Add("start-service"); });
 
         Assert.Equal(ConfigurationWorkflowStatus.StopFailedAndPreviousPolicyRestored,
             workflow.Run(["configure", "Shadow", "off", "off"]));
 
-        Assert.Equal(new[] { "acquire", "read-active", "stop-service", "read-active", "start-helper", "start-service" }, calls);
+        Assert.Equal(new[] { "acquire", "read-active", "stop-service", "read-active", "start-service" }, calls);
         Assert.Equal("IOException", workflow.LastFailure);
-        Assert.Equal("HostAgent=Stopped;HostAgent.Helper=Running", workflow.LastServiceStates);
+        Assert.Equal("HostAgent=Running;HostAgent.Helper=Running", workflow.LastServiceStates);
         Assert.Null(workflow.LastPolicyGeneration);
     }
 
@@ -94,14 +96,17 @@ public sealed class ConfigurationWorkflowTests
         var calls = new List<string>();
         var workflow = new ConfigurationWorkflow(_ => true,
             () => new EmptyLease(),
-            () => throw new IOException("helper_stop_failed"),
+            _ => throw new IOException("helper_stop_failed"),
             _ => throw new Xunit.Sdk.XunitException("apply must not run"),
             Sequence(calls, 1, 2),
             () => calls.Add("start"),
-            () => "HostAgent=Stopped;HostAgent.Helper=Running");
+            () => "HostAgent=Stopped;HostAgent.Helper=Running",
+            () => Running("HostAgent","HostAgent.Helper"),
+            running => calls.Add("restore:"+string.Join(',',running.OrderBy(x=>x))));
 
         Assert.Equal(ConfigurationWorkflowStatus.RecoveryRequired, workflow.Run(["configure", "Shadow", "off", "off"]));
         Assert.Equal(new[] { "read-active", "read-active" }, calls);
+        Assert.DoesNotContain("restore:HostAgent,HostAgent.Helper", calls);
         Assert.Equal("HostAgent=Stopped;HostAgent.Helper=Running", workflow.LastServiceStates);
     }
 
@@ -117,6 +122,30 @@ public sealed class ConfigurationWorkflowTests
             workflow.Run(["configure", "Shadow", "off", "off"]));
         Assert.Equal(new[] { "acquire", "read-active", "stop-service", "stop-helper", "apply", "read-active", "start-helper", "start-service" }, calls);
         Assert.Equal("IOException", workflow.LastFailure);
+    }
+
+    [Fact]
+    public void Old_active_recovery_restores_only_services_that_were_running_before_stop()
+    {
+        var calls=new List<string>();
+        var workflow=new ConfigurationWorkflow(_=>true,
+            ()=>new EmptyLease(),
+            stopped=>{calls.Add("stop");stopped("HostAgent.Helper");},
+            _=>throw new IOException("before_prepare"),
+            Sequence(calls,4,4),
+            ()=>calls.Add("start-both"),
+            ()=>"HostAgent=Stopped;HostAgent.Helper=Stopped",
+            ()=>Running("HostAgent.Helper"),
+            running=>
+            {
+                Assert.Contains("HostAgent.Helper",running);
+                Assert.DoesNotContain("HostAgent",running);
+                calls.Add("start-helper-only");
+            });
+
+        Assert.Equal(ConfigurationWorkflowStatus.ApplyFailedAndPreviousPolicyRestored,
+            workflow.Run(["configure","Shadow","off","off"]));
+        Assert.Equal(new[]{"read-active","stop","read-active","start-helper-only"},calls);
     }
 
     [Fact]
@@ -155,10 +184,11 @@ public sealed class ConfigurationWorkflowTests
         var calls = new List<string>();
         var applyCount = 0;
         var startCount = 0;
+        var retryStartCount=0;
         var activeGenerations = new Queue<ulong?>([1, 12, 12, 12]);
         var workflow = new ConfigurationWorkflow(_ => true,
             () => { calls.Add("acquire"); return new EmptyLease(); },
-            () => { calls.Add("stop"); },
+            stopped => { calls.Add("stop"); stopped("HostAgent"); stopped("HostAgent.Helper"); },
             _ =>
             {
                 applyCount++;
@@ -175,22 +205,39 @@ public sealed class ConfigurationWorkflowTests
                 if (startCount == 1) throw new IOException("service_start_failed");
                 calls.Add("start-service");
             },
-            () => "HostAgent=Stopped;HostAgent.Helper=Running");
+            () => "HostAgent=Stopped;HostAgent.Helper=Running",
+            () => Running("HostAgent","HostAgent.Helper"),
+            _=>throw new Xunit.Sdk.XunitException("retry must not use rollback start"),
+            ()=>{retryStartCount++;calls.Add("retry-start-missing");});
 
         Assert.Equal(ConfigurationWorkflowStatus.PolicySavedServicesStartFailed,
             workflow.Run(["configure", "Confirmation", "off", "on"]));
         Assert.Equal(12UL, workflow.LastPolicyGeneration);
         Assert.Equal("HostAgent=Stopped;HostAgent.Helper=Running", workflow.LastServiceStates);
 
-        Assert.Equal(ConfigurationWorkflowStatus.NoChange,
-            workflow.Run(["configure", "Confirmation", "off", "on"]));
-        Assert.Equal(2, applyCount);
-        Assert.Equal(2, startCount);
+        Assert.Equal(ConfigurationWorkflowStatus.ServicesStartedForCommittedPolicy,
+            workflow.RetryStart(["configure","retry-start","12"],12));
+        Assert.Equal(1, applyCount);
+        Assert.Equal(1, startCount);
+        Assert.Equal(1,retryStartCount);
         Assert.Equal(new[]
         {
             "acquire", "read-active", "stop", "apply-commit", "read-active", "start-helper",
-            "acquire", "read-active", "stop", "apply-no-change", "read-active", "start-helper", "start-service"
+            "acquire", "read-active", "retry-start-missing", "read-active"
         }, calls);
+    }
+
+    [Fact]
+    public void Retry_start_rejects_a_different_active_generation_without_starting_services()
+    {
+        var calls=new List<string>();
+        var workflow=new ConfigurationWorkflow(_=>true,()=>new EmptyLease(),_=>calls.Add("stop"),
+            _=>{calls.Add("apply");return new(OperatorConfigurationApplyStatus.NoChange,"unexpected",7);},
+            Sequence(calls,8),()=>calls.Add("start-both"),retryStartMissing:()=>calls.Add("retry-start"));
+
+        Assert.Equal(ConfigurationWorkflowStatus.RecoveryRequired,
+            workflow.RetryStart(["configure","retry-start","7"],7));
+        Assert.Equal(new[]{"read-active"},calls);
     }
 
     private static ConfigurationWorkflow Create(Func<string[], bool> confirm, List<string> calls,
@@ -199,17 +246,21 @@ public sealed class ConfigurationWorkflowTests
         Func<IDisposable?>? acquire = null) => new(
             confirm,
             acquire ?? (() => { calls.Add("acquire"); return new EmptyLease(); }),
-            () => { calls.Add("stop-service"); calls.Add("stop-helper"); },
+            stopped => { calls.Add("stop-service"); stopped("HostAgent"); calls.Add("stop-helper"); stopped("HostAgent.Helper"); },
             apply ?? (_ => { calls.Add("apply"); return new(OperatorConfigurationApplyStatus.NoChange, "unchanged"); }),
             activeGeneration ?? (() => { calls.Add("read-active"); return 1; }),
             () => { calls.Add("start-helper"); calls.Add("start-service"); },
-            () => "HostAgent=Running;HostAgent.Helper=Running");
+            () => "HostAgent=Running;HostAgent.Helper=Running",
+            () => Running("HostAgent","HostAgent.Helper"),
+            running=>{if(running.Contains("HostAgent.Helper"))calls.Add("start-helper");if(running.Contains("HostAgent"))calls.Add("start-service");});
 
     private static Func<ulong?> Sequence(List<string> calls, params ulong?[] values)
     {
         var remaining = new Queue<ulong?>(values);
         return () => { calls.Add("read-active"); return remaining.Dequeue(); };
     }
+
+    private static IReadOnlySet<string> Running(params string[] names)=>new HashSet<string>(names,StringComparer.OrdinalIgnoreCase);
 
     private sealed class EmptyLease : IDisposable { public void Dispose() { } }
 }

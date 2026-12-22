@@ -30,6 +30,41 @@ public sealed class ProductServiceLifecycleTests
         Assert.Equal("HostAgent=Stopped;HostAgent.Helper=Running",lifecycle.DescribeStates());
         Assert.Empty(calls);
     }
+
+    [Fact]
+    public async Task Retry_start_only_starts_missing_services_in_helper_before_service_order()
+    {
+        var calls=new List<string>();
+        var statuses=new Dictionary<string,ServiceControllerStatus>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["HostAgent.Helper"]=ServiceControllerStatus.Stopped,
+            ["HostAgent"]=ServiceControllerStatus.Running
+        };
+        var lifecycle=new ProductServiceLifecycle(name=>new MutableFake(name,calls,statuses));
+
+        await lifecycle.StartMissingAsync(default);
+
+        Assert.Equal(new[]{"start:HostAgent.Helper"},calls);
+        Assert.Equal(ServiceControllerStatus.Running,statuses["HostAgent.Helper"]);
+        Assert.Equal(ServiceControllerStatus.Running,statuses["HostAgent"]);
+    }
+
+    [Fact]
+    public async Task Old_policy_recovery_does_not_start_a_service_that_was_initially_stopped()
+    {
+        var calls=new List<string>();
+        var statuses=new Dictionary<string,ServiceControllerStatus>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["HostAgent.Helper"]=ServiceControllerStatus.Stopped,
+            ["HostAgent"]=ServiceControllerStatus.Stopped
+        };
+        var lifecycle=new ProductServiceLifecycle(name=>new MutableFake(name,calls,statuses));
+
+        await lifecycle.RestorePreviouslyRunningAsync(new HashSet<string>(["HostAgent.Helper"],StringComparer.OrdinalIgnoreCase),default);
+
+        Assert.Equal(new[]{"start:HostAgent.Helper"},calls);
+        Assert.Equal(ServiceControllerStatus.Stopped,statuses["HostAgent"]);
+    }
     private sealed class Fake(string name,List<string> calls,ServiceControllerStatus status=ServiceControllerStatus.Running):IProductServiceHandle
     {
         public string[] Dependents {get;init;}=[];
@@ -38,6 +73,16 @@ public sealed class ProductServiceLifecycleTests
         public void Start()=>calls.Add("start:"+name);
         public void Stop(bool includeDependents)=>calls.Add($"stop:{name}:{includeDependents}");
         public Task WaitAsync(ServiceControllerStatus expected,TimeSpan timeout,CancellationToken token)=>Task.CompletedTask;
+        public void Dispose(){}
+    }
+    private sealed class MutableFake(string name,List<string> calls,Dictionary<string,ServiceControllerStatus> statuses):IProductServiceHandle
+    {
+        public ServiceControllerStatus Status=>statuses[name];
+        public IReadOnlyList<string> RunningDependents=>[];
+        public void Start(){calls.Add("start:"+name);statuses[name]=ServiceControllerStatus.Running;}
+        public void Stop(bool includeDependents){calls.Add($"stop:{name}:{includeDependents}");statuses[name]=ServiceControllerStatus.Stopped;}
+        public Task WaitAsync(ServiceControllerStatus expected,TimeSpan timeout,CancellationToken token)
+        {Assert.Equal(expected,statuses[name]);return Task.CompletedTask;}
         public void Dispose(){}
     }
 }
