@@ -17,7 +17,7 @@ public sealed class ProductServiceLifecycleTests
     public async Task Running_unrelated_dependent_blocks_before_any_product_stop()
     {
         var calls=new List<string>();var lifecycle=new ProductServiceLifecycle(name=>new Fake(name,calls){Dependents=name=="HostAgent.Helper"?["UnrelatedService"]:[]});
-        await Assert.ThrowsAsync<InvalidOperationException>(()=>lifecycle.RunAsync(false,default));Assert.Empty(calls);
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>lifecycle.StopRunningAsync(_=>calls.Add("stopped"),default));Assert.Empty(calls);
     }
 
     [Fact]

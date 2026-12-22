@@ -11,7 +11,6 @@ public enum ConfigurationWorkflowStatus
     RejectedAndPreviousPolicyRestored,
     StopFailedAndPreviousPolicyRestored,
     ApplyFailedAndPreviousPolicyRestored,
-    PolicySavedAfterApplyException,
     PolicySavedServicesStartFailed,
     ServicesStartedForCommittedPolicy,
     RecoveryRequired,
@@ -84,21 +83,16 @@ public sealed class ConfigurationWorkflow(
         try { result = apply(args); }
         catch (Exception error)
         {
-            // An escaping apply exception may have happened before or after Prepare. Only a fresh
-            // exact Active identity/projection readback can distinguish the safe old-policy case.
+            // An escaping apply exception has no transaction identity readback. A higher generation
+            // may belong to another request, so only the exact old Active generation is restartable.
             LastFailure = error.GetType().Name;
             var effectiveGeneration = TryReadActiveGeneration();
+            LastPolicyGeneration = effectiveGeneration;
             if (effectiveGeneration == priorGeneration)
             {
                 if (!RestorePreviouslyRunning(Intersect(stoppedByWorkflow,initiallyRunning))) return ConfigurationWorkflowStatus.RecoveryRequired;
                 CaptureServiceStates();
                 return ConfigurationWorkflowStatus.ApplyFailedAndPreviousPolicyRestored;
-            }
-            if (effectiveGeneration is { } committedGeneration && committedGeneration > priorGeneration.Value)
-            {
-                LastPolicyGeneration = committedGeneration;
-                return StartCommittedPolicy() ? ConfigurationWorkflowStatus.PolicySavedAfterApplyException
-                    : ConfigurationWorkflowStatus.PolicySavedServicesStartFailed;
             }
             CaptureServiceStates();
             return ConfigurationWorkflowStatus.RecoveryRequired;

@@ -42,13 +42,6 @@ public sealed class ProductServiceLifecycle(Func<string,IProductServiceHandle> o
     public async Task RunAsync(bool start,CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if(!start)
-            foreach(var name in ProductNames)
-            {
-                using var service=open(name);
-                if(service.RunningDependents.Any(x=>!ProductNames.Contains(x,StringComparer.OrdinalIgnoreCase)))
-                    throw new InvalidOperationException("unrelated_dependent_service");
-            }
         if(start)
         {
             await StartServicesAsync(null,token);
@@ -60,6 +53,12 @@ public sealed class ProductServiceLifecycle(Func<string,IProductServiceHandle> o
     public async Task StopRunningAsync(Action<string> stopped,CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(stopped);
+        foreach(var name in ProductNames)
+        {
+            using var service=open(name);
+            if(service.RunningDependents.Any(x=>!ProductNames.Contains(x,StringComparer.OrdinalIgnoreCase)))
+                throw new InvalidOperationException("unrelated_dependent_service");
+        }
         foreach(var name in ProductNames)
         {
             token.ThrowIfCancellationRequested();using var service=open(name);

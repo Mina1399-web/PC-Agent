@@ -164,6 +164,22 @@ public sealed class ConfigurationWorkflowTests
     }
 
     [Fact]
+    public void Escaping_apply_exception_with_unrelated_higher_active_generation_never_restarts()
+    {
+        var calls=new List<string>();
+        var workflow=Create(_=>true,calls,
+            apply:_=>{calls.Add("apply");throw new IOException("commit_identity_unavailable");},
+            activeGeneration:Sequence(calls,5,6));
+
+        Assert.Equal(ConfigurationWorkflowStatus.RecoveryRequired,
+            workflow.Run(["configure","Confirmation","off","on"]));
+        Assert.Equal(6UL,workflow.LastPolicyGeneration);
+        Assert.Equal(new[]{"acquire","read-active","stop-service","stop-helper","apply","read-active"},calls);
+        Assert.DoesNotContain("start-helper",calls);
+        Assert.DoesNotContain("start-service",calls);
+    }
+
+    [Fact]
     public void Apply_is_not_attempted_when_initial_active_pair_cannot_be_verified()
     {
         var calls = new List<string>();
