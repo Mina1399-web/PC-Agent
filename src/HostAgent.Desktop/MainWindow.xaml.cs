@@ -1564,6 +1564,8 @@ public partial class MainWindow:Window
         var process = WindowsInventoryArea.SelectedItem is ComboBoxItem {Tag:"Processes"};
         var service = WindowsInventoryArea.SelectedItem is ComboBoxItem {Tag:"Services"};
         var startup = WindowsInventoryArea.SelectedItem is ComboBoxItem {Tag:"Startup"};
+        var applications = WindowsInventoryArea.SelectedItem is ComboBoxItem {Tag:"Applications"};
+        ApplicationsSettingsButton.Visibility=applications?Visibility.Visible:Visibility.Collapsed;
         PrepareProcessActionButton.Visibility=process&&WindowsInventoryGrid.SelectedItem is WindowsInventoryRow {ProcessId:not null,ProcessStartTimeUtcTicks:not null}
             ?Visibility.Visible:Visibility.Collapsed;
         PrepareServiceActionButton.Visibility=service&&WindowsInventoryGrid.SelectedItem is WindowsInventoryRow
@@ -1595,6 +1597,18 @@ public partial class MainWindow:Window
         {
             WindowsToolStatus.Text=T("WinStartupSettingsLaunchFailed");
         }
+    }
+
+    private void ApplicationsSettingsClick(object sender,RoutedEventArgs e)
+    {
+        if(WindowsInventoryArea.SelectedItem is not ComboBoxItem {Tag:"Applications"})return;
+        try
+        {
+            _launchExternalUri("ms-settings:appsfeatures");
+            WindowsToolStatus.Text=T("WinAppsSettingsLaunchRequested");
+        }
+        catch(Exception error) when(error is Win32Exception or InvalidOperationException or IOException or PlatformNotSupportedException)
+        { WindowsToolStatus.Text=T("WinAppsSettingsLaunchFailed"); }
     }
 
     private async void StartupEntryActionClick(object sender,RoutedEventArgs e)

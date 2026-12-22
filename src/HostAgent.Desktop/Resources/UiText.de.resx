@@ -1596,6 +1596,9 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="WindowsApplicationsReadOnly" xml:space="preserve"><value>Schreibgeschützt</value></data>
   <data name="WindowsStartupReadOnly" xml:space="preserve"><value>Schreibgeschützt</value></data>
   <data name="WinInventoryApplicationsReadOnly" xml:space="preserve"><value>Schreibgeschützt: Installation und Deinstallation sind in Host Agent noch nicht verfügbar.</value></data>
+  <data name="WinAppsSettingsOpen" xml:space="preserve"><value>Installierte Apps in Windows verwalten</value></data>
+  <data name="WinAppsSettingsLaunchRequested" xml:space="preserve"><value>Windows-Einstellungen wurden zum Öffnen der installierten Apps aufgefordert. Host Agent hat keine App geändert.</value></data>
+  <data name="WinAppsSettingsLaunchFailed" xml:space="preserve"><value>Die Windows-Einstellungen konnten nicht geöffnet werden. Host Agent hat keine App geändert. Öffnen Sie Einstellungen &gt; Apps &gt; Installierte Apps manuell.</value></data>
   <data name="WinInventoryStartupReadOnly" xml:space="preserve"><value>Run-Einträge des aktuellen Benutzers können nach Bestätigung deaktiviert und wiederhergestellt werden. Einträge aller Benutzer und Autostartordner bleiben schreibgeschützt.</value></data>
   <data name="WinStartupSettingsOpen" xml:space="preserve"><value>Autostart-Apps in Windows verwalten</value></data>
   <data name="WinStartupSettingsHelp" xml:space="preserve"><value>Diese Schaltflächen verwalten nur Run-Werte des aktuellen Benutzers. Andere Autostart-Apps verwaltet die Windows-Einstellungen. Einige klassische Run- oder Autostartordner-Einträge werden dort möglicherweise nicht angezeigt. Prüfen Sie solche Einträge im Task-Manager unter Autostart-Apps oder in den Autostartordnern im Datei-Explorer.</value></data>

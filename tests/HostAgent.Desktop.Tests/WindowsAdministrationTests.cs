@@ -85,6 +85,56 @@ public sealed class WindowsAdministrationTests
     });
 
     [Fact]
+    public Task Applications_inventory_opens_the_windows_installed_apps_page_without_claiming_a_change() => StaTest.RunAsync(() =>
+    {
+        string? launched = null;
+        var window = new MainWindow(new DashboardController((_, _) => ValueTask.FromResult(AdminProtocol.Reply(false, "unavailable"))),
+            TestLocalization.CzechStandard(), null, area => area == WindowsArea.Applications
+                ? new([new("Example app", "Publisher", "", "1.0", "WindowsApplicationsReadOnly")])
+                : new([]), launchExternalUri: uri => launched = uri);
+        try
+        {
+            window.Show();
+            ((TabItem)window.FindName("WindowsAdministrationTab")).IsSelected = true;
+            var area = (ComboBox)window.FindName("WindowsInventoryArea");
+            area.SelectedIndex = 5;
+            var action = (Button)window.FindName("ApplicationsSettingsButton");
+            PumpUntil(() => action.Visibility == Visibility.Visible);
+            Assert.Equal(window.Localization.Text("WinAppsSettingsOpen"), action.Content);
+            action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal("ms-settings:appsfeatures", launched);
+            Assert.Equal(window.Localization.Text("WinAppsSettingsLaunchRequested"),
+                ((TextBlock)window.FindName("WindowsToolStatus")).Text);
+            Assert.Equal(window.Localization.Text("WinInventoryApplicationsReadOnly"),
+                ((TextBlock)window.FindName("WindowsAreaCapabilityText")).Text);
+            area.SelectedIndex = 6;
+            PumpUntil(() => action.Visibility == Visibility.Collapsed);
+            Assert.Equal(Visibility.Collapsed, action.Visibility);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public Task Applications_settings_launch_failure_is_reported_without_claiming_an_app_change() => StaTest.RunAsync(() =>
+    {
+        var window = new MainWindow(new DashboardController((_, _) => ValueTask.FromResult(AdminProtocol.Reply(false, "unavailable"))),
+            TestLocalization.CzechStandard(), null, area => area == WindowsArea.Applications ? new([]) : new([]),
+            launchExternalUri: _ => throw new InvalidOperationException("test launcher failure"));
+        try
+        {
+            window.Show();
+            ((TabItem)window.FindName("WindowsAdministrationTab")).IsSelected = true;
+            ((ComboBox)window.FindName("WindowsInventoryArea")).SelectedIndex = 5;
+            var action = (Button)window.FindName("ApplicationsSettingsButton");
+            PumpUntil(() => action.Visibility == Visibility.Visible);
+            action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(window.Localization.Text("WinAppsSettingsLaunchFailed"),
+                ((TextBlock)window.FindName("WindowsToolStatus")).Text);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
     public Task Inventory_is_visible_and_filterable_inside_the_dashboard_when_monitor_is_offline() => StaTest.RunAsync(() =>
     {
         var dashboard = new DashboardController((_, _) => ValueTask.FromResult(AdminProtocol.Reply(false, "unavailable")));
