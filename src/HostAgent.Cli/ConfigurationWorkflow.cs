@@ -21,7 +21,7 @@ public enum ConfigurationWorkflowStatus
 public sealed class ConfigurationWorkflow(
     Func<string[], bool> confirm,
     Func<IDisposable?> acquireTransaction,
-    Action<Action<string>> stop,
+    Action<Action<string>,Action<string>> stop,
     Func<string[], OperatorConfigurationApplyResult> apply,
     Func<ulong?> readActiveGeneration,
     Action start,
@@ -71,10 +71,23 @@ public sealed class ConfigurationWorkflow(
         }
 
         var stoppedByWorkflow=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        try { stop(name=>stoppedByWorkflow.Add(name)); }
+        var stopCompletionUncertain=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            stop(name=>stopCompletionUncertain.Add(name),name=>
+            {
+                stopCompletionUncertain.Remove(name);
+                stoppedByWorkflow.Add(name);
+            });
+        }
         catch (Exception error)
         {
             LastFailure = error.GetType().Name;
+            if (stopCompletionUncertain.Count>0)
+            {
+                CaptureServiceStates();
+                return ConfigurationWorkflowStatus.RecoveryRequired;
+            }
             return RestoreVerifiedActive(priorGeneration.Value, Intersect(stoppedByWorkflow,initiallyRunning),
                 ConfigurationWorkflowStatus.StopFailedAndPreviousPolicyRestored);
         }

@@ -73,7 +73,7 @@ public sealed class ConfigurationWorkflowTests
         var calls = new List<string>();
         var workflow = new ConfigurationWorkflow(_ => true,
             () => { calls.Add("acquire"); return new EmptyLease(); },
-            stopped => { calls.Add("stop-service"); stopped("HostAgent"); throw new IOException("helper_stop_failed"); },
+            (acceptedStop,confirmedStop) => { calls.Add("stop-service"); acceptedStop("HostAgent"); confirmedStop("HostAgent"); throw new IOException("helper_stop_failed"); },
             _ => { calls.Add("apply"); return new(OperatorConfigurationApplyStatus.Applied, "unexpected"); },
             Sequence(calls, 1, 1),
             () => { calls.Add("start-helper"); calls.Add("start-service"); },
@@ -96,7 +96,7 @@ public sealed class ConfigurationWorkflowTests
         var calls = new List<string>();
         var workflow = new ConfigurationWorkflow(_ => true,
             () => new EmptyLease(),
-            _ => throw new IOException("helper_stop_failed"),
+            (_,_) => throw new IOException("helper_stop_failed"),
             _ => throw new Xunit.Sdk.XunitException("apply must not run"),
             Sequence(calls, 1, 2),
             () => calls.Add("start"),
@@ -125,12 +125,31 @@ public sealed class ConfigurationWorkflowTests
     }
 
     [Fact]
+    public void Accepted_stop_with_wait_timeout_is_uncertain_and_never_claims_restored()
+    {
+        var calls=new List<string>();
+        var workflow=new ConfigurationWorkflow(_=>true,()=>new EmptyLease(),
+            (acceptedStop,_)=>{calls.Add("stop-service");acceptedStop("HostAgent");throw new TimeoutException("stop_wait_timeout");},
+            _=>throw new Xunit.Sdk.XunitException("apply must not run"),
+            Sequence(calls,9),()=>calls.Add("start-both"),
+            ()=>"HostAgent=Stopped;HostAgent.Helper=Running",
+            ()=>Running("HostAgent","HostAgent.Helper"),
+            running=>calls.Add("restore:"+string.Join(',',running.OrderBy(x=>x))));
+
+        Assert.Equal(ConfigurationWorkflowStatus.RecoveryRequired,
+            workflow.Run(["configure","Shadow","off","off"]));
+        Assert.Equal("TimeoutException",workflow.LastFailure);
+        Assert.Equal(new[]{"read-active","stop-service"},calls);
+        Assert.Equal("HostAgent=Stopped;HostAgent.Helper=Running",workflow.LastServiceStates);
+    }
+
+    [Fact]
     public void Old_active_recovery_restores_only_services_that_were_running_before_stop()
     {
         var calls=new List<string>();
         var workflow=new ConfigurationWorkflow(_=>true,
             ()=>new EmptyLease(),
-            stopped=>{calls.Add("stop");stopped("HostAgent.Helper");},
+            (acceptedStop,confirmedStop)=>{calls.Add("stop");acceptedStop("HostAgent.Helper");confirmedStop("HostAgent.Helper");},
             _=>throw new IOException("before_prepare"),
             Sequence(calls,4,4),
             ()=>calls.Add("start-both"),
@@ -204,7 +223,7 @@ public sealed class ConfigurationWorkflowTests
         var activeGenerations = new Queue<ulong?>([1, 12, 12, 12]);
         var workflow = new ConfigurationWorkflow(_ => true,
             () => { calls.Add("acquire"); return new EmptyLease(); },
-            stopped => { calls.Add("stop"); stopped("HostAgent"); stopped("HostAgent.Helper"); },
+            (acceptedStop,confirmedStop) => { calls.Add("stop"); acceptedStop("HostAgent"); confirmedStop("HostAgent"); acceptedStop("HostAgent.Helper"); confirmedStop("HostAgent.Helper"); },
             _ =>
             {
                 applyCount++;
@@ -247,7 +266,7 @@ public sealed class ConfigurationWorkflowTests
     public void Retry_start_rejects_a_different_active_generation_without_starting_services()
     {
         var calls=new List<string>();
-        var workflow=new ConfigurationWorkflow(_=>true,()=>new EmptyLease(),_=>calls.Add("stop"),
+        var workflow=new ConfigurationWorkflow(_=>true,()=>new EmptyLease(),(_,_)=>calls.Add("stop"),
             _=>{calls.Add("apply");return new(OperatorConfigurationApplyStatus.NoChange,"unexpected",7);},
             Sequence(calls,8),()=>calls.Add("start-both"),retryStartMissing:()=>calls.Add("retry-start"));
 
@@ -262,7 +281,7 @@ public sealed class ConfigurationWorkflowTests
         Func<IDisposable?>? acquire = null) => new(
             confirm,
             acquire ?? (() => { calls.Add("acquire"); return new EmptyLease(); }),
-            stopped => { calls.Add("stop-service"); stopped("HostAgent"); calls.Add("stop-helper"); stopped("HostAgent.Helper"); },
+            (acceptedStop,confirmedStop) => { calls.Add("stop-service"); acceptedStop("HostAgent"); confirmedStop("HostAgent"); calls.Add("stop-helper"); acceptedStop("HostAgent.Helper"); confirmedStop("HostAgent.Helper"); },
             apply ?? (_ => { calls.Add("apply"); return new(OperatorConfigurationApplyStatus.NoChange, "unchanged"); }),
             activeGeneration ?? (() => { calls.Add("read-active"); return 1; }),
             () => { calls.Add("start-helper"); calls.Add("start-service"); },

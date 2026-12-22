@@ -47,11 +47,12 @@ public sealed class ProductServiceLifecycle(Func<string,IProductServiceHandle> o
             await StartServicesAsync(null,token);
             return;
         }
-        await StopRunningAsync(_=>{},token);
+        await StopRunningAsync(_=>{},_=>{},token);
     }
 
-    public async Task StopRunningAsync(Action<string> stopped,CancellationToken token)
+    public async Task StopRunningAsync(Action<string> stopAccepted,Action<string> stopped,CancellationToken token)
     {
+        ArgumentNullException.ThrowIfNull(stopAccepted);
         ArgumentNullException.ThrowIfNull(stopped);
         foreach(var name in ProductNames)
         {
@@ -65,6 +66,7 @@ public sealed class ProductServiceLifecycle(Func<string,IProductServiceHandle> o
             if(service.Status==ServiceControllerStatus.Stopped)continue;
             if(service.Status!=ServiceControllerStatus.Running)throw new InvalidOperationException("product_service_state_unstable");
             service.Stop(false);
+            stopAccepted(name);
             await service.WaitAsync(ServiceControllerStatus.Stopped,TimeSpan.FromSeconds(30),token);
             stopped(name);
         }

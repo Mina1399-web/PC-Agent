@@ -89,7 +89,7 @@ try
         var lifecycle=ProductServiceLifecycle.Native();
         var workflow=new ConfigurationWorkflow(_=>accepted,
             ()=>OperatorConfiguration.TryEnterTransaction(programData,sid),
-            stopped=>lifecycle.StopRunningAsync(stopped,CancellationToken.None).GetAwaiter().GetResult(),
+            (acceptedStop,confirmedStop)=>lifecycle.StopRunningAsync(acceptedStop,confirmedStop,CancellationToken.None).GetAwaiter().GetResult(),
             command=>OperatorConfiguration.Apply(programData,sid,system,identity.User!.Value,command),
             ()=>OperatorConfiguration.ReadActivePolicyGeneration(programData,sid),
             ()=>lifecycle.RunAsync(start:true,CancellationToken.None).GetAwaiter().GetResult(),
