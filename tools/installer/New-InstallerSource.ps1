@@ -110,6 +110,7 @@ $components
 <CustomAction Id="Bootstrap" FileRef="$cliId" ExeCommand="--installer-bootstrap [ProductCode] [BOOTSTRAP_OPERATION_ID]" Execute="deferred" Impersonate="no" Return="check" />
 <CustomAction Id="RollbackBootstrap" FileRef="$cliId" ExeCommand="--installer-rollback [ProductCode] [BOOTSTRAP_OPERATION_ID]" Execute="rollback" Impersonate="no" Return="check" />
 <CustomAction Id="PrepareCounterRead" BinaryRef="PreflightBinary" DllEntry="PrepareCounterRead" Return="check" />
+<CustomAction Id="ValidatePolicyUpgradeState" BinaryRef="PreflightBinary" DllEntry="ValidatePolicyUpgradeState" Return="check" />
 <CustomAction Id="GrantCounterRead" BinaryRef="PreflightBinary" DllEntry="GrantCounterRead" Execute="deferred" Impersonate="no" Return="check" />
 <CustomAction Id="RollbackCounterReadGrant" BinaryRef="PreflightBinary" DllEntry="RollbackCounterReadGrant" Execute="rollback" Impersonate="no" Return="check" />
 <CustomAction Id="CommitCounterReadGrant" BinaryRef="PreflightBinary" DllEntry="CommitCounterReadGrant" Execute="commit" Impersonate="no" Return="check" />
@@ -117,6 +118,7 @@ $components
 <CustomAction Id="RollbackCounterReadRelease" BinaryRef="PreflightBinary" DllEntry="RollbackCounterReadRelease" Execute="rollback" Impersonate="no" Return="check" />
 <CustomAction Id="CommitCounterReadRelease" BinaryRef="PreflightBinary" DllEntry="CommitCounterReadRelease" Execute="commit" Impersonate="no" Return="check" />
 <InstallExecuteSequence>
+<Custom Action="ValidatePolicyUpgradeState" Before="PrepareCounterRead" Condition="NOT REMOVE~=&quot;ALL&quot; AND WIX_UPGRADE_DETECTED" />
 <Custom Action="PrepareCounterRead" Before="InstallInitialize" Condition="1" />
 <Custom Action="ValidateInstallTree" Before="CreateFolders" Condition="NOT REMOVE~=&quot;ALL&quot;" />
 <Custom Action="PrepareBootstrapTransaction" After="InstallServices" Condition="NOT REMOVE~=&quot;ALL&quot;" />

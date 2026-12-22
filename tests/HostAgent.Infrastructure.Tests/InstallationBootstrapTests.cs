@@ -137,11 +137,40 @@ public sealed class InstallationBootstrapTests
             var identity=new InstallerBinaryIdentity(Guid.NewGuid(),InstalledPolicyIdentityFile.HashBinary(serviceBinary),
                 InstalledPolicyIdentityFile.HashBinary(helperBinary));
 
+            Assert.Throws<InvalidDataException>(()=>InstallationTreeSecurity.ValidatePolicyUpgradeState(root));
+
             Assert.Throws<InvalidDataException>(()=>InstallationBootstrap.Provision(root,sid,sid,identity,serviceBinary,helperBinary));
 
             Assert.Equal(serviceBefore,File.ReadAllBytes(servicePath));
             Assert.Equal(helperBefore,File.ReadAllBytes(helperPath));
             Assert.False(File.Exists(Path.Combine(root,"HostAgent","policy-generation.journal")));
+        }
+        finally{Directory.Delete(root,true);}
+    }
+
+    [Fact]
+    public void Upgrade_state_preflight_allows_fresh_or_complete_v2_file_sets_and_refuses_partial_sets_read_only()
+    {
+        var root=Path.Combine(Path.GetTempPath(),"bootstrap-upgrade-preflight-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
+        try
+        {
+            InstallationTreeSecurity.ValidatePolicyUpgradeState(root);
+            var servicePath=Path.Combine(root,"HostAgent","service.json");
+            var helperPath=Path.Combine(root,"HostAgent.Helper","helper.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(servicePath)!);
+            Directory.CreateDirectory(Path.GetDirectoryName(helperPath)!);
+            File.WriteAllText(servicePath,"legacy-service-bytes");
+            File.WriteAllText(helperPath,"legacy-helper-bytes");
+            var serviceBefore=File.ReadAllBytes(servicePath);
+            var helperBefore=File.ReadAllBytes(helperPath);
+
+            Assert.Throws<InvalidDataException>(()=>InstallationTreeSecurity.ValidatePolicyUpgradeState(root));
+            Assert.Equal(serviceBefore,File.ReadAllBytes(servicePath));
+            Assert.Equal(helperBefore,File.ReadAllBytes(helperPath));
+
+            File.WriteAllText(Path.Combine(root,"HostAgent","policy-install-identity.json"),"identity");
+            File.WriteAllText(Path.Combine(root,"HostAgent","policy-generation.journal"),"journal");
+            InstallationTreeSecurity.ValidatePolicyUpgradeState(root);
         }
         finally{Directory.Delete(root,true);}
     }

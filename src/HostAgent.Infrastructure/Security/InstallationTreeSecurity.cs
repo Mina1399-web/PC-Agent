@@ -8,6 +8,32 @@ namespace HostAgent.Infrastructure.Security
     // Also compiled into the embedded .NET Framework MSI preflight action.
     public static class InstallationTreeSecurity
     {
+        // Also compiled into the MSI preflight action. This checks only required state-file
+        // presence; the later bootstrap validates contents. Keep it read-only and dependency-free
+        // so an unsupported legacy upgrade is refused before InstallInitialize/StopServices.
+        public static void ValidatePolicyUpgradeState(string programData)
+        {
+            if (String.IsNullOrWhiteSpace(programData)) throw new ArgumentException("program_data_required", "programData");
+            var root = Path.GetFullPath(programData);
+            var paths = new[]
+            {
+                Path.Combine(root, "HostAgent", "service.json"),
+                Path.Combine(root, "HostAgent.Helper", "helper.json"),
+                Path.Combine(root, "HostAgent", "policy-install-identity.json"),
+                Path.Combine(root, "HostAgent", "policy-generation.journal")
+            };
+            var present = new bool[paths.Length];
+            for (var index = 0; index < paths.Length; index++) present[index] = File.Exists(paths[index]);
+            var anyPresent = false; var anyMissing = false;
+            for (var index = 0; index < present.Length; index++)
+            {
+                anyPresent |= present[index];
+                anyMissing |= !present[index];
+            }
+            if (anyPresent && anyMissing)
+                throw new InvalidDataException("policy_generation_upgrade_requires_complete_v2_state");
+        }
+
         public static void Validate(string root, string[] trustedSids)
         {
             var trusted = new HashSet<string>(trustedSids, StringComparer.OrdinalIgnoreCase);

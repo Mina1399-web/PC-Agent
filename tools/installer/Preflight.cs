@@ -6,6 +6,22 @@ using WixToolset.Dtf.WindowsInstaller;
 public static class Preflight
 {
     [CustomAction]
+    public static ActionResult ValidatePolicyUpgradeState(Session session)
+    {
+        try
+        {
+            if (!String.IsNullOrEmpty(session["WIX_UPGRADE_DETECTED"]))
+                InstallationTreeSecurity.ValidatePolicyUpgradeState(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData));
+            return ActionResult.Success;
+        }
+        catch
+        {
+            session.Log("HostAgent upgrade refused because existing policy state lacks a complete v2 identity and journal. No services or product files have been changed.");
+            return ActionResult.Failure;
+        }
+    }
+
+    [CustomAction]
     public static ActionResult PrepareBootstrapTransaction(Session session)
     {
         try

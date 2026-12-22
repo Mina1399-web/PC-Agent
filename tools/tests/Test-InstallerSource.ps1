@@ -61,10 +61,13 @@ function Assert-Common($Source){
     Assert-Source (@($xml.SelectNodes('//w:Feature/w:ComponentRef[@Id="DesktopAutostart"]',$ns)).Count -eq 1) 'autostart_installed_by_feature'
     Assert-Source ($xml.SelectSingleNode('//w:MajorUpgrade',$ns).Schedule -ceq 'afterInstallInitialize') 'transactional_upgrade'
     $actions=@($xml.SelectNodes('//w:CustomAction',$ns)|ForEach-Object {$_.Id})
-    Assert-Source ($actions.Count -eq 11) 'only_declared_actions'
-    foreach($name in @('ValidateInstallTree','PrepareBootstrapTransaction','Bootstrap','RollbackBootstrap','PrepareCounterRead','GrantCounterRead','RollbackCounterReadGrant','CommitCounterReadGrant','ReleaseCounterRead','RollbackCounterReadRelease','CommitCounterReadRelease')){
+    Assert-Source ($actions.Count -eq 12) 'only_declared_actions'
+    foreach($name in @('ValidateInstallTree','PrepareBootstrapTransaction','Bootstrap','RollbackBootstrap','PrepareCounterRead','ValidatePolicyUpgradeState','GrantCounterRead','RollbackCounterReadGrant','CommitCounterReadGrant','ReleaseCounterRead','RollbackCounterReadRelease','CommitCounterReadRelease')){
         Assert-Source ($name -cin $actions) ('required_action_'+$name)
     }
+    $upgradePreflight=$xml.SelectSingleNode('//w:CustomAction[@Id="ValidatePolicyUpgradeState"]',$ns)
+    Assert-Source ($upgradePreflight.BinaryRef -ceq 'PreflightBinary' -and $upgradePreflight.DllEntry -ceq 'ValidatePolicyUpgradeState' -and
+        -not $upgradePreflight.HasAttribute('Execute') -and -not $upgradePreflight.HasAttribute('Impersonate')) 'legacy_upgrade_guard_is_immediate_preflight'
     $bootstrap=$xml.SelectSingleNode('//w:CustomAction[@Id="Bootstrap"]',$ns)
     Assert-Source ($bootstrap.FileRef -and $bootstrap.ExeCommand -ceq '--installer-bootstrap [ProductCode] [BOOTSTRAP_OPERATION_ID]' -and
         $bootstrap.Execute -ceq 'deferred' -and $bootstrap.Impersonate -ceq 'no' -and $bootstrap.Return -ceq 'check') 'bootstrap_binds_product_identity'
@@ -75,8 +78,8 @@ function Assert-Common($Source){
     Assert-Source ($prepareBootstrap.BinaryRef -ceq 'PreflightBinary' -and $prepareBootstrap.DllEntry -ceq 'PrepareBootstrapTransaction' -and
         -not $prepareBootstrap.HasAttribute('Execute')) 'bootstrap_rollback_has_unique_operation_id'
     $sequence=@($xml.SelectNodes('//w:InstallExecuteSequence/w:Custom',$ns))
-    Assert-Source ($sequence.Count -eq 11) 'only_declared_sequence'
-    foreach($pair in @(@('PrepareCounterRead','Before','InstallInitialize','1'),@('ValidateInstallTree','Before','CreateFolders','NOT REMOVE~="ALL"'),@('PrepareBootstrapTransaction','After','InstallServices','NOT REMOVE~="ALL"'),@('RollbackBootstrap','After','PrepareBootstrapTransaction','NOT REMOVE~="ALL"'),@('Bootstrap','After','RollbackBootstrap','NOT REMOVE~="ALL"'),@('RollbackCounterReadGrant','After','Bootstrap','NOT REMOVE~="ALL"'),@('GrantCounterRead','After','RollbackCounterReadGrant','NOT REMOVE~="ALL"'),@('CommitCounterReadGrant','After','GrantCounterRead','NOT REMOVE~="ALL"'),@('RollbackCounterReadRelease','After','StopServices','REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE'),@('ReleaseCounterRead','After','RollbackCounterReadRelease','REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE'),@('CommitCounterReadRelease','After','ReleaseCounterRead','REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE'))){
+    Assert-Source ($sequence.Count -eq 12) 'only_declared_sequence'
+    foreach($pair in @(@('ValidatePolicyUpgradeState','Before','PrepareCounterRead','NOT REMOVE~="ALL" AND WIX_UPGRADE_DETECTED'),@('PrepareCounterRead','Before','InstallInitialize','1'),@('ValidateInstallTree','Before','CreateFolders','NOT REMOVE~="ALL"'),@('PrepareBootstrapTransaction','After','InstallServices','NOT REMOVE~="ALL"'),@('RollbackBootstrap','After','PrepareBootstrapTransaction','NOT REMOVE~="ALL"'),@('Bootstrap','After','RollbackBootstrap','NOT REMOVE~="ALL"'),@('RollbackCounterReadGrant','After','Bootstrap','NOT REMOVE~="ALL"'),@('GrantCounterRead','After','RollbackCounterReadGrant','NOT REMOVE~="ALL"'),@('CommitCounterReadGrant','After','GrantCounterRead','NOT REMOVE~="ALL"'),@('RollbackCounterReadRelease','After','StopServices','REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE'),@('ReleaseCounterRead','After','RollbackCounterReadRelease','REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE'),@('CommitCounterReadRelease','After','ReleaseCounterRead','REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE'))){
         $entry=@($sequence|Where-Object {$_.Action -ceq $pair[0]})
         Assert-Source ($entry.Count -eq 1 -and $entry[0].GetAttribute($pair[1]) -ceq $pair[2] -and $entry[0].Condition -ceq $pair[3]) ('sequence_'+$pair[0])
     }
