@@ -1596,7 +1596,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="WindowsApplicationsReadOnly" xml:space="preserve"><value>Pouze pro čtení</value></data>
   <data name="WindowsStartupReadOnly" xml:space="preserve"><value>Pouze pro čtení</value></data>
   <data name="WinInventoryApplicationsReadOnly" xml:space="preserve"><value>Pouze pro čtení: instalace a odinstalace zatím nejsou v Host Agentu dostupné.</value></data>
-  <data name="WinAppsSettingsOpen" xml:space="preserve"><value>Spravovat nainstalované aplikace ve Windows</value></data>
+  <data name="WinAppsSettingsOpen" xml:space="preserve"><value>Otevřít nainstalované aplikace v Nastavení Windows</value></data>
   <data name="WinAppsSettingsLaunchRequested" xml:space="preserve"><value>Nastavení Windows bylo požádáno o otevření nainstalovaných aplikací. HostAgent žádnou aplikaci nezměnil.</value></data>
   <data name="WinAppsSettingsLaunchFailed" xml:space="preserve"><value>Nastavení Windows se nepodařilo otevřít. HostAgent žádnou aplikaci nezměnil. Otevřete ručně Nastavení &gt; Aplikace &gt; Nainstalované aplikace.</value></data>
   <data name="WinInventoryStartupReadOnly" xml:space="preserve"><value>Položky Run aktuálního uživatele lze po potvrzení zakázat a obnovit. Položky všech uživatelů a složky Po spuštění zůstávají pouze pro čtení.</value></data>

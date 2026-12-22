@@ -1599,7 +1599,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="WindowsApplicationsReadOnly" xml:space="preserve"><value>Read-only</value></data>
   <data name="WindowsStartupReadOnly" xml:space="preserve"><value>Read-only</value></data>
   <data name="WinInventoryApplicationsReadOnly" xml:space="preserve"><value>Read-only: install and uninstall actions are not yet available in Host Agent.</value></data>
-  <data name="WinAppsSettingsOpen" xml:space="preserve"><value>Manage installed apps in Windows</value></data>
+  <data name="WinAppsSettingsOpen" xml:space="preserve"><value>Open installed apps in Windows Settings</value></data>
   <data name="WinAppsSettingsLaunchRequested" xml:space="preserve"><value>Windows Settings was asked to open installed apps. Host Agent did not change an app.</value></data>
   <data name="WinAppsSettingsLaunchFailed" xml:space="preserve"><value>Windows Settings could not be opened. Host Agent did not change an app. Open Settings &gt; Apps &gt; Installed apps manually.</value></data>
   <data name="WinInventoryStartupReadOnly" xml:space="preserve"><value>Current-user Run entries can be disabled and restored with confirmation. All-users entries and Startup-folder items remain read-only.</value></data>
