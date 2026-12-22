@@ -176,6 +176,29 @@ public sealed class InstallationBootstrapTests
     }
 
     [Fact]
+    public void Upgrade_state_preflight_refuses_unreadable_metadata_without_treating_it_as_absent()
+    {
+        var root=Path.Combine(Path.GetTempPath(),"bootstrap-upgrade-metadata-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
+        try
+        {
+            var servicePath=Path.Combine(root,"HostAgent","service.json");
+            var helperPath=Path.Combine(root,"HostAgent.Helper","helper.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(servicePath)!);
+            Directory.CreateDirectory(Path.GetDirectoryName(helperPath)!);
+            File.WriteAllText(servicePath,"service");
+            File.WriteAllText(helperPath,"helper");
+            File.WriteAllText(Path.Combine(root,"HostAgent","policy-install-identity.json"),"identity");
+            File.WriteAllText(Path.Combine(root,"HostAgent","policy-generation.journal"),"journal");
+
+            Assert.Throws<UnauthorizedAccessException>(()=>InstallationTreeSecurity.ValidatePolicyUpgradeState(root,path=>
+                string.Equals(path,helperPath,StringComparison.OrdinalIgnoreCase)
+                    ? throw new UnauthorizedAccessException("metadata_access_denied")
+                    : File.GetAttributes(path)));
+        }
+        finally{Directory.Delete(root,true);}
+    }
+
+    [Fact]
     public void Existing_partial_identity_and_journal_state_is_refused_without_reseeding()
     {
         var root=Path.Combine(Path.GetTempPath(),"bootstrap-v2-partial-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
