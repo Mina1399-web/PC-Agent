@@ -1590,17 +1590,35 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="SomeCollectionDataIsUnavailable" xml:space="preserve"><value>Einige Messwerte sind nicht verfügbar.</value></data>
   <data name="ActionIsNotRecommendedByIncident" xml:space="preserve"><value>Diese Aktionsliste ist keine Reparaturempfehlung. Das Ereignis bestätigt keine Ursache. Prüfen Sie den aktuellen Dienststatus und die Auswirkungen, bevor Sie eine konkrete Aktion auswählen. Jede Aktion benötigt eine eigene Bestätigung.</value></data>
   <data name="SelectActionAfterReviewingEvidence" xml:space="preserve"><value>Prüfen Sie zuerst Ziel und Nachweise, und wählen Sie dann selbst die genaue Aktion.</value></data>
-  <data name="InAppWindowsManagementIntro" xml:space="preserve"><value>Windows-Status wird hier angezeigt. Unterstützte Dienstwiederherstellung, Prozessaktionen und Dateibereinigung bleiben in Host Agent und erfordern eine separate Freigabe. Installierte Apps und Autostarteinträge sind derzeit schreibgeschützt.</value></data>
+  <data name="InAppWindowsManagementIntro" xml:space="preserve"><value>Der Windows-Status wird hier angezeigt. Unterstützte Dienstwiederherstellung, Prozessaktionen, Änderungen an ausgewählten Autostarteinträgen und Dateibereinigung bleiben in Host Agent und erfordern eine separate Bestätigung. Installierte Apps bleiben schreibgeschützt.</value></data>
   <data name="WinInventoryApplications" xml:space="preserve"><value>Installierte Apps</value></data>
   <data name="WinInventoryStartup" xml:space="preserve"><value>Autostarteinträge</value></data>
   <data name="WindowsApplicationsReadOnly" xml:space="preserve"><value>Schreibgeschützt</value></data>
   <data name="WindowsStartupReadOnly" xml:space="preserve"><value>Schreibgeschützt</value></data>
   <data name="WinInventoryApplicationsReadOnly" xml:space="preserve"><value>Schreibgeschützt: Installation und Deinstallation sind in Host Agent noch nicht verfügbar.</value></data>
-  <data name="WinInventoryStartupReadOnly" xml:space="preserve"><value>Schreibgeschützt: Autostarteinträge können derzeit nicht aktiviert oder deaktiviert werden.</value></data>
+  <data name="WinInventoryStartupReadOnly" xml:space="preserve"><value>Run-Einträge des aktuellen Benutzers können nach Bestätigung deaktiviert und wiederhergestellt werden. Einträge aller Benutzer und Autostartordner bleiben schreibgeschützt.</value></data>
   <data name="WinStartupSettingsOpen" xml:space="preserve"><value>Autostart-Apps in Windows verwalten</value></data>
-  <data name="WinStartupSettingsHelp" xml:space="preserve"><value>Windows verwaltet Änderungen am Autostart. Einige klassische Run- oder Autostartordner-Einträge werden dort möglicherweise nicht angezeigt. Prüfen Sie solche Einträge im Task-Manager unter Autostart-Apps oder in den Autostartordnern im Datei-Explorer.</value></data>
+  <data name="WinStartupSettingsHelp" xml:space="preserve"><value>Diese Schaltflächen verwalten nur Run-Werte des aktuellen Benutzers. Andere Autostart-Apps verwaltet die Windows-Einstellungen. Einige klassische Run- oder Autostartordner-Einträge werden dort möglicherweise nicht angezeigt. Prüfen Sie solche Einträge im Task-Manager unter Autostart-Apps oder in den Autostartordnern im Datei-Explorer.</value></data>
   <data name="WinStartupSettingsLaunchRequested" xml:space="preserve"><value>Die Anfrage zum Öffnen der Windows-Einstellungen wurde gesendet. Host Agent hat keinen Eintrag geändert oder überprüft.</value></data>
   <data name="WinStartupSettingsLaunchFailed" xml:space="preserve"><value>Die Windows-Einstellungen konnten nicht geöffnet werden. Host Agent hat keinen Eintrag geändert. Öffnen Sie Einstellungen &gt; Apps &gt; Autostart-Apps manuell.</value></data>
+  <data name="WinStartupDisable" xml:space="preserve"><value>Ausgewählten Autostart-Eintrag deaktivieren</value></data>
+  <data name="WinStartupRestore" xml:space="preserve"><value>Ausgewählten Autostart-Eintrag wiederherstellen</value></data>
+  <data name="WinStartupConfirmTitle" xml:space="preserve"><value>Autostart-Änderung bestätigen</value></data>
+  <data name="WinStartupDisableConfirm" xml:space="preserve"><value>Nur Ihr Run-Wert „{0}“ ({1}) wird aus dem Autostart entfernt. Der genaue Befehl wird zur Wiederherstellung gespeichert:
+{2}
+Fortfahren?</value></data>
+  <data name="WinStartupRestoreConfirm" xml:space="preserve"><value>Ihr Run-Wert „{0}“ ({1}) wird mit dem genau gespeicherten Befehl wiederhergestellt:
+{2}
+Falls der Name bereits durch einen anderen Wert belegt ist, wird nichts überschrieben. Fortfahren?</value></data>
+  <data name="WinStartupDisabledResult" xml:space="preserve"><value>Der Autostart-Eintrag wurde deaktiviert und der ursprüngliche Wert zur Wiederherstellung gespeichert.</value></data>
+  <data name="WinStartupDisabled" xml:space="preserve"><value>Deaktiviert (zur Wiederherstellung gespeichert)</value></data>
+  <data name="WinStartupEnabled" xml:space="preserve"><value>Aktiviert</value></data>
+  <data name="WinStartupRecoveryConflict" xml:space="preserve"><value>Prüfen: Der Name wird jetzt von einem anderen Wert verwendet</value></data>
+  <data name="WinStartupRestoredResult" xml:space="preserve"><value>Der Autostart-Eintrag wurde wiederhergestellt und überprüft.</value></data>
+  <data name="WinStartupChangedResult" xml:space="preserve"><value>Der Run-Wert hat sich seit der Vorschau geändert. Es wurde nichts geändert; aktualisieren und erneut prüfen.</value></data>
+  <data name="WinStartupOccupiedResult" xml:space="preserve"><value>Der Autostart-Name wird bereits verwendet. Es wurde nichts überschrieben.</value></data>
+  <data name="WinStartupUnsupportedResult" xml:space="preserve"><value>Dieser Autostart-Eintrag kann hier nicht geändert werden. Es wurde nichts geändert.</value></data>
+  <data name="WinStartupRecoveryResult" xml:space="preserve"><value>Die Änderung konnte nicht bestätigt werden. Der Wiederherstellungsdatensatz bleibt gespeichert; bitte vor einem neuen Versuch aktualisieren.</value></data>
   <data name="WinInventoryProcessesCapability" xml:space="preserve"><value>Schreibgeschützte Liste. Wählen Sie einen Prozess aus, um seine Identität für eine typisierte Aktion zu übernehmen; ein ausgewählter Vorfall und ein registriertes Ziel sind weiterhin erforderlich.</value></data>
   <data name="WinInventoryServicesCapability" xml:space="preserve"><value>Schreibgeschützte Liste. Eine Dienstwiederherstellung wird nur bei aktuellen passenden Nachweisen angeboten und benötigt stets eine separate Freigabe.</value></data>
   <data name="WinInventoryDisksCapability" xml:space="preserve"><value>Schreibgeschützte Liste. Eine Bereinigungsvorschau in der App ist nur für das Benutzerprofil-Laufwerk bei einem aktuellen Speicherplatzmangel verfügbar.</value></data>

@@ -1593,17 +1593,35 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="SomeCollectionDataIsUnavailable" xml:space="preserve"><value>Some measurements are unavailable.</value></data>
   <data name="ActionIsNotRecommendedByIncident" xml:space="preserve"><value>This action list is not a repair recommendation. The incident does not confirm a cause. Check the current service and impact before choosing a specific action. Each action still needs separate approval.</value></data>
   <data name="SelectActionAfterReviewingEvidence" xml:space="preserve"><value>Review the target and evidence first, then choose the exact action yourself.</value></data>
-  <data name="InAppWindowsManagementIntro" xml:space="preserve"><value>Read Windows state here. Supported service recovery, process actions and file cleanup stay in Host Agent and require individual approval. Installed applications and startup items are currently read-only.</value></data>
+  <data name="InAppWindowsManagementIntro" xml:space="preserve"><value>Read Windows state here. Supported service recovery, process actions, selected-user startup changes and file cleanup stay in Host Agent and require individual approval. Installed applications remain read-only.</value></data>
   <data name="WinInventoryApplications" xml:space="preserve"><value>Installed applications</value></data>
   <data name="WinInventoryStartup" xml:space="preserve"><value>Startup items</value></data>
   <data name="WindowsApplicationsReadOnly" xml:space="preserve"><value>Read-only</value></data>
   <data name="WindowsStartupReadOnly" xml:space="preserve"><value>Read-only</value></data>
   <data name="WinInventoryApplicationsReadOnly" xml:space="preserve"><value>Read-only: install and uninstall actions are not yet available in Host Agent.</value></data>
-  <data name="WinInventoryStartupReadOnly" xml:space="preserve"><value>Read-only: enabling and disabling startup items are not yet available in Host Agent.</value></data>
+  <data name="WinInventoryStartupReadOnly" xml:space="preserve"><value>Current-user Run entries can be disabled and restored with confirmation. All-users entries and Startup-folder items remain read-only.</value></data>
   <data name="WinStartupSettingsOpen" xml:space="preserve"><value>Manage startup apps in Windows</value></data>
-  <data name="WinStartupSettingsHelp" xml:space="preserve"><value>Windows manages startup changes. Some classic Run or Startup-folder items may not appear here. For those, check Task Manager &gt; Startup apps or the Startup folders in File Explorer.</value></data>
+  <data name="WinStartupSettingsHelp" xml:space="preserve"><value>These controls manage only current-user Run values. Windows Settings manages other startup apps. Some classic Run or Startup-folder items may not appear there; check Task Manager &gt; Startup apps or the Startup folders in File Explorer.</value></data>
   <data name="WinStartupSettingsLaunchRequested" xml:space="preserve"><value>The request to open Windows Settings was sent. Host Agent did not change or verify any item.</value></data>
   <data name="WinStartupSettingsLaunchFailed" xml:space="preserve"><value>Windows Settings could not be opened. Host Agent did not change any item. Open Settings &gt; Apps &gt; Startup apps manually.</value></data>
+  <data name="WinStartupDisable" xml:space="preserve"><value>Disable selected current-user startup item</value></data>
+  <data name="WinStartupRestore" xml:space="preserve"><value>Restore selected startup item</value></data>
+  <data name="WinStartupConfirmTitle" xml:space="preserve"><value>Confirm startup change</value></data>
+  <data name="WinStartupDisableConfirm" xml:space="preserve"><value>This removes only your Run value '{0}' ({1}) from startup. Its exact command will be saved for recovery:
+{2}
+Continue?</value></data>
+  <data name="WinStartupRestoreConfirm" xml:space="preserve"><value>This restores your Run value '{0}' ({1}) with its exact saved command:
+{2}
+If the name is now used by another value, Host Agent will leave it unchanged. Continue?</value></data>
+  <data name="WinStartupDisabledResult" xml:space="preserve"><value>The startup item was disabled and its original value was saved for recovery.</value></data>
+  <data name="WinStartupDisabled" xml:space="preserve"><value>Disabled (saved for recovery)</value></data>
+  <data name="WinStartupEnabled" xml:space="preserve"><value>Enabled</value></data>
+  <data name="WinStartupRecoveryConflict" xml:space="preserve"><value>Review: the name is now used by another value</value></data>
+  <data name="WinStartupRestoredResult" xml:space="preserve"><value>The startup item was restored and verified.</value></data>
+  <data name="WinStartupChangedResult" xml:space="preserve"><value>The startup value changed since preview. No change was made; refresh and review it again.</value></data>
+  <data name="WinStartupOccupiedResult" xml:space="preserve"><value>The startup name is already in use. Nothing was overwritten.</value></data>
+  <data name="WinStartupUnsupportedResult" xml:space="preserve"><value>This startup item cannot be changed here. No change was made.</value></data>
+  <data name="WinStartupRecoveryResult" xml:space="preserve"><value>The change could not be confirmed. The saved recovery record was kept; refresh before trying again.</value></data>
   <data name="WinInventoryProcessesCapability" xml:space="preserve"><value>Read-only inventory. Select a process to fill its identity for a typed action; a selected incident and registered target are still required.</value></data>
   <data name="WinInventoryServicesCapability" xml:space="preserve"><value>Read-only inventory. Service recovery is offered only for fresh matching evidence and always needs separate approval.</value></data>
   <data name="WinInventoryDisksCapability" xml:space="preserve"><value>Read-only inventory. An in-app cleanup preview is available only for the user profile volume with a current low-space finding.</value></data>

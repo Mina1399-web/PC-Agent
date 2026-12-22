@@ -1590,17 +1590,35 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="SomeCollectionDataIsUnavailable" xml:space="preserve"><value>Některá měření nejsou dostupná.</value></data>
   <data name="ActionIsNotRecommendedByIncident" xml:space="preserve"><value>Tento seznam akcí není doporučením opravy. Událost nepotvrzuje její příčinu. Před volbou konkrétního zásahu ověřte aktuální stav služby a dopad; každý zásah vyžaduje samostatné schválení.</value></data>
   <data name="SelectActionAfterReviewingEvidence" xml:space="preserve"><value>Nejdřív zkontrolujte cíl a důkazy, potom sami zvolte přesný zásah.</value></data>
-  <data name="InAppWindowsManagementIntro" xml:space="preserve"><value>Stav Windows zobrazíte přímo zde. Podporovaná obnova služeb, práce s procesy a čištění souborů zůstávají v Host Agentu a vyžadují samostatné schválení. Nainstalované aplikace a položky po spuštění jsou zatím pouze pro čtení.</value></data>
+  <data name="InAppWindowsManagementIntro" xml:space="preserve"><value>Stav Windows zobrazíte přímo zde. Podporovaná obnova služeb, práce s procesy, změny vybraných položek po spuštění a čištění souborů zůstávají v Host Agentu a vyžadují samostatné schválení. Nainstalované aplikace zůstávají pouze pro čtení.</value></data>
   <data name="WinInventoryApplications" xml:space="preserve"><value>Nainstalované aplikace</value></data>
   <data name="WinInventoryStartup" xml:space="preserve"><value>Položky po spuštění</value></data>
   <data name="WindowsApplicationsReadOnly" xml:space="preserve"><value>Pouze pro čtení</value></data>
   <data name="WindowsStartupReadOnly" xml:space="preserve"><value>Pouze pro čtení</value></data>
   <data name="WinInventoryApplicationsReadOnly" xml:space="preserve"><value>Pouze pro čtení: instalace a odinstalace zatím nejsou v Host Agentu dostupné.</value></data>
-  <data name="WinInventoryStartupReadOnly" xml:space="preserve"><value>Pouze pro čtení: povolení a zakázání položek po spuštění zatím není dostupné.</value></data>
+  <data name="WinInventoryStartupReadOnly" xml:space="preserve"><value>Položky Run aktuálního uživatele lze po potvrzení zakázat a obnovit. Položky všech uživatelů a složky Po spuštění zůstávají pouze pro čtení.</value></data>
   <data name="WinStartupSettingsOpen" xml:space="preserve"><value>Spravovat aplikace po spuštění ve Windows</value></data>
-  <data name="WinStartupSettingsHelp" xml:space="preserve"><value>Změny po spuštění spravuje Windows. Některé starší položky ze registru nebo složek Po spuštění se zde nemusí zobrazit. U nich použijte Správce úloh &gt; Aplikace po spuštění nebo složky Po spuštění v Průzkumníku souborů.</value></data>
+  <data name="WinStartupSettingsHelp" xml:space="preserve"><value>Tato tlačítka spravují pouze hodnoty Run aktuálního uživatele. Ostatní aplikace po spuštění spravuje Nastavení Windows. Některé starší položky ze složek Po spuštění se tam nemusí zobrazit; zkontrolujte Správce úloh &gt; Aplikace po spuštění nebo složky Po spuštění v Průzkumníku souborů.</value></data>
   <data name="WinStartupSettingsLaunchRequested" xml:space="preserve"><value>Požadavek na otevření Nastavení Windows byl předán systému. HostAgent žádnou položku nezměnil ani neověřil.</value></data>
   <data name="WinStartupSettingsLaunchFailed" xml:space="preserve"><value>Nastavení Windows se nepodařilo otevřít. HostAgent žádnou položku nezměnil. Otevřete ručně Nastavení &gt; Aplikace &gt; Po spuštění.</value></data>
+  <data name="WinStartupDisable" xml:space="preserve"><value>Zakázat vybranou položku po spuštění uživatele</value></data>
+  <data name="WinStartupRestore" xml:space="preserve"><value>Obnovit vybranou položku po spuštění</value></data>
+  <data name="WinStartupConfirmTitle" xml:space="preserve"><value>Potvrdit změnu po spuštění</value></data>
+  <data name="WinStartupDisableConfirm" xml:space="preserve"><value>Z položek po spuštění odebere pouze vaši hodnotu Run „{0}“ ({1}). Přesný příkaz uloží pro obnovení:
+{2}
+Pokračovat?</value></data>
+  <data name="WinStartupRestoreConfirm" xml:space="preserve"><value>Obnoví vaši hodnotu Run „{0}“ ({1}) s přesným uloženým příkazem:
+{2}
+Pokud je název obsazen jinou hodnotou, HostAgent jej nepřepíše. Pokračovat?</value></data>
+  <data name="WinStartupDisabledResult" xml:space="preserve"><value>Položka po spuštění byla zakázána a její původní hodnota je uložena pro obnovení.</value></data>
+  <data name="WinStartupDisabled" xml:space="preserve"><value>Zakázáno (uloženo pro obnovení)</value></data>
+  <data name="WinStartupEnabled" xml:space="preserve"><value>Povoleno</value></data>
+  <data name="WinStartupRecoveryConflict" xml:space="preserve"><value>Zkontrolujte: název nyní používá jiná hodnota</value></data>
+  <data name="WinStartupRestoredResult" xml:space="preserve"><value>Položka po spuštění byla obnovena a ověřena.</value></data>
+  <data name="WinStartupChangedResult" xml:space="preserve"><value>Hodnota Run se od náhledu změnila. Nic nebylo změněno; obnovte seznam a znovu jej zkontrolujte.</value></data>
+  <data name="WinStartupOccupiedResult" xml:space="preserve"><value>Název položky po spuštění je již obsazen. Nic nebylo přepsáno.</value></data>
+  <data name="WinStartupUnsupportedResult" xml:space="preserve"><value>Tuto položku zde nelze změnit. Nic nebylo upraveno.</value></data>
+  <data name="WinStartupRecoveryResult" xml:space="preserve"><value>Změnu se nepodařilo ověřit. Záznam pro obnovení zůstal uložen; před dalším pokusem seznam obnovte.</value></data>
   <data name="WinInventoryProcessesCapability" xml:space="preserve"><value>Seznam pouze pro čtení. Výběrem procesu předvyplníte jeho identitu pro typovaný zásah; stále je nutná vybraná událost a registrovaný cíl.</value></data>
   <data name="WinInventoryServicesCapability" xml:space="preserve"><value>Seznam pouze pro čtení. Obnova služby se nabídne jen při aktuálních odpovídajících důkazech a vždy vyžaduje samostatné schválení.</value></data>
   <data name="WinInventoryDisksCapability" xml:space="preserve"><value>Seznam pouze pro čtení. Náhled čištění v aplikaci je dostupný jen pro svazek uživatelského profilu při aktuálním nálezu nedostatku místa.</value></data>

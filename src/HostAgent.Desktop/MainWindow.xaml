@@ -315,6 +315,7 @@
        <Button x:Name="PrepareServiceActionButton" Content="{DynamicResource Loc.PrepareServiceAction}" ToolTip="{DynamicResource Loc.WinPrepareServiceActionHelp}" Click="PrepareServiceActionClick" Visibility="Collapsed"/>
        <Button x:Name="ManageSelectedDiskButton" Content="{DynamicResource Loc.DiskMaintenancePreview}" Click="ManageSelectedDiskClick" Visibility="Collapsed"/>
        <Button x:Name="StartupSettingsButton" Content="{DynamicResource Loc.WinStartupSettingsOpen}" AutomationProperties.Name="{DynamicResource Loc.WinStartupSettingsOpen}" AutomationProperties.HelpText="{DynamicResource Loc.WinStartupSettingsHelp}" Click="StartupSettingsClick" Visibility="Collapsed"/>
+       <Button x:Name="StartupEntryActionButton" Content="{DynamicResource Loc.WinStartupDisable}" Click="StartupEntryActionClick" Visibility="Collapsed"/>
        <Button x:Name="InvestigateButton" Content="{DynamicResource Loc.WinDiagnosisCrashes}" Click="InvestigateClick"/>
        <Button Content="{DynamicResource Loc.TemporaryFileMaintenance}" Click="MaintenanceClick"/>
       </WrapPanel>
