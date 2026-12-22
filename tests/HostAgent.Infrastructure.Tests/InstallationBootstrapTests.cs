@@ -28,6 +28,229 @@ public sealed class InstallationBootstrapTests
         }
         finally{Directory.Delete(root,true);}
     }
+
+    [Fact]
+    public void Fresh_install_provisions_identity_and_committed_active_chain_once()
+    {
+        var root=Path.Combine(Path.GetTempPath(),"bootstrap-v2-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
+        try
+        {
+            var sid=WindowsIdentity.GetCurrent().User!;
+            var serviceBinary=Path.Combine(root,"HostAgent.exe");
+            var helperBinary=Path.Combine(root,"HostAgent.Helper.exe");
+            File.WriteAllBytes(serviceBinary,[1,2,3,4]);
+            File.WriteAllBytes(helperBinary,[5,6,7,8]);
+            var identity=new InstallerBinaryIdentity(Guid.NewGuid(),InstalledPolicyIdentityFile.HashBinary(serviceBinary),
+                InstalledPolicyIdentityFile.HashBinary(helperBinary));
+
+            InstallationBootstrap.Provision(root,sid,sid,identity,serviceBinary,helperBinary);
+
+            var policyDirectory=Path.Combine(root,"HostAgent");
+            var helperDirectory=Path.Combine(root,"HostAgent.Helper");
+            var servicePath=Path.Combine(policyDirectory,"service.json");
+            var helperPath=Path.Combine(helperDirectory,"helper.json");
+            var identityPath=Path.Combine(policyDirectory,"policy-install-identity.json");
+            var journalPath=Path.Combine(policyDirectory,"policy-generation.journal");
+            Assert.Equal(identity,InstalledPolicyIdentityFile.Read(identityPath,sid,helperBinary,serviceBinary));
+            var store=new PolicyGenerationJournalV2FileStore(journalPath,sid);
+            var read=store.Read();
+            var chain=Assert.IsType<PolicyGenerationJournalV2Chain>(read.Version2Chain);
+            Assert.False(chain.RecoveryRequired);
+            Assert.Null(chain.PendingRecord);
+            Assert.Equal(1UL,chain.EffectivePolicyGeneration);
+            Assert.Equal(PolicyGenerationJournalV2RecordPurpose.FreshInstall,chain.Records[0].RecordPurpose);
+            Assert.Equal(PolicyGenerationJournalV2RecordKind.PendingInstaller,chain.Records[0].RecordKind);
+            Assert.Equal(PolicyGenerationJournalV2RecordPurpose.InstallerCommit,chain.Records[1].RecordPurpose);
+            Assert.Equal(PolicyGenerationJournalV2RecordKind.Active,chain.Records[1].RecordKind);
+            Assert.Equal(identity,chain.ActivePolicy!.InstalledIdentity);
+            var pair=InstallerProjectionPairParser.Capture(File.ReadAllBytes(servicePath),File.ReadAllBytes(helperPath),identity);
+            Assert.Equal(pair.Service!.RawFileSha256,chain.ActivePolicy.ServiceProjectionSha256);
+            Assert.Equal(pair.Helper!.RawFileSha256,chain.ActivePolicy.HelperProjectionSha256);
+            Assert.True(pair.CanonicalPolicyPayload.AsSpan().SequenceEqual(chain.ActivePolicy.CanonicalPolicyPayload.AsSpan()));
+
+            var receipt=File.ReadAllBytes(identityPath);
+            var journal=File.ReadAllBytes(journalPath);
+            InstallationBootstrap.Provision(root,sid,sid,identity,serviceBinary,helperBinary);
+            Assert.Equal(receipt,File.ReadAllBytes(identityPath));
+            Assert.Equal(journal,File.ReadAllBytes(journalPath));
+        }
+        finally{Directory.Delete(root,true);}
+    }
+
+    [Fact]
+    public void Upgrade_preserves_active_policy_and_installer_rollback_restores_previous_identity()
+    {
+        var root=Path.Combine(Path.GetTempPath(),"bootstrap-upgrade-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
+        try
+        {
+            var sid=WindowsIdentity.GetCurrent().User!;
+            var serviceBinary=Path.Combine(root,"HostAgent.exe");
+            var helperBinary=Path.Combine(root,"HostAgent.Helper.exe");
+            var sourceService=new byte[]{1,2,3};var sourceHelper=new byte[]{4,5,6};
+            File.WriteAllBytes(serviceBinary,sourceService);File.WriteAllBytes(helperBinary,sourceHelper);
+            var sourceIdentity=new InstallerBinaryIdentity(Guid.NewGuid(),InstalledPolicyIdentityFile.HashBinary(serviceBinary),
+                InstalledPolicyIdentityFile.HashBinary(helperBinary));
+            InstallationBootstrap.Provision(root,sid,sid,sourceIdentity,serviceBinary,helperBinary);
+
+            File.WriteAllBytes(serviceBinary,[7,8,9]);File.WriteAllBytes(helperBinary,[10,11,12]);
+            var targetIdentity=new InstallerBinaryIdentity(Guid.NewGuid(),InstalledPolicyIdentityFile.HashBinary(serviceBinary),
+                InstalledPolicyIdentityFile.HashBinary(helperBinary));
+            var operationId=Guid.NewGuid();
+            InstallationBootstrap.Provision(root,sid,sid,targetIdentity,serviceBinary,helperBinary,operationId);
+
+            var policyDirectory=Path.Combine(root,"HostAgent");
+            var journalPath=Path.Combine(policyDirectory,"policy-generation.journal");
+            var store=new PolicyGenerationJournalV2FileStore(journalPath,sid);
+            var upgraded=Assert.IsType<PolicyGenerationJournalV2Chain>(store.Read().Version2Chain);
+            Assert.False(upgraded.RecoveryRequired);Assert.Equal(targetIdentity,upgraded.ActivePolicy!.InstalledIdentity);
+            Assert.Equal(1UL,upgraded.EffectivePolicyGeneration);
+            Assert.Equal(PolicyGenerationJournalV2RecordPurpose.Upgrade,upgraded.Records[^2].RecordPurpose);
+
+            InstallationBootstrap.RollbackUpgrade(root,sid,sid,targetIdentity,operationId,serviceBinary,helperBinary);
+            File.WriteAllBytes(serviceBinary,sourceService);File.WriteAllBytes(helperBinary,sourceHelper);
+            var rolledBack=Assert.IsType<PolicyGenerationJournalV2Chain>(store.Read().Version2Chain);
+            Assert.False(rolledBack.RecoveryRequired);Assert.Equal(sourceIdentity,rolledBack.ActivePolicy!.InstalledIdentity);
+            Assert.Equal(1UL,rolledBack.EffectivePolicyGeneration);
+            Assert.Equal(sourceIdentity,InstalledPolicyIdentityFile.Read(Path.Combine(policyDirectory,"policy-install-identity.json"),
+                sid,helperBinary,serviceBinary));
+            Assert.Equal(PolicyGenerationJournalV2RecordPurpose.UpgradeRollback,rolledBack.Records[^1].RecordPurpose);
+        }
+        finally{Directory.Delete(root,true);}
+    }
+
+    [Fact]
+    public void Existing_legacy_configuration_without_identity_and_journal_is_preserved_and_refused()
+    {
+        var root=Path.Combine(Path.GetTempPath(),"bootstrap-v2-legacy-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
+        try
+        {
+            var sid=WindowsIdentity.GetCurrent().User!;
+            InstallationBootstrap.Provision(root,sid,sid);
+            var servicePath=Path.Combine(root,"HostAgent","service.json");
+            var helperPath=Path.Combine(root,"HostAgent.Helper","helper.json");
+            var serviceBefore=File.ReadAllBytes(servicePath);
+            var helperBefore=File.ReadAllBytes(helperPath);
+            var serviceBinary=Path.Combine(root,"HostAgent.exe");
+            var helperBinary=Path.Combine(root,"HostAgent.Helper.exe");
+            File.WriteAllBytes(serviceBinary,[1]);
+            File.WriteAllBytes(helperBinary,[2]);
+            var identity=new InstallerBinaryIdentity(Guid.NewGuid(),InstalledPolicyIdentityFile.HashBinary(serviceBinary),
+                InstalledPolicyIdentityFile.HashBinary(helperBinary));
+
+            Assert.Throws<InvalidDataException>(()=>InstallationTreeSecurity.ValidatePolicyUpgradeState(root));
+
+            Assert.Throws<InvalidDataException>(()=>InstallationBootstrap.Provision(root,sid,sid,identity,serviceBinary,helperBinary));
+
+            Assert.Equal(serviceBefore,File.ReadAllBytes(servicePath));
+            Assert.Equal(helperBefore,File.ReadAllBytes(helperPath));
+            Assert.False(File.Exists(Path.Combine(root,"HostAgent","policy-generation.journal")));
+        }
+        finally{Directory.Delete(root,true);}
+    }
+
+    [Fact]
+    public void Upgrade_state_preflight_requires_all_v2_file_paths_and_refuses_missing_state_read_only()
+    {
+        var root=Path.Combine(Path.GetTempPath(),"bootstrap-upgrade-preflight-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
+        try
+        {
+            Assert.Throws<InvalidDataException>(()=>InstallationTreeSecurity.ValidatePolicyUpgradeState(root));
+            var servicePath=Path.Combine(root,"HostAgent","service.json");
+            var helperPath=Path.Combine(root,"HostAgent.Helper","helper.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(servicePath)!);
+            Directory.CreateDirectory(Path.GetDirectoryName(helperPath)!);
+            File.WriteAllText(servicePath,"legacy-service-bytes");
+            File.WriteAllText(helperPath,"legacy-helper-bytes");
+            var serviceBefore=File.ReadAllBytes(servicePath);
+            var helperBefore=File.ReadAllBytes(helperPath);
+
+            Assert.Throws<InvalidDataException>(()=>InstallationTreeSecurity.ValidatePolicyUpgradeState(root));
+            Assert.Equal(serviceBefore,File.ReadAllBytes(servicePath));
+            Assert.Equal(helperBefore,File.ReadAllBytes(helperPath));
+
+            File.WriteAllText(Path.Combine(root,"HostAgent","policy-install-identity.json"),"identity");
+            File.WriteAllText(Path.Combine(root,"HostAgent","policy-generation.journal"),"journal");
+            InstallationTreeSecurity.ValidatePolicyUpgradeState(root);
+        }
+        finally{Directory.Delete(root,true);}
+    }
+
+    [Fact]
+    public void Upgrade_state_preflight_refuses_unreadable_metadata_without_treating_it_as_absent()
+    {
+        var root=Path.Combine(Path.GetTempPath(),"bootstrap-upgrade-metadata-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
+        try
+        {
+            var servicePath=Path.Combine(root,"HostAgent","service.json");
+            var helperPath=Path.Combine(root,"HostAgent.Helper","helper.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(servicePath)!);
+            Directory.CreateDirectory(Path.GetDirectoryName(helperPath)!);
+            File.WriteAllText(servicePath,"service");
+            File.WriteAllText(helperPath,"helper");
+            File.WriteAllText(Path.Combine(root,"HostAgent","policy-install-identity.json"),"identity");
+            File.WriteAllText(Path.Combine(root,"HostAgent","policy-generation.journal"),"journal");
+
+            Assert.Throws<UnauthorizedAccessException>(()=>InstallationTreeSecurity.ValidatePolicyUpgradeState(root,path=>
+                string.Equals(path,helperPath,StringComparison.OrdinalIgnoreCase)
+                    ? throw new UnauthorizedAccessException("metadata_access_denied")
+                    : File.GetAttributes(path)));
+        }
+        finally{Directory.Delete(root,true);}
+    }
+
+    [Fact]
+    public void Upgrade_state_preflight_refuses_reparse_parent_before_inspecting_policy_files()
+    {
+        var root=Path.Combine(Path.GetTempPath(),"bootstrap-upgrade-reparse-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
+        try
+        {
+            var serviceDirectory=Path.Combine(root,"HostAgent");
+            var helperDirectory=Path.Combine(root,"HostAgent.Helper");
+            Directory.CreateDirectory(serviceDirectory);
+            Directory.CreateDirectory(helperDirectory);
+            File.WriteAllText(Path.Combine(serviceDirectory,"service.json"),"service");
+            File.WriteAllText(Path.Combine(helperDirectory,"helper.json"),"helper");
+            File.WriteAllText(Path.Combine(serviceDirectory,"policy-install-identity.json"),"identity");
+            File.WriteAllText(Path.Combine(serviceDirectory,"policy-generation.journal"),"journal");
+            var sawPolicyFile=false;
+
+            Assert.Throws<InvalidDataException>(()=>InstallationTreeSecurity.ValidatePolicyUpgradeState(root,path=>
+            {
+                if (string.Equals(path,serviceDirectory,StringComparison.OrdinalIgnoreCase))
+                    return FileAttributes.Directory | FileAttributes.ReparsePoint;
+                if (path.EndsWith(".json",StringComparison.OrdinalIgnoreCase) || path.EndsWith(".journal",StringComparison.OrdinalIgnoreCase))
+                    sawPolicyFile=true;
+                return File.GetAttributes(path);
+            }));
+            Assert.False(sawPolicyFile);
+        }
+        finally{Directory.Delete(root,true);}
+    }
+
+    [Fact]
+    public void Existing_partial_identity_and_journal_state_is_refused_without_reseeding()
+    {
+        var root=Path.Combine(Path.GetTempPath(),"bootstrap-v2-partial-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
+        try
+        {
+            var sid=WindowsIdentity.GetCurrent().User!;
+            var serviceBinary=Path.Combine(root,"HostAgent.exe");
+            var helperBinary=Path.Combine(root,"HostAgent.Helper.exe");
+            File.WriteAllBytes(serviceBinary,[1,2,3]);
+            File.WriteAllBytes(helperBinary,[4,5,6]);
+            var identity=new InstallerBinaryIdentity(Guid.NewGuid(),InstalledPolicyIdentityFile.HashBinary(serviceBinary),
+                InstalledPolicyIdentityFile.HashBinary(helperBinary));
+            InstallationBootstrap.Provision(root,sid,sid,identity,serviceBinary,helperBinary);
+
+            var journalPath=Path.Combine(root,"HostAgent","policy-generation.journal");
+            File.Delete(journalPath);
+            Assert.Throws<InvalidDataException>(()=>InstallationBootstrap.Provision(root,sid,sid,identity,serviceBinary,helperBinary));
+
+            Assert.True(File.Exists(Path.Combine(root,"HostAgent","policy-install-identity.json")));
+            Assert.False(File.Exists(journalPath));
+        }
+        finally{Directory.Delete(root,true);}
+    }
     [Fact]
     public void Existing_unprotected_directory_is_refused_without_changing_permissions_or_files()
     {

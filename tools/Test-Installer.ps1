@@ -36,7 +36,13 @@ if ($monitor.Count -ne 1 -or $helper.Count -ne 1 -or $monitor[0][1] -ne 'NT SERV
 foreach ($service in $services) { if ($service[2] -ne '16' -or $service[3] -ne '2') { throw 'release_installer_start' } }
 $controls=@(Rows 'SELECT `Name`,`Event` FROM `ServiceControl`' 2)
 if ($controls.Count -ne 2 -or @($controls | Where-Object { ([int]$_[1] -band 163) -ne 163 }).Count -ne 0) { throw 'release_installer_lifecycle' }
+$dependencies=@(Rows 'SELECT `Service_`,`RequiredService` FROM `ServiceDependency`' 2)
+if ($dependencies.Count -ne 1 -or $dependencies[0][0] -ne 'InstallService' -or $dependencies[0][1] -ne 'HostAgent.Helper') {
+    throw 'release_installer_helper_start_order'
+}
 $bootstrap=@(Rows "SELECT ``Type``,``Target`` FROM ``CustomAction`` WHERE ``Action``='Bootstrap'" 2)
+$rollbackBootstrap=@(Rows "SELECT ``Type``,``Target`` FROM ``CustomAction`` WHERE ``Action``='RollbackBootstrap'" 2)
+$prepareBootstrap=@(Rows "SELECT ``Type``,``Source``,``Target`` FROM ``CustomAction`` WHERE ``Action``='PrepareBootstrapTransaction'" 3)
 $preflight=@(Rows "SELECT ``Type``,``Target`` FROM ``CustomAction`` WHERE ``Action``='ValidateInstallTree'" 2)
 $sequence=@(Rows 'SELECT `Action`,`Condition`,`Sequence` FROM `InstallExecuteSequence`' 3)
 $upgradeSequence=@{}
@@ -54,7 +60,17 @@ $preflightSequence=@($sequence | Where-Object { $_[0] -eq 'ValidateInstallTree' 
 $firstWrite=@($sequence | Where-Object { $_[0] -in @('CreateFolders','InstallFiles') } | ForEach-Object { [int]$_[2] } | Sort-Object)[0]
 if ($preflight.Count -ne 1 -or [int]$preflight[0][0] -ne 3073 -or $preflight[0][1] -ne 'ValidateInstallTree' -or
     $preflightSequence.Count -ne 1 -or [int]$preflightSequence[0][2] -ge $firstWrite -or $preflightSequence[0][1] -ne 'NOT REMOVE~="ALL"') { throw 'release_installer_preflight' }
-if ($bootstrap.Count -ne 1 -or ([int]$bootstrap[0][0] -band 3072) -ne 3072 -or $bootstrap[0][1] -ne '--installer-bootstrap') { throw 'release_installer_bootstrap' }
+if ($bootstrap.Count -ne 1 -or ([int]$bootstrap[0][0] -band 3072) -ne 3072 -or
+    $bootstrap[0][1] -ne '--installer-bootstrap [ProductCode] [BOOTSTRAP_OPERATION_ID]') { throw 'release_installer_bootstrap' }
+if ($rollbackBootstrap.Count -ne 1 -or ([int]$rollbackBootstrap[0][0] -band 3328) -ne 3328 -or
+    ([int]$rollbackBootstrap[0][0] -band 3) -ne 2 -or
+    $rollbackBootstrap[0][1] -ne '--installer-rollback [ProductCode] [BOOTSTRAP_OPERATION_ID]') {
+    throw 'release_installer_bootstrap_rollback'
+}
+if ($prepareBootstrap.Count -ne 1 -or [int]$prepareBootstrap[0][0] -ne 1 -or
+    $prepareBootstrap[0][1] -ne 'PreflightBinary' -or $prepareBootstrap[0][2] -ne 'PrepareBootstrapTransaction') {
+    throw 'release_installer_bootstrap_transaction_id'
+}
 $recovery=@(Rows 'SELECT `ServiceName`,`FirstFailureActionType`,`SecondFailureActionType`,`ThirdFailureActionType` FROM `Wix4ServiceConfig`' 4)
 if ($recovery.Count -ne 2 -or @($recovery | Where-Object { $_[1] -ne 'restart' -or $_[2] -ne 'restart' -or $_[3] -ne 'none' }).Count -ne 0) { throw 'release_installer_recovery' }
 $dirs=@(Rows 'SELECT `Directory` FROM `Directory`' 1)
@@ -108,7 +124,7 @@ foreach($name in $counterActions.Keys) {
     }
     $counterSequence[$name]=[int]$positions[0][2]
 }
-foreach($name in @('StopServices','DeleteServices','InstallServices','StartServices','Bootstrap','InstallInitialize')) {
+foreach($name in @('StopServices','DeleteServices','InstallServices','StartServices','PrepareBootstrapTransaction','Bootstrap','RollbackBootstrap','InstallInitialize')) {
     $positions=@($sequence|Where-Object {$_[0] -ceq $name})
     if($positions.Count -ne 1){throw 'release_installer_counter_read'}
     $counterSequence[$name]=[int]$positions[0][2]
@@ -116,7 +132,7 @@ foreach($name in @('StopServices','DeleteServices','InstallServices','StartServi
 foreach($chain in @(
     @('PrepareCounterRead','InstallInitialize'),
     @('StopServices','RollbackCounterReadRelease','ReleaseCounterRead','CommitCounterReadRelease','DeleteServices'),
-    @('InstallServices','Bootstrap','RollbackCounterReadGrant','GrantCounterRead','CommitCounterReadGrant','StartServices')
+    @('InstallServices','PrepareBootstrapTransaction','RollbackBootstrap','Bootstrap','RollbackCounterReadGrant','GrantCounterRead','CommitCounterReadGrant','StartServices')
 )) {
     for($i=1;$i -lt $chain.Count;$i++) {
         if($counterSequence[$chain[$i-1]] -ge $counterSequence[$chain[$i]]){throw 'release_installer_counter_read'}

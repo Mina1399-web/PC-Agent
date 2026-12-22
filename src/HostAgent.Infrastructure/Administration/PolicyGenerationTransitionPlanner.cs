@@ -1,4 +1,5 @@
 using HostAgent.Infrastructure.Security;
+using System.Security.Principal;
 using System.Text.Json;
 
 namespace HostAgent.Infrastructure.Administration;
@@ -51,6 +52,49 @@ public static class PolicyGenerationTransitionPlanner
         return new(PolicyGenerationTransitionPlanStatus.Planned, null, generation, nextService, nextHelper, order);
 
         PolicyGenerationTransitionPlan Reject(string reason) => new(PolicyGenerationTransitionPlanStatus.Rejected, reason, null, null, null, Array.Empty<InstallerProjectionKind>());
+    }
+
+    internal static PolicyGenerationTransitionPlan PlanConfiguration(
+        PolicyGenerationJournalV2Chain current,
+        ServiceConfiguration service,
+        HelperConfiguration helper,
+        OperatingMode target,
+        bool enablePushover,
+        bool enableHeartbeat,
+        string approverSid)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(approverSid);
+        _ = new SecurityIdentifier(approverSid);
+        var transition = Plan(current, service, helper, target);
+        if (transition.Status == PolicyGenerationTransitionPlanStatus.Rejected) return transition;
+
+        var desiredService = (transition.Service ?? service) with
+        {
+            EnablePushover = enablePushover,
+            EnableHeartbeat = enableHeartbeat
+        };
+        // A service-only same-mode notification change must not alter or reserialize Helper
+        // authorization. Add the requesting approver only when the mode transition itself
+        // changes the privileged Helper projection.
+        var desiredHelper = transition.Status == PolicyGenerationTransitionPlanStatus.Planned
+            ? (transition.Helper ?? helper) with
+            {
+                ApproverSids = (transition.Helper ?? helper).ApproverSids.Append(approverSid)
+                    .Distinct(StringComparer.Ordinal).ToArray()
+            }
+            : helper;
+        if (transition.Status == PolicyGenerationTransitionPlanStatus.Planned)
+            return transition with { Service = desiredService, Helper = desiredHelper };
+
+        if (service.EnablePushover == desiredService.EnablePushover &&
+            service.EnableHeartbeat == desiredService.EnableHeartbeat)
+            return transition;
+
+        if (current.PolicyGenerationHighWater == ulong.MaxValue)
+            return new(PolicyGenerationTransitionPlanStatus.Rejected, "generation_overflow", null, null, null, Array.Empty<InstallerProjectionKind>());
+        var generation = checked(current.PolicyGenerationHighWater + 1);
+        return new(PolicyGenerationTransitionPlanStatus.Planned, null, generation, desiredService, desiredHelper,
+            new[] { InstallerProjectionKind.Service });
     }
 
     internal static bool TryReadKillSwitch(ReadOnlySpan<byte> payload, out bool value)

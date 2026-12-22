@@ -220,9 +220,11 @@ internal static class CompleteHelperProbe
                 await using (var journal = new SqliteHelperJournal(database, [sid.Value]))
                 {
                     var helperTimeoutSeconds = 15;
-                    var dispatcher = new HelperDispatcher(journal, allowlist, new WindowsOperationExecutor(api),
-                        new PolicyEngine(), () => new HelperSettings(ReadOnly: false, Shadow: false,
-                            ExecutionTimeoutSeconds: Volatile.Read(ref helperTimeoutSeconds)),
+                    var dispatcher = new HelperDispatcher(journal, new WindowsOperationExecutor(api),
+                        new PolicyEngine(), new CompleteProbePolicyGenerationGate(() => new(
+                            new HelperSettings(ReadOnly: false, Shadow: false,
+                                ExecutionTimeoutSeconds: Volatile.Read(ref helperTimeoutSeconds)),
+                            allowlist, new HashSet<string>(StringComparer.Ordinal) { sid.Value })),
                         stageObserver: boundary => Report("dispatcher", boundary));
                     var server = new NamedPipeHelperServer(pipe, new PipeAuthorization(sid, sid), dispatcher,
                         TimeSpan.FromSeconds(25), boundary => Report("server", boundary));
@@ -422,4 +424,13 @@ internal static class CompleteHelperProbe
         using var rows = command.ExecuteReader();
         return rows.Read() && rows.GetString(0) == "ok" && !rows.Read() ? "ok" : "not_ok";
     }
+}
+
+internal sealed class CompleteProbePolicyGenerationGate(Func<HelperPolicyGenerationSnapshot> snapshot) : IHelperPolicyGenerationGate
+{
+    public HelperPolicyGenerationGateAcquireResult Acquire() =>
+        new(HelperPolicyGenerationGateStatus.Authorized, "isolated_probe_policy",
+            new HelperPolicyGenerationDispatchLease(new Lease(), snapshot()));
+
+    private sealed class Lease : IDisposable { public void Dispose() { } }
 }

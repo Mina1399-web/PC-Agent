@@ -29,8 +29,28 @@ public static class HostAgentDataDirectory
             throw new UnauthorizedAccessException("The Host Agent data directory cannot be a reparse point.");
         }
 
-        ValidateSecurity(directory, serviceSid);
+        _ = ValidateSecurity(directory, serviceSid);
         return fullPath;
+    }
+
+    /// <summary>
+    /// Returns the complete set of principals explicitly granted write-capable access to an
+    /// already provisioned Host Agent data directory. This is a serialization ACL input only;
+    /// callers must continue to authorize policy writes through the protected files themselves.
+    /// </summary>
+    internal static IReadOnlyCollection<SecurityIdentifier> GetValidatedWriterPrincipals(
+        string directoryPath,
+        SecurityIdentifier serviceSid)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(directoryPath);
+        ArgumentNullException.ThrowIfNull(serviceSid);
+        var fullPath = Path.GetFullPath(directoryPath);
+        var directory = new DirectoryInfo(fullPath);
+        if (!directory.Exists)
+            throw new DirectoryNotFoundException("The Host Agent policy directory must already be provisioned.");
+        if ((directory.Attributes & FileAttributes.ReparsePoint) != 0)
+            throw new UnauthorizedAccessException("The Host Agent data directory cannot be a reparse point.");
+        return ValidateSecurity(directory, serviceSid);
     }
 
     private static DirectorySecurity CreateSecurity(SecurityIdentifier serviceSid)
@@ -43,7 +63,9 @@ public static class HostAgentDataDirectory
         return security;
     }
 
-    private static void ValidateSecurity(DirectoryInfo directory, SecurityIdentifier serviceSid)
+    private static IReadOnlyCollection<SecurityIdentifier> ValidateSecurity(
+        DirectoryInfo directory,
+        SecurityIdentifier serviceSid)
     {
         var security = directory.GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner);
         if (!security.AreAccessRulesProtected)
@@ -89,6 +111,11 @@ public static class HostAgentDataDirectory
         {
             throw new UnauthorizedAccessException("The Host Agent data directory owner is not a trusted principal.");
         }
+
+        return rules
+            .Select(rule => (SecurityIdentifier)rule.IdentityReference)
+            .DistinctBy(sid => sid.Value, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
     }
 
     private static void AddFullControlRule(DirectorySecurity security, SecurityIdentifier sid) =>

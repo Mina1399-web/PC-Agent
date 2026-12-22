@@ -5,6 +5,10 @@ using System.Text.Json;
 
 if (args.Length > 0 && args[0] == "isolated-complete-storage")
     return await CompleteStorageProbe.RunAsync(args);
+if (args.Length > 0 && args[0] == "isolated-policy-mutex")
+    return PolicyTransactionMutexProbe.Run(args);
+if (args.Length > 0 && args[0] == "isolated-policy-apply")
+    return PolicyTransactionMutexProbe.RunApply(args);
 if (args.Length > 0 && args[0] == "isolated-complete-soak")
     return await CompleteSoakProbe.RunAsync(args);
 if (args.Length > 0 && args[0] == "isolated-complete-helper")

@@ -3,6 +3,7 @@ using HostAgent.Core.Policy;
 using HostAgent.Infrastructure.Pipes;
 using HostAgent.Infrastructure.Security;
 using HostAgent.Infrastructure.Storage;
+using HostAgent.Infrastructure.Administration;
 using HostAgent.Helper;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,12 +23,12 @@ try
         HelperProtectedFiles.ValidateExisting(path, helperSid);
     var configuration = HelperConfiguration.LoadSafe(configurationPath);
     var serviceSid = (SecurityIdentifier)new NTAccount("NT SERVICE", "HostAgent").Translate(typeof(SecurityIdentifier));
+    var serviceDirectory = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "HostAgent");
     await using var journal = new SqliteHelperJournal(databasePath, configuration.ApproverSids);
-    var allowlist = new HelperAllowlist(configuration.Services, configuration.Processes);
-    var dispatcher = new HelperDispatcher(journal, allowlist, new WindowsOperationExecutor(new WindowsOperationApi()),
-        new PolicyEngine(), () => new HelperSettings(configuration.ReadOnly, configuration.Shadow,
-            configuration.KillSwitch || File.Exists(Path.Combine(directory, "disable-remediation")),
-            configuration.ConfigurationAvailable, configuration.ExecutionTimeoutSeconds));
+    var policyGate = HelperPolicyGenerationGateFactory.CreateInstalled(serviceDirectory, directory, serviceSid);
+    var dispatcher = new HelperDispatcher(journal, new WindowsOperationExecutor(new WindowsOperationApi()),
+        new PolicyEngine(), policyGate);
     var server = new NamedPipeHelperServer("HostAgent.Helper.v1", new(serviceSid, helperSid), dispatcher, TimeSpan.FromSeconds(30));
     var builder=Host.CreateApplicationBuilder();
     builder.Services.AddWindowsService(options=>options.ServiceName="HostAgent.Helper");
