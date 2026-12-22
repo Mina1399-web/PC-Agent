@@ -19,12 +19,14 @@ public sealed class ServiceActionReadbackTextTests
     private static readonly DateTimeOffset Started = Completed.AddSeconds(-10);
     private static readonly DateTimeOffset Now = Completed.AddSeconds(15);
     private static readonly Guid Request = Guid.Parse("d12f46a7-b934-4aa1-813f-40bbff445a68");
-    private static ServiceActionReceipt Receipt(string service = "Fixture.Service", Guid? request = null) =>
-        new(ServiceActionReceipt.CurrentSchemaVersion, request ?? Request, HelperOperation.StartService, "fixture-service", service,
+    private static ServiceActionReceipt Receipt(string service = "Fixture.Service", Guid? request = null,
+        HelperOperation action = HelperOperation.StartService) =>
+        new(ServiceActionReceipt.CurrentSchemaVersion, request ?? Request, action, "fixture-service", service,
             request ?? Request, ServiceActionReceiptOutcome.HelperResult, HelperResult.Succeeded, Now, Completed);
 
-    private static DashboardSnapshot Snapshot(DateTimeOffset sampleAt, string serviceName = "Fixture.Service", string status = "available") =>
-        new(Now, "Confirmation", false, false, null, null, null, [], [], [new(serviceName, "Running")], null, [], [], [], [])
+    private static DashboardSnapshot Snapshot(DateTimeOffset sampleAt, string serviceName = "Fixture.Service", string status = "available",
+        string serviceState = "Running") =>
+        new(Now, "Confirmation", false, false, null, null, null, [], [], [new(serviceName, serviceState)], null, [], [], [], [])
         {
             DataState = new(new("cpu", Now, "available", null), new("memory", Now, "available", null),
                 new("uptime", Now, "available", null), new("disk", Now, "available", null),
@@ -108,6 +110,32 @@ public sealed class ServiceActionReadbackTextTests
 
         string Describe(DashboardSnapshot snapshot) => ServiceActionReadbackText.Describe(Receipt(), snapshot, Request,
             HelperOperation.StartService, "fixture-service", Started, Completed, Now, localization);
+    }
+
+    [Theory]
+    [InlineData("cs-CZ")]
+    [InlineData("en")]
+    [InlineData("de")]
+    public void Restart_requires_a_correlated_receipt_and_fresh_running_sample(string language)
+    {
+        var localization=TestLocalization.Czech();localization.SelectLanguage(language);
+        string Describe(ServiceActionReceipt receipt, string state) => ServiceActionReadbackText.Describe(receipt,
+            Snapshot(Completed.AddSeconds(5), serviceState:state), Request, HelperOperation.RestartService,
+            "fixture-service", Started, Completed, Now, localization);
+
+        var running=Describe(Receipt(action:HelperOperation.RestartService),"Running");
+        var stopped=Describe(Receipt(action:HelperOperation.RestartService),"Stopped");
+        var mismatchedOperation=Describe(Receipt(action:HelperOperation.StopService),"Running");
+        var mismatchedReceipt=Describe(Receipt(action:HelperOperation.RestartService,request:Guid.NewGuid()),"Running");
+        var wrongCanonicalService=ServiceActionReadbackText.Describe(Receipt(action:HelperOperation.RestartService),
+            Snapshot(Completed.AddSeconds(5),serviceName:"Other.Service"),Request,HelperOperation.RestartService,
+            "fixture-service",Started,Completed,Now,localization);
+
+        Assert.Equal(localization.Text("ServiceActionResultObserved",localization.Text("RestartService"),localization.Text("Running")),running);
+        Assert.Equal(localization.Text("ServiceActionRestartNotRunning",localization.Text("Stopped")),stopped);
+        Assert.Equal(localization.Text("ServiceActionResultUnverified"),mismatchedOperation);
+        Assert.Equal(localization.Text("ServiceActionResultUnverified"),mismatchedReceipt);
+        Assert.Equal(localization.Text("ServiceActionReadbackUnavailable"),wrongCanonicalService);
     }
 
     [Fact]
