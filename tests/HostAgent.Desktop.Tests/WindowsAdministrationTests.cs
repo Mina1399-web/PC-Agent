@@ -51,6 +51,40 @@ public sealed class WindowsAdministrationTests
     });
 
     [Fact]
+    public Task Standard_mode_confirmation_runs_disable_and_restore_for_current_user_entries() => StaTest.RunAsync(() =>
+    {
+        var target = new StartupEntryTarget("S-1-test", "Example", Microsoft.Win32.RegistryValueKind.ExpandString, @"%LOCALAPPDATA%\Example.exe");
+        var disabledTarget = target with { Name = "Paused", Data = "paused.exe", IsDisabled = true };
+        var manager = new FakeStartupEntryManager();
+        var window = new MainWindow(new DashboardController((_, _) => ValueTask.FromResult(AdminProtocol.Reply(false, "unavailable"))),
+            TestLocalization.CzechStandard(), null, area => area == WindowsArea.Startup
+                ? new([new("Example", "Current user", "Enabled", target.Data, StartupTarget: target),
+                    new("Paused", "Current user", "Disabled", disabledTarget.Data, "WinStartupDisabled", StartupTarget: disabledTarget)])
+                : new([]), startupEntryManager: manager, confirmStartupChange: _ => true);
+        try
+        {
+            window.Show();
+            ((TabItem)window.FindName("WindowsAdministrationTab")).IsSelected = true;
+            var area = (ComboBox)window.FindName("WindowsInventoryArea");
+            area.SelectedIndex = 6;
+            var grid = (DataGrid)window.FindName("WindowsInventoryGrid");
+            PumpUntil(() => grid.Items.Count == 2);
+            var action = (Button)window.FindName("StartupEntryActionButton");
+
+            grid.SelectedItem = grid.Items.Cast<WindowsInventoryRow>().Single(row => row.Name == "Example");
+            Assert.Equal(window.Localization.Text("WinStartupDisable"), action.Content);
+            action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            PumpUntil(() => manager.DisableCount == 1);
+
+            grid.SelectedItem = grid.Items.Cast<WindowsInventoryRow>().Single(row => row.Name == "Paused");
+            Assert.Equal(window.Localization.Text("WinStartupRestore"), action.Content);
+            action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            PumpUntil(() => manager.RestoreCount == 1);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
     public Task Inventory_is_visible_and_filterable_inside_the_dashboard_when_monitor_is_offline() => StaTest.RunAsync(() =>
     {
         var dashboard = new DashboardController((_, _) => ValueTask.FromResult(AdminProtocol.Reply(false, "unavailable")));
@@ -118,9 +152,10 @@ public sealed class WindowsAdministrationTests
     private sealed class FakeStartupEntryManager : IStartupEntryManager
     {
         internal int DisableCount { get; private set; }
+        internal int RestoreCount { get; private set; }
         public IReadOnlyList<StartupEntryTarget> DisabledEntries() => Array.Empty<StartupEntryTarget>();
         public StartupEntryChange Disable(StartupEntryTarget target) { DisableCount++; return StartupEntryChange.Disabled; }
-        public StartupEntryChange Restore(StartupEntryTarget target) => StartupEntryChange.Restored;
+        public StartupEntryChange Restore(StartupEntryTarget target) { RestoreCount++; return StartupEntryChange.Restored; }
     }
 
     [Fact]
