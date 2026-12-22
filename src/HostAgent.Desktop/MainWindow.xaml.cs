@@ -1600,8 +1600,7 @@ public partial class MainWindow:Window
     private async void StartupEntryActionClick(object sender,RoutedEventArgs e)
     {
         if(WindowsInventoryArea.SelectedItem is not ComboBoxItem {Tag:"Startup"}
-            || WindowsInventoryGrid.SelectedItem is not WindowsInventoryRow {StartupTarget:{} target}
-            || !RequireDeveloperMode()) return;
+            || WindowsInventoryGrid.SelectedItem is not WindowsInventoryRow {StartupTarget:{} target}) return;
         var restoring=target.IsDisabled;
         var preview=T(restoring?"WinStartupRestoreConfirm":"WinStartupDisableConfirm",target.Name,target.Kind,target.Data);
         var approved=_confirmStartupChange?.Invoke(preview)

@@ -20,7 +20,7 @@ public sealed class WindowsAdministrationTests
         var manager = new FakeStartupEntryManager();
         string? preview = null;
         var window = new MainWindow(new DashboardController((_, _) => ValueTask.FromResult(AdminProtocol.Reply(false, "unavailable"))),
-            TestLocalization.Czech(), null, area => area == WindowsArea.Startup
+            TestLocalization.CzechStandard(), null, area => area == WindowsArea.Startup
                 ? new([new("Example", "Current user", "Enabled", target.Data, StartupTarget: target),
                     new("Machine item", "All users", "Enabled", "Run entry", "WindowsStartupReadOnly"),
                     new("Paused", "Current user", "Disabled", disabledTarget.Data, "WinStartupDisabled", StartupTarget: disabledTarget)])
