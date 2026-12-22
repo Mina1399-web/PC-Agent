@@ -199,6 +199,35 @@ public sealed class InstallationBootstrapTests
     }
 
     [Fact]
+    public void Upgrade_state_preflight_refuses_reparse_parent_before_inspecting_policy_files()
+    {
+        var root=Path.Combine(Path.GetTempPath(),"bootstrap-upgrade-reparse-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
+        try
+        {
+            var serviceDirectory=Path.Combine(root,"HostAgent");
+            var helperDirectory=Path.Combine(root,"HostAgent.Helper");
+            Directory.CreateDirectory(serviceDirectory);
+            Directory.CreateDirectory(helperDirectory);
+            File.WriteAllText(Path.Combine(serviceDirectory,"service.json"),"service");
+            File.WriteAllText(Path.Combine(helperDirectory,"helper.json"),"helper");
+            File.WriteAllText(Path.Combine(serviceDirectory,"policy-install-identity.json"),"identity");
+            File.WriteAllText(Path.Combine(serviceDirectory,"policy-generation.journal"),"journal");
+            var sawPolicyFile=false;
+
+            Assert.Throws<InvalidDataException>(()=>InstallationTreeSecurity.ValidatePolicyUpgradeState(root,path=>
+            {
+                if (string.Equals(path,serviceDirectory,StringComparison.OrdinalIgnoreCase))
+                    return FileAttributes.Directory | FileAttributes.ReparsePoint;
+                if (path.EndsWith(".json",StringComparison.OrdinalIgnoreCase) || path.EndsWith(".journal",StringComparison.OrdinalIgnoreCase))
+                    sawPolicyFile=true;
+                return File.GetAttributes(path);
+            }));
+            Assert.False(sawPolicyFile);
+        }
+        finally{Directory.Delete(root,true);}
+    }
+
+    [Fact]
     public void Existing_partial_identity_and_journal_state_is_refused_without_reseeding()
     {
         var root=Path.Combine(Path.GetTempPath(),"bootstrap-v2-partial-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);

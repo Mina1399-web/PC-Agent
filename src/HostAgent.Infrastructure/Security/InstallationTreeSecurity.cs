@@ -21,6 +21,11 @@ namespace HostAgent.Infrastructure.Security
             if (String.IsNullOrWhiteSpace(programData)) throw new ArgumentException("program_data_required", "programData");
             if (getAttributes == null) throw new ArgumentNullException("getAttributes");
             var root = Path.GetFullPath(programData);
+            var directories = new[]
+            {
+                Path.Combine(root, "HostAgent"),
+                Path.Combine(root, "HostAgent.Helper")
+            };
             var paths = new[]
             {
                 Path.Combine(root, "HostAgent", "service.json"),
@@ -28,6 +33,17 @@ namespace HostAgent.Infrastructure.Security
                 Path.Combine(root, "HostAgent", "policy-install-identity.json"),
                 Path.Combine(root, "HostAgent", "policy-generation.journal")
             };
+            for (var index = 0; index < directories.Length; index++)
+            {
+                FileAttributes attributes;
+                try { attributes = getAttributes(directories[index]); }
+                catch (FileNotFoundException error)
+                { throw new InvalidDataException("policy_generation_upgrade_state_directory_invalid", error); }
+                catch (DirectoryNotFoundException error)
+                { throw new InvalidDataException("policy_generation_upgrade_state_directory_invalid", error); }
+                if ((attributes & FileAttributes.Directory) == 0 || (attributes & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidDataException("policy_generation_upgrade_state_directory_invalid");
+            }
             for (var index = 0; index < paths.Length; index++)
             {
                 FileAttributes attributes;
