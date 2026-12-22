@@ -13,6 +13,16 @@ public sealed class ProductServiceLifecycle(Func<string,IProductServiceHandle> o
 {
     private static readonly string[] ProductNames=["HostAgent","HostAgent.Helper"];
     public static ProductServiceLifecycle Native()=>new(name=>new NativeHandle(name));
+    public string DescribeStates()
+    {
+        static string Read(Func<string,IProductServiceHandle> open, string name)
+        {
+            try { using var service = open(name); return service.Status.ToString(); }
+            catch { return "Unavailable"; }
+        }
+        return $"HostAgent={Read(open, "HostAgent")};HostAgent.Helper={Read(open, "HostAgent.Helper")}";
+    }
+
     public async Task RunAsync(bool start,CancellationToken token)
     {
         token.ThrowIfCancellationRequested();

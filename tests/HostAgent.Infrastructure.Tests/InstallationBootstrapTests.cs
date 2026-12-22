@@ -78,6 +78,91 @@ public sealed class InstallationBootstrapTests
     }
 
     [Fact]
+    public void Interrupted_after_projection_creation_preserves_files_and_refuses_unproven_resume()
+    {
+        var root=Path.Combine(Path.GetTempPath(),"bootstrap-interrupted-projections-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
+        try
+        {
+            var sid=WindowsIdentity.GetCurrent().User!;
+            var (identity,serviceBinary,helperBinary)=CreateIdentity(root);
+            Assert.Throws<IOException>(()=>InstallationBootstrap.Provision(root,sid,sid,identity,serviceBinary,helperBinary,
+                Guid.NewGuid(),phase=>
+                {
+                    if(phase==InstallationBootstrapPhase.ProjectionsProvisioned)throw new IOException("injected_after_projections");
+                }));
+
+            var servicePath=Path.Combine(root,"HostAgent","service.json");
+            var helperPath=Path.Combine(root,"HostAgent.Helper","helper.json");
+            var serviceBefore=File.ReadAllBytes(servicePath);
+            var helperBefore=File.ReadAllBytes(helperPath);
+            Assert.Throws<InstallationBootstrapRecoveryRequiredException>(()=>InstallationBootstrap.Provision(root,sid,sid,identity,serviceBinary,helperBinary));
+            Assert.Equal(serviceBefore,File.ReadAllBytes(servicePath));
+            Assert.Equal(helperBefore,File.ReadAllBytes(helperPath));
+            Assert.False(File.Exists(Path.Combine(root,"HostAgent","policy-install-identity.json")));
+            Assert.False(File.Exists(Path.Combine(root,"HostAgent","policy-generation.journal")));
+        }
+        finally{Directory.Delete(root,true);}
+    }
+
+    [Fact]
+    public void Interrupted_after_durable_fresh_journal_recovers_only_matching_identity_receipt()
+    {
+        var root=Path.Combine(Path.GetTempPath(),"bootstrap-interrupted-journal-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
+        try
+        {
+            var sid=WindowsIdentity.GetCurrent().User!;
+            var (identity,serviceBinary,helperBinary)=CreateIdentity(root);
+            Assert.Throws<IOException>(()=>InstallationBootstrap.Provision(root,sid,sid,identity,serviceBinary,helperBinary,
+                Guid.NewGuid(),phase=>
+                {
+                    if(phase==InstallationBootstrapPhase.JournalCommitted)throw new IOException("injected_after_journal");
+                }));
+
+            var identityPath=Path.Combine(root,"HostAgent","policy-install-identity.json");
+            var journalPath=Path.Combine(root,"HostAgent","policy-generation.journal");
+            Assert.False(File.Exists(identityPath));
+            var journalBefore=File.ReadAllBytes(journalPath);
+            InstallationBootstrap.Provision(root,sid,sid,identity,serviceBinary,helperBinary);
+
+            Assert.Equal(identity,InstalledPolicyIdentityFile.Read(identityPath,sid,helperBinary,serviceBinary));
+            Assert.Equal(journalBefore,File.ReadAllBytes(journalPath));
+            var chain=Assert.IsType<PolicyGenerationJournalV2Chain>(new PolicyGenerationJournalV2FileStore(journalPath,sid).Read().Version2Chain);
+            Assert.False(chain.RecoveryRequired);
+            Assert.Null(chain.PendingRecord);
+            Assert.Equal(identity,chain.ActivePolicy!.InstalledIdentity);
+        }
+        finally{Directory.Delete(root,true);}
+    }
+
+    [Fact]
+    public void Interrupted_after_identity_receipt_is_idempotent_without_rewriting_chain_or_pair()
+    {
+        var root=Path.Combine(Path.GetTempPath(),"bootstrap-interrupted-identity-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
+        try
+        {
+            var sid=WindowsIdentity.GetCurrent().User!;
+            var (identity,serviceBinary,helperBinary)=CreateIdentity(root);
+            Assert.Throws<IOException>(()=>InstallationBootstrap.Provision(root,sid,sid,identity,serviceBinary,helperBinary,
+                Guid.NewGuid(),phase=>
+                {
+                    if(phase==InstallationBootstrapPhase.IdentityCommitted)throw new IOException("injected_after_identity");
+                }));
+
+            var servicePath=Path.Combine(root,"HostAgent","service.json");
+            var helperPath=Path.Combine(root,"HostAgent.Helper","helper.json");
+            var identityPath=Path.Combine(root,"HostAgent","policy-install-identity.json");
+            var journalPath=Path.Combine(root,"HostAgent","policy-generation.journal");
+            var before=(File.ReadAllBytes(servicePath),File.ReadAllBytes(helperPath),File.ReadAllBytes(identityPath),File.ReadAllBytes(journalPath));
+            InstallationBootstrap.Provision(root,sid,sid,identity,serviceBinary,helperBinary);
+            Assert.Equal(before.Item1,File.ReadAllBytes(servicePath));
+            Assert.Equal(before.Item2,File.ReadAllBytes(helperPath));
+            Assert.Equal(before.Item3,File.ReadAllBytes(identityPath));
+            Assert.Equal(before.Item4,File.ReadAllBytes(journalPath));
+        }
+        finally{Directory.Delete(root,true);}
+    }
+
+    [Fact]
     public void Upgrade_preserves_active_policy_and_installer_rollback_restores_previous_identity()
     {
         var root=Path.Combine(Path.GetTempPath(),"bootstrap-upgrade-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
@@ -139,7 +224,7 @@ public sealed class InstallationBootstrapTests
 
             Assert.Throws<InvalidDataException>(()=>InstallationTreeSecurity.ValidatePolicyUpgradeState(root));
 
-            Assert.Throws<InvalidDataException>(()=>InstallationBootstrap.Provision(root,sid,sid,identity,serviceBinary,helperBinary));
+            Assert.Throws<InstallationBootstrapRecoveryRequiredException>(()=>InstallationBootstrap.Provision(root,sid,sid,identity,serviceBinary,helperBinary));
 
             Assert.Equal(serviceBefore,File.ReadAllBytes(servicePath));
             Assert.Equal(helperBefore,File.ReadAllBytes(helperPath));
@@ -244,7 +329,7 @@ public sealed class InstallationBootstrapTests
 
             var journalPath=Path.Combine(root,"HostAgent","policy-generation.journal");
             File.Delete(journalPath);
-            Assert.Throws<InvalidDataException>(()=>InstallationBootstrap.Provision(root,sid,sid,identity,serviceBinary,helperBinary));
+            Assert.Throws<InstallationBootstrapRecoveryRequiredException>(()=>InstallationBootstrap.Provision(root,sid,sid,identity,serviceBinary,helperBinary));
 
             Assert.True(File.Exists(Path.Combine(root,"HostAgent","policy-install-identity.json")));
             Assert.False(File.Exists(journalPath));
@@ -262,5 +347,15 @@ public sealed class InstallationBootstrapTests
             Assert.Empty(Directory.GetFiles(Path.Combine(root,"HostAgent")));
         }
         finally{Directory.Delete(root,true);}
+    }
+
+    private static (InstallerBinaryIdentity Identity,string ServiceBinary,string HelperBinary) CreateIdentity(string root)
+    {
+        var serviceBinary=Path.Combine(root,"HostAgent.exe");
+        var helperBinary=Path.Combine(root,"HostAgent.Helper.exe");
+        File.WriteAllBytes(serviceBinary,[21,22,23]);
+        File.WriteAllBytes(helperBinary,[31,32,33]);
+        return (new InstallerBinaryIdentity(Guid.NewGuid(),InstalledPolicyIdentityFile.HashBinary(serviceBinary),
+            InstalledPolicyIdentityFile.HashBinary(helperBinary)),serviceBinary,helperBinary);
     }
 }

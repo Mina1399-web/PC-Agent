@@ -38,6 +38,8 @@ if(args.Length > 0 && args[0] == "--installer-bootstrap")
             monitor, identity.User!, installedIdentity, serviceBinaryPath, helperBinaryPath, bootstrapOperationId);
         return 0;
     }
+    catch(InstallationBootstrapRecoveryRequiredException error)
+    {Console.Error.WriteLine("installer_bootstrap_recovery_required:"+error.Reason);return 1;}
     catch{Console.Error.WriteLine("installer_bootstrap_failed");return 1;}
 }
 if(args.Length > 0 && args[0] == "--installer-rollback")
@@ -82,10 +84,14 @@ try
             ()=>OperatorConfiguration.TryEnterTransaction(programData,sid),
             ()=>lifecycle.RunAsync(start:false,CancellationToken.None).GetAwaiter().GetResult(),
             command=>OperatorConfiguration.Apply(programData,sid,system,identity.User!.Value,command),
-            ()=>OperatorConfiguration.IsActivePairVerified(programData,sid),
-            ()=>lifecycle.RunAsync(start:true,CancellationToken.None).GetAwaiter().GetResult());
+            ()=>OperatorConfiguration.ReadActivePolicyGeneration(programData,sid),
+            ()=>lifecycle.RunAsync(start:true,CancellationToken.None).GetAwaiter().GetResult(),
+            lifecycle.DescribeStates);
         var result=workflow.Run(args);
         Console.WriteLine("configuration_"+result.ToString().ToLowerInvariant());
+        if(workflow.LastPolicyGeneration is { } generation) Console.WriteLine("policy_generation="+generation);
+        if(workflow.LastFailure is { } failure) Console.WriteLine("failure_type="+failure);
+        if(workflow.LastServiceStates is { } serviceStates) Console.WriteLine("service_states="+serviceStates);
         return result is ConfigurationWorkflowStatus.Applied or ConfigurationWorkflowStatus.NoChange?0:1;
     }
     var client=new AdminPipeClient("HostAgent.Admin.v1",sid,TimeSpan.FromSeconds(30));

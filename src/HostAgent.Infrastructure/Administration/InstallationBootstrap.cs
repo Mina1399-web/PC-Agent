@@ -3,6 +3,19 @@ using System.Text;
 using System.Text.Json;
 using HostAgent.Infrastructure.Security;
 namespace HostAgent.Infrastructure.Administration;
+
+internal enum InstallationBootstrapPhase
+{
+    ProjectionsProvisioned,
+    JournalCommitted,
+    IdentityCommitted
+}
+
+public sealed class InstallationBootstrapRecoveryRequiredException(string reason) : IOException(reason)
+{
+    public string Reason { get; } = reason;
+}
+
 public static class InstallationBootstrap
 {
     public static void Provision(string programData, SecurityIdentifier monitorSid, SecurityIdentifier systemSid)
@@ -16,6 +29,18 @@ public static class InstallationBootstrap
 
     public static void Provision(string programData, SecurityIdentifier monitorSid, SecurityIdentifier systemSid,
         InstallerBinaryIdentity identity, string serviceBinaryPath, string helperBinaryPath, Guid bootstrapOperationId = default)
+        => ProvisionCore(programData, monitorSid, systemSid, identity, serviceBinaryPath, helperBinaryPath,
+            bootstrapOperationId, afterPhase: null);
+
+    internal static void Provision(string programData, SecurityIdentifier monitorSid, SecurityIdentifier systemSid,
+        InstallerBinaryIdentity identity, string serviceBinaryPath, string helperBinaryPath, Guid bootstrapOperationId,
+        Action<InstallationBootstrapPhase> afterPhase)
+        => ProvisionCore(programData, monitorSid, systemSid, identity, serviceBinaryPath, helperBinaryPath,
+            bootstrapOperationId, afterPhase ?? throw new ArgumentNullException(nameof(afterPhase)));
+
+    private static void ProvisionCore(string programData, SecurityIdentifier monitorSid, SecurityIdentifier systemSid,
+        InstallerBinaryIdentity identity, string serviceBinaryPath, string helperBinaryPath, Guid bootstrapOperationId,
+        Action<InstallationBootstrapPhase>? afterPhase)
     {
         ArgumentNullException.ThrowIfNull(identity);
         ArgumentException.ThrowIfNullOrWhiteSpace(serviceBinaryPath);
@@ -30,34 +55,36 @@ public static class InstallationBootstrap
         var helperPath = Path.Combine(helper,"helper.json");
         var identityPath = Path.Combine(monitor,"policy-install-identity.json");
         var journalPath = Path.Combine(monitor,"policy-generation.journal");
-        var serviceCreated = CreateOnce(servicePath,monitorSid,
-            """{"mode":"Shadow","readOnly":true,"killSwitch":false,"collectionIntervalSeconds":60,"heartbeatIntervalSeconds":60,"requestTimeoutSeconds":10,"enablePushover":false,"enableHeartbeat":false}""");
-        var helperCreated = CreateOnce(helperPath,systemSid,
-            """{"readOnly":true,"shadow":true,"killSwitch":false,"executionTimeoutSeconds":15,"services":[],"processes":[],"approverSids":[]}""");
+        ValidateRequestedIdentity(identity, serviceBinaryPath, helperBinaryPath);
 
-        var identityExists = File.Exists(identityPath);
-        var journalExists = File.Exists(journalPath);
+        var identityExists = ExistingFile(identityPath);
+        var journalExists = ExistingFile(journalPath);
+        if (journalExists && !identityExists)
+        {
+            // Fresh install journal creation is the durable commit of the exact identity + projection pair.
+            // A missing receipt is recoverable only from that complete, verified first-install chain.
+            RecoverFreshIdentityReceipt(journalPath, identityPath, servicePath, helperPath, monitorSid, systemSid,
+                identity, serviceBinaryPath, helperBinaryPath);
+            afterPhase?.Invoke(InstallationBootstrapPhase.IdentityCommitted);
+            return;
+        }
         if (identityExists || journalExists)
         {
             if (!identityExists || !journalExists)
-                throw new InvalidDataException("policy_generation_bootstrap_partial_state");
+                throw RecoveryRequired("policy_generation_bootstrap_partial_state");
             var storedIdentity = InstalledPolicyIdentityFile.ReadStored(identityPath, monitorSid)
-                ?? throw new InvalidDataException("policy_generation_installed_identity_invalid");
-            if (!PolicyGenerationJournalV2PreflightCodec.ValidIdentity(identity) ||
-                !string.Equals(InstalledPolicyIdentityFile.HashBinary(serviceBinaryPath), identity.ServiceBinarySha256, StringComparison.OrdinalIgnoreCase) ||
-                !string.Equals(InstalledPolicyIdentityFile.HashBinary(helperBinaryPath), identity.HelperBinarySha256, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("policy_generation_binary_identity_mismatch");
+                ?? throw RecoveryRequired("policy_generation_installed_identity_invalid");
             var existingStore = new PolicyGenerationJournalV2FileStore(journalPath, monitorSid);
             var stored = existingStore.Read();
             if (stored.Version2Chain is not { RecoveryRequired: false, PendingRecord: null, ActivePolicy: { } existingActive } existingChain ||
                 existingActive.InstalledIdentity != storedIdentity || existingChain.EffectivePolicyGeneration != existingActive.PolicyGeneration)
-                throw new InvalidDataException("policy_generation_bootstrap_existing_chain_invalid");
+                throw RecoveryRequired("policy_generation_bootstrap_existing_chain_invalid");
             var existingPair = InstallerProjectionPairParser.Capture(File.ReadAllBytes(servicePath),
                 File.ReadAllBytes(helperPath), storedIdentity);
             if (existingPair.Service?.RawFileSha256 != existingActive.ServiceProjectionSha256 ||
                 existingPair.Helper?.RawFileSha256 != existingActive.HelperProjectionSha256 ||
                 !existingPair.CanonicalPolicyPayload.AsSpan().SequenceEqual(existingActive.CanonicalPolicyPayload.AsSpan()))
-                throw new InvalidDataException("policy_generation_bootstrap_existing_projection_mismatch");
+                throw RecoveryRequired("policy_generation_bootstrap_existing_projection_mismatch");
             if (storedIdentity == identity) return;
 
             var upgradeRecords = PolicyGenerationJournalV2Bootstrap.CreateUpgradeRecords(existingChain, identity,
@@ -81,14 +108,15 @@ public static class InstallationBootstrap
             return;
         }
 
-        if (!serviceCreated || !helperCreated)
-            throw new InvalidDataException("policy_generation_bootstrap_existing_configuration_without_chain");
-        if (!PolicyGenerationJournalV2PreflightCodec.ValidIdentity(identity) ||
-            !string.Equals(InstalledPolicyIdentityFile.HashBinary(serviceBinaryPath), identity.ServiceBinarySha256, StringComparison.OrdinalIgnoreCase) ||
-            !string.Equals(InstalledPolicyIdentityFile.HashBinary(helperBinaryPath), identity.HelperBinarySha256, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("policy_generation_bootstrap_binary_identity_mismatch");
+        if (ExistingFile(servicePath) || ExistingFile(helperPath))
+            throw RecoveryRequired("policy_generation_bootstrap_existing_configuration_without_chain");
 
-        WriteIdentityOnce(identityPath, monitorSid, identity, serviceBinaryPath, helperBinaryPath);
+        CreateOnce(servicePath,monitorSid,
+            """{"mode":"Shadow","readOnly":true,"killSwitch":false,"collectionIntervalSeconds":60,"heartbeatIntervalSeconds":60,"requestTimeoutSeconds":10,"enablePushover":false,"enableHeartbeat":false}""");
+        CreateOnce(helperPath,systemSid,
+            """{"readOnly":true,"shadow":true,"killSwitch":false,"executionTimeoutSeconds":15,"services":[],"processes":[],"approverSids":[]}""");
+        afterPhase?.Invoke(InstallationBootstrapPhase.ProjectionsProvisioned);
+
         var serviceBytes = ReadProtectedProjection(servicePath, monitorSid);
         var helperBytes = ReadProtectedProjection(helperPath, systemSid);
         var store = new PolicyGenerationJournalV2FileStore(journalPath, monitorSid);
@@ -98,7 +126,63 @@ public static class InstallationBootstrap
         if (created.Version2Chain is not { RecoveryRequired: false, PendingRecord: null, ActivePolicy: { } createdActive } createdChain ||
             createdActive.InstalledIdentity != identity || createdChain.EffectivePolicyGeneration != createdActive.PolicyGeneration)
             throw new InvalidDataException("policy_generation_bootstrap_active_readback_invalid");
+        afterPhase?.Invoke(InstallationBootstrapPhase.JournalCommitted);
+
+        WriteIdentityOnce(identityPath, monitorSid, identity, serviceBinaryPath, helperBinaryPath);
+        afterPhase?.Invoke(InstallationBootstrapPhase.IdentityCommitted);
     }
+
+    private static void ValidateRequestedIdentity(InstallerBinaryIdentity identity, string serviceBinaryPath,
+        string helperBinaryPath)
+    {
+        if (!PolicyGenerationJournalV2PreflightCodec.ValidIdentity(identity) ||
+            !string.Equals(InstalledPolicyIdentityFile.HashBinary(serviceBinaryPath), identity.ServiceBinarySha256, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(InstalledPolicyIdentityFile.HashBinary(helperBinaryPath), identity.HelperBinarySha256, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("policy_generation_binary_identity_mismatch");
+    }
+
+    private static void RecoverFreshIdentityReceipt(string journalPath, string identityPath, string servicePath,
+        string helperPath, SecurityIdentifier monitorSid, SecurityIdentifier systemSid, InstallerBinaryIdentity identity,
+        string serviceBinaryPath, string helperBinaryPath)
+    {
+        if (ExistingFile(identityPath))
+            throw RecoveryRequired("policy_generation_bootstrap_identity_appeared_during_recovery");
+        var serviceBytes = ReadProtectedProjection(servicePath, monitorSid);
+        var helperBytes = ReadProtectedProjection(helperPath, systemSid);
+        var chain = new PolicyGenerationJournalV2FileStore(journalPath, monitorSid).Read().Version2Chain;
+        if (chain is not { RecoveryRequired: false, PendingRecord: null, ActivePolicy: { } active } ||
+            chain.Records.Count != 2 ||
+            chain.Records[0] is not { RecordKind: PolicyGenerationJournalV2RecordKind.PendingInstaller,
+                RecordPurpose: PolicyGenerationJournalV2RecordPurpose.FreshInstall } pending ||
+            chain.Records[1] is not { RecordKind: PolicyGenerationJournalV2RecordKind.Active,
+                RecordPurpose: PolicyGenerationJournalV2RecordPurpose.InstallerCommit } committed ||
+            pending.CorrelationId != committed.CorrelationId || active.InstalledIdentity != identity ||
+            active.PolicyGeneration != 1 || chain.EffectivePolicyGeneration != 1)
+            throw RecoveryRequired("policy_generation_bootstrap_fresh_chain_not_recoverable");
+
+        var pair = InstallerProjectionPairParser.Capture(serviceBytes, helperBytes, identity);
+        if (pair.Service?.RawFileSha256 != active.ServiceProjectionSha256 ||
+            pair.Helper?.RawFileSha256 != active.HelperProjectionSha256 ||
+            !pair.CanonicalPolicyPayload.AsSpan().SequenceEqual(active.CanonicalPolicyPayload.AsSpan()))
+            throw RecoveryRequired("policy_generation_bootstrap_existing_projection_mismatch");
+        ValidateRequestedIdentity(identity, serviceBinaryPath, helperBinaryPath);
+        WriteIdentityOnce(identityPath, monitorSid, identity, serviceBinaryPath, helperBinaryPath);
+    }
+
+    private static bool ExistingFile(string path)
+    {
+        try
+        {
+            var attributes = File.GetAttributes(path);
+            if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+                throw new InvalidDataException("policy_generation_bootstrap_state_path_invalid");
+            return true;
+        }
+        catch (FileNotFoundException) { return false; }
+        catch (DirectoryNotFoundException) { return false; }
+    }
+
+    private static InstallationBootstrapRecoveryRequiredException RecoveryRequired(string reason) => new(reason);
 
     private static (string Monitor, string Helper) EnsureDirectories(
         string programData, SecurityIdentifier monitorSid, SecurityIdentifier systemSid)

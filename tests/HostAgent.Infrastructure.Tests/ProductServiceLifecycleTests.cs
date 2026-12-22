@@ -19,6 +19,17 @@ public sealed class ProductServiceLifecycleTests
         var calls=new List<string>();var lifecycle=new ProductServiceLifecycle(name=>new Fake(name,calls){Dependents=name=="HostAgent.Helper"?["UnrelatedService"]:[]});
         await Assert.ThrowsAsync<InvalidOperationException>(()=>lifecycle.RunAsync(false,default));Assert.Empty(calls);
     }
+
+    [Fact]
+    public void State_summary_reads_each_product_service_without_mutating_it()
+    {
+        var calls=new List<string>();
+        var lifecycle=new ProductServiceLifecycle(name=>new Fake(name,calls,
+            name=="HostAgent"?ServiceControllerStatus.Stopped:ServiceControllerStatus.Running));
+
+        Assert.Equal("HostAgent=Stopped;HostAgent.Helper=Running",lifecycle.DescribeStates());
+        Assert.Empty(calls);
+    }
     private sealed class Fake(string name,List<string> calls,ServiceControllerStatus status=ServiceControllerStatus.Running):IProductServiceHandle
     {
         public string[] Dependents {get;init;}=[];
