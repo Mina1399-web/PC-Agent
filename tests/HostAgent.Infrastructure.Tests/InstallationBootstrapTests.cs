@@ -149,12 +149,12 @@ public sealed class InstallationBootstrapTests
     }
 
     [Fact]
-    public void Upgrade_state_preflight_allows_fresh_or_complete_v2_file_sets_and_refuses_partial_sets_read_only()
+    public void Upgrade_state_preflight_requires_all_v2_file_paths_and_refuses_missing_state_read_only()
     {
         var root=Path.Combine(Path.GetTempPath(),"bootstrap-upgrade-preflight-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
         try
         {
-            InstallationTreeSecurity.ValidatePolicyUpgradeState(root);
+            Assert.Throws<InvalidDataException>(()=>InstallationTreeSecurity.ValidatePolicyUpgradeState(root));
             var servicePath=Path.Combine(root,"HostAgent","service.json");
             var helperPath=Path.Combine(root,"HostAgent.Helper","helper.json");
             Directory.CreateDirectory(Path.GetDirectoryName(servicePath)!);

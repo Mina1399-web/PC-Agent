@@ -24,13 +24,10 @@ namespace HostAgent.Infrastructure.Security
             };
             var present = new bool[paths.Length];
             for (var index = 0; index < paths.Length; index++) present[index] = File.Exists(paths[index]);
-            var anyPresent = false; var anyMissing = false;
+            var anyMissing = false;
             for (var index = 0; index < present.Length; index++)
-            {
-                anyPresent |= present[index];
                 anyMissing |= !present[index];
-            }
-            if (anyPresent && anyMissing)
+            if (anyMissing)
                 throw new InvalidDataException("policy_generation_upgrade_requires_complete_v2_state");
         }
 
