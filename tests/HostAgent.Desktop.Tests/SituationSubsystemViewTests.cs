@@ -14,6 +14,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using System.Threading.Tasks;
 using HostAgent.Core.Dashboard;
+using HostAgent.Core.Models.Security;
 using HostAgent.Core.Models.Telemetry;
 using HostAgent.Desktop;
 using Xunit;
@@ -24,6 +25,111 @@ public sealed class SituationSubsystemViewTests
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 21, 12, 0, 0, TimeSpan.Zero);
     private static readonly ViewDataState Available = new("collector", Now, "available", null);
+
+    [Theory]
+    [InlineData("en", "NotificationDeliveryHistoryAvailable", "NotificationDeliveryStateAcknowledged")]
+    [InlineData("cs-CZ", "NotificationDeliveryHistoryAvailable", "NotificationDeliveryStateAcknowledged")]
+    [InlineData("de", "NotificationDeliveryHistoryAvailable", "NotificationDeliveryStateAcknowledged")]
+    public Task Orbit_notification_history_localizes_redacted_recent_outcomes(string language,
+        string statusKey, string stateKey) => StaTest.RunAsync(() =>
+    {
+        var loc = new DesktopLocalization(new TranslationPreferences(language), CultureInfo.GetCultureInfo(language));
+        var snapshot = Snapshot() with
+        {
+            NotificationDeliveryHistory = new("available", null, Now,
+                [new("Acknowledged", Now.AddMinutes(-1))])
+        };
+        var view = new SituationSubsystemView();
+        view.Render(snapshot, loc, Now);
+
+        Assert.Equal(loc.Text(statusKey), Text(view, "OrbitNotificationHistoryStatusText"));
+        Assert.Contains(loc.Text(stateKey), string.Join(" ", Find<StackPanel>(view, "OrbitNotificationHistoryRows")
+            .Children.OfType<TextBlock>().Select(block => block.Text)));
+        Assert.Contains(loc.Text("NotificationDeliveryHistorySampledAt", Now.ToLocalTime().ToString("G", loc.Culture)),
+            Text(view, "OrbitNotificationHistoryTimeText"));
+    });
+
+    [Fact]
+    public Task Orbit_notification_history_keeps_empty_unavailable_and_stale_distinct() => StaTest.RunAsync(() =>
+    {
+        var loc = new DesktopLocalization(new TranslationPreferences("en"), CultureInfo.GetCultureInfo("en"));
+        var view = new SituationSubsystemView();
+        view.Render(Snapshot() with
+        {
+            NotificationDeliveryHistory = new("empty", null, Now, [])
+        }, loc, Now);
+        Assert.Equal(loc.Text("NotificationDeliveryHistoryEmpty"), Text(view, "OrbitNotificationHistoryStatusText"));
+
+        view.Render(Snapshot(), loc, Now);
+        Assert.Equal(loc.Text("NotificationDeliveryHistoryUnavailable"), Text(view, "OrbitNotificationHistoryStatusText"));
+
+        view.Render(Snapshot() with
+        {
+            NotificationDeliveryHistory = new("available", null, Now.AddMinutes(-4),
+                [new("Sent", Now.AddMinutes(-5))])
+        }, loc, Now);
+        Assert.Equal(loc.Text("NotificationDeliveryHistoryStale"), Text(view, "OrbitNotificationHistoryStatusText"));
+        Assert.Empty(Find<StackPanel>(view, "OrbitNotificationHistoryRows").Children);
+    });
+
+    [Fact]
+    public Task Orbit_notification_history_marks_partial_records_and_unknown_states()
+        => StaTest.RunAsync(() =>
+        {
+            var loc = new DesktopLocalization(new TranslationPreferences("en"), CultureInfo.GetCultureInfo("en"));
+            var view = new SituationSubsystemView();
+            view.Render(Snapshot() with
+            {
+                NotificationDeliveryHistory = new("partial", "invalid_event", Now,
+                    [new("NotAState", Now.AddMinutes(-1))])
+            }, loc, Now);
+
+            Assert.Equal(loc.Text("NotificationDeliveryHistoryPartial"), Text(view, "OrbitNotificationHistoryStatusText"));
+            Assert.Contains(loc.Text("NotificationDeliveryStateUnknown"), string.Join(" ",
+                Find<StackPanel>(view, "OrbitNotificationHistoryRows").Children.OfType<TextBlock>().Select(block => block.Text)));
+        });
+
+    [Theory]
+    [InlineData("en", "some instances or individual readings were unavailable")]
+    [InlineData("cs-CZ", "některé instance nebo jednotlivá čtení nebyly dostupné")]
+    [InlineData("de", "einige Instanzen oder einzelne Messwerte nicht verfügbar waren")]
+    public Task Orbit_gpu_area_shows_separate_engine_samples_and_redacts_stale_or_future_values(
+        string language, string partialExplanation) =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = new DesktopLocalization(new TranslationPreferences(language), CultureInfo.GetCultureInfo(language));
+            var view = new SituationSubsystemView();
+            view.Render(Snapshot(), loc, Now);
+            view.SelectOrbitArea(2);
+
+            var key = @"\GPU Engine(pid_42_luid_0xA_eng_1)\Utilization Percentage";
+            view.SetGpuEngineStatus(new(ViewGpuEngineStatus.SourceName, "partial", Now.AddSeconds(-20),
+                "incomplete_counter_sample",
+                [new(key, "available", null, 31.5), new(@"\GPU Engine(pid_77_luid_0xB_eng_2)\Utilization Percentage",
+                    "unavailable", "counter_instance_unavailable", null)]));
+
+            Assert.Equal(Visibility.Visible, Find<StackPanel>(view, "GpuContent").Visibility);
+            Assert.Contains(31.5.ToString("F1", loc.Culture), Text(view, "GpuEngineRowsText"));
+            Assert.Contains(loc.Text("DataTrustUnavailable"), Text(view, "GpuEngineRowsText"));
+            Assert.Contains(loc.Text("DataTrustPartial"), Text(view, "GpuEngineStatusText"));
+            Assert.Contains(loc.Text("DataTrustIncomplete"), Text(view, "GpuEngineStatusText"));
+            Assert.Contains(Now.AddSeconds(-20).ToLocalTime().ToString("G", loc.Culture), Text(view, "GpuEngineStatusText"));
+            Assert.DoesNotContain("luid_", Text(view, "GpuEngineRowsText"));
+            Assert.Contains(partialExplanation, loc.Text("OrbitGpuEngineScope"), StringComparison.OrdinalIgnoreCase);
+            Assert.Contains(key, Text(view, "GpuEngineDetailsText"));
+
+            view.SetGpuEngineStatus(new(ViewGpuEngineStatus.SourceName, "available", Now.AddMinutes(-16), null,
+                [new(key, "available", null, 72.0)]));
+            Assert.Equal(loc.Text("DataTrustStale") + " · " + loc.Text("DataTrustExpired") + "\n"
+                + loc.Text("DataTrustMeta", ViewGpuEngineStatus.SourceName,
+                    Now.AddMinutes(-16).ToLocalTime().ToString("G", loc.Culture)), Text(view, "GpuEngineStatusText"));
+            Assert.DoesNotContain("72.0", Text(view, "GpuEngineRowsText"));
+
+            view.SetGpuEngineStatus(new(ViewGpuEngineStatus.SourceName, "available", Now.AddMinutes(1), null,
+                [new(key, "available", null, 72.0)]));
+            Assert.Contains(loc.Text("DataTrustUnknown"), Text(view, "GpuEngineStatusText"));
+            Assert.DoesNotContain("72.0", Text(view, "GpuEngineRowsText"));
+        });
 
     [Fact]
     public Task Orbit_recommendation_summary_is_bounded_localized_and_keeps_full_list_route() =>
@@ -389,11 +495,66 @@ public sealed class SituationSubsystemViewTests
                 Assert.Same(history, Keyboard.FocusedElement);
                 Assert.False(string.IsNullOrWhiteSpace(AutomationProperties.GetName(rows[0])));
                 rows[0].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Equal(Visibility.Visible, Find<StackPanel>(view, "OrbitCenterSelectedIncidentPanel").Visibility);
+                Assert.Empty(evidenceIds);
+                Find<Button>(view, "OrbitCenterOpenSelectedIncidentEvidenceAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 Assert.Equal(new[] { "incident-1" }, evidenceIds);
                 Assert.Empty(routes);
 
                 history.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 Assert.Equal(new[] { DesktopRoute.Events }, routes);
+            }
+            finally { window.Close(); }
+        });
+
+    [Theory]
+    [InlineData("en")]
+    [InlineData("cs-CZ")]
+    [InlineData("de")]
+    public Task Orbit_center_incident_rows_show_a_localized_loaded_summary_and_keep_the_evidence_route(string language) =>
+        StaTest.RunAsync(() =>
+        {
+            var culture = CultureInfo.GetCultureInfo(language);
+            var loc = new DesktopLocalization(new TranslationPreferences(language), culture);
+            var incident = new ViewIncident("orbit-detail", "Detected", "service_stopped", 82, "Warning",
+                Now.AddMinutes(-8), 3)
+            {
+                CreatedAtUtc = Now.AddMinutes(-12),
+                UpdatedAtUtc = Now.AddMinutes(-8),
+                AffectedService = "ExampleService"
+            };
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            var evidenceIds = new List<string?>();
+            view.IncidentEvidenceRequested = evidenceIds.Add;
+            try
+            {
+                window.Show();
+                view.Render(Snapshot() with { Incidents = [incident] }, loc, Now);
+                Find<Button>(view, "OrbitCenterIncidentsAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+                var row = Assert.Single(Find<StackPanel>(view, "OrbitCenterIncidentRows").Children.OfType<Button>());
+                var detailPanel = Find<StackPanel>(view, "OrbitCenterSelectedIncidentPanel");
+                var openEvidence = Find<Button>(view, "OrbitCenterOpenSelectedIncidentEvidenceAction");
+                Assert.Equal(Visibility.Collapsed, detailPanel.Visibility);
+                Assert.Contains(loc.Text("IncidentDetailsAndLimitedEvidence"), AutomationProperties.GetName(row));
+                row.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Equal(Visibility.Visible, detailPanel.Visibility);
+                var detail = Text(view, "OrbitCenterSelectedIncidentText");
+                Assert.Contains(loc.Text("IncidentCodeStatusConfidence",
+                    loc.Text("IncidentSummary", TechnicalText.Format(incident.Code, culture), incident.AtUtc.ToUniversalTime().ToString("u")),
+                    TechnicalText.Format(incident.Code, culture), TechnicalText.Format(incident.State, culture), incident.Confidence), detail);
+                Assert.Contains($"{loc.Text("DesignSeverity")}: {TechnicalText.Format(incident.Severity, culture)}", detail);
+                Assert.Contains($"{loc.Text("Occurrences")}: 3", detail);
+                Assert.Contains(loc.Text("IncidentHistoryCreated"), detail);
+                Assert.Contains(loc.Text("IncidentHistoryUpdated"), detail);
+                Assert.Contains(loc.Text("AffectedService", "ExampleService"), detail);
+                Assert.Equal(loc.Text("ReviewSavedEvidence"), openEvidence.Content);
+
+                openEvidence.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Equal(new[] { "orbit-detail" }, evidenceIds);
             }
             finally { window.Close(); }
         });
@@ -508,6 +669,56 @@ public sealed class SituationSubsystemViewTests
                 Assert.Contains(loc.Text("OrbitSecuritySampledAt", Now.ToLocalTime().ToString("G", loc.Culture)),
                     Text(view, "OrbitSecuritySecureBootStatusText"));
                 Assert.DoesNotContain("available", Text(view, "OrbitSecuritySecureBootStatusText"));
+            }
+            finally { window.Close(); }
+        });
+
+    [Theory]
+    [InlineData("cs-CZ")]
+    [InlineData("en")]
+    [InlineData("de")]
+    public Task Security_area_shows_separate_TPM_and_BitLocker_freshness_and_denial(string language) =>
+        StaTest.RunAsync(() =>
+        {
+            var loc = new DesktopLocalization(new TranslationPreferences(language), CultureInfo.GetCultureInfo(language));
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 900, Height = 700, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.ApplyToDialog(window, null);
+            try
+            {
+                view.Render(Snapshot(), loc, Now);
+                view.SetSecuritySources(null, null, null, new(
+                    new(TpmStatusEvidence.WmiSource, "available", Now, null, true, true, false, "2.0"),
+                    new(BitLockerStatusEvidence.WmiSource, "partial", Now, "some_volume_status_unavailable", [
+                        new("C:", "available", null, 1, 1, 100),
+                        new("D:", "access_denied", "access_denied", null, null, null)])));
+                window.Show();
+                Choices(view, "SubsystemList")[7].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                window.UpdateLayout();
+
+                Assert.Contains(loc.Text("TpmStatusAvailable"), Text(view, "OrbitSecurityTpmStatusText"));
+                Assert.Contains(loc.Text("BitLockerStatusPartial"), Text(view, "OrbitSecurityBitLockerStatusText"));
+                Assert.Contains(loc.Text("BitLockerProtectionOn"), Text(view, "OrbitSecurityBitLockerVolumesText"));
+                Assert.Contains(loc.Text("BitLockerStatusAccessDenied"), Text(view, "OrbitSecurityBitLockerVolumesText"));
+                Assert.Contains(TpmStatusEvidence.WmiSource, Text(view, "OrbitSecurityTpmDetailsText"));
+                Assert.Contains(BitLockerStatusEvidence.WmiSource, Text(view, "OrbitSecurityBitLockerDetailsText"));
+                Assert.Contains(Now.ToLocalTime().ToString("G", loc.Culture),
+                    Text(view, "OrbitSecurityTpmDetailsText"));
+
+                view.SetSecuritySources(null, null, null, new(
+                    new(TpmStatusEvidence.WmiSource, "access_denied", Now, "access_denied", null, null, null, null),
+                    new(BitLockerStatusEvidence.WmiSource, "unsupported", Now, "unsupported", [])));
+                Assert.Contains(loc.Text("TpmStatusAccessDenied"), Text(view, "OrbitSecurityTpmStatusText"));
+                Assert.Contains(loc.Text("BitLockerStatusUnsupported"), Text(view, "OrbitSecurityBitLockerStatusText"));
+                Assert.Empty(Text(view, "OrbitSecurityBitLockerVolumesText"));
+                Assert.DoesNotContain("access_denied", Text(view, "OrbitSecurityTpmStatusText"));
+
+                view.SetSecuritySources(null, null, null, new(
+                    new(TpmStatusEvidence.WmiSource, "stale", Now.AddMinutes(-16), "sample_expired", null, null, null, null),
+                    new(BitLockerStatusEvidence.WmiSource, "stale", Now.AddMinutes(-16), "sample_expired", [])));
+                Assert.Contains(loc.Text("TpmStatusStale"), Text(view, "OrbitSecurityTpmStatusText"));
+                Assert.Contains(loc.Text("BitLockerStatusStale"), Text(view, "OrbitSecurityBitLockerStatusText"));
             }
             finally { window.Close(); }
         });
@@ -2185,12 +2396,14 @@ public sealed class SituationSubsystemViewTests
         Assert.DoesNotContain("0", Text(view, "CenterCollection"));
 
         var list = Choices(view, "SubsystemList");
-        foreach (var index in new[] { 2, 6 })
-        {
-            list[index].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            Assert.Equal(loc.Text("DataTrustUnknown"), Text(view, "DetailStatus"));
-            Assert.Equal(loc.Text("SubsystemNoCurrentValue"), Text(view, "DetailValue"));
-        }
+        list[2].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Assert.Contains(loc.Text("DataTrustUnavailable"), Text(view, "GpuEngineStatusText"));
+        Assert.Contains(loc.Text("DataTrustWaiting"), Text(view, "GpuEngineStatusText"));
+        Assert.Equal(loc.Text("OrbitGpuEngineNoRows"), Text(view, "GpuEngineRowsText"));
+
+        list[6].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Assert.Equal(loc.Text("DataTrustUnknown"), Text(view, "DetailStatus"));
+        Assert.Equal(loc.Text("SubsystemNoCurrentValue"), Text(view, "DetailValue"));
 
         list[7].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Assert.Equal(loc.Text("OrbitSecurityScope"), Text(view, "DetailStatus"));

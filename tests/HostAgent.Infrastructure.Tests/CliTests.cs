@@ -43,15 +43,18 @@ public sealed class CliTests
         Assert.Contains(generatedId.ToString("D"), fixture.Output.ToString());
     }
 
-    [Fact]
-    public async Task Service_request_id_flows_from_proposal_through_helper_result_into_typed_receipt()
+    [Theory]
+    [InlineData(HelperOperation.StartService)]
+    [InlineData(HelperOperation.StopService)]
+    [InlineData(HelperOperation.RestartService)]
+    public async Task Service_request_id_flows_from_proposal_through_helper_result_into_typed_receipt(HelperOperation operation)
     {
         await using var fixture = new OperatorFixture();
         var requestId = Guid.Parse("d12f46a7-b934-4aa1-813f-40bbff445a68");
         var template = Task3Fixture.Request() with
         {
             RequestId = requestId,
-            Operation = HelperOperation.StartService,
+            Operation = operation,
             Parameters = new ServiceParameters("test-service")
         };
         var sid = WindowsIdentity.GetCurrent().User!;
@@ -67,7 +70,10 @@ public sealed class CliTests
             }
             var execution = AdminProtocol.Execution(message.Body);
             Assert.Equal(requestId, execution.Request.RequestId);
+            Assert.Equal(operation, execution.Request.Operation);
             Assert.Equal(requestId, execution.Approval.RequestId);
+            Assert.Equal(operation, execution.Approval.Operation);
+            Assert.Equal("Fixture.Service", execution.Approval.Target?.ServiceName);
             return ValueTask.FromResult(AdminProtocol.Reply(true, "succeeded",
                 new { result = HelperResult.Succeeded.ToString(), requestId }));
         }, _ => ValueTask.FromResult<string?>(null), (id, _) => ValueTask.FromResult<string?>(id),
@@ -85,12 +91,52 @@ public sealed class CliTests
                 return ValueTask.CompletedTask;
             });
 
-        Assert.True(await app.RunAsync(["propose-and-review", template.IncidentId, "StartService", "test-service", requestId.ToString("D")], default) == 0,
+        Assert.True(await app.RunAsync(["propose-and-review", template.IncidentId, operation.ToString(), "test-service", requestId.ToString("D")], default) == 0,
             fixture.Output.ToString());
         Assert.NotNull(receipt);
         Assert.Equal(requestId, receipt!.RequestId);
         Assert.Equal(requestId, receipt.HelperRequestId);
+        Assert.Equal(operation, receipt.Action);
         Assert.Equal("Fixture.Service", receipt.ServiceName);
+    }
+
+    [Theory]
+    [InlineData(HelperOperation.StopService, true)]
+    [InlineData(HelperOperation.StopService, false)]
+    [InlineData(HelperOperation.RestartService, true)]
+    [InlineData(HelperOperation.RestartService, false)]
+    public async Task Correlated_service_proposal_rejects_changed_operation_or_target_before_approval(
+        HelperOperation requestedOperation, bool changeOperation)
+    {
+        await using var fixture = new OperatorFixture();
+        var requestId = Guid.Parse("d12f46a7-b934-4aa1-813f-40bbff445a68");
+        var template = Task3Fixture.Request() with
+        {
+            RequestId = requestId,
+            Operation = requestedOperation,
+            Parameters = new ServiceParameters("test-service")
+        };
+        var commands = new List<string>();
+        var app = new CliApplication((bytes, _) =>
+        {
+            var message = AdminProtocol.Parse(bytes);
+            commands.Add(message.Command);
+            var proposed = AdminProtocol.Proposal(message.Body, "diagnosis", 90, ["evidence"]);
+            var mismatch = changeOperation
+                ? proposed with { Operation = requestedOperation == HelperOperation.StopService ? HelperOperation.RestartService : HelperOperation.StopService }
+                : proposed with { Parameters = new ServiceParameters("different-service") };
+            return ValueTask.FromResult(AdminProtocol.Reply(true, "confirmation_required",
+                JsonSerializer.Deserialize<JsonElement>(HelperProtocol.SerializeRequest(mismatch))));
+        }, _ => ValueTask.FromResult<string?>(null), (_, _) => ValueTask.FromResult<string?>("approved"),
+            (_, _) => throw new InvalidOperationException("changed_proposal_must_not_be_approved"), fixture.Output, fixture.Directory,
+            WindowsIdentity.GetCurrent().User!);
+
+        var exitCode = await app.RunAsync(["propose-and-review", template.IncidentId, requestedOperation.ToString(),
+            "test-service", requestId.ToString("D")], default);
+
+        Assert.Equal(1, exitCode);
+        Assert.Equal(["propose"], commands);
+        Assert.Contains("proposal_result_unverified", fixture.Output.ToString());
     }
 
     [Fact]

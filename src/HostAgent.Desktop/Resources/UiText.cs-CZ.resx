@@ -280,6 +280,7 @@ Ukončení procesu nebo zastavení služby může přerušit práci. Uložte sv�
   <data xml:space="preserve" name="ServiceActionReadbackUnavailable"><value>Akce služby byla dokončena, ale nové odpovídající měření není dostupné; aktuální stav služby je neznámý.</value></data>
   <data xml:space="preserve" name="ServiceActionResultUnverified"><value>Výsledek akce se nepodařilo ověřit. Stav služby z toho nevyvozujeme.</value></data>
   <data xml:space="preserve" name="ServiceActionResultObserved"><value>Požadavek {0} byl potvrzen. Další měření schválené služby uvádí stav {1}; nepotvrzuje to vyřešení původního problému.</value></data>
+  <data xml:space="preserve" name="ServiceActionRestartNotRunning"><value>Pomocný proces přijal požadavek na restart, ale poslední čerstvé měření neukazuje službu jako spuštěnou; naměřený stav: {0}. Úspěšný restart není potvrzen.</value></data>
   <data xml:space="preserve" name="ProcessIdentityStillPresentAfterAction">
     <value>Vybraný program je stále spuštěný. To nepotvrzuje, že jeho problém je vyřešen.</value>
     <comment>Source (cs-CZ): Vybraný program je stále spuštěný. To nepotvrzuje, že jeho problém je vyřešen.</comment>
@@ -420,6 +421,8 @@ CLI vyžádá UAC a potvrzení APPLY. Restartují se pouze služby Host Agent. O
     <value>Seznam karantény není dostupný nebo jeho záznamy vyžadují kontrolu.</value>
     <comment>Source (cs-CZ): Seznam karantény není dostupný nebo jeho záznamy vyžadují kontrolu.</comment>
   </data>
+  <data xml:space="preserve" name="MaintenanceQuarantineListLoading"><value>Kontrolují se uložené položky karantény…</value></data>
+  <data xml:space="preserve" name="MaintenanceQuarantineListEmpty"><value>V karanténě nejsou aktuálně uloženy žádné soubory.</value></data>
   <data xml:space="preserve" name="SelectAnItemInQuarantine">
     <value>Vyberte položku z karantény.</value>
     <comment>Source (cs-CZ): Vyberte položku z karantény.</comment>
@@ -1471,7 +1474,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="WinInventoryValue" xml:space="preserve"><value>Měření / čas</value></data>
   <data name="WinInventoryLoading" xml:space="preserve"><value>Načítám živá data z tohoto počítače…</value></data>
   <data name="WinInventoryUnavailable" xml:space="preserve"><value>Údaje nejsou dostupné.</value></data>
-  <data name="WinInventoryPartial" xml:space="preserve"><value>Některé údaje se nepodařilo načíst.</value></data>
+  <data name="WinInventoryPartial" xml:space="preserve"><value>Některé údaje inventáře Windows se nepodařilo načíst.</value></data>
   <data name="WinInventoryEmpty" xml:space="preserve"><value>Žádné odpovídající záznamy.</value></data>
   <data name="WinInventoryFilterEmpty" xml:space="preserve"><value>Vyhledávání v této oblasti nic nenašlo. Zrušením hledání zobrazíte všechny záznamy.</value></data>
   <data name="WinInventoryFilterEmptyPartial" xml:space="preserve"><value>Vyhledávání nic nenašlo a některé údaje se nepodařilo načíst. Zrušením hledání zobrazíte dostupné záznamy.</value></data>
@@ -1588,17 +1591,38 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="SomeCollectionDataIsUnavailable" xml:space="preserve"><value>Některá měření nejsou dostupná.</value></data>
   <data name="ActionIsNotRecommendedByIncident" xml:space="preserve"><value>Tento seznam akcí není doporučením opravy. Událost nepotvrzuje její příčinu. Před volbou konkrétního zásahu ověřte aktuální stav služby a dopad; každý zásah vyžaduje samostatné schválení.</value></data>
   <data name="SelectActionAfterReviewingEvidence" xml:space="preserve"><value>Nejdřív zkontrolujte cíl a důkazy, potom sami zvolte přesný zásah.</value></data>
-  <data name="InAppWindowsManagementIntro" xml:space="preserve"><value>Stav Windows zobrazíte přímo zde. Podporovaná obnova služeb, práce s procesy a čištění souborů zůstávají v Host Agentu a vyžadují samostatné schválení. Nainstalované aplikace a položky po spuštění jsou zatím pouze pro čtení.</value></data>
+  <data name="InAppWindowsManagementIntro" xml:space="preserve"><value>Stav Windows zobrazíte přímo zde. Podporovaná obnova služeb, práce s procesy, změny vybraných položek po spuštění a čištění souborů zůstávají v Host Agentu a vyžadují samostatné schválení. Nainstalované aplikace zůstávají pouze pro čtení.</value></data>
   <data name="WinInventoryApplications" xml:space="preserve"><value>Nainstalované aplikace</value></data>
   <data name="WinInventoryStartup" xml:space="preserve"><value>Položky po spuštění</value></data>
   <data name="WindowsApplicationsReadOnly" xml:space="preserve"><value>Pouze pro čtení</value></data>
   <data name="WindowsStartupReadOnly" xml:space="preserve"><value>Pouze pro čtení</value></data>
   <data name="WinInventoryApplicationsReadOnly" xml:space="preserve"><value>Pouze pro čtení: instalace a odinstalace zatím nejsou v Host Agentu dostupné.</value></data>
-  <data name="WinInventoryStartupReadOnly" xml:space="preserve"><value>Pouze pro čtení: povolení a zakázání položek po spuštění zatím není dostupné.</value></data>
+  <data name="WinAppsSettingsOpen" xml:space="preserve"><value>Otevřít nainstalované aplikace v Nastavení Windows</value></data>
+  <data name="WinAppsSettingsLaunchRequested" xml:space="preserve"><value>Nastavení Windows bylo požádáno o otevření nainstalovaných aplikací. HostAgent žádnou aplikaci nezměnil.</value></data>
+  <data name="WinAppsSettingsLaunchFailed" xml:space="preserve"><value>Nastavení Windows se nepodařilo otevřít. HostAgent žádnou aplikaci nezměnil. Otevřete ručně Nastavení &gt; Aplikace &gt; Nainstalované aplikace.</value></data>
+  <data name="WinInventoryStartupReadOnly" xml:space="preserve"><value>Položky Run aktuálního uživatele lze po potvrzení zakázat a obnovit. Položky všech uživatelů a složky Po spuštění zůstávají pouze pro čtení.</value></data>
   <data name="WinStartupSettingsOpen" xml:space="preserve"><value>Spravovat aplikace po spuštění ve Windows</value></data>
-  <data name="WinStartupSettingsHelp" xml:space="preserve"><value>Změny po spuštění spravuje Windows. Některé starší položky ze registru nebo složek Po spuštění se zde nemusí zobrazit. U nich použijte Správce úloh &gt; Aplikace po spuštění nebo složky Po spuštění v Průzkumníku souborů.</value></data>
+  <data name="WinStartupSettingsHelp" xml:space="preserve"><value>Tato tlačítka spravují pouze hodnoty Run aktuálního uživatele. Ostatní aplikace po spuštění spravuje Nastavení Windows. Některé starší položky ze složek Po spuštění se tam nemusí zobrazit; zkontrolujte Správce úloh &gt; Aplikace po spuštění nebo složky Po spuštění v Průzkumníku souborů.</value></data>
   <data name="WinStartupSettingsLaunchRequested" xml:space="preserve"><value>Požadavek na otevření Nastavení Windows byl předán systému. HostAgent žádnou položku nezměnil ani neověřil.</value></data>
   <data name="WinStartupSettingsLaunchFailed" xml:space="preserve"><value>Nastavení Windows se nepodařilo otevřít. HostAgent žádnou položku nezměnil. Otevřete ručně Nastavení &gt; Aplikace &gt; Po spuštění.</value></data>
+  <data name="WinStartupDisable" xml:space="preserve"><value>Zakázat vybranou položku po spuštění uživatele</value></data>
+  <data name="WinStartupRestore" xml:space="preserve"><value>Obnovit vybranou položku po spuštění</value></data>
+  <data name="WinStartupConfirmTitle" xml:space="preserve"><value>Potvrdit změnu po spuštění</value></data>
+  <data name="WinStartupDisableConfirm" xml:space="preserve"><value>Z položek po spuštění odebere pouze vaši hodnotu Run „{0}“ ({1}). Přesný příkaz uloží pro obnovení:
+{2}
+Pokračovat?</value></data>
+  <data name="WinStartupRestoreConfirm" xml:space="preserve"><value>Obnoví vaši hodnotu Run „{0}“ ({1}) s přesným uloženým příkazem:
+{2}
+Pokud je název obsazen jinou hodnotou, HostAgent jej nepřepíše. Pokračovat?</value></data>
+  <data name="WinStartupDisabledResult" xml:space="preserve"><value>Položka po spuštění byla zakázána a její původní hodnota je uložena pro obnovení.</value></data>
+  <data name="WinStartupDisabled" xml:space="preserve"><value>Zakázáno (uloženo pro obnovení)</value></data>
+  <data name="WinStartupEnabled" xml:space="preserve"><value>Povoleno</value></data>
+  <data name="WinStartupRecoveryConflict" xml:space="preserve"><value>Zkontrolujte: název nyní používá jiná hodnota</value></data>
+  <data name="WinStartupRestoredResult" xml:space="preserve"><value>Položka po spuštění byla obnovena a ověřena.</value></data>
+  <data name="WinStartupChangedResult" xml:space="preserve"><value>Hodnota Run se od náhledu změnila. Nic nebylo změněno; obnovte seznam a znovu jej zkontrolujte.</value></data>
+  <data name="WinStartupOccupiedResult" xml:space="preserve"><value>Název položky po spuštění je již obsazen. Nic nebylo přepsáno.</value></data>
+  <data name="WinStartupUnsupportedResult" xml:space="preserve"><value>Tuto položku zde nelze změnit. Nic nebylo upraveno.</value></data>
+  <data name="WinStartupRecoveryResult" xml:space="preserve"><value>Změnu se nepodařilo ověřit. Záznam pro obnovení zůstal uložen; před dalším pokusem seznam obnovte.</value></data>
   <data name="WinInventoryProcessesCapability" xml:space="preserve"><value>Seznam pouze pro čtení. Výběrem procesu předvyplníte jeho identitu pro typovaný zásah; stále je nutná vybraná událost a registrovaný cíl.</value></data>
   <data name="WinInventoryServicesCapability" xml:space="preserve"><value>Seznam pouze pro čtení. Obnova služby se nabídne jen při aktuálních odpovídajících důkazech a vždy vyžaduje samostatné schválení.</value></data>
   <data name="WinInventoryDisksCapability" xml:space="preserve"><value>Seznam pouze pro čtení. Náhled čištění v aplikaci je dostupný jen pro svazek uživatelského profilu při aktuálním nálezu nedostatku místa.</value></data>
@@ -2217,13 +2241,24 @@ Složka karantény: {1}</value></data>
   <data name="WheaEventNextStep" xml:space="preserve"><value>Další krok: pokud se v této době něco pokazilo, předejte uložený záznam podpoře.</value></data>
   <data name="DesignWheaEventRecorded" xml:space="preserve"><value>Uložená událost Windows</value></data>
   <data name="OrbitSecurityScope" xml:space="preserve"><value>Microsoft Defender a místní nastavení brány firewall jsou zobrazena odděleně. Nejde o celkové hodnocení zabezpečení a účinná zásada brány firewall se zde neověřuje.</value></data>
+  <data name="OrbitGpuEngineHeading" xml:space="preserve"><value>Aktivita jednotlivých GPU enginů</value></data>
+  <data name="OrbitGpuEngineScope" xml:space="preserve"><value>Čítače Windows GPU Engine jsou uvedeny samostatně. Vytížení GPU ani adaptéru se nesčítá a klíče poskytovatele neurčují fyzický adaptér. Částečný výsledek může znamenat, že některé instance nebo jednotlivá čtení nebyly dostupné; limit zobrazení může vynechat další instance.</value></data>
+  <data name="OrbitGpuEngineListName" xml:space="preserve"><value>Vzorky čítačů GPU Engine</value></data>
+  <data name="OrbitGpuEngineListHelp" xml:space="preserve"><value>Každý řádek je jedna instance čítače Windows GPU Engine. Další řádky zobrazíte posunutím; přesné klíče jsou v technických podrobnostech.</value></data>
+  <data name="OrbitGpuEngineTechnicalDetails" xml:space="preserve"><value>Technické podrobnosti</value></data>
+  <data name="OrbitGpuEngineNoRows" xml:space="preserve"><value>Aktuálně nejsou dostupné žádné hodnoty jednotlivých enginů.</value></data>
+  <data name="OrbitGpuEngineRow" xml:space="preserve"><value>Engine {0}: {1}%</value></data>
+  <data name="OrbitGpuEngineRowUnavailable" xml:space="preserve"><value>Engine {0}: {1}</value></data>
+  <data name="OrbitGpuEngineTechnicalRow" xml:space="preserve"><value>#{0} · {1} · {2} · {3}</value></data>
   <data name="OrbitSecurityDefenderHeading" xml:space="preserve"><value>Microsoft Defender</value></data>
   <data name="OrbitSecurityFirewallHeading" xml:space="preserve"><value>Brána firewall Windows · místní nastavení</value></data>
   <data name="OrbitSecuritySecureBootHeading" xml:space="preserve"><value>Zabezpečené spouštění · ochrana při startu</value></data>
+  <data name="OrbitSecurityTpmHeading" xml:space="preserve"><value>TPM</value></data>
+  <data name="OrbitSecurityBitLockerHeading" xml:space="preserve"><value>BitLocker · šifrování jednotek</value></data>
   <data name="SecureBootEvidenceUnavailable" xml:space="preserve"><value>Údaj o zabezpečeném spouštění zatím není k dispozici.</value></data>
   <data name="OrbitSecurityTechnicalDetails" xml:space="preserve"><value>Technické podrobnosti zdrojů</value></data>
   <data name="OrbitSecuritySampledAt" xml:space="preserve"><value>Měřeno {0}</value></data>
-  <data name="OrbitSecuritySourceLimits" xml:space="preserve"><value>Zobrazuje oddělená uložená zjištění Defenderu, místního nastavení brány firewall a zabezpečeného spouštění Windows; nehodnotí celkové zabezpečení počítače ani účinnou zásadu brány firewall a firmware nikdy nemění.</value></data>
+  <data name="OrbitSecuritySourceLimits" xml:space="preserve"><value>Zobrazuje oddělená uložená zjištění Defenderu, místního nastavení brány firewall, zabezpečeného spouštění Windows, TPM a BitLockeru; nehodnotí celkové zabezpečení počítače ani účinnou zásadu brány firewall a nemění firmware ani šifrování.</value></data>
   <data name="SecureBootStatusEnabled" xml:space="preserve"><value>Windows hlásí, že je zabezpečené spouštění zapnuté.</value></data>
   <data name="SecureBootStatusDisabled" xml:space="preserve"><value>Počítač zabezpečené spouštění podporuje, ale Windows hlásí, že je vypnuté.</value></data>
   <data name="SecureBootStatusNotSupported" xml:space="preserve"><value>Windows hlásí, že toto zařízení zabezpečené spouštění nepodporuje.</value></data>
@@ -2231,6 +2266,38 @@ Složka karantény: {1}</value></data>
   <data name="SecureBootStatusUnavailable" xml:space="preserve"><value>Stav zabezpečeného spouštění není dostupný.</value></data>
   <data name="SecureBootStatusStale" xml:space="preserve"><value>Poslední údaj o zabezpečeném spouštění je zastaralý.</value></data>
   <data name="SecureBootStatusAccessDenied" xml:space="preserve"><value>Windows odepřel přístup ke stavu zabezpečeného spouštění.</value></data>
+  <data name="TpmEvidenceUnavailable" xml:space="preserve"><value>Údaj o TPM není k dispozici.</value></data>
+  <data name="TpmStatusAvailable" xml:space="preserve"><value>Windows vrátil zobrazené údaje TPM. Nejde o hodnocení zabezpečení.</value></data>
+  <data name="TpmStatusPartial" xml:space="preserve"><value>Windows vrátil jen některé údaje TPM.</value></data>
+  <data name="TpmStatusUnknown" xml:space="preserve"><value>Stav TPM se nepodařilo potvrdit.</value></data>
+  <data name="TpmStatusUnavailable" xml:space="preserve"><value>Stav TPM není dostupný.</value></data>
+  <data name="TpmStatusUnsupported" xml:space="preserve"><value>Tato instalace Windows neposkytuje zdroj stavu TPM.</value></data>
+  <data name="TpmStatusStale" xml:space="preserve"><value>Poslední údaj o TPM je zastaralý.</value></data>
+  <data name="TpmStatusAccessDenied" xml:space="preserve"><value>Windows odepřel přístup ke stavu TPM.</value></data>
+  <data name="TpmEvidenceDetails" xml:space="preserve"><value>Zdroj: {0}; povoleno: {1}; aktivováno: {2}; vlastník: {3}; specifikace: {4}; měřeno: {5}.</value></data>
+  <data name="BitLockerEvidenceUnavailable" xml:space="preserve"><value>Údaj o BitLockeru není k dispozici.</value></data>
+  <data name="BitLockerStatusAvailable" xml:space="preserve"><value>Windows vrátil stav uvedených jednotek.</value></data>
+  <data name="BitLockerStatusPartial" xml:space="preserve"><value>Windows vrátil stav jen některých jednotek nebo údajů.</value></data>
+  <data name="BitLockerStatusUnknown" xml:space="preserve"><value>Stav BitLockeru se nepodařilo potvrdit.</value></data>
+  <data name="BitLockerStatusUnavailable" xml:space="preserve"><value>Stav BitLockeru není dostupný.</value></data>
+  <data name="BitLockerStatusUnsupported" xml:space="preserve"><value>Tato instalace Windows neposkytuje zdroj stavu BitLockeru.</value></data>
+  <data name="BitLockerStatusStale" xml:space="preserve"><value>Poslední údaj o BitLockeru je zastaralý.</value></data>
+  <data name="BitLockerStatusAccessDenied" xml:space="preserve"><value>Windows odepřel přístup ke stavu BitLockeru.</value></data>
+  <data name="BitLockerEvidenceDetails" xml:space="preserve"><value>Zdroj: {0}; měřeno: {1}.</value></data>
+  <data name="BitLockerVolumeLine" xml:space="preserve"><value>Jednotka {0}: ochrana {1}; šifrování {2}; průběh {3}.</value></data>
+  <data name="BitLockerVolumeUnavailable" xml:space="preserve"><value>Jednotka {0}: {1}.</value></data>
+  <data name="BitLockerUnknownVolume" xml:space="preserve"><value>Neurčená jednotka</value></data>
+  <data name="BitLockerProtectionOff" xml:space="preserve"><value>vypnuta</value></data>
+  <data name="BitLockerProtectionOn" xml:space="preserve"><value>zapnuta</value></data>
+  <data name="BitLockerProtectionUnknown" xml:space="preserve"><value>neznámá</value></data>
+  <data name="BitLockerConversionDecrypted" xml:space="preserve"><value>dešifrováno</value></data>
+  <data name="BitLockerConversionEncrypted" xml:space="preserve"><value>zašifrováno</value></data>
+  <data name="BitLockerConversionEncrypting" xml:space="preserve"><value>probíhá šifrování</value></data>
+  <data name="BitLockerConversionDecrypting" xml:space="preserve"><value>probíhá dešifrování</value></data>
+  <data name="BitLockerConversionEncryptionPaused" xml:space="preserve"><value>šifrování pozastaveno</value></data>
+  <data name="BitLockerConversionDecryptionPaused" xml:space="preserve"><value>dešifrování pozastaveno</value></data>
+  <data name="BitLockerPercentage" xml:space="preserve"><value>{0} %</value></data>
+  <data name="BitLockerValueUnknown" xml:space="preserve"><value>neznámé</value></data>
   <data name="SecureBootEvidenceBooleanTrue" xml:space="preserve"><value>Ano</value></data>
   <data name="SecureBootEvidenceBooleanFalse" xml:space="preserve"><value>Ne</value></data>
   <data name="SecureBootEvidenceBooleanUnknown" xml:space="preserve"><value>Není známo</value></data>
@@ -2244,15 +2311,16 @@ Složka karantény: {1}</value></data>
   <data name="InvestigationLoading" xml:space="preserve"><value>Načítám uložené údaje o událostech Windows…</value></data>
   <data name="InvestigationFailed" xml:space="preserve"><value>Kontrola uložených důkazů selhala. Zkuste to později; protokol událostí nebyl živě dotazován.</value></data>
   <data name="InvestigationUnavailable" xml:space="preserve"><value>Uložené důkazy o událostech Windows nejsou dostupné.</value></data>
+  <data name="InvestigationAttemptCompletedAt" xml:space="preserve"><value>Požadavek na uložené důkazy dokončen v {0} (místní čas).</value></data>
   <data name="InvestigationUnavailableNextStep" xml:space="preserve"><value>Obnovte přehled a zkuste to znovu. Kontrola čte pouze uložená metadata.</value></data>
   <data name="InvestigationRecordsFound" xml:space="preserve"><value>Nalezené uložené záznamy událostí: {0}. Kontrola zaznamenána v {1} (místní čas).</value></data>
   <data name="InvestigationRecordsFoundPartial" xml:space="preserve"><value>Nalezené uložené záznamy událostí: {0}, ale pokrytí protokolu je částečné. Kontrola zaznamenána v {1} (místní čas).</value></data>
   <data name="InvestigationRecordsFoundCoverageUnknown" xml:space="preserve"><value>Nalezené uložené záznamy událostí: {0}; pokrytí není známé. Kontrola zaznamenána v {1} (místní čas).</value></data>
   <data name="InvestigationNoMatchesComplete" xml:space="preserve"><value>V úplném uloženém vzorku nebyla nalezena odpovídající událost. To nedokazuje, že v protokolu Windows žádná není. Kontrola zaznamenána v {0} (místní čas).</value></data>
   <data name="InvestigationNoMatchesPartial" xml:space="preserve"><value>Uložený záznam nebyl nalezen, ale pokrytí je částečné, takže výsledek není průkazný. Kontrola zaznamenána v {0} (místní čas).</value></data>
-  <data name="InvestigationNoMatchesStale" xml:space="preserve"><value>Uložený záznam nebyl nalezen; údaje o událostech jsou zastaralé, výsledek tedy není znám.</value></data>
-  <data name="InvestigationNoMatchesUnavailable" xml:space="preserve"><value>Uložený záznam nebyl nalezen; údaje o událostech nejsou dostupné, výsledek tedy není znám.</value></data>
-  <data name="InvestigationNoMatchesUnknown" xml:space="preserve"><value>Uložený záznam nebyl nalezen, ale pokrytí událostí není známé. Nelze potvrdit, že k události nedošlo.</value></data>
+  <data name="InvestigationNoMatchesStale" xml:space="preserve"><value>Uložený záznam nebyl nalezen; údaje o událostech jsou zastaralé, výsledek tedy není znám. Kontrola zaznamenána v {0} (místní čas).</value></data>
+  <data name="InvestigationNoMatchesUnavailable" xml:space="preserve"><value>Uložený záznam nebyl nalezen; údaje o událostech nejsou dostupné, výsledek tedy není znám. Kontrola zaznamenána v {0} (místní čas).</value></data>
+  <data name="InvestigationNoMatchesUnknown" xml:space="preserve"><value>Uložený záznam nebyl nalezen, ale pokrytí událostí není známé. Nelze potvrdit, že k události nedošlo. Kontrola zaznamenána v {0} (místní čas).</value></data>
   <data name="InvestigationQueryTime" xml:space="preserve"><value>Kontrola uložených důkazů zaznamenána v {0} (místní čas).</value></data>
   <data name="InvestigationEventCoverage" xml:space="preserve"><value>Pokrytí uložených událostí: {0}</value></data>
   <data name="InvestigationEventSampleTime" xml:space="preserve"><value>Vzorek údajů o událostech: {0} · {1}</value></data>
@@ -2271,4 +2339,23 @@ Složka karantény: {1}</value></data>
   <data name="OrbitProductServiceUnavailable" xml:space="preserve"><value>Přehled nedostává data</value></data>
   <data name="OrbitProductHelperScope" xml:space="preserve"><value>Stav ve Windows ukazuje, zda je pomocná služba spuštěná. Její schopnost odpovídat nebyla ověřena.</value></data>
   <data name="OrbitProductWindowsState" xml:space="preserve"><value>Stav služby ve Windows · {0}</value></data>
+  <data name="NotificationDeliveryHistoryHeading" xml:space="preserve"><value>Nedávné doručování oznámení</value></data>
+  <data name="NotificationDeliveryHistoryAvailable" xml:space="preserve"><value>Nedávné výsledky doručování jsou k dispozici.</value></data>
+  <data name="NotificationDeliveryHistoryEmpty" xml:space="preserve"><value>Zatím nejsou uložené žádné výsledky doručení.</value></data>
+  <data name="NotificationDeliveryHistoryUnavailable" xml:space="preserve"><value>Historie doručování není k dispozici.</value></data>
+  <data name="NotificationDeliveryHistoryPartial" xml:space="preserve"><value>Historie doručování je neúplná; některé záznamy nelze zobrazit.</value></data>
+  <data name="NotificationDeliveryHistoryStale" xml:space="preserve"><value>Poslední načtená historie doručování je zastaralá.</value></data>
+  <data name="NotificationDeliveryHistoryNoTime" xml:space="preserve"><value>Čas načtení historie není znám.</value></data>
+  <data name="NotificationDeliveryHistorySampledAt" xml:space="preserve"><value>Načteno {0}.</value></data>
+  <data name="NotificationDeliveryHistoryEvent" xml:space="preserve"><value>{0} · {1}</value></data>
+  <data name="NotificationDeliveryStateLocal" xml:space="preserve"><value>Pouze místně</value></data>
+  <data name="NotificationDeliveryStateSent" xml:space="preserve"><value>Odesláno</value></data>
+  <data name="NotificationDeliveryStatePending" xml:space="preserve"><value>Čeká na potvrzení</value></data>
+  <data name="NotificationDeliveryStateAcknowledged" xml:space="preserve"><value>Potvrzeno</value></data>
+  <data name="NotificationDeliveryStateExpired" xml:space="preserve"><value>Vypršelo</value></data>
+  <data name="NotificationDeliveryStateFailed" xml:space="preserve"><value>Selhalo</value></data>
+  <data name="NotificationDeliveryStateUncertain" xml:space="preserve"><value>Výsledek není znám</value></data>
+  <data name="NotificationDeliveryStateDisabled" xml:space="preserve"><value>Vypnuto</value></data>
+  <data name="NotificationDeliveryStateQueued" xml:space="preserve"><value>Ve frontě</value></data>
+  <data name="NotificationDeliveryStateUnknown" xml:space="preserve"><value>Neznámý stav</value></data>
 </root>

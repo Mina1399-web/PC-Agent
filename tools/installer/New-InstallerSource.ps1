@@ -62,7 +62,8 @@ foreach ($project in @('Service','Helper','Cli','Desktop','docs')) {
         if ($file.DirectoryName -eq $projectRoot -and $file.Name -eq ('HostAgent.'+$project+'.exe') -and $project -in @('Service','Helper')) {
             $name=if ($project -eq 'Service') {'HostAgent'} else {'HostAgent.Helper'}
             $account=if ($project -eq 'Service') {'NT SERVICE\HostAgent'} else {'LocalSystem'}
-            $null=$components.Append('<ServiceInstall Id="Install'+$project+'" Name="'+$name+'" DisplayName="'+$name+'" Type="ownProcess" Start="auto" ErrorControl="normal" Account="'+$account+'" Vital="yes"><util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart" ThirdFailureActionType="none" ResetPeriodInDays="1" RestartServiceDelayInSeconds="10" /></ServiceInstall><ServiceControl Id="Control'+$project+'" Name="'+$name+'" Start="install" Stop="both" Remove="uninstall" Wait="yes" />')
+            $dependency=if($project -eq 'Service'){'<ServiceDependency Id="HostAgent.Helper" />'}else{''}
+            $null=$components.Append('<ServiceInstall Id="Install'+$project+'" Name="'+$name+'" DisplayName="'+$name+'" Type="ownProcess" Start="auto" ErrorControl="normal" Account="'+$account+'" Vital="yes">'+$dependency+'<util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart" ThirdFailureActionType="none" ResetPeriodInDays="1" RestartServiceDelayInSeconds="10" /></ServiceInstall><ServiceControl Id="Control'+$project+'" Name="'+$name+'" Start="install" Stop="both" Remove="uninstall" Wait="yes" />')
             $null=$components.Append('<RegistryValue Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\HostAgent.'+$project+'" Name="EventMessageFile" Type="expandable" Value="[SystemFolder]mscoree.dll" /><RegistryValue Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\HostAgent.'+$project+'" Name="TypesSupported" Type="integer" Value="7" />')
         }
         if ($file.DirectoryName -eq $projectRoot -and $file.Name -eq 'HostAgent.Cli.exe') { $cliId=$id }
@@ -105,8 +106,11 @@ $components
 <Feature Id="MainFeature" Title="Host Agent" Level="1">$refs</Feature>
 <Binary Id="PreflightBinary" SourceFile="$(Escape $embedded)" />
 <CustomAction Id="ValidateInstallTree" BinaryRef="PreflightBinary" DllEntry="ValidateInstallTree" Execute="deferred" Impersonate="no" Return="check" />
-<CustomAction Id="Bootstrap" FileRef="$cliId" ExeCommand="--installer-bootstrap" Execute="deferred" Impersonate="no" Return="check" />
+<CustomAction Id="PrepareBootstrapTransaction" BinaryRef="PreflightBinary" DllEntry="PrepareBootstrapTransaction" Return="check" />
+<CustomAction Id="Bootstrap" FileRef="$cliId" ExeCommand="--installer-bootstrap [ProductCode] [BOOTSTRAP_OPERATION_ID]" Execute="deferred" Impersonate="no" Return="check" />
+<CustomAction Id="RollbackBootstrap" FileRef="$cliId" ExeCommand="--installer-rollback [ProductCode] [BOOTSTRAP_OPERATION_ID]" Execute="rollback" Impersonate="no" Return="check" />
 <CustomAction Id="PrepareCounterRead" BinaryRef="PreflightBinary" DllEntry="PrepareCounterRead" Return="check" />
+<CustomAction Id="ValidatePolicyUpgradeState" BinaryRef="PreflightBinary" DllEntry="ValidatePolicyUpgradeState" Return="check" />
 <CustomAction Id="GrantCounterRead" BinaryRef="PreflightBinary" DllEntry="GrantCounterRead" Execute="deferred" Impersonate="no" Return="check" />
 <CustomAction Id="RollbackCounterReadGrant" BinaryRef="PreflightBinary" DllEntry="RollbackCounterReadGrant" Execute="rollback" Impersonate="no" Return="check" />
 <CustomAction Id="CommitCounterReadGrant" BinaryRef="PreflightBinary" DllEntry="CommitCounterReadGrant" Execute="commit" Impersonate="no" Return="check" />
@@ -114,9 +118,12 @@ $components
 <CustomAction Id="RollbackCounterReadRelease" BinaryRef="PreflightBinary" DllEntry="RollbackCounterReadRelease" Execute="rollback" Impersonate="no" Return="check" />
 <CustomAction Id="CommitCounterReadRelease" BinaryRef="PreflightBinary" DllEntry="CommitCounterReadRelease" Execute="commit" Impersonate="no" Return="check" />
 <InstallExecuteSequence>
+<Custom Action="ValidatePolicyUpgradeState" Before="PrepareCounterRead" Condition="NOT REMOVE~=&quot;ALL&quot; AND WIX_UPGRADE_DETECTED" />
 <Custom Action="PrepareCounterRead" Before="InstallInitialize" Condition="1" />
 <Custom Action="ValidateInstallTree" Before="CreateFolders" Condition="NOT REMOVE~=&quot;ALL&quot;" />
-<Custom Action="Bootstrap" After="InstallServices" Condition="NOT REMOVE~=&quot;ALL&quot;" />
+<Custom Action="PrepareBootstrapTransaction" After="InstallServices" Condition="NOT REMOVE~=&quot;ALL&quot;" />
+<Custom Action="RollbackBootstrap" After="PrepareBootstrapTransaction" Condition="NOT REMOVE~=&quot;ALL&quot;" />
+<Custom Action="Bootstrap" After="RollbackBootstrap" Condition="NOT REMOVE~=&quot;ALL&quot;" />
 <Custom Action="RollbackCounterReadGrant" After="Bootstrap" Condition="NOT REMOVE~=&quot;ALL&quot;" />
 <Custom Action="GrantCounterRead" After="RollbackCounterReadGrant" Condition="NOT REMOVE~=&quot;ALL&quot;" />
 <Custom Action="CommitCounterReadGrant" After="GrantCounterRead" Condition="NOT REMOVE~=&quot;ALL&quot;" />

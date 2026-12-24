@@ -18,16 +18,49 @@ if(args.Length>=2&&args[^2]=="--result-pipe")
 }
 if(args.Length==0||args is ["--help"]){Console.WriteLine(CliApplication.Usage);return 0;}
 using var identity=WindowsIdentity.GetCurrent();
-if(args is ["--installer-bootstrap"])
+if(args.Length > 0 && args[0] == "--installer-bootstrap")
 {
     if(!identity.IsSystem){Console.Error.WriteLine("installer_requires_system");return 1;}
+    if(args.Length != 3 || !Guid.TryParseExact(args[1], "D", out var productCode) || productCode == Guid.Empty ||
+        !Guid.TryParseExact(args[2], "D", out var bootstrapOperationId) || bootstrapOperationId == Guid.Empty)
+    { Console.Error.WriteLine("installer_product_identity_invalid"); return 1; }
     try
     {
         var monitor=(SecurityIdentifier)new NTAccount("NT SERVICE","HostAgent").Translate(typeof(SecurityIdentifier));
-        InstallationBootstrap.Provision(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),monitor,identity.User!);
+        var serviceBinaryPath = InstalledPolicyIdentityFile.ReadServiceBinaryPath("HostAgent")
+            ?? throw new InvalidDataException("installer_service_binary_unavailable");
+        var helperBinaryPath = InstalledPolicyIdentityFile.ReadServiceBinaryPath("HostAgent.Helper")
+            ?? throw new InvalidDataException("installer_helper_binary_unavailable");
+        var installedIdentity = new InstallerBinaryIdentity(productCode,
+            InstalledPolicyIdentityFile.HashBinary(serviceBinaryPath),
+            InstalledPolicyIdentityFile.HashBinary(helperBinaryPath));
+        InstallationBootstrap.Provision(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            monitor, identity.User!, installedIdentity, serviceBinaryPath, helperBinaryPath, bootstrapOperationId);
         return 0;
     }
     catch{Console.Error.WriteLine("installer_bootstrap_failed");return 1;}
+}
+if(args.Length > 0 && args[0] == "--installer-rollback")
+{
+    if(!identity.IsSystem){Console.Error.WriteLine("installer_requires_system");return 1;}
+    if(args.Length != 3 || !Guid.TryParseExact(args[1], "D", out var rollbackProductCode) || rollbackProductCode == Guid.Empty ||
+        !Guid.TryParseExact(args[2], "D", out var rollbackOperationId) || rollbackOperationId == Guid.Empty)
+    { Console.Error.WriteLine("installer_product_identity_invalid"); return 1; }
+    try
+    {
+        var monitor=(SecurityIdentifier)new NTAccount("NT SERVICE","HostAgent").Translate(typeof(SecurityIdentifier));
+        var serviceBinaryPath = InstalledPolicyIdentityFile.ReadServiceBinaryPath("HostAgent")
+            ?? throw new InvalidDataException("installer_service_binary_unavailable");
+        var helperBinaryPath = InstalledPolicyIdentityFile.ReadServiceBinaryPath("HostAgent.Helper")
+            ?? throw new InvalidDataException("installer_helper_binary_unavailable");
+        var targetIdentity = new InstallerBinaryIdentity(rollbackProductCode,
+            InstalledPolicyIdentityFile.HashBinary(serviceBinaryPath),
+            InstalledPolicyIdentityFile.HashBinary(helperBinaryPath));
+        InstallationBootstrap.RollbackUpgrade(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            monitor, identity.User!, targetIdentity, rollbackOperationId, serviceBinaryPath, helperBinaryPath);
+        return 0;
+    }
+    catch{Console.Error.WriteLine("installer_rollback_failed");return 1;}
 }
 if(!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
 {Console.Error.WriteLine(CliAccessMessages.AdministratorRequired);return 1;}
@@ -36,21 +69,32 @@ try
     var sid=(SecurityIdentifier)new NTAccount("NT SERVICE","HostAgent").Translate(typeof(SecurityIdentifier));
     var system=new SecurityIdentifier(WellKnownSidType.LocalSystemSid,null);
     var programData=Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+    if(args[0]=="configure")
+    {
+        if(!OperatorConfiguration.IsValidConfigurationCommand(args))
+        {Console.Error.WriteLine("invalid_usage");Console.Error.WriteLine(CliApplication.Usage);return 2;}
+        var exactConfirmation=$"APPLY {args[1]} {args[2]} {args[3]}";
+        Console.WriteLine("This stops both Host Agent services, commits the journaled policy, and starts Helper before Service.");
+        Console.WriteLine("Type exactly: "+exactConfirmation);
+        var accepted=string.Equals(Console.ReadLine(),exactConfirmation,StringComparison.Ordinal);
+        var lifecycle=ProductServiceLifecycle.Native();
+        var workflow=new ConfigurationWorkflow(_=>accepted,
+            ()=>OperatorConfiguration.TryEnterTransaction(programData,sid),
+            ()=>lifecycle.RunAsync(start:false,CancellationToken.None).GetAwaiter().GetResult(),
+            command=>OperatorConfiguration.Apply(programData,sid,system,identity.User!.Value,command),
+            ()=>OperatorConfiguration.IsActivePairVerified(programData,sid),
+            ()=>lifecycle.RunAsync(start:true,CancellationToken.None).GetAwaiter().GetResult());
+        var result=workflow.Run(args);
+        Console.WriteLine("configuration_"+result.ToString().ToLowerInvariant());
+        return result is ConfigurationWorkflowStatus.Applied or ConfigurationWorkflowStatus.NoChange?0:1;
+    }
     var client=new AdminPipeClient("HostAgent.Admin.v1",sid,TimeSpan.FromSeconds(30));
     using var cancellation=new CancellationTokenSource();
     Console.CancelKeyPress+=(_,e)=>{e.Cancel=true;cancellation.Cancel();};
-    if(args[0] is "configure" or "network-probes" or "kill-switch" or "allow-service" or "allow-process" or "remove-service" or "remove-process")
+    if(OperatorConfiguration.IsPolicyMutationCommand(args))
     {
-        var workflow=new ConfigurationWorkflow(values=>
-        {
-            if(Console.IsInputRedirected)throw new InvalidOperationException("interactive_confirmation_required");
-            Console.WriteLine("Configuration: "+System.Text.Json.JsonSerializer.Serialize(values));
-            if(values is ["network-probes","on"])
-                Console.WriteLine("Network probes send ICMP to the gateway and 1.1.1.1, and resolve example.com via your DNS resolver. Receivers observe your IP/timing. Read docs/operations/privacy.md; network-probes off disables these requests.");
-            Console.Write("This restarts only HostAgent services. Type APPLY to continue: ");return Console.ReadLine()=="APPLY";
-        },token=>ProductServices(false,token),values=>OperatorConfiguration.Apply(programData,sid,system,identity.User!.Value,values),token=>ProductServices(true,token));
-        var changed=await workflow.RunAsync(args,cancellation.Token);
-        Console.WriteLine(changed?"configuration_saved":"configuration_cancelled");return changed?0:1;
+        Console.Error.WriteLine("policy_configuration_changes_unavailable");
+        return 1;
     }
     string? recoveryService=null;
     string? recoveryDiagnosis=null;
@@ -183,8 +227,6 @@ try
     return await app.RunAsync(args,cancellation.Token);
 }
 catch{Console.Error.WriteLine("operator_startup_failed");return 1;}
-
-static Task ProductServices(bool start,CancellationToken token)=>ProductServiceLifecycle.Native().RunAsync(start,token);
 
 static async ValueTask<string?> ReadSecret(CancellationToken token)
 {

@@ -1,66 +1,141 @@
 using System.Security.Principal;
-using System.Security.Cryptography;
-using System.Text.Json;
-using System.Text.Json.Serialization;
-using HostAgent.Core.Models.Remediation;
 using HostAgent.Infrastructure.Security;
+
 namespace HostAgent.Infrastructure.Administration;
+
+public enum OperatorConfigurationApplyStatus
+{
+    Applied,
+    NoChange,
+    Rejected,
+    RecoveryRequired,
+    Unavailable
+}
+
+public sealed record OperatorConfigurationApplyResult(
+    OperatorConfigurationApplyStatus Status,
+    string Reason,
+    ulong? EffectiveGeneration = null);
+
+/// <summary>Routes the only enabled CLI projection change through the v2 journal transaction.</summary>
 public static class OperatorConfiguration
 {
-    public static void Apply(string programData,SecurityIdentifier monitor,SecurityIdentifier system,string approverSid,string[] args)
+    private static readonly HashSet<string> PolicyMutationCommands = new(StringComparer.Ordinal)
     {
-        _=new SecurityIdentifier(approverSid);
-        var servicePath=Path.Combine(HostAgentDataDirectory.EnsureSecure(Path.Combine(programData,"HostAgent"),monitor),"service.json");
-        var helperPath=Path.Combine(HostAgentDataDirectory.EnsureSecure(Path.Combine(programData,"HostAgent.Helper"),system),"helper.json");
-        HelperProtectedFiles.ValidateExisting(servicePath,monitor);HelperProtectedFiles.ValidateExisting(helperPath,system);
-        var service=ServiceConfiguration.LoadSafe(servicePath,monitor);var helper=HelperConfiguration.LoadSafe(helperPath);
-        if(!service.ConfigurationAvailable||!helper.ConfigurationAvailable)throw new InvalidDataException("configuration_unavailable");
-        switch(args)
-        {
-            case ["kill-switch",var killEnabled] when killEnabled is "on" or "off":
-                service=service with{KillSwitch=killEnabled=="on"};helper=helper with{KillSwitch=killEnabled=="on"};break;
-            case ["network-probes",var enabledProbes] when enabledProbes is "on" or "off":
-                service=service with{EnableNetworkProbes=enabledProbes=="on"};break;
-            case ["configure",var mode,var pushover,var heartbeat] when mode is "Shadow" or "Confirmation" && pushover is "on" or "off" && heartbeat is "on" or "off":
-                var shadow=mode=="Shadow";
-                service=service with{Mode=shadow?OperatingMode.Shadow:OperatingMode.Confirmation,ReadOnly=shadow,EnablePushover=pushover=="on",EnableHeartbeat=heartbeat=="on"};
-                helper=helper with{Shadow=shadow,ReadOnly=shadow};break;
-            case ["allow-service",var alias,var name,var operations]:
-                var enabled=new List<HelperOperation>();
-                foreach(var operation in operations.Split(','))
-                {
-                    if(!Enum.TryParse<HelperOperation>(operation,false,out var parsed)||!Enum.IsDefined(parsed)||parsed==HelperOperation.TerminateProcess||parsed.ToString()!=operation)
-                        throw new InvalidDataException("configuration_invalid");
-                    enabled.Add(parsed);
-                }
-                helper=helper with{Services=[..helper.Services.Where(x=>x.Id!=alias),new(alias,name,enabled.Distinct().ToArray())]};break;
-            case ["allow-process",var alias,var executable]:
-                if(!Path.IsPathFullyQualified(executable)||executable.StartsWith(@"\\",StringComparison.Ordinal))throw new InvalidDataException("configuration_invalid");
-                using(var file=File.OpenRead(executable))
-                    helper=helper with{Processes=[..helper.Processes.Where(x=>x.Id!=alias),new(alias,Path.GetFullPath(executable),Convert.ToHexString(SHA256.HashData(file)),true)]};
-                break;
-            case ["remove-service",var alias]:helper=helper with{Services=helper.Services.Where(x=>x.Id!=alias).ToArray()};break;
-            case ["remove-process",var alias]:helper=helper with{Processes=helper.Processes.Where(x=>x.Id!=alias).ToArray()};break;
-            default:throw new InvalidDataException("configuration_invalid");
-        }
-        helper=helper with{ApproverSids=helper.ApproverSids.Append(approverSid).Distinct(StringComparer.Ordinal).ToArray()};
-        var options=new JsonSerializerOptions{PropertyNamingPolicy=JsonNamingPolicy.CamelCase,WriteIndented=true};
-        options.Converters.Add(new JsonStringEnumConverter<HelperOperation>(allowIntegerValues:false));
-        var helperBytes=JsonSerializer.SerializeToUtf8Bytes(new{helper.ReadOnly,helper.Shadow,helper.KillSwitch,helper.ExecutionTimeoutSeconds,helper.Services,helper.Processes,helper.ApproverSids},options);
-        var serviceBytes=JsonSerializer.SerializeToUtf8Bytes(new{mode=service.Mode.ToString(),service.ReadOnly,service.KillSwitch,service.CollectionIntervalSeconds,service.HeartbeatIntervalSeconds,service.RequestTimeoutSeconds,service.EnablePushover,service.EnableHeartbeat,service.EnableNetworkProbes},options);
-        _=HelperConfiguration.Parse(helperBytes);_=ServiceConfiguration.Parse(serviceBytes);
-        // Enabling the helper first cannot authorize a mutation: the monitor remains Shadow until its own atomic replacement.
-        // Disabling the helper first blocks mutation before the monitor is changed. Approvals remain mandatory in both cases.
-        Replace(helperPath,helperBytes);Replace(servicePath,serviceBytes);
+        "configure", "network-probes", "kill-switch", "allow-service", "allow-process", "remove-service", "remove-process"
+    };
+
+    public static bool IsPolicyMutationCommand(string[] args) => args.Length > 0 && PolicyMutationCommands.Contains(args[0]);
+
+    public static bool IsValidConfigurationCommand(string[] args) => args.Length == 4 && args[0] == "configure" &&
+        Enum.TryParse<OperatingMode>(args[1], ignoreCase: false, out var mode) && Enum.IsDefined(mode) &&
+        (args[1] == nameof(OperatingMode.Shadow) || args[1] == nameof(OperatingMode.Confirmation)) &&
+        TryOnOff(args[2], out _) && TryOnOff(args[3], out _);
+
+    /// <summary>
+    /// Holds the cross-process transaction mutex across service stop, projection commit, active readback,
+    /// and Helper-then-Service startup. Callers must acquire and dispose on the same thread.
+    /// </summary>
+    public static IDisposable? TryEnterTransaction(string programData, SecurityIdentifier monitor)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(programData);
+        ArgumentNullException.ThrowIfNull(monitor);
+        var directory = Path.Combine(Path.GetFullPath(programData), "HostAgent");
+        var result = PolicyGenerationTransactionMutex.TryAcquire(directory, monitor, TimeSpan.FromSeconds(30));
+        return result.Status == PolicyGenerationTransactionLockStatus.Acquired ? result.Lease : null;
     }
-    private static void Replace(string path,byte[] bytes)
+
+    public static bool IsActivePairVerified(string programData, SecurityIdentifier monitor)
     {
-        var suffix=Guid.NewGuid().ToString("N");var temporary=path+"."+suffix+".tmp";
         try
         {
-            using(var file=new FileStream(temporary,FileMode.CreateNew,FileAccess.Write,FileShare.None)){file.Write(bytes);file.Flush(true);}
-            File.Replace(temporary,path,path+"."+suffix+".previous");
+            var serviceDirectory = Path.Combine(Path.GetFullPath(programData), "HostAgent");
+            var helperDirectory = Path.Combine(Path.GetFullPath(programData), "HostAgent.Helper");
+            var helperBinaryPath = InstalledPolicyIdentityFile.ReadServiceBinaryPath("HostAgent.Helper");
+            if (helperBinaryPath is null) return false;
+            var gate = HelperPolicyGenerationGateFactory.CreateInstalled(serviceDirectory, helperDirectory, monitor,
+                helperBinaryPath);
+            var result = gate.Acquire();
+            using (result.Lease)
+                return result.Status == HelperPolicyGenerationGateStatus.Authorized && result.Lease is not null;
         }
-        finally{if(File.Exists(temporary))File.Delete(temporary);}
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+            System.Security.SecurityException or ArgumentException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    public static OperatorConfigurationApplyResult Apply(string programData, SecurityIdentifier monitor,
+        SecurityIdentifier system, string approverSid, string[] args)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(programData);
+        ArgumentNullException.ThrowIfNull(monitor);
+        ArgumentNullException.ThrowIfNull(system);
+        if (!IsValidConfigurationCommand(args) || string.IsNullOrWhiteSpace(approverSid))
+            return new(OperatorConfigurationApplyStatus.Rejected, "configuration_invalid");
+        try { _ = new SecurityIdentifier(approverSid); }
+        catch (ArgumentException) { return new(OperatorConfigurationApplyStatus.Rejected, "configuration_invalid"); }
+
+        var mode = Enum.Parse<OperatingMode>(args[1], ignoreCase: false);
+        var pushover = TryOnOff(args[2], out var parsedPushover) && parsedPushover;
+        var heartbeat = TryOnOff(args[3], out var parsedHeartbeat) && parsedHeartbeat;
+        var serviceDirectory = Path.Combine(Path.GetFullPath(programData), "HostAgent");
+        var helperDirectory = Path.Combine(Path.GetFullPath(programData), "HostAgent.Helper");
+        var servicePath = Path.Combine(serviceDirectory, "service.json");
+        var helperPath = Path.Combine(helperDirectory, "helper.json");
+        var journal = new PolicyGenerationJournalV2FileStore(
+            Path.Combine(serviceDirectory, "policy-generation.journal"), monitor);
+        var coordinator = new PolicyGenerationApplyCoordinator(journal,
+            kind => ReadProjection(kind == InstallerProjectionKind.Service ? servicePath : helperPath,
+                kind == InstallerProjectionKind.Service ? monitor : system),
+            (kind, bytes) => WriteProjection(kind == InstallerProjectionKind.Service ? servicePath : helperPath,
+                kind == InstallerProjectionKind.Service ? monitor : system, bytes),
+            () => PolicyGenerationTransactionMutex.TryAcquire(serviceDirectory, monitor, TimeSpan.FromSeconds(30)));
+        var result = coordinator.Apply(mode, pushover, heartbeat, approverSid);
+        return result.Status switch
+        {
+            PolicyGenerationApplyStatus.Applied => new(OperatorConfigurationApplyStatus.Applied, result.Reason, result.EffectiveGeneration),
+            PolicyGenerationApplyStatus.NoChange => new(OperatorConfigurationApplyStatus.NoChange, result.Reason, result.EffectiveGeneration),
+            PolicyGenerationApplyStatus.Rejected or PolicyGenerationApplyStatus.Busy => new(OperatorConfigurationApplyStatus.Rejected, result.Reason, result.EffectiveGeneration),
+            PolicyGenerationApplyStatus.RecoveryRequired or PolicyGenerationApplyStatus.JournalInitializationRequired =>
+                new(OperatorConfigurationApplyStatus.RecoveryRequired, result.Reason, result.EffectiveGeneration),
+            _ => new(OperatorConfigurationApplyStatus.Unavailable, result.Reason, result.EffectiveGeneration)
+        };
+    }
+
+    private static byte[] ReadProjection(string path, SecurityIdentifier expectedOwner)
+    {
+        HelperProtectedFiles.ValidateExisting(path, expectedOwner);
+        if (!File.Exists(path) || (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            throw new UnauthorizedAccessException("policy_projection_file_missing_or_reparse");
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (stream.Length is < 1 or > 16_384) throw new InvalidDataException("policy_projection_length_invalid");
+        var bytes = GC.AllocateUninitializedArray<byte>(checked((int)stream.Length));
+        stream.ReadExactly(bytes);
+        if (stream.ReadByte() != -1) throw new InvalidDataException("policy_projection_length_changed");
+        return bytes;
+    }
+
+    private static void WriteProjection(string path, SecurityIdentifier expectedOwner, byte[] bytes)
+    {
+        if (bytes.Length is < 1 or > 16_384) throw new InvalidDataException("policy_projection_length_invalid");
+        HelperProtectedFiles.ValidateExisting(path, expectedOwner);
+        if (!File.Exists(path) || (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            throw new UnauthorizedAccessException("policy_projection_file_missing_or_reparse");
+        using (var stream = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None,
+            bufferSize: 4096, FileOptions.WriteThrough))
+        {
+            stream.SetLength(0);
+            stream.Write(bytes);
+            stream.Flush(flushToDisk: true);
+        }
+        HelperProtectedFiles.ValidateExisting(path, expectedOwner);
+    }
+
+    private static bool TryOnOff(string value, out bool enabled)
+    {
+        enabled = value switch { "on" => true, "off" => false, _ => false };
+        return value is "on" or "off";
     }
 }

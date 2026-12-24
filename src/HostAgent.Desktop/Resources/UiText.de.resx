@@ -280,6 +280,7 @@ Ukončení procesu nebo zastavení služby může přerušit práci. Uložte sv�
   <data xml:space="preserve" name="ServiceActionReadbackUnavailable"><value>Die Dienstaktion wurde abgeschlossen, aber ein neuer passender Status ist nicht verfügbar; der aktuelle Dienststatus ist unbekannt.</value></data>
   <data xml:space="preserve" name="ServiceActionResultUnverified"><value>Das Ergebnis der Dienstaktion konnte nicht verifiziert werden. Daraus wird kein Dienststatus abgeleitet.</value></data>
   <data xml:space="preserve" name="ServiceActionResultObserved"><value>Die Anforderung {0} wurde bestätigt. Die nächste Messung des freigegebenen Dienstes zeigt {1}; das bestätigt nicht, dass das ursprüngliche Problem behoben ist.</value></data>
+  <data xml:space="preserve" name="ServiceActionRestartNotRunning"><value>Der Helper hat die Neustartanforderung angenommen, aber die neueste frische Messung zeigt den Dienst nicht als laufend; beobachteter Status: {0}. Ein erfolgreicher Neustart ist nicht bestätigt.</value></data>
   <data xml:space="preserve" name="ProcessIdentityStillPresentAfterAction">
     <value>Das ausgewählte Programm läuft noch. Damit ist nicht bestätigt, dass das Problem behoben ist.</value>
     <comment>Source (cs-CZ): Vybraný program je stále spuštěný. To nepotvrzuje, že jeho problém je vyřešen.</comment>
@@ -420,6 +421,8 @@ CLI vyžádá UAC a potvrzení APPLY. Restartují se pouze služby Host Agent. O
     <value>Die Quarantäneliste ist nicht verfügbar oder ihre Einträge müssen geprüft werden.</value>
     <comment>Source (cs-CZ): Seznam karantény není dostupný nebo jeho záznamy vyžadují kontrolu.</comment>
   </data>
+  <data xml:space="preserve" name="MaintenanceQuarantineListLoading"><value>Gespeicherte Quarantäneeinträge werden geprüft…</value></data>
+  <data xml:space="preserve" name="MaintenanceQuarantineListEmpty"><value>Derzeit sind keine Dateien in Quarantäne gespeichert.</value></data>
   <data xml:space="preserve" name="SelectAnItemInQuarantine">
     <value>Wählen Sie einen Eintrag aus der Quarantäne aus.</value>
     <comment>Source (cs-CZ): Vyberte položku z karantény.</comment>
@@ -1471,7 +1474,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="WinInventoryValue" xml:space="preserve"><value>Messwert / Zeit</value></data>
   <data name="WinInventoryLoading" xml:space="preserve"><value>Aktuelle Daten dieses PCs werden gelesen…</value></data>
   <data name="WinInventoryUnavailable" xml:space="preserve"><value>Daten sind nicht verfügbar.</value></data>
-  <data name="WinInventoryPartial" xml:space="preserve"><value>Einige Daten konnten nicht gelesen werden.</value></data>
+  <data name="WinInventoryPartial" xml:space="preserve"><value>Einige Windows-Inventardaten konnten nicht gelesen werden.</value></data>
   <data name="WinInventoryEmpty" xml:space="preserve"><value>Keine passenden Einträge.</value></data>
   <data name="WinInventoryFilterEmpty" xml:space="preserve"><value>Die Suche findet in diesem Bereich keine Einträge. Löschen Sie die Suche, um alle Einträge dieses Bereichs anzuzeigen.</value></data>
   <data name="WinInventoryFilterEmptyPartial" xml:space="preserve"><value>Die Suche findet keine Einträge; einige Daten konnten außerdem nicht gelesen werden. Löschen Sie die Suche, um verfügbare Einträge anzuzeigen.</value></data>
@@ -1588,17 +1591,38 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="SomeCollectionDataIsUnavailable" xml:space="preserve"><value>Einige Messwerte sind nicht verfügbar.</value></data>
   <data name="ActionIsNotRecommendedByIncident" xml:space="preserve"><value>Diese Aktionsliste ist keine Reparaturempfehlung. Das Ereignis bestätigt keine Ursache. Prüfen Sie den aktuellen Dienststatus und die Auswirkungen, bevor Sie eine konkrete Aktion auswählen. Jede Aktion benötigt eine eigene Bestätigung.</value></data>
   <data name="SelectActionAfterReviewingEvidence" xml:space="preserve"><value>Prüfen Sie zuerst Ziel und Nachweise, und wählen Sie dann selbst die genaue Aktion.</value></data>
-  <data name="InAppWindowsManagementIntro" xml:space="preserve"><value>Windows-Status wird hier angezeigt. Unterstützte Dienstwiederherstellung, Prozessaktionen und Dateibereinigung bleiben in Host Agent und erfordern eine separate Freigabe. Installierte Apps und Autostarteinträge sind derzeit schreibgeschützt.</value></data>
+  <data name="InAppWindowsManagementIntro" xml:space="preserve"><value>Der Windows-Status wird hier angezeigt. Unterstützte Dienstwiederherstellung, Prozessaktionen, Änderungen an ausgewählten Autostarteinträgen und Dateibereinigung bleiben in Host Agent und erfordern eine separate Bestätigung. Installierte Apps bleiben schreibgeschützt.</value></data>
   <data name="WinInventoryApplications" xml:space="preserve"><value>Installierte Apps</value></data>
   <data name="WinInventoryStartup" xml:space="preserve"><value>Autostarteinträge</value></data>
   <data name="WindowsApplicationsReadOnly" xml:space="preserve"><value>Schreibgeschützt</value></data>
   <data name="WindowsStartupReadOnly" xml:space="preserve"><value>Schreibgeschützt</value></data>
   <data name="WinInventoryApplicationsReadOnly" xml:space="preserve"><value>Schreibgeschützt: Installation und Deinstallation sind in Host Agent noch nicht verfügbar.</value></data>
-  <data name="WinInventoryStartupReadOnly" xml:space="preserve"><value>Schreibgeschützt: Autostarteinträge können derzeit nicht aktiviert oder deaktiviert werden.</value></data>
+  <data name="WinAppsSettingsOpen" xml:space="preserve"><value>Installierte Apps in den Windows-Einstellungen öffnen</value></data>
+  <data name="WinAppsSettingsLaunchRequested" xml:space="preserve"><value>Windows-Einstellungen wurden zum Öffnen der installierten Apps aufgefordert. Host Agent hat keine App geändert.</value></data>
+  <data name="WinAppsSettingsLaunchFailed" xml:space="preserve"><value>Die Windows-Einstellungen konnten nicht geöffnet werden. Host Agent hat keine App geändert. Öffnen Sie Einstellungen &gt; Apps &gt; Installierte Apps manuell.</value></data>
+  <data name="WinInventoryStartupReadOnly" xml:space="preserve"><value>Run-Einträge des aktuellen Benutzers können nach Bestätigung deaktiviert und wiederhergestellt werden. Einträge aller Benutzer und Autostartordner bleiben schreibgeschützt.</value></data>
   <data name="WinStartupSettingsOpen" xml:space="preserve"><value>Autostart-Apps in Windows verwalten</value></data>
-  <data name="WinStartupSettingsHelp" xml:space="preserve"><value>Windows verwaltet Änderungen am Autostart. Einige klassische Run- oder Autostartordner-Einträge werden dort möglicherweise nicht angezeigt. Prüfen Sie solche Einträge im Task-Manager unter Autostart-Apps oder in den Autostartordnern im Datei-Explorer.</value></data>
+  <data name="WinStartupSettingsHelp" xml:space="preserve"><value>Diese Schaltflächen verwalten nur Run-Werte des aktuellen Benutzers. Andere Autostart-Apps verwaltet die Windows-Einstellungen. Einige klassische Run- oder Autostartordner-Einträge werden dort möglicherweise nicht angezeigt. Prüfen Sie solche Einträge im Task-Manager unter Autostart-Apps oder in den Autostartordnern im Datei-Explorer.</value></data>
   <data name="WinStartupSettingsLaunchRequested" xml:space="preserve"><value>Die Anfrage zum Öffnen der Windows-Einstellungen wurde gesendet. Host Agent hat keinen Eintrag geändert oder überprüft.</value></data>
   <data name="WinStartupSettingsLaunchFailed" xml:space="preserve"><value>Die Windows-Einstellungen konnten nicht geöffnet werden. Host Agent hat keinen Eintrag geändert. Öffnen Sie Einstellungen &gt; Apps &gt; Autostart-Apps manuell.</value></data>
+  <data name="WinStartupDisable" xml:space="preserve"><value>Ausgewählten Autostart-Eintrag deaktivieren</value></data>
+  <data name="WinStartupRestore" xml:space="preserve"><value>Ausgewählten Autostart-Eintrag wiederherstellen</value></data>
+  <data name="WinStartupConfirmTitle" xml:space="preserve"><value>Autostart-Änderung bestätigen</value></data>
+  <data name="WinStartupDisableConfirm" xml:space="preserve"><value>Nur Ihr Run-Wert „{0}“ ({1}) wird aus dem Autostart entfernt. Der genaue Befehl wird zur Wiederherstellung gespeichert:
+{2}
+Fortfahren?</value></data>
+  <data name="WinStartupRestoreConfirm" xml:space="preserve"><value>Ihr Run-Wert „{0}“ ({1}) wird mit dem genau gespeicherten Befehl wiederhergestellt:
+{2}
+Falls der Name bereits durch einen anderen Wert belegt ist, wird nichts überschrieben. Fortfahren?</value></data>
+  <data name="WinStartupDisabledResult" xml:space="preserve"><value>Der Autostart-Eintrag wurde deaktiviert und der ursprüngliche Wert zur Wiederherstellung gespeichert.</value></data>
+  <data name="WinStartupDisabled" xml:space="preserve"><value>Deaktiviert (zur Wiederherstellung gespeichert)</value></data>
+  <data name="WinStartupEnabled" xml:space="preserve"><value>Aktiviert</value></data>
+  <data name="WinStartupRecoveryConflict" xml:space="preserve"><value>Prüfen: Der Name wird jetzt von einem anderen Wert verwendet</value></data>
+  <data name="WinStartupRestoredResult" xml:space="preserve"><value>Der Autostart-Eintrag wurde wiederhergestellt und überprüft.</value></data>
+  <data name="WinStartupChangedResult" xml:space="preserve"><value>Der Run-Wert hat sich seit der Vorschau geändert. Es wurde nichts geändert; aktualisieren und erneut prüfen.</value></data>
+  <data name="WinStartupOccupiedResult" xml:space="preserve"><value>Der Autostart-Name wird bereits verwendet. Es wurde nichts überschrieben.</value></data>
+  <data name="WinStartupUnsupportedResult" xml:space="preserve"><value>Dieser Autostart-Eintrag kann hier nicht geändert werden. Es wurde nichts geändert.</value></data>
+  <data name="WinStartupRecoveryResult" xml:space="preserve"><value>Die Änderung konnte nicht bestätigt werden. Der Wiederherstellungsdatensatz bleibt gespeichert; bitte vor einem neuen Versuch aktualisieren.</value></data>
   <data name="WinInventoryProcessesCapability" xml:space="preserve"><value>Schreibgeschützte Liste. Wählen Sie einen Prozess aus, um seine Identität für eine typisierte Aktion zu übernehmen; ein ausgewählter Vorfall und ein registriertes Ziel sind weiterhin erforderlich.</value></data>
   <data name="WinInventoryServicesCapability" xml:space="preserve"><value>Schreibgeschützte Liste. Eine Dienstwiederherstellung wird nur bei aktuellen passenden Nachweisen angeboten und benötigt stets eine separate Freigabe.</value></data>
   <data name="WinInventoryDisksCapability" xml:space="preserve"><value>Schreibgeschützte Liste. Eine Bereinigungsvorschau in der App ist nur für das Benutzerprofil-Laufwerk bei einem aktuellen Speicherplatzmangel verfügbar.</value></data>
@@ -2217,13 +2241,24 @@ Quarantäneordner: {1}</value></data>
   <data name="WheaEventNextStep" xml:space="preserve"><value>Nächster Schritt: Wenn um diese Zeit ein Problem auftrat, teilen Sie diesen gespeicherten Eintrag dem Support mit.</value></data>
   <data name="DesignWheaEventRecorded" xml:space="preserve"><value>Gespeichertes Windows-Ereignis</value></data>
   <data name="OrbitSecurityScope" xml:space="preserve"><value>Microsoft Defender und lokale Firewall-Einstellungen werden getrennt angezeigt. Dies ist keine Gesamtbewertung der Sicherheit; die wirksame Firewallrichtlinie wird nicht geprüft.</value></data>
+  <data name="OrbitGpuEngineHeading" xml:space="preserve"><value>Aktivität einzelner GPU-Engines</value></data>
+  <data name="OrbitGpuEngineScope" xml:space="preserve"><value>Windows-GPU-Engine-Zähler werden getrennt angezeigt. Es wird keine GPU- oder Adaptergesamtauslastung berechnet, und die Anbieterschlüssel identifizieren keinen physischen Adapter. Ein Teilergebnis kann bedeuten, dass einige Instanzen oder einzelne Messwerte nicht verfügbar waren; das Anzeigelimit kann weitere Instanzen auslassen.</value></data>
+  <data name="OrbitGpuEngineListName" xml:space="preserve"><value>GPU-Engine-Zählerwerte</value></data>
+  <data name="OrbitGpuEngineListHelp" xml:space="preserve"><value>Jede Zeile ist eine Windows-GPU-Engine-Zählerinstanz. Weitere Zeilen finden Sie durch Scrollen; genaue Anbieterschlüssel stehen in den technischen Details.</value></data>
+  <data name="OrbitGpuEngineTechnicalDetails" xml:space="preserve"><value>Technische Details</value></data>
+  <data name="OrbitGpuEngineNoRows" xml:space="preserve"><value>Zurzeit sind keine Werte einzelner Engines verfügbar.</value></data>
+  <data name="OrbitGpuEngineRow" xml:space="preserve"><value>Engine-Eintrag {0}: {1}%</value></data>
+  <data name="OrbitGpuEngineRowUnavailable" xml:space="preserve"><value>Engine-Eintrag {0}: {1}</value></data>
+  <data name="OrbitGpuEngineTechnicalRow" xml:space="preserve"><value>#{0} · {1} · {2} · {3}</value></data>
   <data name="OrbitSecurityDefenderHeading" xml:space="preserve"><value>Microsoft Defender</value></data>
   <data name="OrbitSecurityFirewallHeading" xml:space="preserve"><value>Windows-Firewall · lokale Einstellungen</value></data>
   <data name="OrbitSecuritySecureBootHeading" xml:space="preserve"><value>Sicherer Start · Schutz beim Starten</value></data>
+  <data name="OrbitSecurityTpmHeading" xml:space="preserve"><value>TPM</value></data>
+  <data name="OrbitSecurityBitLockerHeading" xml:space="preserve"><value>BitLocker · Laufwerksverschlüsselung</value></data>
   <data name="SecureBootEvidenceUnavailable" xml:space="preserve"><value>Für den Sicheren Start liegt noch kein Messwert vor.</value></data>
   <data name="OrbitSecurityTechnicalDetails" xml:space="preserve"><value>Technische Quelldetails</value></data>
   <data name="OrbitSecuritySampledAt" xml:space="preserve"><value>Gemessen {0}</value></data>
-  <data name="OrbitSecuritySourceLimits" xml:space="preserve"><value>Zeigt getrennte gespeicherte Beobachtungen zu Defender, lokalen Firewall-Einstellungen und Sicherem Start von Windows; dies bewertet weder die Gesamtsicherheit des PCs noch die wirksame Firewallrichtlinie und Host Agent ändert keine Firmware.</value></data>
+  <data name="OrbitSecuritySourceLimits" xml:space="preserve"><value>Zeigt getrennte gespeicherte Beobachtungen zu Defender, lokalen Firewall-Einstellungen, Sicherem Start von Windows, TPM und BitLocker; dies bewertet weder die Gesamtsicherheit des PCs noch die wirksame Firewallrichtlinie und Host Agent ändert weder Firmware noch Verschlüsselungseinstellungen.</value></data>
   <data name="SecureBootStatusEnabled" xml:space="preserve"><value>Windows meldet, dass der Sichere Start aktiviert ist.</value></data>
   <data name="SecureBootStatusDisabled" xml:space="preserve"><value>Dieses Gerät unterstützt den Sicheren Start, aber Windows meldet, dass er ausgeschaltet ist.</value></data>
   <data name="SecureBootStatusNotSupported" xml:space="preserve"><value>Windows meldet, dass dieses Gerät den Sicheren Start nicht unterstützt.</value></data>
@@ -2231,6 +2266,38 @@ Quarantäneordner: {1}</value></data>
   <data name="SecureBootStatusUnavailable" xml:space="preserve"><value>Der Status des Sicheren Starts ist nicht verfügbar.</value></data>
   <data name="SecureBootStatusStale" xml:space="preserve"><value>Die letzte Messung zum Sicheren Start ist veraltet.</value></data>
   <data name="SecureBootStatusAccessDenied" xml:space="preserve"><value>Windows hat den Zugriff auf den Status des Sicheren Starts verweigert.</value></data>
+  <data name="TpmEvidenceUnavailable" xml:space="preserve"><value>Es liegt kein TPM-Messwert vor.</value></data>
+  <data name="TpmStatusAvailable" xml:space="preserve"><value>Windows hat die angezeigten TPM-Werte geliefert. Dies ist keine Sicherheitsbewertung.</value></data>
+  <data name="TpmStatusPartial" xml:space="preserve"><value>Windows hat nur einige TPM-Werte geliefert.</value></data>
+  <data name="TpmStatusUnknown" xml:space="preserve"><value>Der TPM-Status konnte nicht bestätigt werden.</value></data>
+  <data name="TpmStatusUnavailable" xml:space="preserve"><value>Der TPM-Status ist nicht verfügbar.</value></data>
+  <data name="TpmStatusUnsupported" xml:space="preserve"><value>Diese Windows-Installation stellt keine TPM-Statusquelle bereit.</value></data>
+  <data name="TpmStatusStale" xml:space="preserve"><value>Der letzte TPM-Messwert ist veraltet.</value></data>
+  <data name="TpmStatusAccessDenied" xml:space="preserve"><value>Windows hat den Zugriff auf den TPM-Status verweigert.</value></data>
+  <data name="TpmEvidenceDetails" xml:space="preserve"><value>Quelle: {0}; aktiviert: {1}; gestartet: {2}; Besitzer: {3}; Spezifikation: {4}; gemessen: {5}.</value></data>
+  <data name="BitLockerEvidenceUnavailable" xml:space="preserve"><value>Es liegt kein BitLocker-Messwert vor.</value></data>
+  <data name="BitLockerStatusAvailable" xml:space="preserve"><value>Windows hat Statuswerte für die aufgeführten Volumes geliefert.</value></data>
+  <data name="BitLockerStatusPartial" xml:space="preserve"><value>Windows hat Werte nur für einige Volumes oder Felder geliefert.</value></data>
+  <data name="BitLockerStatusUnknown" xml:space="preserve"><value>Der BitLocker-Status konnte nicht bestätigt werden.</value></data>
+  <data name="BitLockerStatusUnavailable" xml:space="preserve"><value>Der BitLocker-Status ist nicht verfügbar.</value></data>
+  <data name="BitLockerStatusUnsupported" xml:space="preserve"><value>Diese Windows-Installation stellt keine BitLocker-Statusquelle bereit.</value></data>
+  <data name="BitLockerStatusStale" xml:space="preserve"><value>Der letzte BitLocker-Messwert ist veraltet.</value></data>
+  <data name="BitLockerStatusAccessDenied" xml:space="preserve"><value>Windows hat den Zugriff auf den BitLocker-Status verweigert.</value></data>
+  <data name="BitLockerEvidenceDetails" xml:space="preserve"><value>Quelle: {0}; gemessen: {1}.</value></data>
+  <data name="BitLockerVolumeLine" xml:space="preserve"><value>Volume {0}: Schutz {1}; Verschlüsselung {2}; Fortschritt {3}.</value></data>
+  <data name="BitLockerVolumeUnavailable" xml:space="preserve"><value>Volume {0}: {1}.</value></data>
+  <data name="BitLockerUnknownVolume" xml:space="preserve"><value>Nicht bestimmtes Volume</value></data>
+  <data name="BitLockerProtectionOff" xml:space="preserve"><value>aus</value></data>
+  <data name="BitLockerProtectionOn" xml:space="preserve"><value>ein</value></data>
+  <data name="BitLockerProtectionUnknown" xml:space="preserve"><value>unbekannt</value></data>
+  <data name="BitLockerConversionDecrypted" xml:space="preserve"><value>entschlüsselt</value></data>
+  <data name="BitLockerConversionEncrypted" xml:space="preserve"><value>verschlüsselt</value></data>
+  <data name="BitLockerConversionEncrypting" xml:space="preserve"><value>Verschlüsselung läuft</value></data>
+  <data name="BitLockerConversionDecrypting" xml:space="preserve"><value>Entschlüsselung läuft</value></data>
+  <data name="BitLockerConversionEncryptionPaused" xml:space="preserve"><value>Verschlüsselung angehalten</value></data>
+  <data name="BitLockerConversionDecryptionPaused" xml:space="preserve"><value>Entschlüsselung angehalten</value></data>
+  <data name="BitLockerPercentage" xml:space="preserve"><value>{0} %</value></data>
+  <data name="BitLockerValueUnknown" xml:space="preserve"><value>unbekannt</value></data>
   <data name="SecureBootEvidenceBooleanTrue" xml:space="preserve"><value>Ja</value></data>
   <data name="SecureBootEvidenceBooleanFalse" xml:space="preserve"><value>Nein</value></data>
   <data name="SecureBootEvidenceBooleanUnknown" xml:space="preserve"><value>Unbekannt</value></data>
@@ -2244,15 +2311,16 @@ Quarantäneordner: {1}</value></data>
   <data name="InvestigationLoading" xml:space="preserve"><value>Gespeicherte Windows-Ereignismetadaten werden gelesen…</value></data>
   <data name="InvestigationFailed" xml:space="preserve"><value>Die Prüfung der gespeicherten Nachweise ist fehlgeschlagen. Versuchen Sie es später erneut; das Ereignisprotokoll wurde nicht live abgefragt.</value></data>
   <data name="InvestigationUnavailable" xml:space="preserve"><value>Gespeicherte Windows-Ereignisnachweise sind nicht verfügbar.</value></data>
+  <data name="InvestigationAttemptCompletedAt" xml:space="preserve"><value>Abfrage der gespeicherten Nachweise abgeschlossen um {0} (Ortszeit).</value></data>
   <data name="InvestigationUnavailableNextStep" xml:space="preserve"><value>Aktualisieren Sie das Dashboard und versuchen Sie es erneut. Diese Prüfung liest nur gespeicherte Metadaten.</value></data>
   <data name="InvestigationRecordsFound" xml:space="preserve"><value>Gefundene gespeicherte Ereignisdatensätze: {0}. Prüfung erfasst um {1} (Ortszeit).</value></data>
   <data name="InvestigationRecordsFoundPartial" xml:space="preserve"><value>Gefundene gespeicherte Ereignisdatensätze: {0}, aber die Protokollabdeckung ist teilweise. Prüfung erfasst um {1} (Ortszeit).</value></data>
   <data name="InvestigationRecordsFoundCoverageUnknown" xml:space="preserve"><value>Gefundene gespeicherte Ereignisdatensätze: {0}; Abdeckungsstatus unbekannt. Prüfung erfasst um {1} (Ortszeit).</value></data>
   <data name="InvestigationNoMatchesComplete" xml:space="preserve"><value>Im vollständigen gespeicherten Zeitraum wurde kein passender Datensatz gefunden. Das beweist nicht, dass kein Ereignis im Windows-Ereignisprotokoll existiert. Prüfung erfasst um {0} (Ortszeit).</value></data>
   <data name="InvestigationNoMatchesPartial" xml:space="preserve"><value>Kein passender gespeicherter Datensatz gefunden, aber die Abdeckung ist teilweise und das Ergebnis daher offen. Prüfung erfasst um {0} (Ortszeit).</value></data>
-  <data name="InvestigationNoMatchesStale" xml:space="preserve"><value>Kein passender Datensatz gefunden; die gespeicherten Ereignisdaten sind veraltet, daher ist das Ergebnis unbekannt.</value></data>
-  <data name="InvestigationNoMatchesUnavailable" xml:space="preserve"><value>Kein passender Datensatz gefunden; Ereignisdaten sind nicht verfügbar, daher ist das Ergebnis unbekannt.</value></data>
-  <data name="InvestigationNoMatchesUnknown" xml:space="preserve"><value>Kein passender gespeicherter Datensatz gefunden, aber die Ereignisabdeckung ist unbekannt. Eine Abwesenheit des Ereignisses ist nicht belegt.</value></data>
+  <data name="InvestigationNoMatchesStale" xml:space="preserve"><value>Kein passender Datensatz gefunden; die gespeicherten Ereignisdaten sind veraltet, daher ist das Ergebnis unbekannt. Prüfung erfasst um {0} (Ortszeit).</value></data>
+  <data name="InvestigationNoMatchesUnavailable" xml:space="preserve"><value>Kein passender Datensatz gefunden; Ereignisdaten sind nicht verfügbar, daher ist das Ergebnis unbekannt. Prüfung erfasst um {0} (Ortszeit).</value></data>
+  <data name="InvestigationNoMatchesUnknown" xml:space="preserve"><value>Kein passender gespeicherter Datensatz gefunden, aber die Ereignisabdeckung ist unbekannt. Eine Abwesenheit des Ereignisses ist nicht belegt. Prüfung erfasst um {0} (Ortszeit).</value></data>
   <data name="InvestigationQueryTime" xml:space="preserve"><value>Prüfung der gespeicherten Nachweise erfasst um {0} (Ortszeit).</value></data>
   <data name="InvestigationEventCoverage" xml:space="preserve"><value>Abdeckung gespeicherter Ereignisse: {0}</value></data>
   <data name="InvestigationEventSampleTime" xml:space="preserve"><value>Messung der Ereignisdaten: {0} · {1}</value></data>
@@ -2271,4 +2339,23 @@ Quarantäneordner: {1}</value></data>
   <data name="OrbitProductServiceUnavailable" xml:space="preserve"><value>Übersicht empfängt keine Daten</value></data>
   <data name="OrbitProductHelperScope" xml:space="preserve"><value>Der Windows-Dienststatus zeigt, ob der Hilfsdienst läuft. Ob er antwortet, wurde nicht geprüft.</value></data>
   <data name="OrbitProductWindowsState" xml:space="preserve"><value>Windows-Dienststatus · {0}</value></data>
+  <data name="NotificationDeliveryHistoryHeading" xml:space="preserve"><value>Letzte Benachrichtigungszustellung</value></data>
+  <data name="NotificationDeliveryHistoryAvailable" xml:space="preserve"><value>Letzte Zustellungsergebnisse sind verfügbar.</value></data>
+  <data name="NotificationDeliveryHistoryEmpty" xml:space="preserve"><value>Es wurden noch keine Zustellungsergebnisse gespeichert.</value></data>
+  <data name="NotificationDeliveryHistoryUnavailable" xml:space="preserve"><value>Der Zustellungsverlauf ist nicht verfügbar.</value></data>
+  <data name="NotificationDeliveryHistoryPartial" xml:space="preserve"><value>Der Zustellungsverlauf ist unvollständig; einige Einträge konnten nicht angezeigt werden.</value></data>
+  <data name="NotificationDeliveryHistoryStale" xml:space="preserve"><value>Die letzte Stichprobe des Zustellungsverlaufs ist veraltet.</value></data>
+  <data name="NotificationDeliveryHistoryNoTime" xml:space="preserve"><value>Der Zeitpunkt der Verlaufabfrage ist unbekannt.</value></data>
+  <data name="NotificationDeliveryHistorySampledAt" xml:space="preserve"><value>Abgerufen um {0}.</value></data>
+  <data name="NotificationDeliveryHistoryEvent" xml:space="preserve"><value>{0} · {1}</value></data>
+  <data name="NotificationDeliveryStateLocal" xml:space="preserve"><value>Nur lokal</value></data>
+  <data name="NotificationDeliveryStateSent" xml:space="preserve"><value>Gesendet</value></data>
+  <data name="NotificationDeliveryStatePending" xml:space="preserve"><value>Bestätigung ausstehend</value></data>
+  <data name="NotificationDeliveryStateAcknowledged" xml:space="preserve"><value>Bestätigt</value></data>
+  <data name="NotificationDeliveryStateExpired" xml:space="preserve"><value>Abgelaufen</value></data>
+  <data name="NotificationDeliveryStateFailed" xml:space="preserve"><value>Fehlgeschlagen</value></data>
+  <data name="NotificationDeliveryStateUncertain" xml:space="preserve"><value>Ergebnis unbekannt</value></data>
+  <data name="NotificationDeliveryStateDisabled" xml:space="preserve"><value>Deaktiviert</value></data>
+  <data name="NotificationDeliveryStateQueued" xml:space="preserve"><value>In Warteschlange</value></data>
+  <data name="NotificationDeliveryStateUnknown" xml:space="preserve"><value>Unbekannter Status</value></data>
 </root>

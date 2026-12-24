@@ -97,6 +97,8 @@ public partial class SituationSubsystemView : UserControl
     private ViewDefenderStatus? _defenderStatus;
     private ViewFirewallPosture? _firewallPosture;
     private ViewSecureBootStatus? _secureBootStatus;
+    private ViewTpmBitLockerStatus? _tpmBitLockerStatus;
+    private ViewGpuEngineStatus? _gpuEngineStatus;
     private DesktopLocalization? _localization;
     private DateTimeOffset _now;
     private DateTimeOffset? _networkDiagnosticsCompletedAt;
@@ -115,6 +117,7 @@ public partial class SituationSubsystemView : UserControl
     private bool _canOpenNetworkTools;
     private bool _canOpenDiskCleanup;
     private bool _showingOrbitIncidents;
+    private string? _selectedOrbitIncidentId;
     private Window? _layoutWindow;
     private ScrollViewer? _viewport;
 
@@ -305,6 +308,7 @@ public partial class SituationSubsystemView : UserControl
         }
         RenderProductComponents(localization);
         RenderCenter(localization);
+        RenderNotificationHistory();
         RenderSelection();
         if (_recommendationSummary is { } recommendationSummary)
             RenderRecommendationSummary(recommendationSummary);
@@ -312,12 +316,64 @@ public partial class SituationSubsystemView : UserControl
         if (snapshotChanged && _selected == Subsystem.Network) RequestNetworkDiagnostics();
     }
 
+    private void RenderNotificationHistory()
+    {
+        if (_localization is not { } loc) return;
+        var history = _snapshot?.NotificationDeliveryHistory;
+        OrbitNotificationHistoryRows.Children.Clear();
+        if (history is null)
+        {
+            OrbitNotificationHistoryStatusText.Text = loc.Text("NotificationDeliveryHistoryUnavailable");
+            OrbitNotificationHistoryTimeText.Text = loc.Text("NotificationDeliveryHistoryNoTime");
+            return;
+        }
+
+        var isFresh = ViewFreshness.IsFresh(history.SampledAtUtc, _now);
+        var statusKey = !isFresh ? "NotificationDeliveryHistoryStale" : history.Status switch
+        {
+            "available" => "NotificationDeliveryHistoryAvailable",
+            "empty" => "NotificationDeliveryHistoryEmpty",
+            "partial" => "NotificationDeliveryHistoryPartial",
+            _ => "NotificationDeliveryHistoryUnavailable"
+        };
+        OrbitNotificationHistoryStatusText.Text = loc.Text(statusKey);
+        OrbitNotificationHistoryTimeText.Text = isFresh
+            ? loc.Text("NotificationDeliveryHistorySampledAt", history.SampledAtUtc.ToLocalTime().ToString("G", loc.Culture))
+            : loc.Text("NotificationDeliveryHistoryNoTime");
+        if (!isFresh || history.Status is not ("available" or "partial")) return;
+
+        foreach (var item in history.Events.Take(8))
+        {
+            var stateKey = item.State switch
+            {
+                "Local" => "NotificationDeliveryStateLocal",
+                "Sent" => "NotificationDeliveryStateSent",
+                "PendingAcknowledgement" => "NotificationDeliveryStatePending",
+                "Acknowledged" => "NotificationDeliveryStateAcknowledged",
+                "Expired" => "NotificationDeliveryStateExpired",
+                "Failed" => "NotificationDeliveryStateFailed",
+                "Uncertain" => "NotificationDeliveryStateUncertain",
+                "Disabled" => "NotificationDeliveryStateDisabled",
+                "Queued" => "NotificationDeliveryStateQueued",
+                _ => "NotificationDeliveryStateUnknown"
+            };
+            OrbitNotificationHistoryRows.Children.Add(new TextBlock
+            {
+                Text = loc.Text("NotificationDeliveryHistoryEvent", loc.Text(stateKey),
+                    item.AtUtc.ToLocalTime().ToString("G", loc.Culture)),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 2, 0, 2)
+            });
+        }
+    }
+
     internal void SetSecuritySources(ViewDefenderStatus? defender, ViewFirewallPosture? firewall,
-        ViewSecureBootStatus? secureBoot = null)
+        ViewSecureBootStatus? secureBoot = null, ViewTpmBitLockerStatus? tpmBitLocker = null)
     {
         _defenderStatus = defender;
         _firewallPosture = firewall;
         _secureBootStatus = secureBoot;
+        _tpmBitLockerStatus = tpmBitLocker;
         if (_localization is not { } loc) return;
         var help = loc.Text("OrbitSecuritySourceLimits");
         var status = loc.Text(AvailabilityKey(Subsystem.Security, loc));
@@ -328,6 +384,14 @@ public partial class SituationSubsystemView : UserControl
         }
         RenderCenter(loc);
         if (_selected == Subsystem.Security) RenderSelection();
+    }
+
+    internal void SetGpuEngineStatus(ViewGpuEngineStatus? status)
+    {
+        _gpuEngineStatus = status;
+        if (_localization is not { } loc) return;
+        RenderCenter(loc);
+        if (_selected == Subsystem.Gpu) RenderSelection();
     }
 
     internal void SetRamHistory(ViewMetric[] points, bool loaded)
@@ -584,9 +648,13 @@ public partial class SituationSubsystemView : UserControl
         id switch
         {
             Subsystem.Processes => ReadProcesses(loc).Value is not null || ReadServices(loc).Value is not null,
+        Subsystem.Gpu => _gpuEngineStatus is { State: "available" or "partial" }
+            && _gpuEngineStatus.Engines.Any(engine => engine.State == "available" && engine.UtilizationPercent.HasValue),
             Subsystem.Security => DefenderOrbitState(_defenderStatus, _now) is "active" or "passive" or "disabled" or "partial"
                 || FirewallOrbitState(_firewallPosture, _now) is "available" or "partial"
-                || SecureBootOrbitState(_secureBootStatus, _now) is "enabled" or "disabled" or "unsupported",
+                || SecureBootOrbitState(_secureBootStatus, _now) is "enabled" or "disabled" or "unsupported"
+                || TpmOrbitState(_tpmBitLockerStatus?.Tpm, _now) is "available" or "partial"
+                || BitLockerOrbitState(_tpmBitLockerStatus?.BitLocker, _now) is "available" or "partial",
             _ => ReadArea(id, loc).Value is not null
         };
 
@@ -604,17 +672,19 @@ public partial class SituationSubsystemView : UserControl
         SecurityManagementAction.Visibility = _selected == Subsystem.Security ? Visibility.Visible : Visibility.Collapsed;
         WindowsEventsManagementAction.Visibility = _selected == Subsystem.Security ? Visibility.Visible : Visibility.Collapsed;
         HardwareContent.Visibility = _selected == Subsystem.Hardware ? Visibility.Visible : Visibility.Collapsed;
+        GpuContent.Visibility = _selected == Subsystem.Gpu ? Visibility.Visible : Visibility.Collapsed;
         RamContent.Visibility = _selected == Subsystem.Memory ? Visibility.Visible : Visibility.Collapsed;
         NetworkContent.Visibility = _selected == Subsystem.Network ? Visibility.Visible : Visibility.Collapsed;
         SecurityContent.Visibility = _selected == Subsystem.Security ? Visibility.Visible : Visibility.Collapsed;
         DiskContent.Visibility = _selected == Subsystem.Disks ? Visibility.Visible : Visibility.Collapsed;
         TopicManagementActions.Visibility = Visibility.Visible;
         OrbitCenterIncidentSummaryContent.Visibility = _showingOrbitIncidents ? Visibility.Visible : Visibility.Collapsed;
-        DetailValue.Visibility = _selected is Subsystem.Memory or Subsystem.Network or Subsystem.Disks or Subsystem.Security
+        DetailValue.Visibility = _selected is Subsystem.Gpu or Subsystem.Memory or Subsystem.Network or Subsystem.Disks or Subsystem.Security
             ? Visibility.Collapsed : Visibility.Visible;
         if (_showingOrbitIncidents)
         {
             HardwareContent.Visibility = Visibility.Collapsed;
+            GpuContent.Visibility = Visibility.Collapsed;
             RamContent.Visibility = Visibility.Collapsed;
             NetworkContent.Visibility = Visibility.Collapsed;
             SecurityContent.Visibility = Visibility.Collapsed;
@@ -633,6 +703,12 @@ public partial class SituationSubsystemView : UserControl
         {
             DetailStatus.Text = loc.Text("OrbitSecurityScope");
             RenderSecurityDetails(loc, _now);
+            return;
+        }
+        if (_selected == Subsystem.Gpu)
+        {
+            DetailStatus.Text = string.Empty;
+            RenderGpuEngineDetails(loc, _now);
             return;
         }
         if (_selected == Subsystem.Memory)
@@ -683,7 +759,11 @@ public partial class SituationSubsystemView : UserControl
     private void RenderOrbitCenterIncidents(DesktopLocalization loc, DateTimeOffset now)
     {
         OrbitCenterIncidentRows.Children.Clear();
+        OrbitCenterSelectedIncidentPanel.Visibility = Visibility.Collapsed;
         OrbitCenterOpenIncidentHistoryAction.Content = loc.Text("OrbitCenterIncidentHistory");
+        OrbitCenterOpenSelectedIncidentEvidenceAction.Content = loc.Text("ReviewSavedEvidence");
+        AutomationProperties.SetName(OrbitCenterOpenSelectedIncidentEvidenceAction, loc.Text("ReviewSavedEvidence"));
+        AutomationProperties.SetHelpText(OrbitCenterIncidentRowsScroll, loc.Text("IncidentDetailsAndLimitedEvidence"));
 
         if (_snapshot is not { } snapshot)
         {
@@ -723,17 +803,46 @@ public partial class SituationSubsystemView : UserControl
                     incidentTime.ToLocalTime().ToString("G", loc.Culture));
             var button = new Button
             {
-                Content = $"{incident.Code} · {incident.State} · {timeText}",
+                Content = $"{TechnicalText.Format(incident.Code, loc.Culture)} · {TechnicalText.Format(incident.State, loc.Culture)} · {timeText}",
                 Tag = incident.Id,
                 HorizontalContentAlignment = HorizontalAlignment.Left,
                 Margin = new Thickness(0, 6, 0, 0),
                 MinHeight = 36
             };
-            AutomationProperties.SetName(button, loc.Text("OrbitCenterIncidentRowAccessible", incident.Code, incident.State, timeText));
-            button.Click += (_, _) => IncidentEvidenceRequested?.Invoke(incident.Id);
+            AutomationProperties.SetName(button, loc.Text("IncidentSummary",
+                TechnicalText.Format(incident.Code, loc.Culture), timeText) + " · " + loc.Text("IncidentDetailsAndLimitedEvidence"));
+            button.Click += (_, _) => ShowOrbitIncidentDetails(incident, loc);
             OrbitCenterIncidentRows.Children.Add(button);
         }
+        var selected = incidents.FirstOrDefault(incident => incident.Id == _selectedOrbitIncidentId);
+        if (selected is not null) ShowOrbitIncidentDetails(selected, loc);
     }
+
+    private void ShowOrbitIncidentDetails(ViewIncident incident, DesktopLocalization loc)
+    {
+        _selectedOrbitIncidentId = incident.Id;
+        var lines = new List<string>
+        {
+            loc.Text("IncidentCodeStatusConfidence",
+                loc.Text("IncidentSummary", TechnicalText.Format(incident.Code, loc.Culture), incident.AtUtc.ToUniversalTime().ToString("u")),
+                TechnicalText.Format(incident.Code, loc.Culture),
+                TechnicalText.Format(incident.State, loc.Culture), incident.Confidence),
+            $"{loc.Text("DesignSeverity")}: {TechnicalText.Format(incident.Severity, loc.Culture)}",
+            $"{loc.Text("Occurrences")}: {incident.Recurrences}"
+        };
+        if (incident.CreatedAtUtc is { } createdAt)
+            lines.Add($"{loc.Text("IncidentHistoryCreated")}: {createdAt.ToUniversalTime():u}");
+        if (incident.UpdatedAtUtc is { } updatedAt)
+            lines.Add($"{loc.Text("IncidentHistoryUpdated")}: {updatedAt.ToUniversalTime():u}");
+        if (!string.IsNullOrWhiteSpace(incident.AffectedService))
+            lines.Add(loc.Text("AffectedService", incident.AffectedService));
+
+        OrbitCenterSelectedIncidentText.Text = string.Join(Environment.NewLine, lines);
+        OrbitCenterSelectedIncidentPanel.Visibility = Visibility.Visible;
+    }
+
+    private void OpenSelectedOrbitIncidentEvidence(object sender, RoutedEventArgs e) =>
+        IncidentEvidenceRequested?.Invoke(_selectedOrbitIncidentId);
 
     private static DateTimeOffset IncidentSortTime(ViewIncident incident)
     {
@@ -1643,7 +1752,9 @@ public partial class SituationSubsystemView : UserControl
             {
                 DefenderOrbitState(_defenderStatus, _now),
                 FirewallOrbitState(_firewallPosture, _now),
-                SecureBootOrbitState(_secureBootStatus, _now)
+                SecureBootOrbitState(_secureBootStatus, _now),
+                TpmOrbitState(_tpmBitLockerStatus?.Tpm, _now),
+                BitLockerOrbitState(_tpmBitLockerStatus?.BitLocker, _now)
             };
             if (states.Any(state => state is "active" or "passive" or "disabled" or "available" or "partial" or "enabled" or "unsupported"))
                 return "DataTrustPartial";
@@ -1660,6 +1771,58 @@ public partial class SituationSubsystemView : UserControl
         return processes?.HasCurrentData(_now) == true || services?.HasCurrentData(_now) == true
             ? "DataTrustPartial" : "DataTrustUnknown";
     }
+
+    private void RenderGpuEngineDetails(DesktopLocalization loc, DateTimeOffset now)
+    {
+        var status = _gpuEngineStatus ?? new ViewGpuEngineStatus(ViewGpuEngineStatus.SourceName,
+            "unavailable", null, "waiting_for_sample", []);
+        if (status.ObservedAtUtc is { } observedAt && observedAt > now)
+            status = WithoutGpuValues(status, "unknown", "invalid_sample_time");
+        else if (status.ObservedAtUtc is { } sampledAt && now - sampledAt > TimeSpan.FromMinutes(15))
+            status = WithoutGpuValues(status, "stale", "sample_expired");
+
+        GpuEngineStatusText.Text = DataTrustDisplay.Describe(loc,
+            new ViewDataState(status.Source, status.ObservedAtUtc, status.State, status.Reason));
+        if (status.Engines.Count == 0)
+        {
+            GpuEngineRowsText.Text = loc.Text("OrbitGpuEngineNoRows");
+            GpuEngineDetailsText.Text = loc.Text("OrbitGpuEngineNoRows") + " · " + (status.Reason ?? status.State);
+            return;
+        }
+
+        var rows = new List<string>(status.Engines.Count);
+        var details = new List<string>(status.Engines.Count);
+        for (var index = 0; index < status.Engines.Count; index++)
+        {
+            var engine = status.Engines[index];
+            var rowState = new ViewDataState(status.Source, status.ObservedAtUtc, engine.State, engine.Reason);
+            if (engine.State == "available" && engine.UtilizationPercent is >= 0 and <= 100
+                && double.IsFinite(engine.UtilizationPercent.Value))
+                rows.Add(loc.Text("OrbitGpuEngineRow", index + 1,
+                    engine.UtilizationPercent.Value.ToString("F1", loc.Culture)));
+            else
+                rows.Add(loc.Text("OrbitGpuEngineRowUnavailable", index + 1,
+                    loc.Text(DataTrustDisplay.StatusKey(rowState))));
+
+            details.Add(loc.Text("OrbitGpuEngineTechnicalRow", index + 1,
+                engine.ProviderKey, loc.Text(DataTrustDisplay.StatusKey(rowState)),
+                engine.Reason ?? string.Empty));
+        }
+        GpuEngineRowsText.Text = string.Join(Environment.NewLine, rows);
+        GpuEngineDetailsText.Text = string.Join(Environment.NewLine, details);
+    }
+
+    private static ViewGpuEngineStatus WithoutGpuValues(ViewGpuEngineStatus value, string state, string reason) => value with
+    {
+        State = state,
+        Reason = reason,
+        Engines = value.Engines.Select(engine => engine with
+        {
+            State = state,
+            Reason = reason,
+            UtilizationPercent = null
+        }).ToArray()
+    };
 
     private void RenderSecurityDetails(DesktopLocalization loc, DateTimeOffset now)
     {
@@ -1709,7 +1872,104 @@ public partial class SituationSubsystemView : UserControl
             : loc.Text("FirewallEvidenceMeta", firewall.Source, firewall.Scope,
                 firewall.ObservedAtUtc?.ToLocalTime().ToString("G", loc.Culture) ?? loc.Text("DataTrustNoTime"),
                 firewall.Reason is null ? "" : loc.Text("FirewallStatusReason", loc.Text(FirewallOrbitReasonKey(firewall.Reason))));
+
+        var tpm = _tpmBitLockerStatus?.Tpm;
+        var tpmState = TpmOrbitState(tpm, now);
+        OrbitSecurityTpmStatusText.Text = loc.Text(TpmStatusKey(tpmState));
+        OrbitSecurityTpmDetailsText.Text = tpm is null
+            ? loc.Text("TpmEvidenceUnavailable")
+            : loc.Text("TpmEvidenceDetails", tpm.Source,
+                loc.Text(SecureBootEvidenceBooleanKey(tpm.Enabled)),
+                loc.Text(SecureBootEvidenceBooleanKey(tpm.Activated)),
+                loc.Text(SecureBootEvidenceBooleanKey(tpm.Owned)),
+                string.IsNullOrEmpty(tpm.SpecVersion) ? loc.Text("SecureBootEvidenceBooleanUnknown") : tpm.SpecVersion,
+                tpm.ObservedAtUtc?.ToLocalTime().ToString("G", loc.Culture) ?? loc.Text("DataTrustNoTime"));
+
+        var bitLocker = _tpmBitLockerStatus?.BitLocker;
+        var bitLockerState = BitLockerOrbitState(bitLocker, now);
+        OrbitSecurityBitLockerStatusText.Text = loc.Text(BitLockerStatusKey(bitLockerState));
+        var bitLockerCurrent = bitLocker?.ObservedAtUtc is { } bitLockerAt
+            && bitLockerAt <= now && now - bitLockerAt <= BitLockerStatusEvidence.MaximumAge
+            && bitLockerState is "available" or "partial";
+        OrbitSecurityBitLockerVolumesText.Text = bitLockerCurrent && bitLocker!.Volumes.Count > 0
+            ? string.Join(Environment.NewLine, bitLocker.Volumes.Select(volume =>
+                volume.State is "available" or "partial"
+                    ? loc.Text("BitLockerVolumeLine", volume.DriveLetter ?? loc.Text("BitLockerUnknownVolume"),
+                        loc.Text(BitLockerProtectionKey(volume.ProtectionStatus)),
+                        loc.Text(BitLockerConversionKey(volume.ConversionStatus)),
+                        volume.EncryptionPercentage is { } percent ? loc.Text("BitLockerPercentage", percent)
+                            : loc.Text("BitLockerValueUnknown"))
+                    : loc.Text("BitLockerVolumeUnavailable", volume.DriveLetter ?? loc.Text("BitLockerUnknownVolume"),
+                        loc.Text(BitLockerStatusKey(volume.State)))))
+            : string.Empty;
+        OrbitSecurityBitLockerDetailsText.Text = bitLocker is null
+            ? loc.Text("BitLockerEvidenceUnavailable")
+            : loc.Text("BitLockerEvidenceDetails", bitLocker.Source,
+                bitLocker.ObservedAtUtc?.ToLocalTime().ToString("G", loc.Culture) ?? loc.Text("DataTrustNoTime"));
     }
+
+    private static string TpmOrbitState(ViewTpmStatus? status, DateTimeOffset now)
+    {
+        if (status is null) return "unavailable";
+        if (status.State == "stale") return "stale";
+        if (status.State == "access_denied" || status.Reason == "access_denied") return "access_denied";
+        if (status.ObservedAtUtc is not { } observed) return status.State == "unknown" ? "unknown" : "unavailable";
+        if (observed > now || now - observed > TpmStatusEvidence.MaximumAge) return "stale";
+        if (status.Source != TpmStatusEvidence.WmiSource) return "unknown";
+        return status.State is "available" or "partial" or "unknown" or "unsupported" ? status.State : "unavailable";
+    }
+
+    private static string BitLockerOrbitState(ViewBitLockerStatus? status, DateTimeOffset now)
+    {
+        if (status is null) return "unavailable";
+        if (status.State == "stale") return "stale";
+        if (status.State == "access_denied" || status.Reason == "access_denied") return "access_denied";
+        if (status.ObservedAtUtc is not { } observed) return status.State == "unknown" ? "unknown" : "unavailable";
+        if (observed > now || now - observed > BitLockerStatusEvidence.MaximumAge) return "stale";
+        if (status.Source != BitLockerStatusEvidence.WmiSource) return "unknown";
+        return status.State is "available" or "partial" or "unknown" or "unsupported" ? status.State : "unavailable";
+    }
+
+    private static string TpmStatusKey(string state) => state switch
+    {
+        "available" => "TpmStatusAvailable",
+        "partial" => "TpmStatusPartial",
+        "access_denied" => "TpmStatusAccessDenied",
+        "unsupported" => "TpmStatusUnsupported",
+        "stale" => "TpmStatusStale",
+        "unknown" => "TpmStatusUnknown",
+        _ => "TpmStatusUnavailable"
+    };
+
+    private static string BitLockerStatusKey(string state) => state switch
+    {
+        "available" => "BitLockerStatusAvailable",
+        "partial" => "BitLockerStatusPartial",
+        "access_denied" => "BitLockerStatusAccessDenied",
+        "unsupported" => "BitLockerStatusUnsupported",
+        "stale" => "BitLockerStatusStale",
+        "unknown" => "BitLockerStatusUnknown",
+        _ => "BitLockerStatusUnavailable"
+    };
+
+    private static string BitLockerProtectionKey(int? value) => value switch
+    {
+        0 => "BitLockerProtectionOff",
+        1 => "BitLockerProtectionOn",
+        2 => "BitLockerProtectionUnknown",
+        _ => "BitLockerProtectionUnknown"
+    };
+
+    private static string BitLockerConversionKey(int? value) => value switch
+    {
+        0 => "BitLockerConversionDecrypted",
+        1 => "BitLockerConversionEncrypted",
+        2 => "BitLockerConversionEncrypting",
+        3 => "BitLockerConversionDecrypting",
+        4 => "BitLockerConversionEncryptionPaused",
+        5 => "BitLockerConversionDecryptionPaused",
+        _ => "BitLockerValueUnknown"
+    };
 
     private static string DefenderOrbitState(ViewDefenderStatus? status, DateTimeOffset now)
     {
@@ -1930,7 +2190,14 @@ internal static class DataTrustDisplay
             "access_denied" => "DataTrustAccessDenied", "invalid_sample" => "DataTrustInvalid",
             "missing_sample" => "DataTrustMissing", "sample_expired" => "DataTrustExpired",
             "collector_unavailable" or "read_timeout" => "DataTrustFailed", "waiting_for_sample" => "DataTrustWaiting",
-            "incomplete_sample" => "DataTrustIncomplete", "legacy_sample" => "DataTrustLegacy", _ => null
+            "incomplete_sample" or "provider_instance_limit" or "incomplete_counter_enumeration"
+                or "incomplete_counter_sample" => "DataTrustIncomplete",
+            "no_engine_counters" or "no_valid_engine_counters" => "DataTrustMissing",
+            "counter_provider_unavailable" or "counter_query_unavailable" or "counter_sample_unavailable"
+                or "counter_instances_unavailable" or "counter_instance_unavailable" => "DataTrustFailed",
+            "invalid_counter_sample" or "invalid_provider_instance" or "invalid_sample_time"
+                or "duplicate_provider_key" => "DataTrustInvalid",
+            "legacy_sample" => "DataTrustLegacy", _ => null
         };
         if (reason is not null) status += " · " + loc.Text(reason);
         if (state is null) return status;

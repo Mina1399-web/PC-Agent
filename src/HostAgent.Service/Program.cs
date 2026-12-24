@@ -28,6 +28,8 @@ builder.Services.AddSingleton<ProtectedSecretStore>(_=>new ProtectedSecretStore(
     Path.Combine(dataDirectory,builder.Environment.IsDevelopment()?"secrets-development":"secrets-production"),serviceSid));
 builder.Services.AddSingleton<ISecretStore>(services=>services.GetRequiredService<ProtectedSecretStore>());
 builder.Services.AddSingleton<INotificationStore>(_=>new SqliteNotificationStore(Path.Combine(dataDirectory,"notifications.db")));
+builder.Services.AddSingleton<INotificationHistoryReader>(services=>
+    (INotificationHistoryReader)services.GetRequiredService<INotificationStore>());
 builder.Services.AddSingleton(_=>OutboundHttp.CreateClient());
 builder.Services.AddSingleton<INotificationSender>(services=>configuration.EnablePushover?
     new PushoverNotifier(services.GetRequiredService<HttpClient>(),services.GetRequiredService<ISecretStore>(),TimeSpan.FromSeconds(configuration.RequestTimeoutSeconds)):
@@ -105,6 +107,12 @@ builder.Services.AddSingleton<WindowsSecureBootStatusReader>();
 builder.Services.AddSingleton<SecureBootStatusCache>();
 builder.Services.AddSingleton<ISecureBootStatusEvidenceSource>(services => services.GetRequiredService<SecureBootStatusCache>());
 builder.Services.AddHostedService<SecureBootStatusWorker>();
+builder.Services.AddSingleton<WindowsTpmBitLockerStatusReader>();
+builder.Services.AddSingleton<TpmBitLockerStatusCache>();
+builder.Services.AddHostedService<TpmBitLockerStatusWorker>();
+builder.Services.AddSingleton<IGpuEngineTelemetryReader, WindowsGpuEngineCounterReader>();
+builder.Services.AddSingleton<GpuEngineStatusCache>();
+builder.Services.AddHostedService<GpuEngineStatusWorker>();
 ServiceAdministration.Add(builder.Services,serviceSid);
 
 await builder.Build().RunAsync();

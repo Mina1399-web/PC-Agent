@@ -1,96 +1,114 @@
 using System.Security.Principal;
 using HostAgent.Infrastructure.Administration;
 using HostAgent.Infrastructure.Security;
-using HostAgent.Core.Models.Remediation;
 using Xunit;
+
 namespace HostAgent.Infrastructure.Tests;
+
 public sealed class OperatorConfigurationTests
 {
     [Fact]
-    public void Kill_switch_blocks_both_components_without_changing_mode_or_outbound_preferences()
+    public void Only_exact_configure_arguments_are_accepted_and_other_projection_writers_remain_blocked()
     {
-        WithRoot((root,sid)=>
+        WithRoot((root, sid) =>
         {
-            OperatorConfiguration.Apply(root,sid,sid,sid.Value,["configure","Confirmation","on","off"]);
-            OperatorConfiguration.Apply(root,sid,sid,sid.Value,["kill-switch","on"]);
-            var service=ServiceConfiguration.LoadSafe(Path.Combine(root,"HostAgent","service.json"),sid);
-            Assert.True(service.KillSwitch);Assert.True(HelperConfiguration.LoadSafe(Path.Combine(root,"HostAgent.Helper","helper.json")).KillSwitch);
-            Assert.Equal(OperatingMode.Confirmation,service.Mode);Assert.True(service.EnablePushover);Assert.False(service.EnableHeartbeat);
+            var servicePath = Path.Combine(root, "HostAgent", "service.json");
+            var helperPath = Path.Combine(root, "HostAgent.Helper", "helper.json");
+            var paths = new[] { servicePath, helperPath };
+            var before = paths.Select(File.ReadAllBytes).ToArray();
+            Assert.True(OperatorConfiguration.IsValidConfigurationCommand(["configure", "Shadow", "on", "off"]));
+            Assert.False(OperatorConfiguration.IsValidConfigurationCommand(["configure", "shadow", "on", "off"]));
+            Assert.False(OperatorConfiguration.IsValidConfigurationCommand(["configure", "Confirmation", "yes", "off"]));
+
+            var commands = new[]
+            {
+                new[] { "kill-switch", "on" },
+                new[] { "kill-switch", "off" },
+                new[] { "network-probes", "on" },
+                new[] { "network-probes", "off" },
+                new[] { "allow-service", "print", "Spooler", "RestartService" },
+                new[] { "allow-process", "demo", Path.Combine(root, "missing.exe") },
+                new[] { "remove-service", "print" },
+                new[] { "remove-process", "demo" }
+            };
+
+            foreach (var args in commands)
+            {
+                Assert.True(OperatorConfiguration.IsPolicyMutationCommand(args));
+                var result = OperatorConfiguration.Apply(root, sid, sid, sid.Value, args);
+                Assert.Equal(OperatorConfigurationApplyStatus.Rejected, result.Status);
+            }
+
+            Assert.False(OperatorConfiguration.IsPolicyMutationCommand(["incident", "id"]));
+            for (var index = 0; index < paths.Length; index++)
+                Assert.Equal(before[index], File.ReadAllBytes(paths[index]));
         });
     }
-    // Defect: the operator cannot explicitly enable/revoke probes independently of privileged operations or notifications.
+
     [Fact]
-    public void Network_probes_require_explicit_opt_in_and_can_be_disabled_without_enabling_remediation()
+    public void Same_mode_notification_change_is_journaled_and_keeps_helper_projection_byte_identical()
     {
-        WithRoot((root,sid)=>
+        WithFreshRoot((root, sid, identity, serviceBinary, helperBinary) =>
         {
-            var path=Path.Combine(root,"HostAgent","service.json");
-            OperatorConfiguration.Apply(root,sid,sid,sid.Value,["network-probes","on"]);
-            using(var json=System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(path)))Assert.True(json.RootElement.GetProperty("enableNetworkProbes").GetBoolean());
-            var config=ServiceConfiguration.LoadSafe(path,sid);
-            Assert.True(config.ConfigurationAvailable);Assert.True(config.ReadOnly);Assert.Equal(OperatingMode.Shadow,config.Mode);
-            Assert.False(config.EnablePushover);Assert.False(config.EnableHeartbeat);
-            OperatorConfiguration.Apply(root,sid,sid,sid.Value,["network-probes","off"]);
-            using(var json=System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(path)))Assert.False(json.RootElement.GetProperty("enableNetworkProbes").GetBoolean());
-            var before=File.ReadAllBytes(path);
-            Assert.Throws<InvalidDataException>(()=>OperatorConfiguration.Apply(root,sid,sid,sid.Value,["network-probes","maybe"]));
-            Assert.Equal(before,File.ReadAllBytes(path));
+            var serviceDirectory = Path.Combine(root, "HostAgent");
+            var journalPath = Path.Combine(serviceDirectory, "policy-generation.journal");
+            var helperPath = Path.Combine(root, "HostAgent.Helper", "helper.json");
+            var helperBefore = File.ReadAllBytes(helperPath);
+
+            var applied = OperatorConfiguration.Apply(root, sid, sid, sid.Value,
+                ["configure", "Shadow", "on", "off"]);
+
+            Assert.Equal(OperatorConfigurationApplyStatus.Applied, applied.Status);
+            Assert.Equal(2UL, applied.EffectiveGeneration);
+            Assert.Equal(helperBefore, File.ReadAllBytes(helperPath));
+            var store = new PolicyGenerationJournalV2FileStore(journalPath, sid);
+            var chain = Assert.IsType<PolicyGenerationJournalV2Chain>(store.Read().Version2Chain);
+            Assert.Equal(2UL, chain.EffectivePolicyGeneration);
+            Assert.Equal(identity, chain.ActivePolicy!.InstalledIdentity);
+            Assert.True(ServiceConfiguration.LoadSafe(Path.Combine(serviceDirectory, "service.json"), sid).EnablePushover);
+            var pair = InstallerProjectionPairParser.Capture(File.ReadAllBytes(Path.Combine(serviceDirectory, "service.json")),
+                File.ReadAllBytes(helperPath), identity);
+            Assert.Equal(pair.Service!.RawFileSha256, chain.ActivePolicy.ServiceProjectionSha256);
+            Assert.Equal(pair.Helper!.RawFileSha256, chain.ActivePolicy.HelperProjectionSha256);
+
+            var unchanged = OperatorConfiguration.Apply(root, sid, sid, sid.Value,
+                ["configure", "Shadow", "on", "off"]);
+
+            Assert.Equal(OperatorConfigurationApplyStatus.NoChange, unchanged.Status);
+            Assert.Equal(2UL, unchanged.EffectiveGeneration);
+            Assert.Equal(helperBefore, File.ReadAllBytes(helperPath));
         });
     }
-    [Fact]
-    public void Process_registration_pins_file_hash_and_explicit_removal_revokes_only_selected_alias()
+
+    private static void WithRoot(Action<string, SecurityIdentifier> test)
     {
-        WithRoot((root,sid)=>
+        var root = Path.Combine(Path.GetTempPath(), "operator-config-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
         {
-            var path=Path.Combine(root,"synthetic.exe");File.WriteAllText(path,"not an executable; never launched");
-            OperatorConfiguration.Apply(root,sid,sid,sid.Value,["allow-process","demo",path]);
-            var helperPath=Path.Combine(root,"HostAgent.Helper","helper.json");
-            var process=Assert.Single(HelperConfiguration.LoadSafe(helperPath).Processes);
-            Assert.Equal(path,process.ExecutablePath);Assert.True(process.Enabled);
-            Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path))),process.Sha256);
-            OperatorConfiguration.Apply(root,sid,sid,sid.Value,["allow-service","print","Spooler","RestartService"]);
-            OperatorConfiguration.Apply(root,sid,sid,sid.Value,["remove-process","demo"]);
-            Assert.Empty(HelperConfiguration.LoadSafe(helperPath).Processes);Assert.Single(HelperConfiguration.LoadSafe(helperPath).Services);
-            OperatorConfiguration.Apply(root,sid,sid,sid.Value,["remove-service","print"]);
-            Assert.Empty(HelperConfiguration.LoadSafe(helperPath).Services);
-        });
+            var sid = WindowsIdentity.GetCurrent().User!;
+            InstallationBootstrap.Provision(root, sid, sid);
+            test(root, sid);
+        }
+        finally { Directory.Delete(root, true); }
     }
-    [Fact]
-    public void Explicit_configuration_enables_confirmation_without_broadening_registrations_and_can_return_to_shadow()
+
+    private static void WithFreshRoot(Action<string, SecurityIdentifier, InstallerBinaryIdentity, string, string> test)
     {
-        WithRoot((root,sid)=>
+        var root = Path.Combine(Path.GetTempPath(), "operator-config-v2-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
         {
-            OperatorConfiguration.Apply(root,sid,sid,sid.Value,["allow-service","print","Spooler","RestartService"]);
-            var helperPath=Path.Combine(root,"HostAgent.Helper","helper.json");
-            var helper=HelperConfiguration.LoadSafe(helperPath);
-            Assert.True(helper.Shadow);Assert.True(helper.ReadOnly);Assert.Single(helper.Services);
-            Assert.Equal("Spooler",helper.Services[0].ServiceName);Assert.Equal(new[]{HelperOperation.RestartService},helper.Services[0].EnabledOperations);
-            Assert.Equal(new[]{sid.Value},helper.ApproverSids);
-            OperatorConfiguration.Apply(root,sid,sid,sid.Value,["configure","Confirmation","on","off"]);
-            var service=ServiceConfiguration.LoadSafe(Path.Combine(root,"HostAgent","service.json"),sid);
-            helper=HelperConfiguration.LoadSafe(helperPath);
-            Assert.Equal(OperatingMode.Confirmation,service.Mode);Assert.False(service.ReadOnly);Assert.True(service.EnablePushover);Assert.False(service.EnableHeartbeat);
-            Assert.False(helper.Shadow);Assert.False(helper.ReadOnly);Assert.Single(helper.Services);Assert.Empty(helper.Processes);
-            OperatorConfiguration.Apply(root,sid,sid,sid.Value,["configure","Shadow","off","off"]);
-            Assert.True(HelperConfiguration.LoadSafe(helperPath).Shadow);Assert.True(ServiceConfiguration.LoadSafe(Path.Combine(root,"HostAgent","service.json"),sid).ReadOnly);
-        });
-    }
-    [Fact]
-    public void Invalid_operation_or_mode_cannot_modify_either_configuration()
-    {
-        WithRoot((root,sid)=>
-        {
-            var paths=new[]{Path.Combine(root,"HostAgent","service.json"),Path.Combine(root,"HostAgent.Helper","helper.json")};
-            var before=paths.Select(File.ReadAllBytes).ToArray();
-            foreach(var args in new[]{new[]{"configure","Autonomous","on","on"},new[]{"allow-service","print","Spooler","RunShell"},new[]{"allow-service","print","Spooler","TerminateProcess"}})
-                Assert.Throws<InvalidDataException>(()=>OperatorConfiguration.Apply(root,sid,sid,sid.Value,args));
-            for(var i=0;i<paths.Length;i++)Assert.Equal(before[i],File.ReadAllBytes(paths[i]));
-        });
-    }
-    private static void WithRoot(Action<string,SecurityIdentifier> test)
-    {
-        var root=Path.Combine(Path.GetTempPath(),"operator-config-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
-        try{var sid=WindowsIdentity.GetCurrent().User!;InstallationBootstrap.Provision(root,sid,sid);test(root,sid);}
-        finally{Directory.Delete(root,true);}
+            var sid = WindowsIdentity.GetCurrent().User!;
+            var serviceBinary = Path.Combine(root, "HostAgent.exe");
+            var helperBinary = Path.Combine(root, "HostAgent.Helper.exe");
+            File.WriteAllBytes(serviceBinary, [1, 2, 3]);
+            File.WriteAllBytes(helperBinary, [4, 5, 6]);
+            var identity = new InstallerBinaryIdentity(Guid.NewGuid(), InstalledPolicyIdentityFile.HashBinary(serviceBinary),
+                InstalledPolicyIdentityFile.HashBinary(helperBinary));
+            InstallationBootstrap.Provision(root, sid, sid, identity, serviceBinary, helperBinary);
+            test(root, sid, identity, serviceBinary, helperBinary);
+        }
+        finally { Directory.Delete(root, true); }
     }
 }

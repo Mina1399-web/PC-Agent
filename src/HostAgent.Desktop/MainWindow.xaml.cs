@@ -26,6 +26,8 @@ public partial class MainWindow:Window
     private readonly IDiskHealthReader _diskHealthReader;
     private readonly IProcessIdentityReadbackReader _processIdentityReadbackReader;
     private readonly Func<WindowsArea, WindowsInventory> _readWindowsInventory;
+    private readonly IStartupEntryManager _startupEntryManager;
+    private readonly Func<string, bool>? _confirmStartupChange;
     private readonly Action<string> _launchExternalUri;
     private readonly Func<DateTimeOffset> _utcNow;
     private readonly SemaphoreSlim _windowsInventoryGate=new(1,1);
@@ -60,6 +62,7 @@ public partial class MainWindow:Window
     private ViewDefenderStatus? _defenderStatus;
     private ViewFirewallPosture? _firewallPosture;
     private ViewSecureBootStatus? _secureBootStatus;
+    private ViewTpmBitLockerStatus? _tpmBitLockerStatus;
     private string _renderedState="disconnected";
     private string T(string source, params object?[] args) => Localization.Text(source, args);
     private LocalizedMessages Messages => new(Localization);
@@ -71,7 +74,7 @@ public partial class MainWindow:Window
     internal MainWindow(DashboardController controller, DesktopLocalization localization, IDiskHealthReader? diskHealthReader,
         Func<WindowsArea, WindowsInventory> readWindowsInventory, Func<bool>? confirmDeveloperMode=null,
         IProcessIdentityReadbackReader? processIdentityReadbackReader=null, Action<string>? launchExternalUri=null,
-        Func<DateTimeOffset>? utcNow=null)
+        Func<DateTimeOffset>? utcNow=null, IStartupEntryManager? startupEntryManager=null, Func<string,bool>? confirmStartupChange=null)
     {
         Localization=localization;
         _confirmDeveloperMode=confirmDeveloperMode;
@@ -81,6 +84,8 @@ public partial class MainWindow:Window
         _diskHealthReader = diskHealthReader ?? new WindowsDiskHealthReader();
         _processIdentityReadbackReader = processIdentityReadbackReader ?? new WindowsProcessIdentityReadbackReader();
         _readWindowsInventory=readWindowsInventory;
+        _startupEntryManager=startupEntryManager??StartupEntryManager.Default;
+        _confirmStartupChange=confirmStartupChange;
         _launchExternalUri=launchExternalUri??LaunchExternalUri;
         _utcNow=utcNow??(()=>DateTimeOffset.UtcNow);
         InitializeComponent();_controller=controller;
@@ -241,6 +246,8 @@ public partial class MainWindow:Window
         _defenderStatus=null;
         _firewallPosture=null;
         _secureBootStatus=null;
+        _tpmBitLockerStatus=null;
+        SubsystemView.SetGpuEngineStatus(null);
         SubsystemView.SetSecuritySources(null, null, null);
         RenderDefenderStatus();
         RenderFirewallPosture();
@@ -258,7 +265,10 @@ public partial class MainWindow:Window
                 _firewallPosture=await _controller.ReadAsync<ViewFirewallPosture>("firewall-posture",new{},_closing.Token);
                 RenderFirewallPosture();
                 _secureBootStatus=await _controller.ReadAsync<ViewSecureBootStatus>("secure-boot-status",new{},_closing.Token);
-                SubsystemView.SetSecuritySources(_defenderStatus, _firewallPosture, _secureBootStatus);
+                _tpmBitLockerStatus=await _controller.ReadAsync<ViewTpmBitLockerStatus>("tpm-bitlocker-status",new{},_closing.Token);
+                var gpuEngineStatus=await _controller.ReadAsync<ViewGpuEngineStatus>("gpu-engine-status",new{},_closing.Token);
+                SubsystemView.SetGpuEngineStatus(gpuEngineStatus);
+                SubsystemView.SetSecuritySources(_defenderStatus, _firewallPosture, _secureBootStatus, _tpmBitLockerStatus);
                 _cpuHistory=await _controller.ReadAsync<ViewMetric[]>("history",new{metric="cpu"},_closing.Token)??[];
                 var memoryHistory=await _controller.ReadAsync<ViewMetric[]>("history",new{metric="memory"},_closing.Token);
                 _memoryHistoryLoaded=memoryHistory is not null;
@@ -1554,6 +1564,8 @@ public partial class MainWindow:Window
         var process = WindowsInventoryArea.SelectedItem is ComboBoxItem {Tag:"Processes"};
         var service = WindowsInventoryArea.SelectedItem is ComboBoxItem {Tag:"Services"};
         var startup = WindowsInventoryArea.SelectedItem is ComboBoxItem {Tag:"Startup"};
+        var applications = WindowsInventoryArea.SelectedItem is ComboBoxItem {Tag:"Applications"};
+        ApplicationsSettingsButton.Visibility=applications?Visibility.Visible:Visibility.Collapsed;
         PrepareProcessActionButton.Visibility=process&&WindowsInventoryGrid.SelectedItem is WindowsInventoryRow {ProcessId:not null,ProcessStartTimeUtcTicks:not null}
             ?Visibility.Visible:Visibility.Collapsed;
         PrepareServiceActionButton.Visibility=service&&WindowsInventoryGrid.SelectedItem is WindowsInventoryRow
@@ -1563,6 +1575,12 @@ public partial class MainWindow:Window
             &&MaintenanceWindow.MatchesDefaultVolume(drive.TrimEnd('\\'))?Visibility.Visible:Visibility.Collapsed;
         StartupSettingsButton.Visibility=startup?Visibility.Visible:Visibility.Collapsed;
         StartupSettingsHelp.Visibility=startup?Visibility.Visible:Visibility.Collapsed;
+        if (startup && WindowsInventoryGrid.SelectedItem is WindowsInventoryRow { StartupTarget: { } target })
+        {
+            StartupEntryActionButton.Visibility=Visibility.Visible;
+            StartupEntryActionButton.SetResourceReference(ContentControl.ContentProperty, target.IsDisabled?"Loc.WinStartupRestore":"Loc.WinStartupDisable");
+        }
+        else StartupEntryActionButton.Visibility=Visibility.Collapsed;
     }
 
     private static void LaunchExternalUri(string uri) => Process.Start(new ProcessStartInfo(uri){UseShellExecute=true});
@@ -1579,6 +1597,46 @@ public partial class MainWindow:Window
         {
             WindowsToolStatus.Text=T("WinStartupSettingsLaunchFailed");
         }
+    }
+
+    private void ApplicationsSettingsClick(object sender,RoutedEventArgs e)
+    {
+        if(WindowsInventoryArea.SelectedItem is not ComboBoxItem {Tag:"Applications"})return;
+        try
+        {
+            _launchExternalUri("ms-settings:appsfeatures");
+            WindowsToolStatus.Text=T("WinAppsSettingsLaunchRequested");
+        }
+        catch(Exception error) when(error is Win32Exception or InvalidOperationException or IOException or PlatformNotSupportedException)
+        { WindowsToolStatus.Text=T("WinAppsSettingsLaunchFailed"); }
+    }
+
+    private async void StartupEntryActionClick(object sender,RoutedEventArgs e)
+    {
+        if(WindowsInventoryArea.SelectedItem is not ComboBoxItem {Tag:"Startup"}
+            || WindowsInventoryGrid.SelectedItem is not WindowsInventoryRow {StartupTarget:{} target}) return;
+        var restoring=target.IsDisabled;
+        var preview=T(restoring?"WinStartupRestoreConfirm":"WinStartupDisableConfirm",target.Name,target.Kind,target.Data);
+        var approved=_confirmStartupChange?.Invoke(preview)
+            ?? MessageBox.Show(this,preview,T("WinStartupConfirmTitle"),MessageBoxButton.YesNo,MessageBoxImage.Warning)==MessageBoxResult.Yes;
+        if(!approved)return;
+        try
+        {
+            var outcome=await Task.Run(()=>restoring?_startupEntryManager.Restore(target):_startupEntryManager.Disable(target),_closing.Token);
+            SetInventoryStatus(outcome switch
+            {
+                StartupEntryChange.Disabled=>"WinStartupDisabledResult",
+                StartupEntryChange.Restored=>"WinStartupRestoredResult",
+                StartupEntryChange.ChangedSincePreview=>"WinStartupChangedResult",
+                StartupEntryChange.NameOccupied=>"WinStartupOccupiedResult",
+                StartupEntryChange.Unsupported=>"WinStartupUnsupportedResult",
+                _=>"WinStartupRecoveryResult"
+            });
+            if(outcome is StartupEntryChange.Disabled or StartupEntryChange.Restored) await ReadWindowsInventory();
+        }
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException or System.Security.SecurityException
+            or InvalidOperationException or System.Text.Json.JsonException)
+        { SetInventoryStatus("WinStartupRecoveryResult"); }
     }
 
     private void SetInventoryStatus(string key)=>WindowsToolStatus.SetResourceReference(TextBlock.TextProperty,"Loc."+key);

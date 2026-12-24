@@ -115,6 +115,16 @@ public sealed class DesktopLocalizationTests
     public void Inventory_row_state_keys_are_localized(string culture,string key,string expected)
         => Assert.Equal(expected,DesktopLocalization.Text(CultureInfo.GetCultureInfo(culture),key));
 
+    [Theory]
+    [InlineData("en","unavailable")]
+    [InlineData("cs-CZ","nebyly dostupné")]
+    [InlineData("de","nicht verfügbar")]
+    public void Partial_gpu_engine_copy_includes_non_cap_collection_failure(string culture,string expectedFailureCopy)
+    {
+        var text=DesktopLocalization.Text(CultureInfo.GetCultureInfo(culture),"OrbitGpuEngineScope");
+        Assert.Contains(expectedFailureCopy,text,StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void All_catalogs_have_complete_matching_format_contracts()
     {
