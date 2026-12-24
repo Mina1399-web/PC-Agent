@@ -33,6 +33,20 @@ public sealed class DashboardDesktopTests
         Assert.ThrowsAny<Exception>(()=>DashboardCommands.ProposalArguments(view,id,HelperOperation.StopService,"registered"));
     }
 
+    [Theory]
+    [InlineData(HelperOperation.StartService)]
+    [InlineData(HelperOperation.StopService)]
+    [InlineData(HelperOperation.RestartService)]
+    public void Service_receipt_arguments_preserve_and_require_the_exact_request_id(HelperOperation operation)
+    {
+        var id=Guid.NewGuid().ToString("N");var requestId=Guid.NewGuid();var view=Sample with{Mode="Confirmation",ReadOnly=false};
+        Assert.Equal(new[]{"propose-and-review",id,operation.ToString(),"registered",requestId.ToString("D"),
+                "--result-pipe","HostAgent.Result.fixture"},
+            DashboardCommands.ProposeWithServiceReceiptArguments(view,id,operation,"registered",requestId,"HostAgent.Result.fixture"));
+        Assert.ThrowsAny<Exception>(()=>DashboardCommands.ProposeWithServiceReceiptArguments(view,id,operation,"registered",Guid.Empty,"HostAgent.Result.fixture"));
+        Assert.ThrowsAny<Exception>(()=>DashboardCommands.ProposalArguments(view,id,operation,"registered"));
+    }
+
     [Fact]
     public void Incident_readback_protocol_requires_a_correlated_start_service_action()
     {
@@ -70,10 +84,27 @@ public sealed class DashboardDesktopTests
         var request=AdminProtocol.Proposal(message.Body,"diagnosis",90,["evidence"]);
         Assert.Equal(requestId,request.RequestId);
         Assert.Equal(HostAgent.Core.Models.Remediation.HelperOperation.TerminateProcess,request.Operation);
-        Assert.ThrowsAny<Exception>(()=>AdminProtocol.Request("propose",new{requestId,incidentId,operation="RestartService",
-            parameters=new{serviceId="registered"}}));
         Assert.ThrowsAny<Exception>(()=>AdminProtocol.Request("propose",new{requestId=Guid.Empty,incidentId,operation="TerminateProcess",
             parameters=new{processId="registered",pid=42,startTimeUtcTicks=100L}}));
+    }
+
+    [Theory]
+    [InlineData(HelperOperation.StartService)]
+    [InlineData(HelperOperation.StopService)]
+    [InlineData(HelperOperation.RestartService)]
+    public void Typed_service_proposal_preserves_nonempty_desktop_request_id(HelperOperation operation)
+    {
+        var incidentId=Guid.NewGuid().ToString("N");var requestId=Guid.NewGuid();
+        var bytes=AdminProtocol.Request("propose",new{requestId,incidentId,operation=operation.ToString(),
+            parameters=new{serviceId="registered"}});
+        var message=AdminProtocol.Parse(bytes);
+        var request=AdminProtocol.Proposal(message.Body,"diagnosis",90,["evidence"]);
+        Assert.Equal(requestId,request.RequestId);
+        Assert.Equal(operation,request.Operation);
+        Assert.Equal("registered",Assert.IsType<HostAgent.Core.Models.Remediation.ServiceParameters>(request.Parameters).ServiceId);
+
+        Assert.ThrowsAny<Exception>(()=>AdminProtocol.Request("propose",new{requestId=Guid.Empty,incidentId,
+            operation=operation.ToString(),parameters=new{serviceId="registered"}}));
     }
     [Fact]
     public async Task Stale_view_is_visibly_marked_and_bad_envelope_is_not_accepted()
