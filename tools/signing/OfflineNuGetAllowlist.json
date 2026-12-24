@@ -34,6 +34,13 @@
   },
   "packages": [
     {
+      "id": "microsoft.aspnetcore.app.runtime.win-x64",
+      "version": "10.0.12",
+      "archiveSha256": "59025D88C8F5178E8569F91C7CBC56AD3EAD3D83A777477D17FADE3F9CDD8103",
+      "archiveSha512": "n8qSkT3KkkXSpu9UU748wzEbrDwLOJCkOGxY0D/tvWOwUXUbS2qRk5icYG2SukR7+i1eO8YF4sOl+ivbohhRPA==",
+      "nugetContentHash": "W017+ITNnqIsYwmtQllvLTKbEDA86hEsrHCgLVoHutuhngNEFacJHEHoHrcOUZXDS11fcpeZ+3vc09Ugg3npAQ=="
+    },
+    {
       "id": "microsoft.codecoverage",
       "version": "17.14.1",
       "archiveSha256": "7FC432B46F06BD1A0FE3BACED8A1269C32F1229C9EB1AAB6E931630DD5B8D06B",
