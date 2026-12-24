@@ -29,6 +29,9 @@ internal static class ServiceActionReadbackText
         var service = snapshot.Services.FirstOrDefault(row => string.Equals(row.Name, receipt.ServiceName, StringComparison.OrdinalIgnoreCase));
         if (service is null || string.IsNullOrWhiteSpace(service.State))
             return localization.Text("ServiceActionReadbackUnavailable");
+        if (action == HelperOperation.RestartService
+            && !string.Equals(service.State, "Running", StringComparison.OrdinalIgnoreCase))
+            return localization.Text("ServiceActionRestartNotRunning", localization.Text(service.State));
         return localization.Text("ServiceActionResultObserved", localization.Text(action.ToString()), localization.Text(service.State));
     }
 }

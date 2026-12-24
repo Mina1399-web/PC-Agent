@@ -280,6 +280,7 @@ Ukončení procesu nebo zastavení služby může přerušit práci. Uložte sv�
   <data xml:space="preserve" name="ServiceActionReadbackUnavailable"><value>The service action completed, but a fresh matching status is unavailable; the current service state is unknown.</value></data>
   <data xml:space="preserve" name="ServiceActionResultUnverified"><value>The service action result could not be verified. No service state is inferred.</value></data>
   <data xml:space="preserve" name="ServiceActionResultObserved"><value>The {0} request was confirmed. The next status sample for the approved service is {1}; this does not establish that the original issue is resolved.</value></data>
+  <data xml:space="preserve" name="ServiceActionRestartNotRunning"><value>The Helper accepted the restart request, but the latest fresh sample does not show the service Running; observed state: {0}. A successful restart is not confirmed.</value></data>
   <data xml:space="preserve" name="ProcessIdentityStillPresentAfterAction">
     <value>The selected program is still running. This does not confirm that its issue is resolved.</value>
     <comment>Source (cs-CZ): Vybraný program je stále spuštěný. To nepotvrzuje, že jeho problém je vyřešen.</comment>
