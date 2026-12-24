@@ -423,18 +423,21 @@ public sealed class MaintenanceUiTests
     [Fact]
     public async Task Empty_quarantine_list_reports_successful_empty_state_and_localizes_it()
     {
-        using var fixture = new Fixture();
         var language = TestLocalization.Czech();
         await RunSta(() =>
         {
-            var window = new MaintenanceWindow(Controller(Snapshot("Confirmation")), fixture.Service("Confirmation"),
-                language, developerMode: () => false);
+            var window = new MaintenanceWindow(Controller(Snapshot("Confirmation")), null,
+                language, developerMode: () => false, listEntriesAsync: _ =>
+                    ValueTask.FromResult<IReadOnlyList<QuarantineItem>>(Array.Empty<QuarantineItem>()));
             try
             {
                 window.Show();
                 var listStatus = (TextBlock)window.FindName("MaintenanceQuarantineListStatus");
+                Assert.Equal(System.Windows.Automation.AutomationLiveSetting.Polite,
+                    System.Windows.Automation.AutomationProperties.GetLiveSetting(listStatus));
                 PumpUntil(() => listStatus.Text == language.Text("MaintenanceQuarantineListEmpty"));
                 Assert.Empty(((DataGrid)window.FindName("MaintenanceEntriesGrid")).Items);
+                AssertLiveRegionStatus(listStatus, language.Text("MaintenanceQuarantineListEmpty"));
 
                 language.SelectLanguage("de");
                 LocalizationSwitchTests.Drain();
@@ -448,13 +451,12 @@ public sealed class MaintenanceUiTests
     [Fact]
     public async Task Failed_quarantine_refresh_clears_stale_entries_and_disables_restore()
     {
-        using var fixture = new Fixture();
-        Directory.CreateDirectory(fixture.Quarantine);
         var language = TestLocalization.Czech();
         await RunSta(() =>
         {
-            var window = new MaintenanceWindow(Controller(Snapshot("Confirmation")), fixture.Service("Confirmation"),
-                language, developerMode: () => false);
+            var window = new MaintenanceWindow(Controller(Snapshot("Confirmation")), null,
+                language, developerMode: () => false, listEntriesAsync: _ =>
+                    ValueTask.FromException<IReadOnlyList<QuarantineItem>>(new IOException("synthetic list failure")));
             window.Show();
             try
             {
@@ -465,15 +467,103 @@ public sealed class MaintenanceUiTests
                 grid.SelectedIndex = 0;
                 var restore = (Button)window.FindName("MaintenanceRestoreButton");
                 Assert.True(restore.IsEnabled);
+                var listStatus = (TextBlock)window.FindName("MaintenanceQuarantineListStatus");
+                Assert.Equal(System.Windows.Automation.AutomationLiveSetting.Polite,
+                    System.Windows.Automation.AutomationProperties.GetLiveSetting(listStatus));
+                var statusPeer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(listStatus);
+                Assert.NotNull(statusPeer);
+                Assert.Equal(language.Text("TheQuarantineListIsUnavailableOrItsRecordsRequireReview"), statusPeer!.GetName());
+                var automationRoot = System.Windows.Automation.AutomationElement.FromHandle(
+                    new System.Windows.Interop.WindowInteropHelper(window).Handle);
+                var liveRegionNotifications = 0;
+                System.Windows.Automation.AutomationEventHandler handler = (_, _) =>
+                    System.Threading.Interlocked.Increment(ref liveRegionNotifications);
+                System.Windows.Automation.Automation.AddAutomationEventHandler(
+                    System.Windows.Automation.AutomationElementIdentifiers.LiveRegionChangedEvent, automationRoot,
+                    System.Windows.Automation.TreeScope.Subtree, handler);
+                try
+                {
+                    Click(window, "MaintenanceListButton");
+                    PumpUntil(() => System.Threading.Volatile.Read(ref liveRegionNotifications) >= 2);
 
-                fixture.ReplaceSourceWithFile();
-                Click(window, "MaintenanceListButton");
+                    Assert.Empty(grid.Items);
+                    Assert.Null(grid.SelectedItem);
+                    Assert.False(restore.IsEnabled);
+                    Assert.Equal(language.Text("TheQuarantineListIsUnavailableOrItsRecordsRequireReview"),
+                        listStatus.Text);
+                    AssertLiveRegionStatus((TextBlock)window.FindName("MaintenanceQuarantineListStatus"),
+                        language.Text("TheQuarantineListIsUnavailableOrItsRecordsRequireReview"));
+                }
+                finally
+                {
+                    System.Windows.Automation.Automation.RemoveAutomationEventHandler(
+                        System.Windows.Automation.AutomationElementIdentifiers.LiveRegionChangedEvent, automationRoot, handler);
+                }
+            }
+            finally { window.Close(); }
+        });
+    }
 
-                Assert.Empty(grid.Items);
-                Assert.Null(grid.SelectedItem);
-                Assert.False(restore.IsEnabled);
-                Assert.Equal(language.Text("TheQuarantineListIsUnavailableOrItsRecordsRequireReview"),
-                    ((TextBlock)window.FindName("MaintenanceQuarantineListStatus")).Text);
+    [Fact]
+    public async Task Quarantine_list_announces_loaded_review_entries()
+    {
+        var language = TestLocalization.Czech();
+        await RunSta(() =>
+        {
+            var needsReview = new QuarantineItem("synthetic-review-id", "synthetic.tmp", 1,
+                DateTimeOffset.UtcNow, "NeedsReview");
+            var window = new MaintenanceWindow(Controller(Snapshot("Confirmation")), null,
+                language, developerMode: () => false, listEntriesAsync: _ =>
+                    ValueTask.FromResult<IReadOnlyList<QuarantineItem>>([needsReview]));
+            try
+            {
+                window.Show();
+                var listStatus = (TextBlock)window.FindName("MaintenanceQuarantineListStatus");
+                var reviewStatus = language.Text("MaintenanceRecordsRequireReview");
+                PumpUntil(() => listStatus.Text == reviewStatus);
+
+                Assert.Equal(needsReview, Assert.Single(((DataGrid)window.FindName("MaintenanceEntriesGrid")).Items));
+                AssertLiveRegionStatus(listStatus, reviewStatus);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
+    public async Task Cancelled_quarantine_refresh_announces_final_cancelled_state()
+    {
+        var language = TestLocalization.Czech();
+        await RunSta(() =>
+        {
+            var window = new MaintenanceWindow(Controller(Snapshot("Confirmation")), null,
+                language, developerMode: () => false, listEntriesAsync: WaitUntilCancelledAsync);
+            window.Show();
+            try
+            {
+                var listStatus = (TextBlock)window.FindName("MaintenanceQuarantineListStatus");
+                PumpUntil(() => listStatus.Text == language.Text("MaintenanceQuarantineListLoading"));
+                var automationRoot = System.Windows.Automation.AutomationElement.FromHandle(
+                    new System.Windows.Interop.WindowInteropHelper(window).Handle);
+                var liveRegionNotifications = 0;
+                System.Windows.Automation.AutomationEventHandler handler = (_, _) =>
+                    System.Threading.Interlocked.Increment(ref liveRegionNotifications);
+                System.Windows.Automation.Automation.AddAutomationEventHandler(
+                    System.Windows.Automation.AutomationElementIdentifiers.LiveRegionChangedEvent, automationRoot,
+                    System.Windows.Automation.TreeScope.Subtree, handler);
+                try
+                {
+                    ((Button)window.FindName("MaintenanceCancelButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    PumpUntil(() => listStatus.Text == language.Text("MaintenanceOperationCancelled"));
+
+                    Assert.Equal(language.Text("MaintenanceOperationCancelled"), listStatus.Text);
+                    AssertLiveRegionStatus(listStatus, language.Text("MaintenanceOperationCancelled"));
+                    Assert.True(System.Threading.Volatile.Read(ref liveRegionNotifications) > 0);
+                }
+                finally
+                {
+                    System.Windows.Automation.Automation.RemoveAutomationEventHandler(
+                        System.Windows.Automation.AutomationElementIdentifiers.LiveRegionChangedEvent, automationRoot, handler);
+                }
             }
             finally { window.Close(); }
         });
@@ -615,6 +705,20 @@ public sealed class MaintenanceUiTests
         PumpUntil(() => button.IsEnabled);
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         PumpUntil(() => !((MaintenanceWindow)window).ActionInProgress);
+    }
+
+    private static void AssertLiveRegionStatus(TextBlock status, string expected)
+    {
+        Assert.Equal(expected, status.Text);
+        var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(status);
+        Assert.NotNull(peer);
+        Assert.Equal(expected, peer!.GetName());
+    }
+
+    private static async ValueTask<IReadOnlyList<QuarantineItem>> WaitUntilCancelledAsync(System.Threading.CancellationToken token)
+    {
+        await Task.Delay(System.Threading.Timeout.InfiniteTimeSpan, token);
+        return Array.Empty<QuarantineItem>();
     }
 
     private static Task RunSta(Action action) => StaTest.RunAsync(action);

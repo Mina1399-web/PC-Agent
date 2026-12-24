@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -52,6 +53,7 @@ internal sealed class MaintenanceWindow : Window
     private MaintenancePreview? _preview;
     private readonly DesktopLocalization _language;
     private readonly Func<bool> _developerMode;
+    private readonly Func<CancellationToken, ValueTask<IReadOnlyList<QuarantineItem>>> _listEntriesAsync;
     private readonly System.Collections.Generic.List<(DataGridColumn Column, string Source)> _columns = [];
     private readonly System.Collections.Generic.List<DataGridColumn> _developerColumns = [];
     private Func<string>? _statusText;
@@ -64,14 +66,24 @@ internal sealed class MaintenanceWindow : Window
     private string T(string source, params object?[] args) => _language.Text(source, args);
     private CancellationToken CurrentToken => _activeOperation?.Token ?? _closing.Token;
     private void SetStatus(Func<string> text) { _statusText = text; _status.Text = text(); }
-    private void SetEntriesListStatus(Func<string> text) { _entriesListStatusText = text; _entriesListStatus.Text = text(); }
+    private void SetEntriesListStatus(Func<string> text)
+    {
+        _entriesListStatusText = text;
+        var value = text();
+        if (string.Equals(_entriesListStatus.Text, value, StringComparison.Ordinal)) return;
+
+        _entriesListStatus.Text = value;
+        var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(_entriesListStatus);
+        peer?.RaiseAutomationEvent(System.Windows.Automation.Peers.AutomationEvents.LiveRegionChanged);
+    }
     internal MaintenancePreview? CurrentPreview => _preview;
     internal bool ActionInProgress => _actionInProgress;
 
     internal MaintenanceWindow(DashboardController controller) : this(controller, null) { }
 
     internal MaintenanceWindow(DashboardController controller, UserMaintenance? maintenance, DesktopLocalization? language = null,
-        string? targetDrive = null, Func<bool>? developerMode = null)
+        string? targetDrive = null, Func<bool>? developerMode = null,
+        Func<CancellationToken, ValueTask<IReadOnlyList<QuarantineItem>>>? listEntriesAsync = null)
     {
         _language = language ?? DesktopLocalization.ForCurrentUser();
         _previewTechnicalExpander.Header = T("PreviewTechnicalDetails");
@@ -80,6 +92,7 @@ internal sealed class MaintenanceWindow : Window
         _controller = controller;
         _targetDrive = targetDrive;
         _maintenance = maintenance ?? UserMaintenance.CreateForCurrentUser(ReadFreshStateAsync);
+        _listEntriesAsync = listEntriesAsync ?? _maintenance.ListAsync;
         Title = "HostAgentSafeMaintenance";
         var workArea = SystemParameters.WorkArea;
         Width = Math.Min(1320, workArea.Width * .92); Height = Math.Min(920, workArea.Height * .90);
@@ -109,6 +122,8 @@ internal sealed class MaintenanceWindow : Window
         RegisterName("MaintenanceSkippedGrid", _skippedGrid);
         RegisterName("MaintenanceEntriesGrid", _entriesGrid);
         RegisterName("MaintenanceQuarantineListStatus", _entriesListStatus);
+        System.Windows.Automation.AutomationProperties.SetLiveSetting(
+            _entriesListStatus, System.Windows.Automation.AutomationLiveSetting.Polite);
         RegisterName("MaintenanceResultGrid", _resultGrid);
         RegisterName("MaintenancePreviewButton", _previewButton);
         RegisterName("MaintenanceQuarantineButton", _quarantineButton);
@@ -434,12 +449,14 @@ internal sealed class MaintenanceWindow : Window
         try
         {
             var selected = (_entriesGrid.SelectedItem as QuarantineItem)?.Id;
-            var entries = await _maintenance.ListAsync(CurrentToken);
+            var entries = await _listEntriesAsync(CurrentToken);
             _entriesGrid.ItemsSource = entries;
             if (selected is not null) _entriesGrid.SelectedItem = entries.FirstOrDefault(item => item.Id == selected);
             SetEntriesListStatus(() => entries.Count == 0
                 ? T("MaintenanceQuarantineListEmpty")
-                : string.Empty);
+                : entries.Any(item => item.State == "NeedsReview")
+                    ? T("MaintenanceRecordsRequireReview")
+                    : T("SelectAnItemInQuarantine"));
             UpdateRestoreTarget();
         }
         catch (OperationCanceledException) when (CurrentToken.IsCancellationRequested)
