@@ -14,7 +14,7 @@ namespace HostAgent.Desktop;
 
 internal enum WindowsArea { Processes, Services, Disks, Network, Events, Applications, Startup }
 internal sealed record WindowsInventoryRow(string Name, string Detail, string State, string Value,
-    string? StateKey = null, int? ProcessId = null, long? ProcessStartTimeUtcTicks = null);
+    string? StateKey = null, int? ProcessId = null, long? ProcessStartTimeUtcTicks = null, StartupEntryTarget? StartupTarget = null);
 internal sealed record WindowsInventory(IReadOnlyList<WindowsInventoryRow> Rows, bool Partial = false)
 { public DateTimeOffset? AtUtc { get; init; } }
 
@@ -170,11 +170,32 @@ internal static class WindowsAdministration
                 if (run is null) continue;
                 foreach (var name in run.GetValueNames())
                     if (!string.IsNullOrWhiteSpace(name))
-                        rows.Add(new(name, hive == RegistryHive.CurrentUser ? "Current user" : "All users", "Enabled", "Run entry", "WindowsStartupReadOnly"));
+                    {
+                        if (hive == RegistryHive.CurrentUser)
+                        {
+                            var kind = run.GetValueKind(name);
+                            var data = run.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+                            var text = data as string;
+                            var target = text is not null && kind is RegistryValueKind.String or RegistryValueKind.ExpandString
+                                ? new StartupEntryTarget(StartupEntryManager.CurrentUserSid, name, kind, text)
+                                : null;
+                            rows.Add(new(name, "Current user", "Enabled", text ?? "Run entry", target is null ? "WindowsStartupReadOnly" : "WinStartupEnabled", StartupTarget: target));
+                        }
+                        else rows.Add(new(name, "All users", "Enabled", "Run entry", "WindowsStartupReadOnly"));
+                    }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
             { partial = true; }
         }
+
+        try
+        {
+            foreach (var target in StartupEntryManager.Default.DisabledEntries())
+                rows.Add(new(target.Name, "Current user", target.HasConflict ? "Review" : "Disabled", target.Data,
+                    target.HasConflict ? "WinStartupRecoveryConflict" : "WinStartupDisabled", StartupTarget: target));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException or System.Text.Json.JsonException or InvalidOperationException)
+        { partial = true; }
 
         foreach (var folder in new[]
         {

@@ -13,6 +13,128 @@ namespace HostAgent.Desktop.Tests;
 public sealed class WindowsAdministrationTests
 {
     [Fact]
+    public Task User_Run_items_show_reversible_action_while_other_sources_stay_read_only() => StaTest.RunAsync(() =>
+    {
+        var target = new StartupEntryTarget("S-1-test", "Example", Microsoft.Win32.RegistryValueKind.ExpandString, @"%LOCALAPPDATA%\Example.exe");
+        var disabledTarget = target with { Name = "Paused", Data = "paused.exe", IsDisabled = true };
+        var manager = new FakeStartupEntryManager();
+        string? preview = null;
+        var window = new MainWindow(new DashboardController((_, _) => ValueTask.FromResult(AdminProtocol.Reply(false, "unavailable"))),
+            TestLocalization.CzechStandard(), null, area => area == WindowsArea.Startup
+                ? new([new("Example", "Current user", "Enabled", target.Data, StartupTarget: target),
+                    new("Machine item", "All users", "Enabled", "Run entry", "WindowsStartupReadOnly"),
+                    new("Paused", "Current user", "Disabled", disabledTarget.Data, "WinStartupDisabled", StartupTarget: disabledTarget)])
+                : new([]), startupEntryManager: manager, confirmStartupChange: text => { preview = text; return false; });
+        try
+        {
+            window.Show();
+            ((TabItem)window.FindName("WindowsAdministrationTab")).IsSelected = true;
+            var area = (ComboBox)window.FindName("WindowsInventoryArea");
+            area.SelectedIndex = 6;
+            var grid = (DataGrid)window.FindName("WindowsInventoryGrid");
+            PumpUntil(() => grid.Items.Count == 3);
+            var action = (Button)window.FindName("StartupEntryActionButton");
+            grid.SelectedItem = grid.Items.Cast<WindowsInventoryRow>().Single(row => row.Name == "Example");
+            Assert.Equal(Visibility.Visible, action.Visibility);
+            Assert.Equal(window.Localization.Text("WinStartupDisable"), action.Content);
+            action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Contains(target.Name, preview, StringComparison.Ordinal);
+            Assert.Contains(target.Data, preview, StringComparison.Ordinal);
+            Assert.Equal(0, manager.DisableCount);
+            grid.SelectedItem = grid.Items.Cast<WindowsInventoryRow>().Single(row => row.Name == "Machine item");
+            Assert.Equal(Visibility.Collapsed, action.Visibility);
+            grid.SelectedItem = grid.Items.Cast<WindowsInventoryRow>().Single(row => row.Name == "Paused");
+            Assert.Equal(Visibility.Visible, action.Visibility);
+            Assert.Equal(window.Localization.Text("WinStartupRestore"), action.Content);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public Task Standard_mode_confirmation_runs_disable_and_restore_for_current_user_entries() => StaTest.RunAsync(() =>
+    {
+        var target = new StartupEntryTarget("S-1-test", "Example", Microsoft.Win32.RegistryValueKind.ExpandString, @"%LOCALAPPDATA%\Example.exe");
+        var disabledTarget = target with { Name = "Paused", Data = "paused.exe", IsDisabled = true };
+        var manager = new FakeStartupEntryManager();
+        var window = new MainWindow(new DashboardController((_, _) => ValueTask.FromResult(AdminProtocol.Reply(false, "unavailable"))),
+            TestLocalization.CzechStandard(), null, area => area == WindowsArea.Startup
+                ? new([new("Example", "Current user", "Enabled", target.Data, StartupTarget: target),
+                    new("Paused", "Current user", "Disabled", disabledTarget.Data, "WinStartupDisabled", StartupTarget: disabledTarget)])
+                : new([]), startupEntryManager: manager, confirmStartupChange: _ => true);
+        try
+        {
+            window.Show();
+            ((TabItem)window.FindName("WindowsAdministrationTab")).IsSelected = true;
+            var area = (ComboBox)window.FindName("WindowsInventoryArea");
+            area.SelectedIndex = 6;
+            var grid = (DataGrid)window.FindName("WindowsInventoryGrid");
+            PumpUntil(() => grid.Items.Count == 2);
+            var action = (Button)window.FindName("StartupEntryActionButton");
+
+            grid.SelectedItem = grid.Items.Cast<WindowsInventoryRow>().Single(row => row.Name == "Example");
+            Assert.Equal(window.Localization.Text("WinStartupDisable"), action.Content);
+            action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            PumpUntil(() => manager.DisableCount == 1);
+
+            grid.SelectedItem = grid.Items.Cast<WindowsInventoryRow>().Single(row => row.Name == "Paused");
+            Assert.Equal(window.Localization.Text("WinStartupRestore"), action.Content);
+            action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            PumpUntil(() => manager.RestoreCount == 1);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public Task Applications_inventory_opens_the_windows_installed_apps_page_without_claiming_a_change() => StaTest.RunAsync(() =>
+    {
+        string? launched = null;
+        var window = new MainWindow(new DashboardController((_, _) => ValueTask.FromResult(AdminProtocol.Reply(false, "unavailable"))),
+            TestLocalization.CzechStandard(), null, area => area == WindowsArea.Applications
+                ? new([new("Example app", "Publisher", "", "1.0", "WindowsApplicationsReadOnly")])
+                : new([]), launchExternalUri: uri => launched = uri);
+        try
+        {
+            window.Show();
+            ((TabItem)window.FindName("WindowsAdministrationTab")).IsSelected = true;
+            var area = (ComboBox)window.FindName("WindowsInventoryArea");
+            area.SelectedIndex = 5;
+            var action = (Button)window.FindName("ApplicationsSettingsButton");
+            PumpUntil(() => action.Visibility == Visibility.Visible);
+            Assert.Equal(window.Localization.Text("WinAppsSettingsOpen"), action.Content);
+            action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal("ms-settings:appsfeatures", launched);
+            Assert.Equal(window.Localization.Text("WinAppsSettingsLaunchRequested"),
+                ((TextBlock)window.FindName("WindowsToolStatus")).Text);
+            Assert.Equal(window.Localization.Text("WinInventoryApplicationsReadOnly"),
+                ((TextBlock)window.FindName("WindowsAreaCapabilityText")).Text);
+            area.SelectedIndex = 6;
+            PumpUntil(() => action.Visibility == Visibility.Collapsed);
+            Assert.Equal(Visibility.Collapsed, action.Visibility);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public Task Applications_settings_launch_failure_is_reported_without_claiming_an_app_change() => StaTest.RunAsync(() =>
+    {
+        var window = new MainWindow(new DashboardController((_, _) => ValueTask.FromResult(AdminProtocol.Reply(false, "unavailable"))),
+            TestLocalization.CzechStandard(), null, area => area == WindowsArea.Applications ? new([]) : new([]),
+            launchExternalUri: _ => throw new InvalidOperationException("test launcher failure"));
+        try
+        {
+            window.Show();
+            ((TabItem)window.FindName("WindowsAdministrationTab")).IsSelected = true;
+            ((ComboBox)window.FindName("WindowsInventoryArea")).SelectedIndex = 5;
+            var action = (Button)window.FindName("ApplicationsSettingsButton");
+            PumpUntil(() => action.Visibility == Visibility.Visible);
+            action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(window.Localization.Text("WinAppsSettingsLaunchFailed"),
+                ((TextBlock)window.FindName("WindowsToolStatus")).Text);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
     public Task Inventory_is_visible_and_filterable_inside_the_dashboard_when_monitor_is_offline() => StaTest.RunAsync(() =>
     {
         var dashboard = new DashboardController((_, _) => ValueTask.FromResult(AdminProtocol.Reply(false, "unavailable")));
@@ -36,9 +158,10 @@ public sealed class WindowsAdministrationTests
             var search = (TextBox)window.FindName("WindowsInventorySearch");
             search.Text = "57";
             Assert.Equal("Other", Assert.Single(grid.Items.OfType<WindowsInventoryRow>()).Name);
-            search.Clear();
+            var status=(TextBlock)window.FindName("WindowsToolStatus");
             ((ComboBox)window.FindName("WindowsInventoryArea")).SelectedIndex = 1;
-            PumpUntil(() => grid.Items.Count == 1 && grid.Items[0] is WindowsInventoryRow { Name: "HostAgent" });
+            PumpUntil(() => search.Text.Length == 0 && grid.Items.Count == 1 && grid.Items[0] is WindowsInventoryRow { Name: "HostAgent" });
+            Assert.Equal(language.Text("WinInventoryLoaded"),status.Text);
             language.SelectLanguage("de");
             Assert.Equal("Gestartet", Assert.Single(grid.Items.OfType<WindowsInventoryRow>()).State);
             var area=(ComboBox)window.FindName("WindowsInventoryArea");
@@ -48,8 +171,8 @@ public sealed class WindowsAdministrationTests
             Assert.Equal("Example app", Assert.Single(grid.Items.OfType<WindowsInventoryRow>()).Name);
             Assert.Equal("Schreibgeschützt", Assert.Single(grid.Items.OfType<WindowsInventoryRow>()).State);
             area.SelectedIndex=6;
-            PumpUntil(()=>((TextBlock)window.FindName("WindowsAreaCapabilityText")).Text.Contains("Autostarteinträge",StringComparison.OrdinalIgnoreCase));
-            Assert.Contains("Autostarteinträge",((TextBlock)window.FindName("WindowsAreaCapabilityText")).Text);
+            PumpUntil(()=>((TextBlock)window.FindName("WindowsAreaCapabilityText")).Text==language.Text("WinInventoryStartupReadOnly"));
+            Assert.Equal(language.Text("WinInventoryStartupReadOnly"),((TextBlock)window.FindName("WindowsAreaCapabilityText")).Text);
             Assert.Equal("Example startup", Assert.Single(grid.Items.OfType<WindowsInventoryRow>()).Name);
             Assert.Equal("Schreibgeschützt", Assert.Single(grid.Items.OfType<WindowsInventoryRow>()).State);
             area.SelectedIndex=1;
@@ -75,6 +198,84 @@ public sealed class WindowsAdministrationTests
         }
         Assert.True(condition());
     }
+
+    private sealed class FakeStartupEntryManager : IStartupEntryManager
+    {
+        internal int DisableCount { get; private set; }
+        internal int RestoreCount { get; private set; }
+        public IReadOnlyList<StartupEntryTarget> DisabledEntries() => Array.Empty<StartupEntryTarget>();
+        public StartupEntryChange Disable(StartupEntryTarget target) { DisableCount++; return StartupEntryChange.Disabled; }
+        public StartupEntryChange Restore(StartupEntryTarget target) { RestoreCount++; return StartupEntryChange.Restored; }
+    }
+
+    [Fact]
+    public Task Filter_empty_inventory_preserves_partial_collection_state() => StaTest.RunAsync(() =>
+    {
+        var window=new MainWindow(new DashboardController((_,_)=>ValueTask.FromResult(AdminProtocol.Reply(false,"unavailable"))),
+            TestLocalization.Czech(),null,area=>area switch
+            {
+                WindowsArea.Processes=>new([new("Example","42","","30 MiB")]),
+                WindowsArea.Services=>new([new("HostAgent","Monitor","Running","")],true),
+                _=>new([])
+            });
+        try
+        {
+            window.Show();
+            ((TabItem)window.FindName("WindowsAdministrationTab")).IsSelected=true;
+            var search=(TextBox)window.FindName("WindowsInventorySearch");
+            var area=(ComboBox)window.FindName("WindowsInventoryArea");
+            var status=(TextBlock)window.FindName("WindowsToolStatus");
+            var grid=(DataGrid)window.FindName("WindowsInventoryGrid");
+            PumpUntil(()=>grid.Items.Count==1);
+            search.Text="not-present";
+            Assert.Empty(grid.Items);
+            area.SelectedIndex=1;
+            PumpUntil(()=>search.Text.Length==0&&grid.Items.Count==1&&status.Text==window.Localization.Text("WinInventoryPartial"));
+            search.Text="not-present";
+            Assert.Equal(window.Localization.Text("WinInventoryFilterEmptyPartial"),status.Text);
+            Assert.Empty(grid.Items);
+            search.Clear();
+            PumpUntil(()=>grid.Items.Count==1&&status.Text==window.Localization.Text("WinInventoryPartial"));
+            Assert.Equal("HostAgent",Assert.Single(grid.Items.OfType<WindowsInventoryRow>()).Name);
+        }
+        finally{window.Close();}
+    });
+
+    [Theory]
+    [InlineData("cs-CZ")]
+    [InlineData("en")]
+    [InlineData("de")]
+    public Task Scope_change_clears_stale_filter_and_empty_source_copy_is_localized(string culture) => StaTest.RunAsync(() =>
+    {
+        using var preferences = new DesktopLocalizationTests.PreferencesFixture();
+        var window=new MainWindow(new DashboardController((_,_)=>ValueTask.FromResult(AdminProtocol.Reply(false,"unavailable"))),
+            new DesktopLocalization(preferences.Preferences,System.Globalization.CultureInfo.GetCultureInfo(culture)),null,area=>area switch
+            {
+                WindowsArea.Processes=>new([new("Example","42","","30 MiB")]),
+                WindowsArea.Services=>new([new("HostAgent","Monitor","Running","")]),
+                WindowsArea.Network=>new([]),
+                _=>new([])
+            });
+        try
+        {
+            window.Show();
+            ((TabItem)window.FindName("WindowsAdministrationTab")).IsSelected=true;
+            var search=(TextBox)window.FindName("WindowsInventorySearch");
+            var area=(ComboBox)window.FindName("WindowsInventoryArea");
+            var status=(TextBlock)window.FindName("WindowsToolStatus");
+            var grid=(DataGrid)window.FindName("WindowsInventoryGrid");
+            PumpUntil(()=>grid.Items.Count==1);
+            search.Text="not-present";
+            area.SelectedIndex=1;
+            PumpUntil(()=>search.Text.Length==0&&grid.Items.Count==1);
+            Assert.Equal(window.Localization.Text("WinInventoryLoaded"),status.Text);
+            area.SelectedIndex=3;
+            PumpUntil(()=>grid.Items.Count==0&&status.Text==window.Localization.Text("WinInventoryEmpty"));
+            Assert.Equal(window.Localization.Text("WinInventoryEmpty"),status.Text);
+            Assert.NotEqual(window.Localization.Text("WinInventoryFilterEmpty"),status.Text);
+        }
+        finally{window.Close();}
+    });
 
     [Fact]
     public Task Findings_offer_cleanup_for_the_temp_volume_and_explain_dns_failure() => StaTest.RunAsync(() =>

@@ -683,6 +683,14 @@ public sealed class DashboardInteractionTests
         finally { window?.Close(); }
     });
 
+    private static string ResourcePrefix(MainWindow window, string key)
+    {
+        const string marker = "\u0001";
+        var template = window.Localization.Text(key, marker);
+        var markerAt = template.IndexOf(marker, StringComparison.Ordinal);
+        return markerAt < 0 ? template : template[..markerAt];
+    }
+
     private static IEnumerable<DependencyObject> VisualDescendants(DependencyObject parent)
     {
         for (var index = 0; index < VisualTreeHelper.GetChildrenCount(parent); index++)
@@ -1184,6 +1192,11 @@ public sealed class DashboardInteractionTests
         }));
         PumpUntil(() => status.Text.Contains(window.Localization.Text("InvestigationRecordsFoundPartial", 1,
             queryAt.ToLocalTime().ToString("G zzz", window.Localization.Culture), ""), StringComparison.Ordinal));
+        Assert.Equal(System.Windows.Automation.AutomationLiveSetting.Polite,
+            System.Windows.Automation.AutomationProperties.GetLiveSetting(status));
+        var statusPeer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(status);
+        Assert.NotNull(statusPeer);
+        Assert.Equal(status.Text, statusPeer!.GetName());
         Assert.Contains(window.Localization.Text("InvestigationQueryTime", queryAt.ToLocalTime().ToString("G zzz", window.Localization.Culture)), details.Text);
         Assert.Contains(window.Localization.Text("InvestigationEventSampleTime", eventSampleAt.ToLocalTime().ToString("G zzz", window.Localization.Culture),
             window.Localization.Text("NetDetailSampleAge", "2")), details.Text);
@@ -1195,20 +1208,32 @@ public sealed class DashboardInteractionTests
         Assert.DoesNotContain("driver", status.Text, StringComparison.OrdinalIgnoreCase);
     }, static _ => new WindowsInventory([]));
 
-    [Fact]
-    public Task Saved_investigation_empty_result_does_not_claim_no_event_when_coverage_is_stale() => WithWindow((window, view) =>
+    [Theory]
+    [InlineData("cs-CZ")]
+    [InlineData("en")]
+    [InlineData("de")]
+    public Task Saved_investigation_empty_result_does_not_claim_no_event_when_coverage_is_stale(string culture) => WithWindow((window, view) =>
     {
+        window.Localization.SelectLanguage(culture);
         ((TabControl)window.FindName("DashboardTabs")).SelectedItem = window.FindName("WindowsAdministrationTab");
         var button = Assert.IsType<Button>(window.FindName("InvestigateButton"));
         var status = Assert.IsType<TextBlock>(window.FindName("WindowsInvestigationStatus"));
+        var queryAt = DateTimeOffset.UtcNow;
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         view.InvestigationRequests[0].SetResult(AdminProtocol.Reply(true, "investigate", new ViewInvestigation(
-            DateTimeOffset.UtcNow, [], [], "stored_metadata_only")
+            queryAt, [], [], "stored_metadata_only")
         {
             EventData = new("Windows Event Log", DateTimeOffset.UtcNow.AddMinutes(-20), "available", null)
         }));
-        PumpUntil(() => status.Text.Contains(window.Localization.Text("InvestigationNoMatchesStale"), StringComparison.Ordinal));
-        Assert.DoesNotContain(window.Localization.Text("InvestigationNoMatchesComplete"), status.Text);
+        PumpUntil(() => status.Text.StartsWith(ResourcePrefix(window, "InvestigationNoMatchesStale"), StringComparison.Ordinal));
+        var queryTime = queryAt.ToLocalTime().ToString("G zzz", window.Localization.Culture);
+        Assert.Contains(queryTime, status.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain(ResourcePrefix(window, "InvestigationNoMatchesComplete"), status.Text, StringComparison.Ordinal);
+        Assert.Equal(System.Windows.Automation.AutomationLiveSetting.Polite,
+            System.Windows.Automation.AutomationProperties.GetLiveSetting(status));
+        var statusPeer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(status);
+        Assert.NotNull(statusPeer);
+        Assert.Equal(status.Text, statusPeer!.GetName());
     });
 
     [Theory]
@@ -1232,9 +1257,10 @@ public sealed class DashboardInteractionTests
             {
                 EventData = new("Windows Event Log", now, "available", null)
             }));
-            var completeTemplate = window.Localization.Text("InvestigationNoMatchesComplete", "\u0001");
-            var completePrefix = completeTemplate[..completeTemplate.IndexOf('\u0001')];
-            PumpUntil(() => status.Text.StartsWith(completePrefix, StringComparison.Ordinal));
+            var queryTime = now.ToLocalTime().ToString("G zzz", window.Localization.Culture);
+            var completeStatus = window.Localization.Text("InvestigationNoMatchesComplete", queryTime);
+            PumpUntil(() => status.Text == completeStatus);
+            Assert.Contains(queryTime, status.Text);
 
             now = now.AddMinutes(20);
             if (refreshDashboard)
@@ -1249,10 +1275,57 @@ public sealed class DashboardInteractionTests
                 Drain();
             }
 
-            Assert.Contains(window.Localization.Text("InvestigationNoMatchesStale"), status.Text);
+            Assert.Contains(ResourcePrefix(window, "InvestigationNoMatchesStale"), status.Text, StringComparison.Ordinal);
+            Assert.Contains(queryTime, status.Text, StringComparison.Ordinal);
             Assert.Single(view.InvestigationRequests);
         }, readWindowsInventory: _ => new WindowsInventory([]), utcNow: () => now);
     }
+
+    [Fact]
+    public Task Saved_investigation_empty_partial_result_displays_query_time() => WithWindow((window, view) =>
+    {
+        var now = DateTimeOffset.UtcNow;
+        var queryAt = now.AddSeconds(-7);
+        ((TabControl)window.FindName("DashboardTabs")).SelectedItem = window.FindName("WindowsAdministrationTab");
+        var button = Assert.IsType<Button>(window.FindName("InvestigateButton"));
+        var status = Assert.IsType<TextBlock>(window.FindName("WindowsInvestigationStatus"));
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        view.InvestigationRequests[0].SetResult(AdminProtocol.Reply(true, "investigate", new ViewInvestigation(
+            queryAt, [], [], "stored_metadata_only")
+        {
+            EventData = new("Windows Event Log", now, "partial", "incomplete_sample")
+        }));
+        var queryTime = queryAt.ToLocalTime().ToString("G zzz", window.Localization.Culture);
+        var expected = window.Localization.Text("InvestigationNoMatchesPartial", queryTime);
+        PumpUntil(() => status.Text == expected);
+        Assert.Contains(queryTime, status.Text);
+    }, static _ => new WindowsInventory([]));
+
+    [Theory]
+    [InlineData("cs-CZ")]
+    [InlineData("en")]
+    [InlineData("de")]
+    public Task Saved_investigation_empty_unavailable_result_is_unknown_and_timestamped(string culture) => WithWindow((window, view) =>
+    {
+        window.Localization.SelectLanguage(culture);
+        ((TabControl)window.FindName("DashboardTabs")).SelectedItem = window.FindName("WindowsAdministrationTab");
+        var button = Assert.IsType<Button>(window.FindName("InvestigateButton"));
+        var status = Assert.IsType<TextBlock>(window.FindName("WindowsInvestigationStatus"));
+        var details = Assert.IsType<TextBlock>(window.FindName("WindowsInvestigationDetails"));
+        var queryAt = DateTimeOffset.UtcNow.AddSeconds(-5);
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        view.InvestigationRequests[0].SetResult(AdminProtocol.Reply(true, "investigate", new ViewInvestigation(
+            queryAt, [], [], "stored_metadata_only")
+        {
+            EventData = new("Windows Event Log", queryAt, "unavailable", "access_denied")
+        }));
+
+        PumpUntil(() => status.Text.StartsWith(ResourcePrefix(window, "InvestigationNoMatchesUnavailable"), StringComparison.Ordinal));
+        Assert.Contains(queryAt.ToLocalTime().ToString("G zzz", window.Localization.Culture), status.Text, StringComparison.Ordinal);
+        Assert.Contains(window.Localization.Text("InvestigationEventCoverage", window.Localization.Text("DataTrustUnavailable")),
+            details.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain(ResourcePrefix(window, "InvestigationNoMatchesComplete"), status.Text, StringComparison.Ordinal);
+    }, static _ => new WindowsInventory([]));
 
     [Fact]
     public Task Future_saved_investigation_sample_stays_unknown_after_clock_catches_up()
@@ -1272,14 +1345,16 @@ public sealed class DashboardInteractionTests
             {
                 EventData = new("Windows Event Log", futureSample, "available", null)
             }));
-            PumpUntil(() => status.Text.Contains(window.Localization.Text("InvestigationNoMatchesUnknown"), StringComparison.Ordinal));
+            PumpUntil(() => status.Text.StartsWith(ResourcePrefix(window, "InvestigationNoMatchesUnknown"), StringComparison.Ordinal));
+            var queryTime = now.ToLocalTime().ToString("G zzz", window.Localization.Culture);
+            Assert.Contains(queryTime, status.Text, StringComparison.Ordinal);
 
             now = futureSample.AddMinutes(1);
             Refresh(window);
             PumpUntil(() => ((Button)window.FindName("RefreshButton")).IsEnabled);
-            Assert.Contains(window.Localization.Text("InvestigationNoMatchesUnknown"), status.Text);
-            Assert.DoesNotContain(window.Localization.Text("InvestigationNoMatchesComplete"), status.Text);
-            Assert.DoesNotContain(window.Localization.Text("InvestigationNoMatchesStale"), status.Text);
+            Assert.Contains(ResourcePrefix(window, "InvestigationNoMatchesUnknown"), status.Text, StringComparison.Ordinal);
+            Assert.DoesNotContain(ResourcePrefix(window, "InvestigationNoMatchesComplete"), status.Text, StringComparison.Ordinal);
+            Assert.DoesNotContain(ResourcePrefix(window, "InvestigationNoMatchesStale"), status.Text, StringComparison.Ordinal);
             Assert.Single(view.InvestigationRequests);
         }, readWindowsInventory: _ => new WindowsInventory([]), utcNow: () => now);
     }
@@ -1305,6 +1380,10 @@ public sealed class DashboardInteractionTests
             window.Localization.SelectLanguage("en");
             var englishTemplate = window.Localization.Text("InvestigationNoMatchesComplete", "\u0001");
             PumpUntil(() => status.Text.StartsWith(englishTemplate[..englishTemplate.IndexOf('\u0001')], StringComparison.Ordinal));
+
+            window.Localization.SelectLanguage("de");
+            var germanTemplate = window.Localization.Text("InvestigationNoMatchesComplete", "\u0001");
+            PumpUntil(() => status.Text.StartsWith(germanTemplate[..germanTemplate.IndexOf('\u0001')], StringComparison.Ordinal));
             Assert.Single(view.InvestigationRequests);
         }, readWindowsInventory: _ => new WindowsInventory([]), utcNow: () => now);
     }
@@ -1348,7 +1427,9 @@ public sealed class DashboardInteractionTests
         var status = Assert.IsType<TextBlock>(window.FindName("WindowsInvestigationStatus"));
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         view.InvestigationRequests[0].SetException(new InvalidOperationException("synthetic transport failure"));
-        PumpUntil(() => status.Text == window.Localization.Text("InvestigationFailed"));
+        PumpUntil(() => status.Text.StartsWith(window.Localization.Text("InvestigationFailed"), StringComparison.Ordinal));
+        Assert.Contains(window.Localization.Text("InvestigationAttemptCompletedAt", "\u0001").Split('\u0001')[0], status.Text,
+            StringComparison.Ordinal);
         Assert.DoesNotContain("synthetic", status.Text);
     });
 
@@ -1361,10 +1442,64 @@ public sealed class DashboardInteractionTests
         var details = Assert.IsType<TextBlock>(window.FindName("WindowsInvestigationDetails"));
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         view.InvestigationRequests[0].SetResult(AdminProtocol.Reply(false, "view_unavailable", null));
-        PumpUntil(() => status.Text == window.Localization.Text("InvestigationUnavailable"));
+        PumpUntil(() => status.Text.StartsWith(window.Localization.Text("InvestigationUnavailable"), StringComparison.Ordinal));
+        Assert.Contains(window.Localization.Text("InvestigationAttemptCompletedAt", "\u0001").Split('\u0001')[0], status.Text,
+            StringComparison.Ordinal);
         Assert.Contains(window.Localization.Text("InvestigationUnavailableNextStep"), details.Text);
         Assert.DoesNotContain(window.Localization.Text("InvestigationFailed"), status.Text);
     });
+
+    [Theory]
+    [InlineData("cs-CZ", true)]
+    [InlineData("cs-CZ", false)]
+    [InlineData("en", true)]
+    [InlineData("en", false)]
+    [InlineData("de", true)]
+    [InlineData("de", false)]
+    public Task Saved_investigation_error_and_unavailable_states_include_attempt_time_and_accessible_outcome(
+        string culture, bool failed)
+    {
+        var attemptAt = DateTimeOffset.UtcNow.AddSeconds(-7);
+        return WithWindow((window, view) =>
+        {
+            window.Localization.SelectLanguage(culture);
+            var tabs = Assert.IsType<TabControl>(window.FindName("DashboardTabs"));
+            var toolStatus = Assert.IsType<TextBlock>(window.FindName("WindowsToolStatus"));
+            var status = Assert.IsType<TextBlock>(window.FindName("WindowsInvestigationStatus"));
+            var details = Assert.IsType<TextBlock>(window.FindName("WindowsInvestigationDetails"));
+            var expander = Assert.IsType<Expander>(window.FindName("WindowsInvestigationDetailsExpander"));
+            var attemptTime = attemptAt.ToLocalTime().ToString("G zzz", window.Localization.Culture);
+
+            tabs.SelectedItem = window.FindName("WindowsAdministrationTab");
+            PumpUntil(() => toolStatus.Text == window.Localization.Text("WinInventoryPartial"));
+            Assert.Contains("Windows", toolStatus.Text, StringComparison.OrdinalIgnoreCase);
+
+            Assert.Equal(System.Windows.Automation.AutomationLiveSetting.Polite,
+                System.Windows.Automation.AutomationProperties.GetLiveSetting(status));
+            var button = Assert.IsType<Button>(window.FindName("InvestigateButton"));
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (failed)
+                view.InvestigationRequests[0].SetException(new InvalidOperationException("synthetic transport failure"));
+            else
+                view.InvestigationRequests[0].SetResult(AdminProtocol.Reply(false, "view_unavailable", null));
+
+            var resultKey = failed ? "InvestigationFailed" : "InvestigationUnavailable";
+            var expected = window.Localization.Text(resultKey) + Environment.NewLine
+                + window.Localization.Text("InvestigationAttemptCompletedAt", attemptTime);
+            PumpUntil(() => status.Text == expected);
+
+            var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(status);
+            Assert.NotNull(peer);
+            Assert.Equal(expected, peer!.GetName());
+            Assert.Equal(window.Localization.Text("WinInventoryPartial"), toolStatus.Text);
+            Assert.Equal(!failed, expander.Visibility == Visibility.Visible);
+            if (!failed)
+                Assert.Contains(window.Localization.Text("InvestigationUnavailableNextStep"), details.Text, StringComparison.Ordinal);
+            Assert.DoesNotContain(ResourcePrefix(window, "InvestigationNoMatchesComplete"), status.Text, StringComparison.Ordinal);
+            Assert.DoesNotContain("driver", status.Text + details.Text, StringComparison.OrdinalIgnoreCase);
+        }, readWindowsInventory: _ => new WindowsInventory([new("synthetic inventory row", "test", "Available", "")], Partial: true),
+            utcNow: () => attemptAt);
+    }
 
     [Fact]
     public Task Disk_chart_is_opt_in_and_publishes_only_the_latest_selection() => WithWindow((window, view) =>

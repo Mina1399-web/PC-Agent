@@ -77,6 +77,20 @@ public sealed record ViewFirewallPosture(string Source, string Scope, DateTimeOf
     string State, string? Reason, int? ActiveProfileMask, IReadOnlyList<ViewFirewallProfile> Profiles);
 public sealed record ViewSecureBootStatus(string Source, string State, DateTimeOffset? ObservedAtUtc,
     string? Reason, bool? Enabled, bool? Capable);
+public sealed record ViewTpmStatus(string Source, string State, DateTimeOffset? ObservedAtUtc, string? Reason,
+    bool? Enabled, bool? Activated, bool? Owned, string? SpecVersion);
+public sealed record ViewBitLockerVolume(string? DriveLetter, string State, string? Reason,
+    int? ProtectionStatus, int? ConversionStatus, int? EncryptionPercentage);
+public sealed record ViewBitLockerStatus(string Source, string State, DateTimeOffset? ObservedAtUtc, string? Reason,
+    IReadOnlyList<ViewBitLockerVolume> Volumes);
+public sealed record ViewTpmBitLockerStatus(ViewTpmStatus Tpm, ViewBitLockerStatus BitLocker);
+public sealed record ViewGpuEngineUtilization(string ProviderKey, string State, string? Reason,
+    double? UtilizationPercent);
+public sealed record ViewGpuEngineStatus(string Source, string State, DateTimeOffset? ObservedAtUtc,
+    string? Reason, IReadOnlyList<ViewGpuEngineUtilization> Engines)
+{
+    public const string SourceName = GpuEngineTelemetry.SourceName;
+}
 public sealed record ViewEvidence(string Source, double? Value, DateTimeOffset AtUtc)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -210,6 +224,9 @@ public sealed record ViewNetworkAdapter(string Status, int? GatewayCount, int? D
     public int? Ipv6DnsCount { get; init; }
 }
 public sealed record ViewNetworkDiagnosticProbe(string Kind, ViewDataState State, double? Milliseconds, double? PacketLossPercent);
+public sealed record ViewNotificationDeliveryEvent(string State, DateTimeOffset AtUtc);
+public sealed record ViewNotificationDeliveryHistory(string Status, string? Reason, DateTimeOffset SampledAtUtc,
+    IReadOnlyList<ViewNotificationDeliveryEvent> Events);
 public sealed record DashboardSnapshot(DateTimeOffset GeneratedAtUtc, string Mode, bool ReadOnly, bool Degraded,
     ViewMetric? Cpu, ViewMetric? Memory, ViewMetric? Uptime, IReadOnlyList<ViewDisk> Disks,
     IReadOnlyList<ViewProcess> Processes, IReadOnlyList<ViewService> Services, int? ConnectedAdapters,
@@ -230,6 +247,8 @@ public sealed record DashboardSnapshot(DateTimeOffset GeneratedAtUtc, string Mod
     public IReadOnlyList<ViewDiskHealth>? DiskHealth {get;init;}
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ViewDataState? DiskHealthState {get;init;}
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ViewNotificationDeliveryHistory? NotificationDeliveryHistory { get; init; }
 }
 public enum GuidedAction { None, Storage, Apps, Startup, Investigate }
 public sealed record Recommendation(string Code, string Title, string Evidence, string Benefit, string Impact,

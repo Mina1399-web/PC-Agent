@@ -53,7 +53,10 @@ public partial class MainWindow
             {
                 var selectedId = SelectedEventIncident?.Id;
                 _historyPinnedIncident = null;
-                IncidentsGrid.ItemsSource = view?.Incidents;
+                IncidentsGrid.ItemsSource = view?.Incidents
+                    .OrderByDescending(row => row.AtUtc)
+                    .ThenByDescending(row => row.Id, StringComparer.Ordinal)
+                    .ToArray();
                 if (selectedId is not null)
                     IncidentsGrid.SelectedItem = view?.Incidents.FirstOrDefault(row => row.Id == selectedId);
                 RenderSelectedIncidentSummary();

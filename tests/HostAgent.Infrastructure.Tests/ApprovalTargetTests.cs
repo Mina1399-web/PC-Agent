@@ -40,8 +40,38 @@ public sealed class ApprovalTargetTests
             HelperProtocol.Digest(request),Task3Fixture.ApproverSid,fixture.Clock.Now,fixture.Clock.Now.AddMinutes(5))
             {Target=new ApprovedTarget(null,path,new string('A',64))};
         await fixture.Journal.RecordApprovalAsync(approval,default);
-        var helper=new HelperDispatcher(fixture.Journal,new HelperAllowlist([],[new("demo",path,new string('B',64),true)]),fixture.Executor,new PolicyEngine(),()=>new(false,false),timeProvider:fixture.Clock);
+        var allowlist = new HelperAllowlist([],[new("demo",path,new string('B',64),true)]);
+        var helper=new HelperDispatcher(fixture.Journal,fixture.Executor,new PolicyEngine(),
+            new TestHelperPolicyGenerationGate(() => new(new(false,false), allowlist,
+                new HashSet<string>(StringComparer.Ordinal) { Task3Fixture.ApproverSid })), timeProvider:fixture.Clock);
         var result=await helper.ExecuteAsync(request with{ApprovalId=approval.ApprovalId},Task3Fixture.CallerSid,default);
         Assert.Equal(HelperResult.Denied,result.Result);Assert.Equal("approval_target_mismatch",result.Code);Assert.Equal(0,fixture.Executor.Calls);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Correlated_restart_rejects_approval_operation_or_canonical_target_change(bool changeOperation)
+    {
+        await using var fixture = new Task3Fixture();
+        var request = Task3Fixture.Request() with
+        {
+            RequestId = Guid.Parse("d12f46a7-b934-4aa1-813f-40bbff445a68"),
+            Operation = HelperOperation.RestartService,
+            Parameters = new ServiceParameters("test-service")
+        };
+        var approval = new OperationApproval(Guid.NewGuid(), request.RequestId, request.IncidentId, request.DiagnosisId,
+            changeOperation ? HelperOperation.StartService : request.Operation, HelperProtocol.Digest(request),
+            Task3Fixture.ApproverSid, fixture.Clock.Now, fixture.Clock.Now.AddMinutes(5))
+        {
+            Target = new ApprovedTarget(changeOperation ? "Fixture.Service" : "Replacement.Service", null, null)
+        };
+        await fixture.Journal.RecordApprovalAsync(approval, default);
+
+        var result = await fixture.Dispatcher().ExecuteAsync(request with { ApprovalId = approval.ApprovalId },
+            Task3Fixture.CallerSid, default);
+
+        Assert.Equal(HelperResult.Denied, result.Result);
+        Assert.Equal(0, fixture.Executor.Calls);
     }
 }

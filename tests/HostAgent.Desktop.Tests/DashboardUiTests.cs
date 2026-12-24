@@ -259,7 +259,8 @@ public sealed class DashboardUiTests
                     tabs.SelectedIndex=index;window.UpdateLayout();
                     if(index==1)
                     {
-                        ((DataGrid)window.FindName("IncidentsGrid")).SelectedIndex=0;
+                        var incidentsGrid=(DataGrid)window.FindName("IncidentsGrid");
+                        incidentsGrid.SelectedItem=incidentsGrid.Items.Cast<ViewIncident>().Single(row=>row.Id==incident.Id);
                         PumpUntil(()=>((TextBox)window.FindName("DetailText")).Text.Contains("stop kódu"));
                         var incidentSummary=((TextBlock)window.FindName("OperationIncidentSummary")).Text;
                         Assert.DoesNotContain(incident.Id,incidentSummary);

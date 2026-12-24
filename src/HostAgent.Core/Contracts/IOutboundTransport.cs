@@ -21,6 +21,14 @@ public interface ISecretStore
 }
 public sealed record NotificationRecord(Notification Notification, DeliveryResult Result, int Attempts,
     DateTimeOffset CreatedAtUtc, DateTimeOffset NextAttemptAtUtc);
+public sealed record NotificationDeliveryHistoryEntry(DeliveryState? State, DateTimeOffset AtUtc);
+public sealed record NotificationDeliveryHistory(string Status, string? Reason, DateTimeOffset SampledAtUtc,
+    IReadOnlyList<NotificationDeliveryHistoryEntry> Entries);
+public interface INotificationHistoryReader
+{
+    ValueTask<NotificationDeliveryHistory> ReadRecentAsync(int limit, DateTimeOffset sampledAtUtc,
+        CancellationToken cancellationToken);
+}
 public interface INotificationStore
 {
     ValueTask<bool> HasFailuresAsync(CancellationToken cancellationToken);

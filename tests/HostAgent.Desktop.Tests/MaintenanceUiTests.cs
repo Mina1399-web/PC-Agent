@@ -3,6 +3,8 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Threading;
 using System.IO;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using HostAgent.Core.Dashboard;
 using HostAgent.Desktop;
 using HostAgent.Infrastructure.Administration;
@@ -167,7 +169,7 @@ public sealed class MaintenanceUiTests
     }
 
     [Fact]
-    public void Quarantine_action_state_keeps_default_temp_available_and_blocks_selected_folder()
+    public void Quarantine_action_state_allows_current_selected_folder_preview()
     {
         var now = DateTimeOffset.UtcNow;
         var item = new MaintenanceItem("item", "file.tmp", 1, now, new string('0', 64));
@@ -178,15 +180,13 @@ public sealed class MaintenanceUiTests
 
         Assert.True(MaintenanceWindow.CanQuarantinePreview(valid, now));
         Assert.Equal(string.Empty,
-            MaintenanceWindow.GetQuarantineBlockReasonResourceKey(valid, now, isSelectedDirectory: false));
-        Assert.Equal("SelectedFolderQuarantineUnavailable",
-            MaintenanceWindow.GetQuarantineBlockReasonResourceKey(valid, now, isSelectedDirectory: true));
+            MaintenanceWindow.GetQuarantineBlockReasonResourceKey(valid, now));
         Assert.Equal("IncompletePreviewBlocksQuarantine",
-            MaintenanceWindow.GetQuarantineBlockReasonResourceKey(incomplete, now, isSelectedDirectory: true));
+            MaintenanceWindow.GetQuarantineBlockReasonResourceKey(incomplete, now));
         Assert.Equal("ExpiredPreviewBlocksQuarantine",
-            MaintenanceWindow.GetQuarantineBlockReasonResourceKey(expired, now, isSelectedDirectory: true));
+            MaintenanceWindow.GetQuarantineBlockReasonResourceKey(expired, now));
         Assert.Equal("NoEligibleFilesToQuarantine",
-            MaintenanceWindow.GetQuarantineBlockReasonResourceKey(empty, now, isSelectedDirectory: true));
+            MaintenanceWindow.GetQuarantineBlockReasonResourceKey(empty, now));
         foreach (var culture in SupportedCultures())
         {
             var message = DesktopLocalization.Text(culture, "SelectedFolderQuarantineUnavailable");
@@ -398,11 +398,13 @@ public sealed class MaintenanceUiTests
                 Click(window, "MaintenancePreviewButton");
                 PumpUntil(() => window.CurrentPreview is { Items.Count: 1 });
                 var preview = window.CurrentPreview!;
-                Assert.Contains(preview.Id, ((TextBlock)window.FindName("MaintenancePreviewInfo")).Text);
+                var technicalExpander = (Expander)window.FindName("MaintenancePreviewTechnicalExpander");
+                technicalExpander.IsExpanded = true;
+                Assert.Contains(preview.Id, ((TextBlock)window.FindName("MaintenancePreviewTechnicalDetails")).Text);
                 language.SelectLanguage("de");
                 LocalizationSwitchTests.Drain();
                 Assert.Same(preview, window.CurrentPreview);
-                Assert.Contains(preview.Id, ((TextBlock)window.FindName("MaintenancePreviewInfo")).Text);
+                Assert.Contains(preview.Id, ((TextBlock)window.FindName("MaintenancePreviewTechnicalDetails")).Text);
                 Assert.Equal(language.Text("HostAgentSafeMaintenance"), window.Title);
                 Assert.Equal(language.Text("CreateSafePreview"), ((Button)window.FindName("MaintenancePreviewButton")).Content);
                 Assert.Equal("Liste aktualisieren", ((Button)window.FindName("MaintenanceListButton")).Content);
@@ -413,6 +415,155 @@ public sealed class MaintenanceUiTests
                 Assert.Equal(language.Text("Name"), ((DataGrid)window.FindName("MaintenancePreviewGrid")).Columns[0].Header);
                 Assert.Equal(language.Text("MaintenanceReason_file_locked"), DesktopLocalization.Text(System.Globalization.CultureInfo.GetCultureInfo("de"), "MaintenanceReason_file_locked"));
                 LocalizationSwitchTests.Capture(window, "de-maintenance");
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
+    public async Task Empty_quarantine_list_reports_successful_empty_state_and_localizes_it()
+    {
+        var language = TestLocalization.Czech();
+        await RunSta(() =>
+        {
+            var window = new MaintenanceWindow(Controller(Snapshot("Confirmation")), null,
+                language, developerMode: () => false, listEntriesAsync: _ =>
+                    ValueTask.FromResult<IReadOnlyList<QuarantineItem>>(Array.Empty<QuarantineItem>()));
+            try
+            {
+                window.Show();
+                var listStatus = (TextBlock)window.FindName("MaintenanceQuarantineListStatus");
+                Assert.Equal(System.Windows.Automation.AutomationLiveSetting.Polite,
+                    System.Windows.Automation.AutomationProperties.GetLiveSetting(listStatus));
+                PumpUntil(() => listStatus.Text == language.Text("MaintenanceQuarantineListEmpty"));
+                Assert.Empty(((DataGrid)window.FindName("MaintenanceEntriesGrid")).Items);
+                AssertLiveRegionStatus(listStatus, language.Text("MaintenanceQuarantineListEmpty"));
+
+                language.SelectLanguage("de");
+                LocalizationSwitchTests.Drain();
+                Assert.Equal(language.Text("MaintenanceQuarantineListEmpty"), listStatus.Text);
+                Assert.DoesNotContain("nicht verfügbar", listStatus.Text, StringComparison.OrdinalIgnoreCase);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
+    public async Task Failed_quarantine_refresh_clears_stale_entries_and_disables_restore()
+    {
+        var language = TestLocalization.Czech();
+        await RunSta(() =>
+        {
+            var window = new MaintenanceWindow(Controller(Snapshot("Confirmation")), null,
+                language, developerMode: () => false, listEntriesAsync: _ =>
+                    ValueTask.FromException<IReadOnlyList<QuarantineItem>>(new IOException("synthetic list failure")));
+            window.Show();
+            try
+            {
+                var grid = (DataGrid)window.FindName("MaintenanceEntriesGrid");
+                PumpUntil(() => !window.ActionInProgress);
+                grid.ItemsSource = new[] { new QuarantineItem("synthetic-stale-id", "synthetic.tmp", 1,
+                    DateTimeOffset.UtcNow, "Quarantined") };
+                grid.SelectedIndex = 0;
+                var restore = (Button)window.FindName("MaintenanceRestoreButton");
+                Assert.True(restore.IsEnabled);
+                var listStatus = (TextBlock)window.FindName("MaintenanceQuarantineListStatus");
+                Assert.Equal(System.Windows.Automation.AutomationLiveSetting.Polite,
+                    System.Windows.Automation.AutomationProperties.GetLiveSetting(listStatus));
+                var statusPeer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(listStatus);
+                Assert.NotNull(statusPeer);
+                Assert.Equal(language.Text("TheQuarantineListIsUnavailableOrItsRecordsRequireReview"), statusPeer!.GetName());
+                var automationRoot = System.Windows.Automation.AutomationElement.FromHandle(
+                    new System.Windows.Interop.WindowInteropHelper(window).Handle);
+                var liveRegionNotifications = 0;
+                System.Windows.Automation.AutomationEventHandler handler = (_, _) =>
+                    System.Threading.Interlocked.Increment(ref liveRegionNotifications);
+                System.Windows.Automation.Automation.AddAutomationEventHandler(
+                    System.Windows.Automation.AutomationElementIdentifiers.LiveRegionChangedEvent, automationRoot,
+                    System.Windows.Automation.TreeScope.Subtree, handler);
+                try
+                {
+                    Click(window, "MaintenanceListButton");
+                    PumpUntil(() => System.Threading.Volatile.Read(ref liveRegionNotifications) >= 2);
+
+                    Assert.Empty(grid.Items);
+                    Assert.Null(grid.SelectedItem);
+                    Assert.False(restore.IsEnabled);
+                    Assert.Equal(language.Text("TheQuarantineListIsUnavailableOrItsRecordsRequireReview"),
+                        listStatus.Text);
+                    AssertLiveRegionStatus((TextBlock)window.FindName("MaintenanceQuarantineListStatus"),
+                        language.Text("TheQuarantineListIsUnavailableOrItsRecordsRequireReview"));
+                }
+                finally
+                {
+                    System.Windows.Automation.Automation.RemoveAutomationEventHandler(
+                        System.Windows.Automation.AutomationElementIdentifiers.LiveRegionChangedEvent, automationRoot, handler);
+                }
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
+    public async Task Quarantine_list_announces_loaded_review_entries()
+    {
+        var language = TestLocalization.Czech();
+        await RunSta(() =>
+        {
+            var needsReview = new QuarantineItem("synthetic-review-id", "synthetic.tmp", 1,
+                DateTimeOffset.UtcNow, "NeedsReview");
+            var window = new MaintenanceWindow(Controller(Snapshot("Confirmation")), null,
+                language, developerMode: () => false, listEntriesAsync: _ =>
+                    ValueTask.FromResult<IReadOnlyList<QuarantineItem>>([needsReview]));
+            try
+            {
+                window.Show();
+                var listStatus = (TextBlock)window.FindName("MaintenanceQuarantineListStatus");
+                var reviewStatus = language.Text("MaintenanceRecordsRequireReview");
+                PumpUntil(() => listStatus.Text == reviewStatus);
+
+                Assert.Equal(needsReview, Assert.Single(((DataGrid)window.FindName("MaintenanceEntriesGrid")).Items));
+                AssertLiveRegionStatus(listStatus, reviewStatus);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
+    public async Task Cancelled_quarantine_refresh_announces_final_cancelled_state()
+    {
+        var language = TestLocalization.Czech();
+        await RunSta(() =>
+        {
+            var window = new MaintenanceWindow(Controller(Snapshot("Confirmation")), null,
+                language, developerMode: () => false, listEntriesAsync: WaitUntilCancelledAsync);
+            window.Show();
+            try
+            {
+                var listStatus = (TextBlock)window.FindName("MaintenanceQuarantineListStatus");
+                PumpUntil(() => listStatus.Text == language.Text("MaintenanceQuarantineListLoading"));
+                var automationRoot = System.Windows.Automation.AutomationElement.FromHandle(
+                    new System.Windows.Interop.WindowInteropHelper(window).Handle);
+                var liveRegionNotifications = 0;
+                System.Windows.Automation.AutomationEventHandler handler = (_, _) =>
+                    System.Threading.Interlocked.Increment(ref liveRegionNotifications);
+                System.Windows.Automation.Automation.AddAutomationEventHandler(
+                    System.Windows.Automation.AutomationElementIdentifiers.LiveRegionChangedEvent, automationRoot,
+                    System.Windows.Automation.TreeScope.Subtree, handler);
+                try
+                {
+                    ((Button)window.FindName("MaintenanceCancelButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    PumpUntil(() => listStatus.Text == language.Text("MaintenanceOperationCancelled"));
+
+                    Assert.Equal(language.Text("MaintenanceOperationCancelled"), listStatus.Text);
+                    AssertLiveRegionStatus(listStatus, language.Text("MaintenanceOperationCancelled"));
+                    Assert.True(System.Threading.Volatile.Read(ref liveRegionNotifications) > 0);
+                }
+                finally
+                {
+                    System.Windows.Automation.Automation.RemoveAutomationEventHandler(
+                        System.Windows.Automation.AutomationElementIdentifiers.LiveRegionChangedEvent, automationRoot, handler);
+                }
             }
             finally { window.Close(); }
         });
@@ -556,6 +707,20 @@ public sealed class MaintenanceUiTests
         PumpUntil(() => !((MaintenanceWindow)window).ActionInProgress);
     }
 
+    private static void AssertLiveRegionStatus(TextBlock status, string expected)
+    {
+        Assert.Equal(expected, status.Text);
+        var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(status);
+        Assert.NotNull(peer);
+        Assert.Equal(expected, peer!.GetName());
+    }
+
+    private static async ValueTask<IReadOnlyList<QuarantineItem>> WaitUntilCancelledAsync(System.Threading.CancellationToken token)
+    {
+        await Task.Delay(System.Threading.Timeout.InfiniteTimeSpan, token);
+        return Array.Empty<QuarantineItem>();
+    }
+
     private static Task RunSta(Action action) => StaTest.RunAsync(action);
 
     private static void PumpUntil(Func<bool> condition)
@@ -575,7 +740,20 @@ public sealed class MaintenanceUiTests
         private readonly string _root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Temp", "HostAgent-Maintenance-UI-" + Guid.NewGuid().ToString("N"));
         public string Source => Path.Combine(_root, "source");
         public string Quarantine => Path.Combine(_root, "quarantine");
-        public Fixture() => Directory.CreateDirectory(Source);
+        public Fixture()
+        {
+            Directory.CreateDirectory(Source);
+            var security = new DirectorySecurity();
+            security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+            security.SetOwner(WindowsIdentity.GetCurrent().User!);
+            security.AddAccessRule(new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.FullControl,
+                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+            security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier("S-1-5-18"), FileSystemRights.FullControl,
+                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+            security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier("S-1-5-32-544"), FileSystemRights.FullControl,
+                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+            new DirectoryInfo(Source).SetAccessControl(security);
+        }
         public string File(string name, string contents, int ageDays = 9)
         {
             var path = Path.Combine(Source, name);
@@ -587,8 +765,15 @@ public sealed class MaintenanceUiTests
             _ => ValueTask.FromResult<DashboardSnapshot?>(Snapshot(mode)));
         public UserMaintenance MissingRootService(string mode) => new(Path.Combine(Source, "missing-preview-root"), Quarantine,
             TimeProvider.System, _ => ValueTask.FromResult<DashboardSnapshot?>(Snapshot(mode)));
-        public UserMaintenance SelectedService(string mode) => new(Source, Quarantine, TimeProvider.System,
+        public UserMaintenance SelectedService(string mode) => new(Source,
+            Path.Combine(Source, UserMaintenance.SelectedQuarantineDirectoryName(MaintenanceSecurity.UserSid)), TimeProvider.System,
             _ => ValueTask.FromResult<DashboardSnapshot?>(Snapshot(mode)), selectedDirectory: true);
+        public void ReplaceSourceWithFile()
+        {
+            var preserved = Source + ".preserved";
+            Directory.Move(Source, preserved);
+            System.IO.File.WriteAllText(Source, "not a directory");
+        }
         public void Dispose()
         {
             if (!Directory.Exists(_root)) return;

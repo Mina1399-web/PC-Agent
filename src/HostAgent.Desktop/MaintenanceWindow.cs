@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -36,6 +37,7 @@ internal sealed class MaintenanceWindow : Window
     private readonly DataGrid _previewGrid = new() { IsReadOnly = true, AutoGenerateColumns = false, Height = 210 };
     private readonly DataGrid _skippedGrid = new() { IsReadOnly = true, AutoGenerateColumns = false, Height = 150 };
     private readonly DataGrid _entriesGrid = new() { IsReadOnly = true, AutoGenerateColumns = false, Height = 180 };
+    private readonly TextBlock _entriesListStatus = new() { Name = "MaintenanceQuarantineListStatus", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 8) };
     private readonly DataGrid _resultGrid = new() { IsReadOnly = true, AutoGenerateColumns = false, Height = 180 };
     private readonly Button _chooseFolderButton = new() { Content = "ChooseMaintenanceFolder", HorizontalAlignment = HorizontalAlignment.Left };
     private readonly Button _previewButton = new() { Name = "MaintenancePreviewButton", Content = "CreateSafePreview", HorizontalAlignment = HorizontalAlignment.Left };
@@ -51,9 +53,11 @@ internal sealed class MaintenanceWindow : Window
     private MaintenancePreview? _preview;
     private readonly DesktopLocalization _language;
     private readonly Func<bool> _developerMode;
+    private readonly Func<CancellationToken, ValueTask<IReadOnlyList<QuarantineItem>>> _listEntriesAsync;
     private readonly System.Collections.Generic.List<(DataGridColumn Column, string Source)> _columns = [];
     private readonly System.Collections.Generic.List<DataGridColumn> _developerColumns = [];
     private Func<string>? _statusText;
+    private Func<string>? _entriesListStatusText;
     private bool _actionInProgress;
     private bool _exactLocationsShown;
     private bool? _lastDeveloperMode;
@@ -62,13 +66,24 @@ internal sealed class MaintenanceWindow : Window
     private string T(string source, params object?[] args) => _language.Text(source, args);
     private CancellationToken CurrentToken => _activeOperation?.Token ?? _closing.Token;
     private void SetStatus(Func<string> text) { _statusText = text; _status.Text = text(); }
+    private void SetEntriesListStatus(Func<string> text)
+    {
+        _entriesListStatusText = text;
+        var value = text();
+        if (string.Equals(_entriesListStatus.Text, value, StringComparison.Ordinal)) return;
+
+        _entriesListStatus.Text = value;
+        var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(_entriesListStatus);
+        peer?.RaiseAutomationEvent(System.Windows.Automation.Peers.AutomationEvents.LiveRegionChanged);
+    }
     internal MaintenancePreview? CurrentPreview => _preview;
     internal bool ActionInProgress => _actionInProgress;
 
     internal MaintenanceWindow(DashboardController controller) : this(controller, null) { }
 
     internal MaintenanceWindow(DashboardController controller, UserMaintenance? maintenance, DesktopLocalization? language = null,
-        string? targetDrive = null, Func<bool>? developerMode = null)
+        string? targetDrive = null, Func<bool>? developerMode = null,
+        Func<CancellationToken, ValueTask<IReadOnlyList<QuarantineItem>>>? listEntriesAsync = null)
     {
         _language = language ?? DesktopLocalization.ForCurrentUser();
         _previewTechnicalExpander.Header = T("PreviewTechnicalDetails");
@@ -77,6 +92,7 @@ internal sealed class MaintenanceWindow : Window
         _controller = controller;
         _targetDrive = targetDrive;
         _maintenance = maintenance ?? UserMaintenance.CreateForCurrentUser(ReadFreshStateAsync);
+        _listEntriesAsync = listEntriesAsync ?? _maintenance.ListAsync;
         Title = "HostAgentSafeMaintenance";
         var workArea = SystemParameters.WorkArea;
         Width = Math.Min(1320, workArea.Width * .92); Height = Math.Min(920, workArea.Height * .90);
@@ -105,6 +121,9 @@ internal sealed class MaintenanceWindow : Window
         RegisterName("MaintenancePreviewGrid", _previewGrid);
         RegisterName("MaintenanceSkippedGrid", _skippedGrid);
         RegisterName("MaintenanceEntriesGrid", _entriesGrid);
+        RegisterName("MaintenanceQuarantineListStatus", _entriesListStatus);
+        System.Windows.Automation.AutomationProperties.SetLiveSetting(
+            _entriesListStatus, System.Windows.Automation.AutomationLiveSetting.Polite);
         RegisterName("MaintenanceResultGrid", _resultGrid);
         RegisterName("MaintenancePreviewButton", _previewButton);
         RegisterName("MaintenanceQuarantineButton", _quarantineButton);
@@ -151,6 +170,7 @@ internal sealed class MaintenanceWindow : Window
         content.Children.Add(new TextBlock { Text = "QuarantineAndRestore", FontSize = 19, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 20, 0, 8) });
         _listButton.Click += async (_, _) => await RunActionAsync(RefreshListAsync);
         content.Children.Add(_listButton);
+        content.Children.Add(_entriesListStatus);
         content.Children.Add(_entriesGrid);
         content.Children.Add(_restoreInfo);
         _restoreButton.Click += async (_, _) => await RunActionAsync(RestoreAsync);
@@ -295,6 +315,7 @@ internal sealed class MaintenanceWindow : Window
         RenderPreviewDetails();
         UpdateRestoreTarget();
         if (_statusText is not null) _status.Text = _statusText();
+        if (_entriesListStatusText is not null) _entriesListStatus.Text = _entriesListStatusText();
         if (_targetDrive is not null) RenderDiskMeasurement();
         _previewGrid.Items.Refresh(); _skippedGrid.Items.Refresh(); _entriesGrid.Items.Refresh(); _resultGrid.Items.Refresh();
     }
@@ -424,16 +445,37 @@ internal sealed class MaintenanceWindow : Window
     private async Task RefreshListAsync()
     {
         if (!EnsureScopeAllowed()) return;
+        SetEntriesListStatus(() => T("MaintenanceQuarantineListLoading"));
         try
         {
             var selected = (_entriesGrid.SelectedItem as QuarantineItem)?.Id;
-            var entries = await _maintenance.ListAsync(CurrentToken);
+            var entries = await _listEntriesAsync(CurrentToken);
             _entriesGrid.ItemsSource = entries;
             if (selected is not null) _entriesGrid.SelectedItem = entries.FirstOrDefault(item => item.Id == selected);
+            SetEntriesListStatus(() => entries.Count == 0
+                ? T("MaintenanceQuarantineListEmpty")
+                : entries.Any(item => item.State == "NeedsReview")
+                    ? T("MaintenanceRecordsRequireReview")
+                    : T("SelectAnItemInQuarantine"));
             UpdateRestoreTarget();
         }
-        catch (OperationCanceledException) when (CurrentToken.IsCancellationRequested) { }
-        catch { SetStatus(() => T("TheQuarantineListIsUnavailableOrItsRecordsRequireReview")); }
+        catch (OperationCanceledException) when (CurrentToken.IsCancellationRequested)
+        {
+            ClearQuarantineListAfterFailedRefresh();
+            SetEntriesListStatus(() => T("MaintenanceOperationCancelled"));
+        }
+        catch
+        {
+            ClearQuarantineListAfterFailedRefresh();
+            SetEntriesListStatus(() => T("TheQuarantineListIsUnavailableOrItsRecordsRequireReview"));
+        }
+    }
+
+    private void ClearQuarantineListAfterFailedRefresh()
+    {
+        _entriesGrid.SelectedItem = null;
+        _entriesGrid.ItemsSource = null;
+        UpdateRestoreTarget();
     }
 
     private async Task RestoreAsync()
@@ -468,20 +510,18 @@ internal sealed class MaintenanceWindow : Window
             ? T("MovePreviewToQuarantine")
             : T("MovePreviewedFilesToQuarantine", preview.Items.Count);
         var blockReason = GetQuarantineBlockReasonResourceKey(
-            preview, DateTimeOffset.UtcNow, _maintenance.IsSelectedDirectory);
+            preview, DateTimeOffset.UtcNow);
         _quarantineButton.IsEnabled = blockReason.Length == 0;
         _quarantineBlockReason.Text = blockReason.Length == 0 ? string.Empty : T(blockReason);
         UpdateRestoreTarget();
     }
 
-    internal static string GetQuarantineBlockReasonResourceKey(MaintenancePreview? preview, DateTimeOffset now,
-        bool isSelectedDirectory)
+    internal static string GetQuarantineBlockReasonResourceKey(MaintenancePreview? preview, DateTimeOffset now)
     {
         if (preview is null) return "CreatePreviewBeforeQuarantine";
         if (preview.Truncated) return "IncompletePreviewBlocksQuarantine";
         if (now >= preview.ExpiresAtUtc) return "ExpiredPreviewBlocksQuarantine";
         if (preview.Items.Count == 0) return "NoEligibleFilesToQuarantine";
-        if (isSelectedDirectory) return "SelectedFolderQuarantineUnavailable";
         return CanQuarantinePreview(preview, now) ? string.Empty : "ExpiredPreviewBlocksQuarantine";
     }
 

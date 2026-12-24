@@ -8,6 +8,55 @@ namespace HostAgent.Infrastructure.Security
     // Also compiled into the embedded .NET Framework MSI preflight action.
     public static class InstallationTreeSecurity
     {
+        // Also compiled into the MSI preflight action. This checks only required state-file
+        // presence; the later bootstrap validates contents. Keep it read-only and dependency-free
+        // so an unsupported legacy upgrade is refused before InstallInitialize/StopServices.
+        public static void ValidatePolicyUpgradeState(string programData)
+        {
+            ValidatePolicyUpgradeState(programData, File.GetAttributes);
+        }
+
+        internal static void ValidatePolicyUpgradeState(string programData, Func<string, FileAttributes> getAttributes)
+        {
+            if (String.IsNullOrWhiteSpace(programData)) throw new ArgumentException("program_data_required", "programData");
+            if (getAttributes == null) throw new ArgumentNullException("getAttributes");
+            var root = Path.GetFullPath(programData);
+            var directories = new[]
+            {
+                Path.Combine(root, "HostAgent"),
+                Path.Combine(root, "HostAgent.Helper")
+            };
+            var paths = new[]
+            {
+                Path.Combine(root, "HostAgent", "service.json"),
+                Path.Combine(root, "HostAgent.Helper", "helper.json"),
+                Path.Combine(root, "HostAgent", "policy-install-identity.json"),
+                Path.Combine(root, "HostAgent", "policy-generation.journal")
+            };
+            for (var index = 0; index < directories.Length; index++)
+            {
+                FileAttributes attributes;
+                try { attributes = getAttributes(directories[index]); }
+                catch (FileNotFoundException error)
+                { throw new InvalidDataException("policy_generation_upgrade_state_directory_invalid", error); }
+                catch (DirectoryNotFoundException error)
+                { throw new InvalidDataException("policy_generation_upgrade_state_directory_invalid", error); }
+                if ((attributes & FileAttributes.Directory) == 0 || (attributes & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidDataException("policy_generation_upgrade_state_directory_invalid");
+            }
+            for (var index = 0; index < paths.Length; index++)
+            {
+                FileAttributes attributes;
+                try { attributes = getAttributes(paths[index]); }
+                catch (FileNotFoundException error)
+                { throw new InvalidDataException("policy_generation_upgrade_requires_complete_v2_state", error); }
+                catch (DirectoryNotFoundException error)
+                { throw new InvalidDataException("policy_generation_upgrade_requires_complete_v2_state", error); }
+                if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+                    throw new InvalidDataException("policy_generation_upgrade_state_file_invalid");
+            }
+        }
+
         public static void Validate(string root, string[] trustedSids)
         {
             var trusted = new HashSet<string>(trustedSids, StringComparer.OrdinalIgnoreCase);
