@@ -19,7 +19,7 @@ public sealed class ColdAdminPipeTests
         var sid = identity.User!;
         var name = "HostAgent-cold-test-" + Guid.NewGuid().ToString("N");
         var start = new ProcessStartInfo(runtime) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-        start.ArgumentList.Add(Path.Combine(root, "tests/HostAgent.PipeProbe/bin/Release/net10.0-windows/HostAgent.PipeProbe.dll"));
+        start.ArgumentList.Add(Path.Combine(root, "tests/HostAgent.PipeProbe/bin/Release/net10.0-windows10.0.19041.0/HostAgent.PipeProbe.dll"));
         start.ArgumentList.Add(name); start.ArgumentList.Add(sid.Value);
         start.ArgumentList.Add(allowed ? sid.Value : "S-1-5-21-1-2-3-9999");
         using var process = Process.Start(start)!;

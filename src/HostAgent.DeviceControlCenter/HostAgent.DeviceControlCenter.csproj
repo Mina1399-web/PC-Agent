@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <WindowsSdkPackageVersion>10.0.19041.57</WindowsSdkPackageVersion>
+    <OutputType>Library</OutputType>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>HostAgent.DeviceControlCenter</RootNamespace>
+    <AssemblyName>HostAgent.DeviceControlCenter</AssemblyName>
+    <NeutralLanguage>en</NeutralLanguage>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.Windows.SDK.NET.Ref" RuntimeFrameworkVersion="$(WindowsSdkPackageVersion)" />
+    <FrameworkReference Update="Microsoft.Windows.SDK.NET.Ref.Windows" RuntimeFrameworkVersion="$(WindowsSdkPackageVersion)" />
+  </ItemGroup>
+</Project>
