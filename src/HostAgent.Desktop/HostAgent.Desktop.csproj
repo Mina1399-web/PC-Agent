@@ -6,5 +6,8 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>disable</ImplicitUsings>
   </PropertyGroup>
-  <ItemGroup><ProjectReference Include="..\HostAgent.Infrastructure\HostAgent.Infrastructure.csproj" /></ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\HostAgent.Infrastructure\HostAgent.Infrastructure.csproj" />
+    <ProjectReference Include="..\HostAgent.PowerDiagnostics\HostAgent.PowerDiagnostics.csproj" />
+  </ItemGroup>
 </Project>
