@@ -12,7 +12,7 @@ public sealed partial class WindowsBluetoothProvider
 {
     private const int AccessDeniedHResult = unchecked((int)0x80070005);
     private static readonly object pendingLock = new();
-    private static readonly Dictionary<VerifiedDeviceIdentity, TargetReservation> pendingTargets = [];
+    private static readonly Dictionary<string, TargetReservation> pendingTargets = new(StringComparer.Ordinal);
 
     public Task<OperationResult> SetRadioAsync(string adapterId, string? expectedFingerprint, bool enabled, bool confirmed, CancellationToken cancellationToken)
     {
@@ -267,15 +267,15 @@ public sealed partial class WindowsBluetoothProvider
     {
         lock (pendingLock)
         {
-            return pendingTargets.Keys.Any(identity => string.Equals(identity.StableId, targetId, StringComparison.Ordinal));
+            return pendingTargets.ContainsKey(targetId);
         }
     }
 
-    internal bool IsTargetNativePending(string targetId, string fingerprint)
+    internal bool IsTargetNativePending(string targetId)
     {
         lock (pendingLock)
         {
-            return pendingTargets.TryGetValue(new VerifiedDeviceIdentity(targetId, fingerprint), out var reservation) &&
+            return pendingTargets.TryGetValue(targetId, out var reservation) &&
                 !reservation.NativeCompleted;
         }
     }
@@ -345,7 +345,7 @@ public sealed partial class WindowsBluetoothProvider
             return new OperationWriteAttempt(OperationOutcome.StaleIdentity, "ErrIdentityMismatch");
         }
 
-        if (!TryBeginPending(deviceId, expectedFingerprint!, out var reservation))
+        if (!TryBeginPending(deviceId, out var reservation))
         {
             return new OperationWriteAttempt(OperationOutcome.Rejected, "ErrOperationPending");
         }
@@ -403,19 +403,18 @@ public sealed partial class WindowsBluetoothProvider
         }
     }
 
-    private static bool TryBeginPending(string targetId, string fingerprint, out TargetReservation reservation)
+    private static bool TryBeginPending(string targetId, out TargetReservation reservation)
     {
         lock (pendingLock)
         {
-            var identity = new VerifiedDeviceIdentity(targetId, fingerprint);
-            if (pendingTargets.ContainsKey(identity))
+            if (pendingTargets.ContainsKey(targetId))
             {
                 reservation = null!;
                 return false;
             }
 
-            reservation = new TargetReservation(identity);
-            pendingTargets.Add(identity, reservation);
+            reservation = new TargetReservation(targetId);
+            pendingTargets.Add(targetId, reservation);
             return true;
         }
     }
@@ -432,7 +431,7 @@ public sealed partial class WindowsBluetoothProvider
     {
         lock (pendingLock)
         {
-            if (!pendingTargets.TryGetValue(reservation.Identity, out var current) || !ReferenceEquals(current, reservation))
+            if (!pendingTargets.TryGetValue(reservation.TargetId, out var current) || !ReferenceEquals(current, reservation))
             {
                 return;
             }
@@ -448,7 +447,7 @@ public sealed partial class WindowsBluetoothProvider
 
             if (reservation.NativeCompleted && reservation.OperationCompleted)
             {
-                pendingTargets.Remove(reservation.Identity);
+                pendingTargets.Remove(reservation.TargetId);
             }
         }
     }
@@ -471,15 +470,23 @@ public sealed partial class WindowsBluetoothProvider
         }
     }
 
-    private readonly record struct VerifiedDeviceIdentity(string StableId, string Fingerprint);
-
-    private sealed class TargetReservation(VerifiedDeviceIdentity identity) : IDisposable
+    private static bool IsNativeCompleted(TargetReservation reservation)
     {
-        public VerifiedDeviceIdentity Identity { get; } = identity;
+        lock (pendingLock)
+        {
+            return reservation.NativeCompleted;
+        }
+    }
+
+    private sealed class TargetReservation(string targetId) : IOperationCompletionLease
+    {
+        public string TargetId { get; } = targetId;
 
         public bool NativeCompleted { get; set; }
 
         public bool OperationCompleted { get; set; }
+
+        bool IOperationCompletionLease.NativeCompleted => IsNativeCompleted(this);
 
         public void MarkNativeCompleted() => CompleteReservation(this, nativeCompleted: true);
 

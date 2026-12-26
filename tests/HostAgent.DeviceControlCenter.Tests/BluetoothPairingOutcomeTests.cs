@@ -248,11 +248,13 @@ public sealed class BluetoothPairingOutcomeTests
     }
 
     [Fact]
-    public async Task PairCancellation_ReservesTargetAcrossProvidersThroughReadbackAndNativeCompletion()
+    public async Task PairCancellation_ReservesTargetAcrossProvidersAndFingerprintChangeThroughReadbackAndNativeCompletion()
     {
         const string targetId = "cross-provider-bt-device";
         const string targetAddress = "223344556677";
+        const string changedTargetAddress = "334455667788";
         var targetFingerprint = WindowsBluetoothProvider.DeviceFingerprint(targetId, targetAddress);
+        var changedTargetFingerprint = WindowsBluetoothProvider.DeviceFingerprint(targetId, changedTargetAddress);
         var current = Snapshot(Device(targetId, targetAddress, paired: false));
         var readbackEntered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var releaseReadback = new ManualResetEventSlim();
@@ -274,10 +276,10 @@ public sealed class BluetoothPairingOutcomeTests
             new FakePairingAccess(firstPairing));
         var secondPairing = new FakePairingDevice(
             targetId,
-            targetAddress,
+            changedTargetAddress,
             unpairHandler: () =>
             {
-                Volatile.Write(ref current, Snapshot(Device(targetId, targetAddress, paired: false)));
+                Volatile.Write(ref current, Snapshot(Device(targetId, changedTargetAddress, paired: false)));
                 return Task.FromResult(DeviceUnpairingResultStatus.Unpaired);
             });
         var secondProvider = CreateProvider(
@@ -292,17 +294,21 @@ public sealed class BluetoothPairingOutcomeTests
             cancellation.Cancel();
             await readbackEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
+            // The provider now reports the same stable ID with a changed fingerprint.
+            // That must not create a second reservation while the original native call is pending.
+            Volatile.Write(ref current, Snapshot(Device(targetId, changedTargetAddress, paired: false)));
+
             var blockedDuringReadback = await WithTimeoutAsync(
-                secondProvider.RemoveAsync(targetId, targetFingerprint, confirmed: true, CancellationToken.None));
+                secondProvider.RemoveAsync(targetId, changedTargetFingerprint, confirmed: true, CancellationToken.None));
             Assert.Equal(OperationOutcome.Rejected, blockedDuringReadback.Outcome);
             Assert.Equal("ErrOperationPending", blockedDuringReadback.MessageCode);
             Assert.Equal(0, secondPairing.UnpairCalls);
 
             pendingNative.SetResult(DevicePairingResultStatus.Paired);
-            await WaitUntilAsync(() => !firstProvider.IsTargetNativePending(targetId, targetFingerprint));
+            await WaitUntilAsync(() => !firstProvider.IsTargetNativePending(targetId));
             Assert.True(firstProvider.IsTargetPending(targetId));
             var blockedUntilReadbackCompletes = await WithTimeoutAsync(
-                secondProvider.RemoveAsync(targetId, targetFingerprint, confirmed: true, CancellationToken.None));
+                secondProvider.RemoveAsync(targetId, changedTargetFingerprint, confirmed: true, CancellationToken.None));
             Assert.Equal(OperationOutcome.Rejected, blockedUntilReadbackCompletes.Outcome);
             Assert.Equal(0, secondPairing.UnpairCalls);
 
@@ -312,9 +318,9 @@ public sealed class BluetoothPairingOutcomeTests
             Assert.True(firstResult.SystemMayHaveChanged);
             await WaitUntilAsync(() => !secondProvider.IsTargetPending(targetId));
 
-            Volatile.Write(ref current, Snapshot(Device(targetId, targetAddress, paired: true)));
+            Volatile.Write(ref current, Snapshot(Device(targetId, changedTargetAddress, paired: true)));
             var secondResult = await WithTimeoutAsync(
-                secondProvider.RemoveAsync(targetId, targetFingerprint, confirmed: true, CancellationToken.None));
+                secondProvider.RemoveAsync(targetId, changedTargetFingerprint, confirmed: true, CancellationToken.None));
             Assert.Equal(OperationOutcome.Confirmed, secondResult.Outcome);
             Assert.Equal(1, secondPairing.UnpairCalls);
         }
@@ -325,7 +331,7 @@ public sealed class BluetoothPairingOutcomeTests
     }
 
     [Fact]
-    public async Task Pair_CancellationAfterDispatch_ConfirmsOnlyWhenReadbackProvesPairedState()
+    public async Task Pair_CancellationAfterDispatch_RemainsUnverifiedWhileNativeTaskIsPendingEvenWhenReadbackIsPaired()
     {
         var current = Snapshot(Device(DeviceId, DeviceAddress, paired: false));
         var reads = 0;
@@ -347,10 +353,12 @@ public sealed class BluetoothPairingOutcomeTests
         source.Cancel();
         var result = await WithTimeoutAsync(operation);
 
-        Assert.Equal(OperationOutcome.Confirmed, result.Outcome);
-        Assert.Equal("write_confirmed_after_cancel", result.Detail);
+        Assert.Equal(OperationOutcome.ReadbackFailed, result.Outcome);
+        Assert.Equal("ErrReadbackUnverified", result.MessageCode);
+        Assert.Equal("True", result.ReadbackSummary);
+        Assert.Equal("write_cancelled_uncertain", result.Detail);
         Assert.True(result.SystemMayHaveChanged);
-        Assert.True(result.IsConfirmed);
+        Assert.False(result.IsConfirmed);
         Assert.Equal(2, Volatile.Read(ref reads));
         Assert.True(provider.IsTargetPending(DeviceId));
 

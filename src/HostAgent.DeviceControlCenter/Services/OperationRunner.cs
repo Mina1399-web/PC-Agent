@@ -18,13 +18,18 @@ public sealed record OperationTargetLookup(
     OperationOutcome FailureOutcome = OperationOutcome.StaleIdentity,
     string? FailureMessageCode = null);
 
+internal interface IOperationCompletionLease : IDisposable
+{
+    bool NativeCompleted { get; }
+}
+
 public sealed record OperationWriteAttempt(
     OperationOutcome Outcome = OperationOutcome.Accepted,
     string? MessageCode = null,
     string? Detail = null,
     bool Uncertain = false)
 {
-    internal IDisposable? CompletionLease { get; init; }
+    internal IOperationCompletionLease? CompletionLease { get; init; }
 }
 
 public sealed record OperationReadback(bool TargetFound, bool Matches, string? Summary = null, string? MessageCode = null, string? Detail = null);
@@ -248,6 +253,17 @@ public static class OperationRunner
                 OperationOutcome.ReadbackFailed,
                 readback.MessageCode ?? "ErrReadbackMismatch",
                 readback.Detail ?? write.Detail,
+                readback.Summary,
+                systemMayHaveChanged: true);
+        }
+
+        if (write.Uncertain && completionLease is { NativeCompleted: false })
+        {
+            return Result(
+                guard,
+                OperationOutcome.ReadbackFailed,
+                "ErrReadbackUnverified",
+                write.Detail ?? "native_operation_pending",
                 readback.Summary,
                 systemMayHaveChanged: true);
         }
