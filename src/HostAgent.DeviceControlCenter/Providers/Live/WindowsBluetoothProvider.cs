@@ -10,7 +10,7 @@ public sealed partial class WindowsBluetoothProvider : IBluetoothProvider
 {
     private const int DeviceLimit = 256;
 
-    private static readonly string[] RequestedDeviceProperties =
+    internal static readonly string[] RequestedDeviceProperties =
     [
         "System.Devices.Aep.IsPaired",
         "System.Devices.Aep.IsConnected",
@@ -24,6 +24,7 @@ public sealed partial class WindowsBluetoothProvider : IBluetoothProvider
     private readonly IUiDispatcher uiDispatcher;
     private readonly IWindowsRadioEnumerator radioEnumerator;
     private readonly IWindowsRadioAccess radioAccess;
+    private readonly IWindowsBluetoothPairingAccess pairingAccess;
     private readonly Func<CancellationToken, BluetoothSnapshot> readSnapshotCore;
 
     public WindowsBluetoothProvider(
@@ -35,7 +36,8 @@ public sealed partial class WindowsBluetoothProvider : IBluetoothProvider
             clock,
             uiDispatcher ?? new SynchronizationContextUiDispatcher(),
             new WinRtRadioEnumerator(),
-            new WinRtRadioAccess())
+            new WinRtRadioAccess(),
+            pairingAccess: new WinRtBluetoothPairingAccess())
     {
     }
 
@@ -45,13 +47,15 @@ public sealed partial class WindowsBluetoothProvider : IBluetoothProvider
         IUiDispatcher uiDispatcher,
         IWindowsRadioEnumerator radioEnumerator,
         IWindowsRadioAccess radioAccess,
-        Func<CancellationToken, BluetoothSnapshot>? snapshotReader = null)
+        Func<CancellationToken, BluetoothSnapshot>? snapshotReader = null,
+        IWindowsBluetoothPairingAccess? pairingAccess = null)
     {
         timeProvider = clock ?? TimeProvider.System;
         systemLauncher = launcher ?? new WindowsSystemLauncher(timeProvider);
         this.uiDispatcher = uiDispatcher ?? throw new ArgumentNullException(nameof(uiDispatcher));
         this.radioEnumerator = radioEnumerator ?? throw new ArgumentNullException(nameof(radioEnumerator));
         this.radioAccess = radioAccess ?? throw new ArgumentNullException(nameof(radioAccess));
+        this.pairingAccess = pairingAccess ?? new WinRtBluetoothPairingAccess();
         readSnapshotCore = snapshotReader ?? ReadCore;
     }
 
@@ -542,7 +546,7 @@ public sealed partial class WindowsBluetoothProvider : IBluetoothProvider
         }
     }
 
-    private static string? TryReadString(DeviceInformation info, string key)
+    internal static string? TryReadString(DeviceInformation info, string key)
     {
         try
         {

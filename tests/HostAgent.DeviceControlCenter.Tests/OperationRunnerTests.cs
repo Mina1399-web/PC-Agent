@@ -340,6 +340,119 @@ public sealed class OperationRunnerTests
     }
 
     [Fact]
+    public async Task UncertainWriteAttempt_PreservesMayHaveChangedAndUsesBoundedReadback()
+    {
+        var readCount = 0;
+        var mismatch = await OperationRunner.ExecuteAsync(
+            TestSnapshots.Guard(),
+            _ =>
+            {
+                readCount++;
+                return Task.FromResult("snapshot");
+            },
+            _ => new OperationTargetLookup(true, "fp-current"),
+            _ => Task.FromResult(new OperationWriteAttempt(OperationOutcome.Cancelled, "OpCancelled", "write_cancelled_uncertain", Uncertain: true)),
+            _ => new OperationReadback(true, false, "False"),
+            CancellationToken.None);
+
+        Assert.Equal(OperationOutcome.ReadbackFailed, mismatch.Outcome);
+        Assert.Equal("ErrReadbackMismatch", mismatch.MessageCode);
+        Assert.Equal("write_cancelled_uncertain", mismatch.Detail);
+        Assert.True(mismatch.SystemMayHaveChanged);
+        Assert.False(mismatch.IsConfirmed);
+        Assert.Equal(2, readCount);
+
+        var confirmedReads = 0;
+        var confirmed = await OperationRunner.ExecuteAsync(
+            TestSnapshots.Guard(),
+            _ =>
+            {
+                confirmedReads++;
+                return Task.FromResult("snapshot");
+            },
+            _ => new OperationTargetLookup(true, "fp-current"),
+            _ => Task.FromResult(new OperationWriteAttempt(OperationOutcome.Failed, "ErrApiFailure", nameof(InvalidOperationException), Uncertain: true)),
+            _ => new OperationReadback(true, true, "True"),
+            CancellationToken.None);
+
+        Assert.Equal(OperationOutcome.Confirmed, confirmed.Outcome);
+        Assert.Equal("True", confirmed.ReadbackSummary);
+        Assert.True(confirmed.SystemMayHaveChanged);
+        Assert.True(confirmed.IsConfirmed);
+        Assert.Equal(2, confirmedReads);
+
+        var timeoutReads = 0;
+        var timeout = await OperationRunner.ExecuteAsync(
+            TestSnapshots.Guard(),
+            async token =>
+            {
+                timeoutReads++;
+                if (timeoutReads == 1)
+                {
+                    return "snapshot";
+                }
+
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                return "snapshot";
+            },
+            _ => new OperationTargetLookup(true, "fp-current"),
+            _ => Task.FromResult(new OperationWriteAttempt(OperationOutcome.Failed, "ErrApiFailure", nameof(InvalidOperationException), Uncertain: true)),
+            _ => new OperationReadback(true, true),
+            CancellationToken.None,
+            TimeSpan.FromMilliseconds(50));
+
+        Assert.Equal(OperationOutcome.ReadbackFailed, timeout.Outcome);
+        Assert.Equal("ErrReadbackUnverified", timeout.MessageCode);
+        Assert.Equal("readback_timeout", timeout.Detail);
+        Assert.True(timeout.SystemMayHaveChanged);
+        Assert.Equal(2, timeoutReads);
+    }
+
+    [Fact]
+    public async Task UncertainWriteAttempt_RemainsUnverifiedWhenNativeCompletesAfterReadbackSample()
+    {
+        var completionLease = new FakeCompletionLease();
+        var readCount = 0;
+        var result = await OperationRunner.ExecuteAsync(
+            TestSnapshots.Guard(),
+            _ =>
+            {
+                if (Interlocked.Increment(ref readCount) == 1)
+                {
+                    return Task.FromResult("before");
+                }
+
+                // Capture the matching sample while native work is still pending,
+                // then complete native work before OperationRunner classifies it.
+                var sample = "paired";
+                Assert.False(completionLease.NativeCompleted);
+                completionLease.CompleteNative();
+                return Task.FromResult(sample);
+            },
+            _ => new OperationTargetLookup(true, "fp-current"),
+            _ => Task.FromResult(new OperationWriteAttempt(
+                OperationOutcome.Cancelled,
+                "OpCancelled",
+                "write_cancelled_uncertain",
+                Uncertain: true)
+            {
+                CompletionLease = completionLease,
+            }),
+            snapshot => new OperationReadback(true, true, snapshot == "paired" ? "Paired" : "Unexpected"),
+            CancellationToken.None);
+
+        Assert.Equal(OperationOutcome.ReadbackFailed, result.Outcome);
+        Assert.Equal("ErrReadbackUnverified", result.MessageCode);
+        Assert.Equal("Paired", result.ReadbackSummary);
+        Assert.Equal("write_cancelled_uncertain", result.Detail);
+        Assert.True(result.SystemMayHaveChanged);
+        Assert.False(result.IsConfirmed);
+        Assert.Equal(2, Volatile.Read(ref readCount));
+        Assert.True(completionLease.NativeCompleted);
+        Assert.True(completionLease.IsDisposed);
+    }
+
+    [Fact]
     public void FingerprintComparison_RequiresBothFingerprints()
     {
         Assert.True(OperationRunner.FingerprintMismatch(null, "current"));
@@ -350,5 +463,16 @@ public sealed class OperationRunnerTests
         Assert.False(OperationRunner.FingerprintMismatch("same", "same"));
         Assert.True(OperationRunner.FingerprintMismatch("expected", "current"));
         Assert.True(OperationRunner.FingerprintMismatch("Same", "same"));
+    }
+
+    private sealed class FakeCompletionLease : IOperationCompletionLease
+    {
+        public bool NativeCompleted { get; private set; }
+
+        public bool IsDisposed { get; private set; }
+
+        public void CompleteNative() => NativeCompleted = true;
+
+        public void Dispose() => IsDisposed = true;
     }
 }
