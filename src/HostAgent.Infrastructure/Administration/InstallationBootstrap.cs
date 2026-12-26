@@ -102,7 +102,7 @@ public static class InstallationBootstrap
             // Fresh install journal creation is the durable commit of the exact identity + projection pair.
             // A missing receipt is recoverable only from that complete, verified first-install chain.
             RecoverFreshIdentityReceipt(programData, journalPath, identityPath, servicePath, helperPath, monitorSid, systemSid,
-                identity, serviceBinaryPath, helperBinaryPath);
+                identity, serviceBinaryPath, helperBinaryPath, bootstrapOperationId);
             afterPhase?.Invoke(InstallationBootstrapPhase.IdentityCommitted);
             return;
         }
@@ -206,7 +206,7 @@ public static class InstallationBootstrap
 
     private static void RecoverFreshIdentityReceipt(string programData, string journalPath, string identityPath, string servicePath,
         string helperPath, SecurityIdentifier monitorSid, SecurityIdentifier systemSid, InstallerBinaryIdentity identity,
-        string serviceBinaryPath, string helperBinaryPath)
+        string serviceBinaryPath, string helperBinaryPath, Guid retryOperationId)
     {
         if (ExistingFile(identityPath))
             throw RecoveryRequired("policy_generation_bootstrap_identity_appeared_during_recovery");
@@ -243,7 +243,7 @@ public static class InstallationBootstrap
         ValidateRequestedIdentity(identity, serviceBinaryPath, helperBinaryPath);
         try
         {
-            FreshInstallBootstrapProof.CompleteBootstrap(programData, systemSid,
+            FreshInstallBootstrapProof.CompleteCommittedBootstrap(programData, systemSid,
                 identity, pending.CorrelationId, pair.Service!.Service!.Mode, serviceBinaryPath, helperBinaryPath);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
@@ -251,6 +251,17 @@ public static class InstallationBootstrap
             throw RecoveryRequired("policy_generation_bootstrap_proof_recovery_failed");
         }
         WriteIdentityOnce(identityPath, monitorSid, identity, serviceBinaryPath, helperBinaryPath);
+        if (retryOperationId != Guid.Empty && retryOperationId != pending.CorrelationId)
+        {
+            try
+            {
+                FreshInstallBootstrapProof.InvalidateForBootstrap(programData, systemSid, retryOperationId);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+            {
+                throw RecoveryRequired("policy_generation_bootstrap_retry_proof_cleanup_failed");
+            }
+        }
     }
 
     private static bool ExistingFile(string path)

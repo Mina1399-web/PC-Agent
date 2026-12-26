@@ -26,7 +26,7 @@ public static class FreshInstallBootstrapProof
             operationId.ToString("D").ToUpperInvariant(), mode.ToString(), identity.ServiceBinarySha256,
             identity.HelperBinarySha256, now, now.Add(Lifetime));
         var path = PendingPath(directory, operationId);
-        if (File.Exists(ConsumedPath(directory, operationId)) || File.Exists(InProgressPath(directory, operationId)))
+        if (ExistingRegularFile(ConsumedPath(directory, operationId)) || ExistingRegularFile(InProgressPath(directory, operationId)))
             throw new InvalidDataException("fresh_bootstrap_proof_replayed");
         using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
         {
@@ -50,17 +50,7 @@ public static class FreshInstallBootstrapProof
         if (File.Exists(consumed)) throw new InvalidDataException("fresh_bootstrap_proof_replayed");
         var proof = Read(pending, systemSid);
         var now = (nowUtc ?? DateTimeOffset.UtcNow).ToUniversalTime();
-        var expected = new Proof(1, "FreshInstall", identity.ProductCode.ToString("D").ToUpperInvariant(),
-            operationId.ToString("D").ToUpperInvariant(), mode.ToString(), identity.ServiceBinarySha256,
-            identity.HelperBinarySha256, proof.IssuedAtUtc, proof.ExpiresAtUtc);
-        if (proof.Version != 1 || proof.Purpose != "FreshInstall" || proof.ProductCode != expected.ProductCode ||
-            proof.OperationId != expected.OperationId || proof.Mode != expected.Mode ||
-            !StringComparer.OrdinalIgnoreCase.Equals(proof.ServiceBinarySha256, expected.ServiceBinarySha256) ||
-            !StringComparer.OrdinalIgnoreCase.Equals(proof.HelperBinarySha256, expected.HelperBinarySha256) ||
-            proof.IssuedAtUtc > now || proof.IssuedAtUtc < now.Subtract(Lifetime) ||
-            proof.ExpiresAtUtc <= now || proof.ExpiresAtUtc > now.Add(Lifetime) ||
-            proof.ExpiresAtUtc <= proof.IssuedAtUtc || proof.ExpiresAtUtc - proof.IssuedAtUtc > Lifetime)
-            throw new InvalidDataException("fresh_bootstrap_proof_mismatch_or_expired");
+        ValidateProof(proof, identity, operationId, mode, now, requireFresh: true);
         File.Move(pending, consumed, overwrite: false);
     }
 
@@ -77,35 +67,59 @@ public static class FreshInstallBootstrapProof
         var pending = PendingPath(directory, operationId);
         var inProgress = InProgressPath(directory, operationId);
         var consumed = ConsumedPath(directory, operationId);
-        if (File.Exists(consumed)) throw new InvalidDataException("fresh_bootstrap_proof_replayed");
-        if (File.Exists(pending) && File.Exists(inProgress))
+        var consumedExists = ExistingRegularFile(consumed);
+        var pendingExists = ExistingRegularFile(pending);
+        var inProgressExists = ExistingRegularFile(inProgress);
+        if (consumedExists) throw new InvalidDataException("fresh_bootstrap_proof_replayed");
+        if (pendingExists && inProgressExists)
             throw new InvalidDataException("fresh_bootstrap_proof_state_ambiguous");
 
         var now = (nowUtc ?? DateTimeOffset.UtcNow).ToUniversalTime();
-        var path = File.Exists(inProgress) ? inProgress : pending;
+        var path = inProgressExists ? inProgress : pending;
         var proof = Read(path, systemSid);
         ValidateProof(proof, identity, operationId, mode, now, requireFresh: true);
-        if (path == pending) File.Move(pending, inProgress, overwrite: false);
+        if (pendingExists) File.Move(pending, inProgress, overwrite: false);
         if (!Read(inProgress, systemSid).Equals(proof))
             throw new IOException("fresh_bootstrap_proof_claim_readback_failed");
     }
 
     internal static void CompleteBootstrap(string programData, SecurityIdentifier systemSid,
         InstallerBinaryIdentity identity, Guid operationId, OperatingMode mode,
-        string serviceBinaryPath, string helperBinaryPath)
+        string serviceBinaryPath, string helperBinaryPath) =>
+        _ = CompleteBootstrapCore(programData, systemSid, identity, operationId, mode, serviceBinaryPath, helperBinaryPath,
+            allowMissingCommittedProof: false);
+
+    internal static void CompleteCommittedBootstrap(string programData, SecurityIdentifier systemSid,
+        InstallerBinaryIdentity identity, Guid operationId, OperatingMode mode,
+        string serviceBinaryPath, string helperBinaryPath) =>
+        _ = CompleteBootstrapCore(programData, systemSid, identity, operationId, mode, serviceBinaryPath, helperBinaryPath,
+            allowMissingCommittedProof: true);
+
+    private static bool CompleteBootstrapCore(string programData, SecurityIdentifier systemSid,
+        InstallerBinaryIdentity identity, Guid operationId, OperatingMode mode,
+        string serviceBinaryPath, string helperBinaryPath, bool allowMissingCommittedProof)
     {
         ValidateTuple(identity, operationId, mode, serviceBinaryPath, helperBinaryPath);
         var directory = ValidateDirectory(programData, systemSid);
         var pending = PendingPath(directory, operationId);
         var inProgress = InProgressPath(directory, operationId);
         var consumed = ConsumedPath(directory, operationId);
-        if (File.Exists(pending)) throw new InvalidDataException("fresh_bootstrap_proof_not_claimed");
-        if (File.Exists(consumed) && File.Exists(inProgress))
+        var pendingExists = ExistingRegularFile(pending);
+        var inProgressExists = ExistingRegularFile(inProgress);
+        var consumedExists = ExistingRegularFile(consumed);
+        if (!pendingExists && !inProgressExists && !consumedExists)
+        {
+            if (allowMissingCommittedProof) return false;
+            throw new FileNotFoundException("fresh_bootstrap_proof_missing");
+        }
+        if (pendingExists) throw new InvalidDataException("fresh_bootstrap_proof_not_claimed");
+        if (consumedExists && inProgressExists)
             throw new InvalidDataException("fresh_bootstrap_proof_state_ambiguous");
-        var committedProofPath = File.Exists(consumed) ? consumed : inProgress;
+        var committedProofPath = consumedExists ? consumed : inProgress;
         var proof = Read(committedProofPath, systemSid);
         ValidateProof(proof, identity, operationId, mode, DateTimeOffset.UtcNow, requireFresh: false);
-        if (committedProofPath == inProgress) File.Move(inProgress, consumed, overwrite: false);
+        if (inProgressExists) File.Move(inProgress, consumed, overwrite: false);
+        return true;
     }
 
     public static void Invalidate(string programData, SecurityIdentifier systemSid, Guid operationId)
@@ -116,6 +130,9 @@ public static class FreshInstallBootstrapProof
     }
 
     internal static void InvalidateForTest(string programData, SecurityIdentifier systemSid, Guid operationId) =>
+        InvalidateCore(programData, systemSid, operationId);
+
+    internal static void InvalidateForBootstrap(string programData, SecurityIdentifier systemSid, Guid operationId) =>
         InvalidateCore(programData, systemSid, operationId);
 
     private static void InvalidateCore(string programData, SecurityIdentifier systemSid, Guid operationId)
@@ -157,6 +174,19 @@ public static class FreshInstallBootstrapProof
             requireFresh && (proof.IssuedAtUtc > now || proof.IssuedAtUtc < now.Subtract(Lifetime) ||
                 proof.ExpiresAtUtc <= now || proof.ExpiresAtUtc > now.Add(Lifetime)))
             throw new InvalidDataException("fresh_bootstrap_proof_mismatch_or_expired");
+    }
+
+    private static bool ExistingRegularFile(string path)
+    {
+        try
+        {
+            var attributes = File.GetAttributes(path);
+            if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+                throw new InvalidDataException("fresh_bootstrap_proof_path_invalid");
+            return true;
+        }
+        catch (FileNotFoundException) { return false; }
+        catch (DirectoryNotFoundException) { return false; }
     }
 
     private static string EnsureDirectory(string programData, SecurityIdentifier systemSid)
