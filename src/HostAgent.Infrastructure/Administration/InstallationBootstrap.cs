@@ -18,6 +18,30 @@ public sealed class InstallationBootstrapRecoveryRequiredException(string reason
 
 public static class InstallationBootstrap
 {
+    public static bool TryParseProductCodeToken(string? value, out Guid productCode)
+    {
+        if ((Guid.TryParseExact(value, "B", out productCode) || Guid.TryParseExact(value, "D", out productCode)) &&
+            productCode != Guid.Empty) return true;
+        productCode = Guid.Empty;
+        return false;
+    }
+
+    public static bool TryParseInitialModeToken(string? value, out OperatingMode mode)
+    {
+        if (value == "Shadow")
+        {
+            mode = OperatingMode.Shadow;
+            return true;
+        }
+        if (value == "Confirmation")
+        {
+            mode = OperatingMode.Confirmation;
+            return true;
+        }
+        mode = default;
+        return false;
+    }
+
     public static void Provision(string programData, SecurityIdentifier monitorSid, SecurityIdentifier systemSid)
     {
         var (monitor, helper) = EnsureDirectories(programData, monitorSid, systemSid);
@@ -30,21 +54,34 @@ public static class InstallationBootstrap
     public static void Provision(string programData, SecurityIdentifier monitorSid, SecurityIdentifier systemSid,
         InstallerBinaryIdentity identity, string serviceBinaryPath, string helperBinaryPath, Guid bootstrapOperationId = default)
         => ProvisionCore(programData, monitorSid, systemSid, identity, serviceBinaryPath, helperBinaryPath,
-            bootstrapOperationId, afterPhase: null);
+            bootstrapOperationId, OperatingMode.Shadow, afterPhase: null);
+
+    public static void Provision(string programData, SecurityIdentifier monitorSid, SecurityIdentifier systemSid,
+        InstallerBinaryIdentity identity, string serviceBinaryPath, string helperBinaryPath, Guid bootstrapOperationId,
+        OperatingMode initialMode)
+        => ProvisionCore(programData, monitorSid, systemSid, identity, serviceBinaryPath, helperBinaryPath,
+            bootstrapOperationId, initialMode, afterPhase: null);
 
     internal static void Provision(string programData, SecurityIdentifier monitorSid, SecurityIdentifier systemSid,
         InstallerBinaryIdentity identity, string serviceBinaryPath, string helperBinaryPath, Guid bootstrapOperationId,
         Action<InstallationBootstrapPhase> afterPhase)
         => ProvisionCore(programData, monitorSid, systemSid, identity, serviceBinaryPath, helperBinaryPath,
-            bootstrapOperationId, afterPhase ?? throw new ArgumentNullException(nameof(afterPhase)));
+            bootstrapOperationId, OperatingMode.Shadow, afterPhase ?? throw new ArgumentNullException(nameof(afterPhase)));
+
+    internal static void Provision(string programData, SecurityIdentifier monitorSid, SecurityIdentifier systemSid,
+        InstallerBinaryIdentity identity, string serviceBinaryPath, string helperBinaryPath, Guid bootstrapOperationId,
+        OperatingMode initialMode, Action<InstallationBootstrapPhase> afterPhase)
+        => ProvisionCore(programData, monitorSid, systemSid, identity, serviceBinaryPath, helperBinaryPath,
+            bootstrapOperationId, initialMode, afterPhase ?? throw new ArgumentNullException(nameof(afterPhase)));
 
     private static void ProvisionCore(string programData, SecurityIdentifier monitorSid, SecurityIdentifier systemSid,
         InstallerBinaryIdentity identity, string serviceBinaryPath, string helperBinaryPath, Guid bootstrapOperationId,
-        Action<InstallationBootstrapPhase>? afterPhase)
+        OperatingMode initialMode, Action<InstallationBootstrapPhase>? afterPhase)
     {
         ArgumentNullException.ThrowIfNull(identity);
         ArgumentException.ThrowIfNullOrWhiteSpace(serviceBinaryPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(helperBinaryPath);
+        if (!Enum.IsDefined(initialMode)) throw new InvalidDataException("installer_initial_mode_invalid");
         var (monitor, helper) = EnsureDirectories(programData, monitorSid, systemSid);
         var lockResult = PolicyGenerationTransactionMutex.TryAcquire(monitor, monitorSid, TimeSpan.FromSeconds(30));
         if (lockResult.Status != PolicyGenerationTransactionLockStatus.Acquired || lockResult.Lease is null)
@@ -111,10 +148,25 @@ public static class InstallationBootstrap
         if (ExistingFile(servicePath) || ExistingFile(helperPath))
             throw RecoveryRequired("policy_generation_bootstrap_existing_configuration_without_chain");
 
-        CreateOnce(servicePath,monitorSid,
-            """{"mode":"Shadow","readOnly":true,"killSwitch":false,"collectionIntervalSeconds":60,"heartbeatIntervalSeconds":60,"requestTimeoutSeconds":10,"enablePushover":false,"enableHeartbeat":false}""");
-        CreateOnce(helperPath,systemSid,
-            """{"readOnly":true,"shadow":true,"killSwitch":false,"executionTimeoutSeconds":15,"services":[],"processes":[],"approverSids":[]}""");
+        try
+        {
+            FreshInstallBootstrapProof.Consume(programData, systemSid, identity, bootstrapOperationId, initialMode,
+                serviceBinaryPath, helperBinaryPath);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+        {
+            throw RecoveryRequired("policy_generation_fresh_install_proof_invalid");
+        }
+
+        var shadow = initialMode == OperatingMode.Shadow;
+        var serviceJson = shadow
+            ? """{"mode":"Shadow","readOnly":true,"killSwitch":false,"collectionIntervalSeconds":60,"heartbeatIntervalSeconds":60,"requestTimeoutSeconds":10,"enablePushover":false,"enableHeartbeat":false}"""
+            : """{"mode":"Confirmation","readOnly":false,"killSwitch":false,"collectionIntervalSeconds":60,"heartbeatIntervalSeconds":60,"requestTimeoutSeconds":10,"enablePushover":false,"enableHeartbeat":false}""";
+        var helperJson = shadow
+            ? """{"readOnly":true,"shadow":true,"killSwitch":false,"executionTimeoutSeconds":15,"services":[],"processes":[],"approverSids":[]}"""
+            : """{"readOnly":false,"shadow":false,"killSwitch":false,"executionTimeoutSeconds":15,"services":[],"processes":[],"approverSids":[]}""";
+        CreateOnce(servicePath, monitorSid, serviceJson);
+        CreateOnce(helperPath, systemSid, helperJson);
         afterPhase?.Invoke(InstallationBootstrapPhase.ProjectionsProvisioned);
 
         var serviceBytes = ReadProtectedProjection(servicePath, monitorSid);

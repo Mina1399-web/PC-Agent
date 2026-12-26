@@ -22,9 +22,11 @@ using var identity=WindowsIdentity.GetCurrent();
 if(args.Length > 0 && args[0] == "--installer-bootstrap")
 {
     if(!identity.IsSystem){Console.Error.WriteLine("installer_requires_system");return 1;}
-    if(args.Length != 3 || !Guid.TryParseExact(args[1], "D", out var productCode) || productCode == Guid.Empty ||
+    if(args.Length != 4 || !InstallationBootstrap.TryParseProductCodeToken(args[1], out var productCode) ||
         !Guid.TryParseExact(args[2], "D", out var bootstrapOperationId) || bootstrapOperationId == Guid.Empty)
     { Console.Error.WriteLine("installer_product_identity_invalid"); return 1; }
+    if(!InstallationBootstrap.TryParseInitialModeToken(args[3], out var initialMode))
+    { Console.Error.WriteLine("installer_initial_mode_invalid"); return 1; }
     try
     {
         var monitor=(SecurityIdentifier)new NTAccount("NT SERVICE","HostAgent").Translate(typeof(SecurityIdentifier));
@@ -36,7 +38,7 @@ if(args.Length > 0 && args[0] == "--installer-bootstrap")
             InstalledPolicyIdentityFile.HashBinary(serviceBinaryPath),
             InstalledPolicyIdentityFile.HashBinary(helperBinaryPath));
         InstallationBootstrap.Provision(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-            monitor, identity.User!, installedIdentity, serviceBinaryPath, helperBinaryPath, bootstrapOperationId);
+            monitor, identity.User!, installedIdentity, serviceBinaryPath, helperBinaryPath, bootstrapOperationId, initialMode);
         return 0;
     }
     catch(InstallationBootstrapRecoveryRequiredException error)
@@ -46,7 +48,7 @@ if(args.Length > 0 && args[0] == "--installer-bootstrap")
 if(args.Length > 0 && args[0] == "--installer-rollback")
 {
     if(!identity.IsSystem){Console.Error.WriteLine("installer_requires_system");return 1;}
-    if(args.Length != 3 || !Guid.TryParseExact(args[1], "D", out var rollbackProductCode) || rollbackProductCode == Guid.Empty ||
+    if(args.Length != 3 || !InstallationBootstrap.TryParseProductCodeToken(args[1], out var rollbackProductCode) ||
         !Guid.TryParseExact(args[2], "D", out var rollbackOperationId) || rollbackOperationId == Guid.Empty)
     { Console.Error.WriteLine("installer_product_identity_invalid"); return 1; }
     try
@@ -59,6 +61,7 @@ if(args.Length > 0 && args[0] == "--installer-rollback")
         var targetIdentity = new InstallerBinaryIdentity(rollbackProductCode,
             InstalledPolicyIdentityFile.HashBinary(serviceBinaryPath),
             InstalledPolicyIdentityFile.HashBinary(helperBinaryPath));
+        FreshInstallBootstrapProof.Invalidate(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),identity.User!,rollbackOperationId);
         InstallationBootstrap.RollbackUpgrade(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
             monitor, identity.User!, targetIdentity, rollbackOperationId, serviceBinaryPath, helperBinaryPath);
         return 0;
