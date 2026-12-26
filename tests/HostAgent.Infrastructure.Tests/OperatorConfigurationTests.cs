@@ -106,7 +106,10 @@ public sealed class OperatorConfigurationTests
             File.WriteAllBytes(helperBinary, [4, 5, 6]);
             var identity = new InstallerBinaryIdentity(Guid.NewGuid(), InstalledPolicyIdentityFile.HashBinary(serviceBinary),
                 InstalledPolicyIdentityFile.HashBinary(helperBinary));
-            InstallationBootstrap.Provision(root, sid, sid, identity, serviceBinary, helperBinary);
+            var operationId = Guid.NewGuid();
+            FreshInstallBootstrapProof.StageForTest(root, sid, identity, operationId, OperatingMode.Shadow,
+                serviceBinary, helperBinary);
+            InstallationBootstrap.Provision(root, sid, sid, identity, serviceBinary, helperBinary, operationId);
             test(root, sid, identity, serviceBinary, helperBinary);
         }
         finally { Directory.Delete(root, true); }

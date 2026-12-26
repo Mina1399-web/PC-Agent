@@ -10,6 +10,32 @@ public sealed class InstallationBootstrapTests
         string serviceBinary, string helperBinary, Guid operationId, OperatingMode mode = OperatingMode.Shadow) =>
         FreshInstallBootstrapProof.StageForTest(root, sid, identity, operationId, mode, serviceBinary, helperBinary);
 
+    [Fact]
+    public void Fresh_install_proof_creation_reads_back_expected_owner_and_inherited_file_acl()
+    {
+        var root=Path.Combine(Path.GetTempPath(),"bootstrap-proof-file-acl-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
+        try
+        {
+            var sid=WindowsIdentity.GetCurrent().User!;
+            var (identity,serviceBinary,helperBinary)=CreateIdentity(root);
+            var operationId=Guid.NewGuid();
+            StageProof(root,sid,identity,serviceBinary,helperBinary,operationId);
+
+            var proofPath=Path.Combine(root,"HostAgent.Bootstrap",operationId.ToString("N")+".pending.json");
+            var security=new FileInfo(proofPath).GetAccessControl(AccessControlSections.Access|AccessControlSections.Owner);
+            Assert.Equal(sid,security.GetOwner(typeof(SecurityIdentifier)));
+            Assert.False(security.AreAccessRulesProtected);
+            var rules=security.GetAccessRules(includeExplicit:true,includeInherited:true,typeof(SecurityIdentifier))
+                .Cast<FileSystemAccessRule>().ToArray();
+            var rule=Assert.Single(rules);
+            Assert.Equal(sid,rule.IdentityReference);
+            Assert.Equal(AccessControlType.Allow,rule.AccessControlType);
+            Assert.True((rule.FileSystemRights&FileSystemRights.FullControl)==FileSystemRights.FullControl);
+            Assert.True(rule.IsInherited);
+        }
+        finally{Directory.Delete(root,true);}
+    }
+
     // Defect: first install cannot create valid protected defaults, or repair overwrites operator configuration/data.
     [Fact]
     public void Provisioning_creates_valid_protected_shadow_defaults_and_preserves_existing_files()

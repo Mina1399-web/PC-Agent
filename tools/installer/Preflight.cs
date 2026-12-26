@@ -166,6 +166,9 @@ public static class Preflight
             stream.Write(bytes, 0, bytes.Length);
             stream.Flush(true);
         }
+        var fileSecurity = File.GetAccessControl(pending, AccessControlSections.Access | AccessControlSections.Owner);
+        fileSecurity.SetOwner(system);
+        File.SetAccessControl(pending, fileSecurity);
         ValidateProofFile(pending, system);
         if (!String.Equals(File.ReadAllText(pending, Encoding.UTF8), json, StringComparison.Ordinal))
             throw new IOException("bootstrap_proof_readback_failed");
