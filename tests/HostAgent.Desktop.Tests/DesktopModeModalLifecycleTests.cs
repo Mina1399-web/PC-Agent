@@ -3,6 +3,7 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using HostAgent.Core.Dashboard;
 using HostAgent.Desktop;
@@ -37,6 +38,7 @@ public sealed class DesktopModeModalLifecycleTests
             Assert.True(window.IsEnabled);
             Assert.Equal(DesktopMode.Standard, window.CurrentDesktopMode);
             Assert.Equal(DesktopMode.Standard, localization.ReadDesktopMode());
+            Assert.Same(modeButton, Keyboard.FocusedElement);
 
             Assert.True(modeButton.Focus());
             var second = RunConsent(window, modeButton, localization.Text("Confirm"));
@@ -45,6 +47,12 @@ public sealed class DesktopModeModalLifecycleTests
             Assert.True(window.IsEnabled);
             Assert.Equal(DesktopMode.Developer, window.CurrentDesktopMode);
             Assert.Equal(DesktopMode.Developer, localization.ReadDesktopMode());
+            Assert.Same(modeButton, Keyboard.FocusedElement);
+
+            var visibleDialogs = window.OwnedWindows.Cast<Window>().Count(dialog => dialog.IsVisible);
+            Assert.True(window.RequestDesktopMode(DesktopMode.Developer));
+            Assert.Equal(visibleDialogs, window.OwnedWindows.Cast<Window>().Count(dialog => dialog.IsVisible));
+            Assert.Equal(DesktopMode.Developer, window.CurrentDesktopMode);
 
             modeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.DoesNotContain(window.OwnedWindows.Cast<Window>(), w => w.IsVisible);
