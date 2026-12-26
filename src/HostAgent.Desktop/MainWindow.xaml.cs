@@ -57,6 +57,7 @@ public partial class MainWindow:Window
     public DesktopLocalization Localization { get; }
     private bool _hasRefreshed, _refreshFailed, _detailLoading;
     private DesktopMode _desktopMode=DesktopMode.Standard;
+    private bool _developerConsentOpen;
     private bool _modePreferenceUnavailable, _childWorkflowPending, _maintenanceWindowOpen;
     private DesktopRoute _lastStandardTab = DesktopRoute.Situation;
     private Func<string>? _comparisonText;
@@ -216,8 +217,15 @@ public partial class MainWindow:Window
         {Messages.Show(this,T("ModeChangeBlockedWhileActionRuns"));return false;}
         if(mode==DesktopMode.Developer)
         {
-            var accepted=_confirmDeveloperMode?.Invoke()??Messages.Show(this,T("DeveloperModeConsent"),T("EnableDeveloperMode"),
-                MessageBoxButton.OKCancel,MessageBoxImage.Information)==MessageBoxResult.OK;
+            if(_developerConsentOpen)return false;
+            _developerConsentOpen=true;
+            bool accepted;
+            try
+            {
+                accepted=_confirmDeveloperMode?.Invoke()??Messages.Show(this,T("DeveloperModeConsent"),T("EnableDeveloperMode"),
+                    MessageBoxButton.OKCancel,MessageBoxImage.Information)==MessageBoxResult.OK;
+            }
+            finally { _developerConsentOpen=false; }
             if(!accepted)return false;
         }
         try{Localization.SaveDesktopMode(mode);}
