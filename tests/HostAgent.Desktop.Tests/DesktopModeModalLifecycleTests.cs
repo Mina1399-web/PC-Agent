@@ -21,6 +21,57 @@ public sealed class DesktopModeModalLifecycleTests
         await StaTest.RunAsync(RunLifecycle, TimeSpan.FromSeconds(10));
     }
 
+    [Fact]
+    public async Task Reentrant_developer_request_does_not_stack_a_second_consent_dialog()
+    {
+        await StaTest.RunAsync(RunReentrantRequest, TimeSpan.FromSeconds(10));
+    }
+
+    private static void RunReentrantRequest()
+    {
+        var localization=TestLocalization.CzechStandard();
+        var owner=new MainWindow(
+            new DashboardController((_,_)=>ValueTask.FromResult(AdminProtocol.Reply(false,"unavailable"))),
+            localization,null,_=>new WindowsInventory([]));
+        owner.Show();
+        var outerTimer=new DispatcherTimer(DispatcherPriority.Normal){Interval=TimeSpan.FromMilliseconds(20)};
+        var nestedConfirmTimer=new DispatcherTimer(DispatcherPriority.Normal){Interval=TimeSpan.FromMilliseconds(20)};
+        var nestedResult=true;
+        var nestedDialogCount=-1;
+        var nestedDialogWasOpened=false;
+        outerTimer.Tick+=(_,_)=>
+        {
+            outerTimer.Stop();
+            var outerDialog=owner.OwnedWindows.Cast<Window>().Single(w=>w.IsVisible);
+            nestedConfirmTimer.Tick+=(_,_)=>
+            {
+                var visible=owner.OwnedWindows.Cast<Window>().Where(w=>w.IsVisible).ToArray();
+                var nested=visible.SingleOrDefault(w=>!ReferenceEquals(w,outerDialog));
+                if(nested is null)return;
+                nestedConfirmTimer.Stop();
+                nestedDialogWasOpened=true;
+                ClickDialogButton(nested,localization.Text("Confirm"));
+            };
+            nestedConfirmTimer.Start();
+            nestedResult=owner.RequestDesktopMode(DesktopMode.Developer);
+            nestedConfirmTimer.Stop();
+            nestedDialogCount=owner.OwnedWindows.Cast<Window>().Count(w=>w.IsVisible);
+            ClickDialogButton(outerDialog,localization.Text("Cancel"));
+        };
+        outerTimer.Start();
+        bool outerResult;
+        try { outerResult=owner.RequestDesktopMode(DesktopMode.Developer); }
+        finally { outerTimer.Stop(); nestedConfirmTimer.Stop(); owner.Close(); }
+
+        Assert.False(outerResult);
+        Assert.False(nestedResult);
+        Assert.False(nestedDialogWasOpened);
+        Assert.Equal(1,nestedDialogCount);
+        Assert.DoesNotContain(owner.OwnedWindows.Cast<Window>(),window=>window.IsVisible);
+        Assert.Equal(DesktopMode.Standard,owner.CurrentDesktopMode);
+        Assert.Equal(DesktopMode.Standard,localization.ReadDesktopMode());
+    }
+
     private static void RunLifecycle()
     {
         var localization = TestLocalization.CzechStandard();
@@ -134,6 +185,13 @@ public sealed class DesktopModeModalLifecycleTests
             yield return child;
             foreach (var descendant in Descendants(child)) yield return descendant;
         }
+    }
+
+    private static void ClickDialogButton(Window dialog,string label)
+    {
+        var target=Descendants(dialog).OfType<Button>().Single(button=>Equals(button.Content,label));
+        var peer=new ButtonAutomationPeer(target);
+        Assert.IsAssignableFrom<IInvokeProvider>(peer.GetPattern(PatternInterface.Invoke)).Invoke();
     }
 }
 
