@@ -1,3 +1,4 @@
+using System.Security.AccessControl;
 using System.Security.Principal;
 using HostAgent.Infrastructure.Administration;
 using HostAgent.Infrastructure.Security;
@@ -5,6 +6,36 @@ using Xunit;
 namespace HostAgent.Infrastructure.Tests;
 public sealed class InstallationBootstrapTests
 {
+    private static void StageProof(string root, SecurityIdentifier sid, InstallerBinaryIdentity identity,
+        string serviceBinary, string helperBinary, Guid operationId, OperatingMode mode = OperatingMode.Shadow) =>
+        FreshInstallBootstrapProof.StageForTest(root, sid, identity, operationId, mode, serviceBinary, helperBinary);
+
+    [Fact]
+    public void Fresh_install_proof_creation_reads_back_expected_owner_and_inherited_file_acl()
+    {
+        var root=Path.Combine(Path.GetTempPath(),"bootstrap-proof-file-acl-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
+        try
+        {
+            var sid=WindowsIdentity.GetCurrent().User!;
+            var (identity,serviceBinary,helperBinary)=CreateIdentity(root);
+            var operationId=Guid.NewGuid();
+            StageProof(root,sid,identity,serviceBinary,helperBinary,operationId);
+
+            var proofPath=Path.Combine(root,"HostAgent.Bootstrap",operationId.ToString("N")+".pending.json");
+            var security=new FileInfo(proofPath).GetAccessControl(AccessControlSections.Access|AccessControlSections.Owner);
+            Assert.Equal(sid,security.GetOwner(typeof(SecurityIdentifier)));
+            Assert.False(security.AreAccessRulesProtected);
+            var rules=security.GetAccessRules(includeExplicit:true,includeInherited:true,typeof(SecurityIdentifier))
+                .Cast<FileSystemAccessRule>().ToArray();
+            var rule=Assert.Single(rules);
+            Assert.Equal(sid,rule.IdentityReference);
+            Assert.Equal(AccessControlType.Allow,rule.AccessControlType);
+            Assert.True((rule.FileSystemRights&FileSystemRights.FullControl)==FileSystemRights.FullControl);
+            Assert.True(rule.IsInherited);
+        }
+        finally{Directory.Delete(root,true);}
+    }
+
     // Defect: first install cannot create valid protected defaults, or repair overwrites operator configuration/data.
     [Fact]
     public void Provisioning_creates_valid_protected_shadow_defaults_and_preserves_existing_files()
@@ -29,8 +60,11 @@ public sealed class InstallationBootstrapTests
         finally{Directory.Delete(root,true);}
     }
 
-    [Fact]
-    public void Fresh_install_provisions_identity_and_committed_active_chain_once()
+    [Theory]
+    [InlineData(OperatingMode.Shadow, true, true)]
+    [InlineData(OperatingMode.Confirmation, false, false)]
+    public void Fresh_install_provisions_selected_identity_bound_mode_and_committed_active_chain_once(
+        OperatingMode initialMode, bool expectedReadOnly, bool expectedHelperShadow)
     {
         var root=Path.Combine(Path.GetTempPath(),"bootstrap-v2-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
         try
@@ -43,7 +77,8 @@ public sealed class InstallationBootstrapTests
             var identity=new InstallerBinaryIdentity(Guid.NewGuid(),InstalledPolicyIdentityFile.HashBinary(serviceBinary),
                 InstalledPolicyIdentityFile.HashBinary(helperBinary));
 
-            InstallationBootstrap.Provision(root,sid,sid,identity,serviceBinary,helperBinary);
+            var operationId=Guid.NewGuid();StageProof(root,sid,identity,serviceBinary,helperBinary,operationId,initialMode);
+            InstallationBootstrap.Provision(root,sid,sid,identity,serviceBinary,helperBinary,operationId,initialMode);
 
             var policyDirectory=Path.Combine(root,"HostAgent");
             var helperDirectory=Path.Combine(root,"HostAgent.Helper");
@@ -52,6 +87,21 @@ public sealed class InstallationBootstrapTests
             var identityPath=Path.Combine(policyDirectory,"policy-install-identity.json");
             var journalPath=Path.Combine(policyDirectory,"policy-generation.journal");
             Assert.Equal(identity,InstalledPolicyIdentityFile.Read(identityPath,sid,helperBinary,serviceBinary));
+            var serviceConfiguration=ServiceConfiguration.LoadSafe(servicePath,sid);
+            var helperConfiguration=HelperConfiguration.LoadSafe(helperPath);
+            Assert.True(serviceConfiguration.ConfigurationAvailable);
+            Assert.Equal(initialMode,serviceConfiguration.Mode);
+            Assert.Equal(expectedReadOnly,serviceConfiguration.ReadOnly);
+            Assert.False(serviceConfiguration.KillSwitch);
+            Assert.False(serviceConfiguration.EnablePushover);
+            Assert.False(serviceConfiguration.EnableHeartbeat);
+            Assert.True(helperConfiguration.ConfigurationAvailable);
+            Assert.Equal(expectedHelperShadow,helperConfiguration.Shadow);
+            Assert.Equal(expectedReadOnly,helperConfiguration.ReadOnly);
+            Assert.False(helperConfiguration.KillSwitch);
+            Assert.Empty(helperConfiguration.Services);
+            Assert.Empty(helperConfiguration.Processes);
+            Assert.Empty(helperConfiguration.ApproverSids);
             var store=new PolicyGenerationJournalV2FileStore(journalPath,sid);
             var read=store.Read();
             var chain=Assert.IsType<PolicyGenerationJournalV2Chain>(read.Version2Chain);
@@ -70,11 +120,126 @@ public sealed class InstallationBootstrapTests
 
             var receipt=File.ReadAllBytes(identityPath);
             var journal=File.ReadAllBytes(journalPath);
-            InstallationBootstrap.Provision(root,sid,sid,identity,serviceBinary,helperBinary);
+            InstallationBootstrap.Provision(root,sid,sid,identity,serviceBinary,helperBinary,Guid.NewGuid(),OperatingMode.Shadow);
             Assert.Equal(receipt,File.ReadAllBytes(identityPath));
             Assert.Equal(journal,File.ReadAllBytes(journalPath));
         }
         finally{Directory.Delete(root,true);}
+    }
+
+    [Fact]
+    public void Fresh_bootstrap_proof_missing_expired_mismatched_and_replayed_fail_before_policy_write()
+    {
+        foreach (var scenario in new[] { "missing", "expired", "future_issued", "purpose", "version", "product", "operation", "mode", "service_hash", "helper_hash", "replay" })
+        {
+            var root=Path.Combine(Path.GetTempPath(),"bootstrap-proof-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
+            try
+            {
+                var sid=WindowsIdentity.GetCurrent().User!;
+                var (identity,serviceBinary,helperBinary)=CreateIdentity(root);
+                var operation=Guid.NewGuid();var mode=OperatingMode.Confirmation;
+            var proofDirectory=Path.Combine(root,"HostAgent.Bootstrap");
+                if(scenario!="missing")
+                    FreshInstallBootstrapProof.StageForTest(root,sid,identity,operation,mode,serviceBinary,helperBinary,
+                        scenario=="expired"?DateTimeOffset.UtcNow.AddMinutes(-10):
+                        scenario=="future_issued"?DateTimeOffset.UtcNow.AddMinutes(1):DateTimeOffset.UtcNow);
+            if(scenario=="version")
+                Assert.Equal(sid,new DirectoryInfo(proofDirectory).GetAccessControl(AccessControlSections.Owner)
+                    .GetOwner(typeof(SecurityIdentifier)));
+                if(scenario is "purpose" or "version")
+                {
+                    var proofPath=Path.Combine(root,"HostAgent.Bootstrap",operation.ToString("N")+".pending.json");
+                    var proofText=File.ReadAllText(proofPath);
+                    proofText=scenario=="purpose"?proofText.Replace("FreshInstall","Upgrade",StringComparison.Ordinal):proofText.Replace("\"Version\":1","\"Version\":2",StringComparison.Ordinal);
+                    File.WriteAllText(proofPath,proofText);
+                }
+                if(scenario=="replay")
+                {
+                    FreshInstallBootstrapProof.Consume(root,sid,identity,operation,mode,serviceBinary,helperBinary);
+                }
+                var expectedIdentity=identity;var expectedOperation=operation;var expectedMode=mode;
+                if(scenario=="product") expectedIdentity=identity with { ProductCode=Guid.NewGuid() };
+                if(scenario=="operation") expectedOperation=Guid.NewGuid();
+                if(scenario=="mode") expectedMode=OperatingMode.Shadow;
+                if(scenario=="service_hash"){File.WriteAllBytes(serviceBinary,[11]);expectedIdentity=identity with { ServiceBinarySha256=InstalledPolicyIdentityFile.HashBinary(serviceBinary) };}
+                if(scenario=="helper_hash"){File.WriteAllBytes(helperBinary,[12]);expectedIdentity=identity with { HelperBinarySha256=InstalledPolicyIdentityFile.HashBinary(helperBinary) };}
+                var failure=Assert.Throws<InstallationBootstrapRecoveryRequiredException>(()=>
+                    InstallationBootstrap.Provision(root,sid,sid,expectedIdentity,serviceBinary,helperBinary,expectedOperation,expectedMode));
+                Assert.Equal("policy_generation_fresh_install_proof_invalid",failure.Reason);
+                Assert.False(File.Exists(Path.Combine(root,"HostAgent","service.json")));
+                Assert.False(File.Exists(Path.Combine(root,"HostAgent.Helper","helper.json")));
+                Assert.False(File.Exists(Path.Combine(root,"HostAgent","policy-generation.journal")));
+            }
+            finally{Directory.Delete(root,true);}
+        }
+    }
+
+    [Fact]
+    public async Task Fresh_bootstrap_proof_can_be_consumed_once_under_race_and_cleanup_is_operation_scoped()
+    {
+        var root=Path.Combine(Path.GetTempPath(),"bootstrap-proof-race-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
+        try
+        {
+            var sid=WindowsIdentity.GetCurrent().User!;
+            var (identity,serviceBinary,helperBinary)=CreateIdentity(root);
+            var operation=Guid.NewGuid();FreshInstallBootstrapProof.StageForTest(root,sid,identity,operation,OperatingMode.Shadow,serviceBinary,helperBinary);
+            var outcomes=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>
+            {
+                try{FreshInstallBootstrapProof.Consume(root,sid,identity,operation,OperatingMode.Shadow,serviceBinary,helperBinary);return true;}
+                catch(Exception error) when (error is IOException or InvalidDataException){return false;}
+            })));
+            Assert.Single(outcomes,value=>value);
+            Assert.Single(outcomes,value=>!value);
+            Assert.Throws<InvalidDataException>(()=>FreshInstallBootstrapProof.StageForTest(root,sid,identity,operation,
+                OperatingMode.Shadow,serviceBinary,helperBinary));
+
+            var otherOperation=Guid.NewGuid();FreshInstallBootstrapProof.StageForTest(root,sid,identity,otherOperation,OperatingMode.Shadow,serviceBinary,helperBinary);
+            FreshInstallBootstrapProof.InvalidateForTest(root,sid,operation);
+            FreshInstallBootstrapProof.Consume(root,sid,identity,otherOperation,OperatingMode.Shadow,serviceBinary,helperBinary);
+        }
+        finally{Directory.Delete(root,true);}
+    }
+
+    [Theory]
+    [InlineData("Shadow", true, OperatingMode.Shadow)]
+    [InlineData("Confirmation", true, OperatingMode.Confirmation)]
+    [InlineData("shadow", false, OperatingMode.Shadow)]
+    [InlineData("confirmation", false, OperatingMode.Shadow)]
+    [InlineData("", false, OperatingMode.Shadow)]
+    [InlineData(" ", false, OperatingMode.Shadow)]
+    [InlineData("0", false, OperatingMode.Shadow)]
+    [InlineData("2", false, OperatingMode.Shadow)]
+    [InlineData(null, false, OperatingMode.Shadow)]
+    public void Initial_mode_token_is_a_closed_case_sensitive_contract(string? token, bool expectedValid,
+        OperatingMode expectedMode)
+    {
+        Assert.Equal(expectedValid, InstallationBootstrap.TryParseInitialModeToken(token, out var actualMode));
+        Assert.Equal(expectedMode, actualMode);
+    }
+
+    [Theory]
+    [InlineData("{24381333-0909-4444-A555-901922223333}", true)]
+    [InlineData("24381333-0909-4444-A555-901922223333", true)]
+    [InlineData("2438133309094444A555901922223333", false)]
+    [InlineData("{00000000-0000-0000-0000-000000000000}", false)]
+    [InlineData("bad-guid", false)]
+    [InlineData(null, false)]
+    public void Product_code_token_accepts_only_msi_braced_or_canonical_guid(string? token, bool expectedValid)
+    {
+        Assert.Equal(expectedValid, InstallationBootstrap.TryParseProductCodeToken(token, out var productCode));
+        if (expectedValid) Assert.NotEqual(Guid.Empty, productCode);
+        else Assert.Equal(Guid.Empty, productCode);
+    }
+
+    [Fact]
+    public void Undefined_initial_mode_is_rejected_before_creating_installation_state()
+    {
+        var root=Path.Combine(Path.GetTempPath(),"bootstrap-invalid-mode-"+Guid.NewGuid().ToString("N"));
+        var sid=WindowsIdentity.GetCurrent().User!;
+        var identity=new InstallerBinaryIdentity(Guid.NewGuid(),new string('A',64),new string('B',64));
+        Assert.Throws<InvalidDataException>(()=>InstallationBootstrap.Provision(root,sid,sid,identity,
+            Path.Combine(root,"HostAgent.exe"),Path.Combine(root,"HostAgent.Helper.exe"),Guid.NewGuid(),(OperatingMode)2));
+        Assert.False(Directory.Exists(root));
     }
 
     [Fact]
@@ -85,8 +250,9 @@ public sealed class InstallationBootstrapTests
         {
             var sid=WindowsIdentity.GetCurrent().User!;
             var (identity,serviceBinary,helperBinary)=CreateIdentity(root);
+            var operationId=Guid.NewGuid();StageProof(root,sid,identity,serviceBinary,helperBinary,operationId);
             Assert.Throws<IOException>(()=>InstallationBootstrap.Provision(root,sid,sid,identity,serviceBinary,helperBinary,
-                Guid.NewGuid(),phase=>
+                operationId,phase=>
                 {
                     if(phase==InstallationBootstrapPhase.ProjectionsProvisioned)throw new IOException("injected_after_projections");
                 }));
@@ -105,6 +271,25 @@ public sealed class InstallationBootstrapTests
     }
 
     [Fact]
+    public void Fresh_bootstrap_proof_refuses_wrong_directory_owner_and_receipt_acl()
+    {
+        var systemSid=new SecurityIdentifier(WellKnownSidType.LocalSystemSid,null);
+        var currentSid=WindowsIdentity.GetCurrent().User!;
+        var directorySecurity=new DirectorySecurity();
+        directorySecurity.SetOwner(currentSid);
+        directorySecurity.SetAccessRuleProtection(isProtected:true,preserveInheritance:false);
+        directorySecurity.AddAccessRule(new FileSystemAccessRule(systemSid,FileSystemRights.FullControl,
+            InheritanceFlags.ContainerInherit|InheritanceFlags.ObjectInherit,PropagationFlags.None,AccessControlType.Allow));
+        Assert.Throws<UnauthorizedAccessException>(()=>FreshInstallBootstrapProof.ValidateDirectorySecurity(directorySecurity,systemSid));
+
+        var fileSecurity=new FileSecurity();
+        fileSecurity.SetOwner(systemSid);
+        fileSecurity.SetAccessRuleProtection(isProtected:true,preserveInheritance:false);
+        fileSecurity.AddAccessRule(new FileSystemAccessRule(currentSid,FileSystemRights.FullControl,AccessControlType.Allow));
+        Assert.Throws<UnauthorizedAccessException>(()=>FreshInstallBootstrapProof.ValidateProofFileSecurity(fileSecurity,systemSid));
+    }
+
+    [Fact]
     public void Interrupted_after_durable_fresh_journal_recovers_only_matching_identity_receipt()
     {
         var root=Path.Combine(Path.GetTempPath(),"bootstrap-interrupted-journal-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
@@ -112,8 +297,9 @@ public sealed class InstallationBootstrapTests
         {
             var sid=WindowsIdentity.GetCurrent().User!;
             var (identity,serviceBinary,helperBinary)=CreateIdentity(root);
+            var operationId=Guid.NewGuid();StageProof(root,sid,identity,serviceBinary,helperBinary,operationId);
             Assert.Throws<IOException>(()=>InstallationBootstrap.Provision(root,sid,sid,identity,serviceBinary,helperBinary,
-                Guid.NewGuid(),phase=>
+                operationId,phase=>
                 {
                     if(phase==InstallationBootstrapPhase.JournalCommitted)throw new IOException("injected_after_journal");
                 }));
@@ -142,8 +328,9 @@ public sealed class InstallationBootstrapTests
         {
             var sid=WindowsIdentity.GetCurrent().User!;
             var (identity,serviceBinary,helperBinary)=CreateIdentity(root);
+            var operationId=Guid.NewGuid();StageProof(root,sid,identity,serviceBinary,helperBinary,operationId);
             Assert.Throws<IOException>(()=>InstallationBootstrap.Provision(root,sid,sid,identity,serviceBinary,helperBinary,
-                Guid.NewGuid(),phase=>
+                operationId,phase=>
                 {
                     if(phase==InstallationBootstrapPhase.JournalCommitted)throw new IOException("injected_after_journal");
                 }));
@@ -176,8 +363,9 @@ public sealed class InstallationBootstrapTests
         {
             var sid=WindowsIdentity.GetCurrent().User!;
             var (identity,serviceBinary,helperBinary)=CreateIdentity(root);
+            var operationId=Guid.NewGuid();StageProof(root,sid,identity,serviceBinary,helperBinary,operationId);
             Assert.Throws<IOException>(()=>InstallationBootstrap.Provision(root,sid,sid,identity,serviceBinary,helperBinary,
-                Guid.NewGuid(),phase=>
+                operationId,phase=>
                 {
                     if(phase==InstallationBootstrapPhase.IdentityCommitted)throw new IOException("injected_after_identity");
                 }));
@@ -209,13 +397,18 @@ public sealed class InstallationBootstrapTests
             File.WriteAllBytes(serviceBinary,sourceService);File.WriteAllBytes(helperBinary,sourceHelper);
             var sourceIdentity=new InstallerBinaryIdentity(Guid.NewGuid(),InstalledPolicyIdentityFile.HashBinary(serviceBinary),
                 InstalledPolicyIdentityFile.HashBinary(helperBinary));
-            InstallationBootstrap.Provision(root,sid,sid,sourceIdentity,serviceBinary,helperBinary);
+            var freshOperationId=Guid.NewGuid();StageProof(root,sid,sourceIdentity,serviceBinary,helperBinary,freshOperationId,OperatingMode.Confirmation);
+            InstallationBootstrap.Provision(root,sid,sid,sourceIdentity,serviceBinary,helperBinary,freshOperationId,OperatingMode.Confirmation);
+            var servicePath=Path.Combine(root,"HostAgent","service.json");
+            var helperPath=Path.Combine(root,"HostAgent.Helper","helper.json");
+            var serviceBeforeUpgrade=File.ReadAllBytes(servicePath);
+            var helperBeforeUpgrade=File.ReadAllBytes(helperPath);
 
             File.WriteAllBytes(serviceBinary,[7,8,9]);File.WriteAllBytes(helperBinary,[10,11,12]);
             var targetIdentity=new InstallerBinaryIdentity(Guid.NewGuid(),InstalledPolicyIdentityFile.HashBinary(serviceBinary),
                 InstalledPolicyIdentityFile.HashBinary(helperBinary));
             var operationId=Guid.NewGuid();
-            InstallationBootstrap.Provision(root,sid,sid,targetIdentity,serviceBinary,helperBinary,operationId);
+            InstallationBootstrap.Provision(root,sid,sid,targetIdentity,serviceBinary,helperBinary,operationId,OperatingMode.Shadow);
 
             var policyDirectory=Path.Combine(root,"HostAgent");
             var journalPath=Path.Combine(policyDirectory,"policy-generation.journal");
@@ -224,6 +417,10 @@ public sealed class InstallationBootstrapTests
             Assert.False(upgraded.RecoveryRequired);Assert.Equal(targetIdentity,upgraded.ActivePolicy!.InstalledIdentity);
             Assert.Equal(1UL,upgraded.EffectivePolicyGeneration);
             Assert.Equal(PolicyGenerationJournalV2RecordPurpose.Upgrade,upgraded.Records[^2].RecordPurpose);
+            Assert.Equal(serviceBeforeUpgrade,File.ReadAllBytes(servicePath));
+            Assert.Equal(helperBeforeUpgrade,File.ReadAllBytes(helperPath));
+            Assert.Equal(OperatingMode.Confirmation,ServiceConfiguration.LoadSafe(servicePath,sid).Mode);
+            Assert.False(HelperConfiguration.LoadSafe(helperPath).Shadow);
 
             InstallationBootstrap.RollbackUpgrade(root,sid,sid,targetIdentity,operationId,serviceBinary,helperBinary);
             File.WriteAllBytes(serviceBinary,sourceService);File.WriteAllBytes(helperBinary,sourceHelper);
@@ -359,7 +556,8 @@ public sealed class InstallationBootstrapTests
             File.WriteAllBytes(helperBinary,[4,5,6]);
             var identity=new InstallerBinaryIdentity(Guid.NewGuid(),InstalledPolicyIdentityFile.HashBinary(serviceBinary),
                 InstalledPolicyIdentityFile.HashBinary(helperBinary));
-            InstallationBootstrap.Provision(root,sid,sid,identity,serviceBinary,helperBinary);
+            var operationId=Guid.NewGuid();StageProof(root,sid,identity,serviceBinary,helperBinary,operationId);
+            InstallationBootstrap.Provision(root,sid,sid,identity,serviceBinary,helperBinary,operationId,OperatingMode.Shadow);
 
             var journalPath=Path.Combine(root,"HostAgent","policy-generation.journal");
             File.Delete(journalPath);
