@@ -89,6 +89,20 @@
                             </StackPanel>
                         </Border>
                     </Grid>
+                    <Expander x:Name="OrbitPowerDiagnosticsExpander"
+                              Header="{DynamicResource Loc.OrbitPowerDiagnosticsHeading}"
+                              IsExpanded="False" Margin="8,8,8,0">
+                        <StackPanel Margin="0,4,0,0">
+                            <TextBlock x:Name="OrbitPowerDiagnosticsStatusText" TextWrapping="Wrap"
+                                       AutomationProperties.LiveSetting="Polite"/>
+                            <TextBlock x:Name="OrbitPowerDiagnosticsAgeText" TextWrapping="Wrap"
+                                       Style="{DynamicResource Caption}" Margin="0,2,0,0"/>
+                            <TextBlock x:Name="OrbitPowerDiagnosticsSummaryText" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            <Button x:Name="OrbitPowerDiagnosticsReadAction" Margin="0,6,0,0"
+                                    Content="{DynamicResource Loc.OrbitPowerDiagnosticsRead}"
+                                    Click="ReadOrbitPowerDiagnostics"/>
+                        </StackPanel>
+                    </Expander>
                     <Expander x:Name="OrbitNotificationHistoryExpander"
                               Header="{DynamicResource Loc.NotificationDeliveryHistoryHeading}"
                               IsExpanded="False" Margin="8,4,8,0"

@@ -2361,4 +2361,23 @@ Quarantine folder: {1}</value></data>
   <data name="NotificationDeliveryStateDisabled" xml:space="preserve"><value>Disabled</value></data>
   <data name="NotificationDeliveryStateQueued" xml:space="preserve"><value>Queued</value></data>
   <data name="NotificationDeliveryStateUnknown" xml:space="preserve"><value>Unknown state</value></data>
+  <data name="OrbitPowerDiagnosticsHeading" xml:space="preserve"><value>Power diagnostics</value></data>
+  <data name="OrbitPowerDiagnosticsRead" xml:space="preserve"><value>Read power status</value></data>
+  <data name="OrbitPowerDiagnosticsLoading" xml:space="preserve"><value>Reading power status…</value></data>
+  <data name="OrbitPowerDiagnosticsNotRead" xml:space="preserve"><value>Power status has not been read in this view.</value></data>
+  <data name="OrbitPowerDiagnosticsAvailable" xml:space="preserve"><value>Current power information is available.</value></data>
+  <data name="OrbitPowerDiagnosticsPartial" xml:space="preserve"><value>Some power information is incomplete.</value></data>
+  <data name="OrbitPowerDiagnosticsStale" xml:space="preserve"><value>The last power measurement is stale.</value></data>
+  <data name="OrbitPowerDiagnosticsUnavailable" xml:space="preserve"><value>Power information is unavailable.</value></data>
+  <data name="OrbitPowerDiagnosticsUnknown" xml:space="preserve"><value>Power information cannot be verified.</value></data>
+  <data name="OrbitPowerDiagnosticsMeasuredAge" xml:space="preserve"><value>Measured {0}</value></data>
+  <data name="OrbitPowerAgeUnderMinute" xml:space="preserve"><value>less than a minute ago</value></data>
+  <data name="OrbitPowerAgeMinutes" xml:space="preserve"><value>{0} minute(s) ago</value></data>
+  <data name="OrbitPowerDiagnosticsNoDetails" xml:space="preserve"><value>No power details are available.</value></data>
+  <data name="OrbitPowerSource" xml:space="preserve"><value>Power source: {0}</value></data>
+  <data name="OrbitBatteryCharge" xml:space="preserve"><value>Battery: {0}%</value></data>
+  <data name="OrbitPowerPlan" xml:space="preserve"><value>Power plan: {0}</value></data>
+  <data name="OrbitPowerSourceAc" xml:space="preserve"><value>AC power</value></data>
+  <data name="OrbitPowerSourceBattery" xml:space="preserve"><value>battery</value></data>
+  <data name="OrbitPowerSourceUnknown" xml:space="preserve"><value>unknown</value></data>
 </root>

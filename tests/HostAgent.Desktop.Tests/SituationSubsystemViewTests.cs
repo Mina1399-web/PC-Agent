@@ -17,6 +17,7 @@ using HostAgent.Core.Dashboard;
 using HostAgent.Core.Models.Security;
 using HostAgent.Core.Models.Telemetry;
 using HostAgent.Desktop;
+using HostAgent.PowerDiagnostics.Models;
 using Xunit;
 
 namespace HostAgent.Desktop.Tests;
@@ -25,6 +26,35 @@ public sealed class SituationSubsystemViewTests
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 21, 12, 0, 0, TimeSpan.Zero);
     private static readonly ViewDataState Available = new("collector", Now, "available", null);
+
+    [Theory]
+    [InlineData("en")]
+    [InlineData("cs-CZ")]
+    [InlineData("de")]
+    public Task Orbit_power_diagnostics_button_reads_and_displays_only_read_status(string language) => StaTest.RunAsync(() =>
+    {
+        var loc = new DesktopLocalization(new TranslationPreferences(language), CultureInfo.GetCultureInfo(language));
+        var view = new SituationSubsystemView();
+        var calls = 0;
+        view.LoadPowerDiagnosticsAsync = () =>
+        {
+            calls++;
+            return Task.FromResult(PowerSnapshot(Now.AddSeconds(-20)));
+        };
+        view.Render(Snapshot(), loc, Now);
+
+        var powerDiagnostics = Find<Expander>(view, "OrbitPowerDiagnosticsExpander");
+        Assert.False(powerDiagnostics.IsExpanded);
+        powerDiagnostics.IsExpanded = true;
+        Find<Button>(view, "OrbitPowerDiagnosticsReadAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+        Assert.Equal(1, calls);
+        Assert.Equal(loc.Text("OrbitPowerDiagnosticsAvailable"), Text(view, "OrbitPowerDiagnosticsStatusText"));
+        Assert.Equal(loc.Text("OrbitPowerDiagnosticsMeasuredAge", loc.Text("OrbitPowerAgeUnderMinute")),
+            Text(view, "OrbitPowerDiagnosticsAgeText"));
+        Assert.Contains(loc.Text("OrbitPowerSource", loc.Text("OrbitPowerSourceAc")),
+            Text(view, "OrbitPowerDiagnosticsSummaryText"));
+    });
 
     [Theory]
     [InlineData("en", "NotificationDeliveryHistoryAvailable", "NotificationDeliveryStateAcknowledged")]
@@ -2463,6 +2493,17 @@ public sealed class SituationSubsystemViewTests
     {
         DataState = new(Available, Available, Available, Available, Available, Available, Available)
     };
+
+    private static PowerDiagnosticsSnapshot PowerSnapshot(DateTimeOffset measuredAt) => new(measuredAt,
+        DiagnosticsRunState.Succeeded, null, null,
+        new(DataAvailability.Available, PowerSourceKind.Ac, BatteryChargingState.NoBattery,
+            BatteryChargeLevel.Unknown, false, null, null, null, null, "Windows API"),
+        new(DataAvailability.Available, Guid.NewGuid(), "Balanced", PowerTimeout.Unknown, PowerTimeout.Unknown,
+            PowerTimeout.Unknown, PowerTimeout.Unknown, null, [], "Windows API"),
+        new(DataAvailability.Available, null, null, null, null, null, HibernateAvailability.Unknown,
+            null, null, null, null, null, null, "Windows API"),
+        new(DataAvailability.Available, false, null, null, null, null, null, null, "no_battery", false, "Windows API"),
+        PowerCfgVerificationSnapshot.NotRun(), [], "Windows API", false);
 
     private static T Find<T>(SituationSubsystemView view, string name) => Assert.IsAssignableFrom<T>(view.FindName(name));
     private static string Text(SituationSubsystemView view, string name) => Find<TextBlock>(view, name).Text;

@@ -11,6 +11,8 @@ using System.Windows.Shapes;
 using HostAgent.Core.Dashboard;
 using HostAgent.Core.Models.Security;
 using HostAgent.Core.Models.Telemetry;
+using HostAgent.PowerDiagnostics;
+using HostAgent.PowerDiagnostics.Models;
 
 namespace HostAgent.Desktop;
 
@@ -93,6 +95,8 @@ public partial class SituationSubsystemView : UserControl
     private Subsystem _selected;
     private FrameworkElement? _opener;
     private DashboardSnapshot? _snapshot;
+    private PowerDiagnosticsSnapshot? _powerDiagnostics;
+    private bool _powerDiagnosticsLoading;
     private OrbitRecommendationSummary? _recommendationSummary;
     private ViewDefenderStatus? _defenderStatus;
     private ViewFirewallPosture? _firewallPosture;
@@ -123,6 +127,7 @@ public partial class SituationSubsystemView : UserControl
 
     internal Func<DashboardSnapshot, Task<ViewProcessLoad?>>? LoadRamProcessLoadAsync { get; set; }
     internal Func<DashboardSnapshot, Task<ViewNetworkDiagnostics?>>? LoadNetworkDiagnosticsAsync { get; set; }
+    internal Func<Task<PowerDiagnosticsSnapshot>>? LoadPowerDiagnosticsAsync { get; set; }
     internal Func<DateTimeOffset> NetworkRateClock { get; set; } = static () => DateTimeOffset.UtcNow;
     internal Func<Task<ViewDiskHistory?>>? LoadDiskHistoryAsync { get; set; }
     internal Action<string?>? IncidentEvidenceRequested { get; set; }
@@ -250,6 +255,86 @@ public partial class SituationSubsystemView : UserControl
     private void OpenOrbitCenterRecommendations(object sender, RoutedEventArgs e) =>
         OrbitCenterRequested?.Invoke(DesktopRoute.Recommendations);
 
+    private async void ReadOrbitPowerDiagnostics(object sender, RoutedEventArgs e)
+    {
+        if (LoadPowerDiagnosticsAsync is not { } load || _powerDiagnosticsLoading) return;
+        _powerDiagnosticsLoading = true;
+        RenderOrbitPowerDiagnostics(_localization ?? DesktopLocalization.ForCurrentUser());
+        try { _powerDiagnostics = await load(); }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            _powerDiagnostics = PowerDiagnosticsEvaluator.Failed(_now, DiagnosticsRunState.Error,
+                "provider_error", error.GetType().Name, "Windows power APIs", false);
+        }
+        finally
+        {
+            _powerDiagnosticsLoading = false;
+            RenderOrbitPowerDiagnostics(_localization ?? DesktopLocalization.ForCurrentUser());
+        }
+    }
+
+    private void RenderOrbitPowerDiagnostics(DesktopLocalization loc)
+    {
+        OrbitPowerDiagnosticsReadAction.Content = loc.Text("OrbitPowerDiagnosticsRead");
+        OrbitPowerDiagnosticsReadAction.IsEnabled = !_powerDiagnosticsLoading && LoadPowerDiagnosticsAsync is not null;
+        var sample = _powerDiagnostics;
+        if (sample is null)
+        {
+            OrbitPowerDiagnosticsStatusText.Text = loc.Text(_powerDiagnosticsLoading
+                ? "OrbitPowerDiagnosticsLoading" : "OrbitPowerDiagnosticsNotRead");
+            OrbitPowerDiagnosticsAgeText.Text = string.Empty;
+            OrbitPowerDiagnosticsSummaryText.Text = string.Empty;
+            return;
+        }
+        var state = PowerDiagnosticsState(sample, _now);
+        OrbitPowerDiagnosticsStatusText.Text = loc.Text(state switch
+        {
+            "available" => "OrbitPowerDiagnosticsAvailable",
+            "partial" => "OrbitPowerDiagnosticsPartial",
+            "stale" => "OrbitPowerDiagnosticsStale",
+            "unknown" => "OrbitPowerDiagnosticsUnknown",
+            _ => "OrbitPowerDiagnosticsUnavailable"
+        });
+        var age = _now - sample.MeasuredAtUtc;
+        OrbitPowerDiagnosticsAgeText.Text = loc.Text("OrbitPowerDiagnosticsMeasuredAge",
+            age < TimeSpan.Zero ? "—" : loc.Text(age.TotalMinutes < 1 ? "OrbitPowerAgeUnderMinute"
+                : "OrbitPowerAgeMinutes", Math.Max(1, (int)age.TotalMinutes)));
+        if (state is "unknown" or "unavailable")
+        {
+            OrbitPowerDiagnosticsSummaryText.Text = loc.Text("OrbitPowerDiagnosticsNoDetails");
+            return;
+        }
+        var details = new List<string>();
+        if (sample.PowerSupply.Availability != DataAvailability.Unavailable)
+        {
+            details.Add(loc.Text("OrbitPowerSource", loc.Text(sample.PowerSupply.Source switch
+            {
+                PowerSourceKind.Ac => "OrbitPowerSourceAc",
+                PowerSourceKind.Battery => "OrbitPowerSourceBattery",
+                _ => "OrbitPowerSourceUnknown"
+            })));
+            if (sample.PowerSupply.BatteryPercent is >= 0 and <= 100)
+                details.Add(loc.Text("OrbitBatteryCharge", sample.PowerSupply.BatteryPercent.Value));
+        }
+        if (sample.PowerPlan.Availability != DataAvailability.Unavailable
+            && !string.IsNullOrWhiteSpace(sample.PowerPlan.FriendlyName))
+            details.Add(loc.Text("OrbitPowerPlan", sample.PowerPlan.FriendlyName));
+        OrbitPowerDiagnosticsSummaryText.Text = details.Count == 0
+            ? loc.Text("OrbitPowerDiagnosticsNoDetails") : string.Join(" · ", details);
+    }
+
+    internal static string PowerDiagnosticsState(PowerDiagnosticsSnapshot sample, DateTimeOffset now)
+    {
+        if (sample.IsSimulated || sample.MeasuredAtUtc > now || string.IsNullOrWhiteSpace(sample.DataSource)) return "unknown";
+        if (now - sample.MeasuredAtUtc > TimeSpan.FromMinutes(3)) return "stale";
+        var available = sample.PowerSupply.Availability != DataAvailability.Unavailable
+            || sample.PowerPlan.Availability != DataAvailability.Unavailable
+            || sample.SleepCapabilities.Availability != DataAvailability.Unavailable
+            || sample.BatteryHealth.Availability != DataAvailability.Unavailable;
+        if (!available || sample.RunState != DiagnosticsRunState.Succeeded) return "unavailable";
+        return sample.SectionFailures.Count == 0 ? "available" : "partial";
+    }
+
     private void OpenProcessesManagement(object sender, RoutedEventArgs e) => WindowsAreaRequested?.Invoke(WindowsArea.Processes);
     private void OpenServicesManagement(object sender, RoutedEventArgs e) => WindowsAreaRequested?.Invoke(WindowsArea.Services);
     private void OpenApplicationsManagement(object sender, RoutedEventArgs e) => WindowsAreaRequested?.Invoke(WindowsArea.Applications);
@@ -312,6 +397,7 @@ public partial class SituationSubsystemView : UserControl
         RenderSelection();
         if (_recommendationSummary is { } recommendationSummary)
             RenderRecommendationSummary(recommendationSummary);
+        RenderOrbitPowerDiagnostics(localization);
         if (snapshotChanged && _selected == Subsystem.Memory) RequestRamProcessLoad();
         if (snapshotChanged && _selected == Subsystem.Network) RequestNetworkDiagnostics();
     }
