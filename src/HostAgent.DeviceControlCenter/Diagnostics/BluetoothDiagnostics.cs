@@ -9,7 +9,7 @@ public static class BluetoothDiagnostics
         ArgumentNullException.ThrowIfNull(snapshot);
 
         var globalIssues = new IssueCollector(snapshot.Issues);
-        if (snapshot.Adapters.Count == 0)
+        if (snapshot.Adapters.Count == 0 && snapshot.AdaptersComplete)
         {
             globalIssues.Add("IssueBluetoothNoAdapter", IssueSeverity.Warning);
         }
@@ -22,7 +22,7 @@ public static class BluetoothDiagnostics
             Adapters = adapters,
             Devices = devices,
             Issues = globalIssues.ToList(),
-            LimitationCode = string.IsNullOrWhiteSpace(snapshot.LimitationCode) && snapshot.Adapters.Count == 0
+            LimitationCode = string.IsNullOrWhiteSpace(snapshot.LimitationCode) && snapshot.Adapters.Count == 0 && snapshot.AdaptersComplete
                 ? "no_adapter"
                 : snapshot.LimitationCode,
         };

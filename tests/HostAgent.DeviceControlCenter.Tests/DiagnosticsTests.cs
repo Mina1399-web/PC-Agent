@@ -285,7 +285,11 @@ public sealed class OverviewBuilderTests
         var completeSection = Assert.Single(completeOverview.Sections, section => section.SectionCode == SectionCodes.Bluetooth);
 
         Assert.Equal(DeviceStatus.Unavailable, incompleteSection.Status);
+        Assert.DoesNotContain(incompleteBluetooth.Issues, issue => issue.Code == "IssueBluetoothNoAdapter");
+        Assert.Null(incompleteBluetooth.LimitationCode);
         Assert.Equal(DeviceStatus.NotSupported, completeSection.Status);
+        Assert.Contains(completeBluetooth.Issues, issue => issue.Code == "IssueBluetoothNoAdapter");
+        Assert.Equal("no_adapter", completeBluetooth.LimitationCode);
     }
 
     [Fact]
