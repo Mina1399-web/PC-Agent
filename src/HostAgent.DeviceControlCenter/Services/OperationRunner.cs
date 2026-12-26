@@ -184,6 +184,7 @@ public static class OperationRunner
         }
 
         var callerCancelled = cancellationToken.IsCancellationRequested;
+        var nativeWasIncompleteBeforeReadback = write.Uncertain && completionLease is { NativeCompleted: false };
         var effectiveTimeout = readbackTimeout is { } requested && requested > TimeSpan.Zero
             ? requested
             : DefaultReadbackTimeout;
@@ -257,7 +258,7 @@ public static class OperationRunner
                 systemMayHaveChanged: true);
         }
 
-        if (write.Uncertain && completionLease is { NativeCompleted: false })
+        if (nativeWasIncompleteBeforeReadback)
         {
             return Result(
                 guard,

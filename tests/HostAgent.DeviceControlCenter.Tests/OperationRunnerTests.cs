@@ -409,6 +409,50 @@ public sealed class OperationRunnerTests
     }
 
     [Fact]
+    public async Task UncertainWriteAttempt_RemainsUnverifiedWhenNativeCompletesAfterReadbackSample()
+    {
+        var completionLease = new FakeCompletionLease();
+        var readCount = 0;
+        var result = await OperationRunner.ExecuteAsync(
+            TestSnapshots.Guard(),
+            _ =>
+            {
+                if (Interlocked.Increment(ref readCount) == 1)
+                {
+                    return Task.FromResult("before");
+                }
+
+                // Capture the matching sample while native work is still pending,
+                // then complete native work before OperationRunner classifies it.
+                var sample = "paired";
+                Assert.False(completionLease.NativeCompleted);
+                completionLease.CompleteNative();
+                return Task.FromResult(sample);
+            },
+            _ => new OperationTargetLookup(true, "fp-current"),
+            _ => Task.FromResult(new OperationWriteAttempt(
+                OperationOutcome.Cancelled,
+                "OpCancelled",
+                "write_cancelled_uncertain",
+                Uncertain: true)
+            {
+                CompletionLease = completionLease,
+            }),
+            snapshot => new OperationReadback(true, true, snapshot == "paired" ? "Paired" : "Unexpected"),
+            CancellationToken.None);
+
+        Assert.Equal(OperationOutcome.ReadbackFailed, result.Outcome);
+        Assert.Equal("ErrReadbackUnverified", result.MessageCode);
+        Assert.Equal("Paired", result.ReadbackSummary);
+        Assert.Equal("write_cancelled_uncertain", result.Detail);
+        Assert.True(result.SystemMayHaveChanged);
+        Assert.False(result.IsConfirmed);
+        Assert.Equal(2, Volatile.Read(ref readCount));
+        Assert.True(completionLease.NativeCompleted);
+        Assert.True(completionLease.IsDisposed);
+    }
+
+    [Fact]
     public void FingerprintComparison_RequiresBothFingerprints()
     {
         Assert.True(OperationRunner.FingerprintMismatch(null, "current"));
@@ -419,5 +463,16 @@ public sealed class OperationRunnerTests
         Assert.False(OperationRunner.FingerprintMismatch("same", "same"));
         Assert.True(OperationRunner.FingerprintMismatch("expected", "current"));
         Assert.True(OperationRunner.FingerprintMismatch("Same", "same"));
+    }
+
+    private sealed class FakeCompletionLease : IOperationCompletionLease
+    {
+        public bool NativeCompleted { get; private set; }
+
+        public bool IsDisposed { get; private set; }
+
+        public void CompleteNative() => NativeCompleted = true;
+
+        public void Dispose() => IsDisposed = true;
     }
 }
