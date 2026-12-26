@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <WindowsSdkPackageVersion>10.0.19041.57</WindowsSdkPackageVersion>
+    <RuntimeFrameworkVersion></RuntimeFrameworkVersion>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>DeviceControlCenter.Demo</RootNamespace>
+    <AssemblyName>DeviceControlCenter.Demo</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\HostAgent.DeviceControlCenter\HostAgent.DeviceControlCenter.csproj" />
+  </ItemGroup>
+</Project>
