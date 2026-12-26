@@ -54,6 +54,22 @@ function Assert-Common($Source){
     $expectedPackageName=if($Source.Channel -ceq 'UnsignedBeta'){'Host Agent V1 1.2.20 Beta (Unsigned)'}else{'Host Agent V1'}
     if($Source.Channel -ceq 'UnsignedBeta'){$expectedPackageName='Host Agent V1 1.2.8 Beta (Unsigned)'}
     Assert-Source ($package.Scope -ceq 'perMachine' -and $package.Version -ceq '1.2.8' -and $package.GetAttribute('Name') -ceq $expectedPackageName -and $package.UpgradeCode -ceq 'E839C131-FD8D-45AA-927E-A2364BD39AE2') 'package_identity'
+    $initialModeProperty=@($xml.SelectNodes('//w:Property[@Id="HOSTAGENT_INITIAL_MODE"]',$ns))
+    Assert-Source ($initialModeProperty.Count -eq 1 -and $initialModeProperty[0].Value -ceq 'Shadow' -and $initialModeProperty[0].Secure -ceq 'yes') 'initial_mode_secure_shadow_default'
+    foreach($propertyName in @('BOOTSTRAP_PRODUCT_CODE','BOOTSTRAP_OPERATION_ID','BOOTSTRAP_INITIAL_MODE')){
+        $property=$xml.SelectSingleNode(('//w:Property[@Id="'+$propertyName+'"]'),$ns)
+        Assert-Source ($property -and $property.Secure -ceq 'yes') ('prepared_property_secure_'+$propertyName)
+    }
+    Assert-Source ('REMOVE~="ALL" OR HOSTAGENT_INITIAL_MODE="Shadow" OR HOSTAGENT_INITIAL_MODE="Confirmation"' -cin $Source.Conditions) 'initial_mode_closed_value_condition'
+    $modeDialog=$xml.SelectSingleNode('//w:Dialog[@Id="InitialOperatingModeDialog"]',$ns)
+    $modeControl=$modeDialog.SelectSingleNode('./w:Control[@Id="ModeChoice"]',$ns)
+    $modeRadios=@($modeDialog.SelectNodes('.//w:RadioButton',$ns)|ForEach-Object {$_.Value})
+    $confirmationChoice=$modeDialog.SelectSingleNode('.//w:RadioButton[@Value="Confirmation"]',$ns)
+    $modeShow=$xml.SelectSingleNode('//w:InstallUISequence/w:Show[@Dialog="InitialOperatingModeDialog"]',$ns)
+    Assert-Source ($modeControl -and $modeControl.Type -ceq 'RadioButtonGroup' -and $modeControl.Property -ceq 'HOSTAGENT_INITIAL_MODE' -and
+        $modeRadios.Count -eq 2 -and 'Shadow' -cin $modeRadios -and 'Confirmation' -cin $modeRadios -and
+        $confirmationChoice.Text.Contains('pre-approves none',[StringComparison]::Ordinal) -and
+        $modeShow -and $modeShow.Condition -ceq 'NOT Installed AND NOT WIX_UPGRADE_DETECTED AND NOT REMOVE~="ALL" AND UILevel > 3') 'fresh_interactive_closed_mode_choice'
     $autostart=@($xml.SelectNodes('//w:RegistryValue[@Root="HKCU" and @Key="Software\Microsoft\Windows\CurrentVersion\Run" and @Name="Host Agent"]',$ns))
     $desktopExe=@($xml.SelectNodes('//w:File',$ns)|Where-Object {$_.Source.EndsWith('Desktop\HostAgent.Desktop.exe',[StringComparison]::OrdinalIgnoreCase)})
     Assert-Source ($autostart.Count -eq 1 -and $desktopExe.Count -eq 1 -and $autostart[0].Type -ceq 'string' -and $autostart[0].KeyPath -ceq 'yes' -and $autostart[0].Value -ceq ('"[#'+$desktopExe[0].Id+']"')) 'current_user_startup_registration'
@@ -61,25 +77,42 @@ function Assert-Common($Source){
     Assert-Source (@($xml.SelectNodes('//w:Feature/w:ComponentRef[@Id="DesktopAutostart"]',$ns)).Count -eq 1) 'autostart_installed_by_feature'
     Assert-Source ($xml.SelectSingleNode('//w:MajorUpgrade',$ns).Schedule -ceq 'afterInstallInitialize') 'transactional_upgrade'
     $actions=@($xml.SelectNodes('//w:CustomAction',$ns)|ForEach-Object {$_.Id})
-    Assert-Source ($actions.Count -eq 12) 'only_declared_actions'
-    foreach($name in @('ValidateInstallTree','PrepareBootstrapTransaction','Bootstrap','RollbackBootstrap','PrepareCounterRead','ValidatePolicyUpgradeState','GrantCounterRead','RollbackCounterReadGrant','CommitCounterReadGrant','ReleaseCounterRead','RollbackCounterReadRelease','CommitCounterReadRelease')){
+    Assert-Source ($actions.Count -eq 14) 'only_declared_actions'
+    foreach($name in @('ValidateInstallTree','PrepareBootstrapTransaction','PrepareFreshBootstrapProof','StageFreshBootstrapProof','Bootstrap','RollbackBootstrap','PrepareCounterRead','ValidatePolicyUpgradeState','GrantCounterRead','RollbackCounterReadGrant','CommitCounterReadGrant','ReleaseCounterRead','RollbackCounterReadRelease','CommitCounterReadRelease')){
         Assert-Source ($name -cin $actions) ('required_action_'+$name)
     }
     $upgradePreflight=$xml.SelectSingleNode('//w:CustomAction[@Id="ValidatePolicyUpgradeState"]',$ns)
     Assert-Source ($upgradePreflight.BinaryRef -ceq 'PreflightBinary' -and $upgradePreflight.DllEntry -ceq 'ValidatePolicyUpgradeState' -and
         -not $upgradePreflight.HasAttribute('Execute') -and -not $upgradePreflight.HasAttribute('Impersonate')) 'legacy_upgrade_guard_is_immediate_preflight'
     $bootstrap=$xml.SelectSingleNode('//w:CustomAction[@Id="Bootstrap"]',$ns)
-    Assert-Source ($bootstrap.FileRef -and $bootstrap.ExeCommand -ceq '--installer-bootstrap [ProductCode] [BOOTSTRAP_OPERATION_ID]' -and
+    Assert-Source ($bootstrap.FileRef -and $bootstrap.ExeCommand -ceq '--installer-bootstrap [BOOTSTRAP_PRODUCT_CODE] [BOOTSTRAP_OPERATION_ID] [BOOTSTRAP_INITIAL_MODE]' -and
         $bootstrap.Execute -ceq 'deferred' -and $bootstrap.Impersonate -ceq 'no' -and $bootstrap.Return -ceq 'check') 'bootstrap_binds_product_identity'
+    $stageProof=$xml.SelectSingleNode('//w:CustomAction[@Id="StageFreshBootstrapProof"]',$ns)
+    Assert-Source ($stageProof.BinaryRef -ceq 'PreflightBinary' -and $stageProof.DllEntry -ceq 'StageFreshBootstrapProof' -and
+        $stageProof.Execute -ceq 'deferred' -and $stageProof.Impersonate -ceq 'no' -and $stageProof.Return -ceq 'check') 'fresh_proof_is_staged_by_system_action'
+    $prepareProof=$xml.SelectSingleNode('//w:CustomAction[@Id="PrepareFreshBootstrapProof"]',$ns)
+    Assert-Source ($prepareProof.BinaryRef -ceq 'PreflightBinary' -and $prepareProof.DllEntry -ceq 'PrepareFreshBootstrapProof' -and
+        -not $prepareProof.HasAttribute('Execute')) 'fresh_proof_custom_action_data_is_prepared_immediately'
     $rollbackBootstrap=$xml.SelectSingleNode('//w:CustomAction[@Id="RollbackBootstrap"]',$ns)
-    Assert-Source ($rollbackBootstrap.FileRef -and $rollbackBootstrap.ExeCommand -ceq '--installer-rollback [ProductCode] [BOOTSTRAP_OPERATION_ID]' -and
+    Assert-Source ($rollbackBootstrap.FileRef -and $rollbackBootstrap.ExeCommand -ceq '--installer-rollback [BOOTSTRAP_PRODUCT_CODE] [BOOTSTRAP_OPERATION_ID]' -and
         $rollbackBootstrap.Execute -ceq 'rollback' -and $rollbackBootstrap.Impersonate -ceq 'no' -and $rollbackBootstrap.Return -ceq 'check') 'upgrade_rollback_binds_product_identity'
     $prepareBootstrap=$xml.SelectSingleNode('//w:CustomAction[@Id="PrepareBootstrapTransaction"]',$ns)
     Assert-Source ($prepareBootstrap.BinaryRef -ceq 'PreflightBinary' -and $prepareBootstrap.DllEntry -ceq 'PrepareBootstrapTransaction' -and
         -not $prepareBootstrap.HasAttribute('Execute')) 'bootstrap_rollback_has_unique_operation_id'
+    $preflightSource=[IO.File]::ReadAllText((Join-Path $repository 'tools/installer/Preflight.cs'))
+    Assert-Source ($preflightSource.Contains('Guid.TryParseExact(rawProductCode, "B", out var productCode)',[StringComparison]::Ordinal) -and
+        $preflightSource.Contains('Guid.TryParseExact(rawProductCode, "D", out productCode)',[StringComparison]::Ordinal) -and
+        $preflightSource.Contains('session["StageFreshBootstrapProof"]',[StringComparison]::Ordinal) -and
+        $preflightSource.Contains('session.CustomActionData',[StringComparison]::Ordinal) -and
+        $preflightSource.Contains('StageProof(Environment.GetFolderPath',[StringComparison]::Ordinal) -and
+        $preflightSource.Contains('BOOTSTRAP_INITIAL_MODE',[StringComparison]::Ordinal)) 'product_code_formats_are_normalized_before_staging'
+    $proofSource=[IO.File]::ReadAllText((Join-Path $repository 'src/HostAgent.Infrastructure/Administration/FreshInstallBootstrapProof.cs'))
+    foreach($fieldName in @('Version','Purpose','ProductCode','OperationId','Mode','ServiceBinarySha256','HelperBinarySha256','IssuedAtUtc','ExpiresAtUtc')){
+        Assert-Source ($proofSource.Contains($fieldName,[StringComparison]::Ordinal) -and $preflightSource.Contains($fieldName,[StringComparison]::Ordinal)) ('cross_runtime_proof_schema_'+$fieldName)
+    }
     $sequence=@($xml.SelectNodes('//w:InstallExecuteSequence/w:Custom',$ns))
-    Assert-Source ($sequence.Count -eq 12) 'only_declared_sequence'
-    foreach($pair in @(@('ValidatePolicyUpgradeState','Before','PrepareCounterRead','NOT REMOVE~="ALL" AND WIX_UPGRADE_DETECTED'),@('PrepareCounterRead','Before','InstallInitialize','1'),@('ValidateInstallTree','Before','CreateFolders','NOT REMOVE~="ALL"'),@('PrepareBootstrapTransaction','After','InstallServices','NOT REMOVE~="ALL"'),@('RollbackBootstrap','After','PrepareBootstrapTransaction','NOT REMOVE~="ALL"'),@('Bootstrap','After','RollbackBootstrap','NOT REMOVE~="ALL"'),@('RollbackCounterReadGrant','After','Bootstrap','NOT REMOVE~="ALL"'),@('GrantCounterRead','After','RollbackCounterReadGrant','NOT REMOVE~="ALL"'),@('CommitCounterReadGrant','After','GrantCounterRead','NOT REMOVE~="ALL"'),@('RollbackCounterReadRelease','After','StopServices','REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE'),@('ReleaseCounterRead','After','RollbackCounterReadRelease','REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE'),@('CommitCounterReadRelease','After','ReleaseCounterRead','REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE'))){
+    Assert-Source ($sequence.Count -eq 14) 'only_declared_sequence'
+    foreach($pair in @(@('ValidatePolicyUpgradeState','Before','PrepareCounterRead','NOT REMOVE~="ALL" AND WIX_UPGRADE_DETECTED'),@('PrepareCounterRead','Before','InstallInitialize','1'),@('ValidateInstallTree','Before','CreateFolders','NOT REMOVE~="ALL"'),@('PrepareBootstrapTransaction','After','InstallServices','NOT REMOVE~="ALL"'),@('RollbackBootstrap','After','PrepareBootstrapTransaction','NOT REMOVE~="ALL"'),@('PrepareFreshBootstrapProof','After','RollbackBootstrap','NOT Installed AND NOT WIX_UPGRADE_DETECTED AND NOT REMOVE~="ALL"'),@('StageFreshBootstrapProof','After','PrepareFreshBootstrapProof','NOT Installed AND NOT WIX_UPGRADE_DETECTED AND NOT REMOVE~="ALL"'),@('Bootstrap','After','StageFreshBootstrapProof','NOT REMOVE~="ALL"'),@('RollbackCounterReadGrant','After','Bootstrap','NOT REMOVE~="ALL"'),@('GrantCounterRead','After','RollbackCounterReadGrant','NOT REMOVE~="ALL"'),@('CommitCounterReadGrant','After','GrantCounterRead','NOT REMOVE~="ALL"'),@('RollbackCounterReadRelease','After','StopServices','REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE'),@('ReleaseCounterRead','After','RollbackCounterReadRelease','REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE'),@('CommitCounterReadRelease','After','ReleaseCounterRead','REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE'))){
         $entry=@($sequence|Where-Object {$_.Action -ceq $pair[0]})
         Assert-Source ($entry.Count -eq 1 -and $entry[0].GetAttribute($pair[1]) -ceq $pair[2] -and $entry[0].Condition -ceq $pair[3]) ('sequence_'+$pair[0])
     }
@@ -185,7 +218,9 @@ try{
     # Load only this pure trusted function declaration, never the COM reader.
     . ([scriptblock]::Create($tableValidator.Extent.Text))
     $tableConditions=@($preview.Xml.SelectNodes('//w:Launch',$preview.Ns)|ForEach-Object {,@($_.Condition,$_.Message)})
-    $tableProperties=@(,@('SecureCustomProperties','HOSTAGENT_INSTALL_ACK'))
+    $tableProperties=@(,@('SecureCustomProperties','HOSTAGENT_INITIAL_MODE;HOSTAGENT_INSTALL_ACK'))
+    $tableProperties+= ,@('HOSTAGENT_INITIAL_MODE','Shadow')
+    $tableProperties+= ,@('HOSTAGENT_INSTALL_ACK','')
     Assert-HostAgentSubmissionPreviewTables $tableConditions $tableProperties
     $withDevGuards=$tableConditions+ ,@('DEV_MACHINE_GUID="one"','guard one')+ ,@('DEV_MACHINE_GUID="two"','guard two')
     Expect-Failure {Assert-HostAgentSubmissionPreviewTables $withDevGuards $tableProperties} 'release_installer_submission_identity'

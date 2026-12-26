@@ -94,7 +94,12 @@ $xml=@"
 <Package Name="$(Escape $packageName)" Manufacturer="Host Agent" Version="$Version" UpgradeCode="E839C131-FD8D-45AA-927E-A2364BD39AE2" Scope="perMachine" InstallerVersion="500">
 <MajorUpgrade DowngradeErrorMessage="A newer Host Agent version is installed." Schedule="afterInstallInitialize" />
 <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+<Property Id="HOSTAGENT_INITIAL_MODE" Value="Shadow" Secure="yes" />
+<Property Id="BOOTSTRAP_PRODUCT_CODE" Secure="yes" />
+<Property Id="BOOTSTRAP_OPERATION_ID" Secure="yes" />
+<Property Id="BOOTSTRAP_INITIAL_MODE" Secure="yes" />
 <Launch Condition="NOT DISABLEROLLBACK AND NOT RollbackDisabled" Message="Host Agent requires Windows Installer rollback to safely configure read-only performance counters." />
+<Launch Condition="REMOVE~=&quot;ALL&quot; OR HOSTAGENT_INITIAL_MODE=&quot;Shadow&quot; OR HOSTAGENT_INITIAL_MODE=&quot;Confirmation&quot;" Message="Choose the exact initial operating mode Shadow or Confirmation. Uninstall remains available without this choice." />
 $devCondition
 $previewCondition
 <Property Id="EXISTING_MONITOR"><RegistrySearch Id="FindMonitor" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\HostAgent" Name="ImagePath" Type="raw" /></Property>
@@ -104,11 +109,29 @@ $previewCondition
 <StandardDirectory Id="ProgramMenuFolder" />
 $components
 <Feature Id="MainFeature" Title="Host Agent" Level="1">$refs</Feature>
+<UI>
+<Dialog Id="InitialOperatingModeDialog" Width="370" Height="235" Title="Host Agent - initial operating mode">
+<Control Id="Heading" Type="Text" X="20" Y="18" Width="330" Height="35" Text="Choose the mode for this fresh installation. Upgrades keep the existing mode." />
+<Control Id="ModeChoice" Type="RadioButtonGroup" Property="HOSTAGENT_INITIAL_MODE" X="20" Y="60" Width="330" Height="105">
+<RadioButtonGroup Property="HOSTAGENT_INITIAL_MODE">
+<RadioButton Value="Shadow" X="0" Y="0" Width="315" Height="35" Text="Shadow - read-only monitoring; no privileged operation is enabled." />
+<RadioButton Value="Confirmation" X="0" Y="45" Width="315" Height="55" Text="Confirmation - typed operations still need configuration and separate approval each time. This choice pre-approves none." />
+</RadioButtonGroup>
+</Control>
+<Control Id="Continue" Type="PushButton" X="190" Y="195" Width="80" Height="24" Default="yes" Text="Continue"><Publish Event="EndDialog" Value="Return" /></Control>
+<Control Id="Cancel" Type="PushButton" X="280" Y="195" Width="80" Height="24" Cancel="yes" Text="Cancel"><Publish Event="EndDialog" Value="Exit" /></Control>
+</Dialog>
+<InstallUISequence>
+<Show Dialog="InitialOperatingModeDialog" Before="ExecuteAction" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED AND NOT REMOVE~=&quot;ALL&quot; AND UILevel &gt; 3" />
+</InstallUISequence>
+</UI>
 <Binary Id="PreflightBinary" SourceFile="$(Escape $embedded)" />
 <CustomAction Id="ValidateInstallTree" BinaryRef="PreflightBinary" DllEntry="ValidateInstallTree" Execute="deferred" Impersonate="no" Return="check" />
 <CustomAction Id="PrepareBootstrapTransaction" BinaryRef="PreflightBinary" DllEntry="PrepareBootstrapTransaction" Return="check" />
-<CustomAction Id="Bootstrap" FileRef="$cliId" ExeCommand="--installer-bootstrap [ProductCode] [BOOTSTRAP_OPERATION_ID]" Execute="deferred" Impersonate="no" Return="check" />
-<CustomAction Id="RollbackBootstrap" FileRef="$cliId" ExeCommand="--installer-rollback [ProductCode] [BOOTSTRAP_OPERATION_ID]" Execute="rollback" Impersonate="no" Return="check" />
+<CustomAction Id="PrepareFreshBootstrapProof" BinaryRef="PreflightBinary" DllEntry="PrepareFreshBootstrapProof" Return="check" />
+<CustomAction Id="StageFreshBootstrapProof" BinaryRef="PreflightBinary" DllEntry="StageFreshBootstrapProof" Execute="deferred" Impersonate="no" Return="check" />
+<CustomAction Id="Bootstrap" FileRef="$cliId" ExeCommand="--installer-bootstrap [BOOTSTRAP_PRODUCT_CODE] [BOOTSTRAP_OPERATION_ID] [BOOTSTRAP_INITIAL_MODE]" Execute="deferred" Impersonate="no" Return="check" />
+<CustomAction Id="RollbackBootstrap" FileRef="$cliId" ExeCommand="--installer-rollback [BOOTSTRAP_PRODUCT_CODE] [BOOTSTRAP_OPERATION_ID]" Execute="rollback" Impersonate="no" Return="check" />
 <CustomAction Id="PrepareCounterRead" BinaryRef="PreflightBinary" DllEntry="PrepareCounterRead" Return="check" />
 <CustomAction Id="ValidatePolicyUpgradeState" BinaryRef="PreflightBinary" DllEntry="ValidatePolicyUpgradeState" Return="check" />
 <CustomAction Id="GrantCounterRead" BinaryRef="PreflightBinary" DllEntry="GrantCounterRead" Execute="deferred" Impersonate="no" Return="check" />
@@ -123,7 +146,9 @@ $components
 <Custom Action="ValidateInstallTree" Before="CreateFolders" Condition="NOT REMOVE~=&quot;ALL&quot;" />
 <Custom Action="PrepareBootstrapTransaction" After="InstallServices" Condition="NOT REMOVE~=&quot;ALL&quot;" />
 <Custom Action="RollbackBootstrap" After="PrepareBootstrapTransaction" Condition="NOT REMOVE~=&quot;ALL&quot;" />
-<Custom Action="Bootstrap" After="RollbackBootstrap" Condition="NOT REMOVE~=&quot;ALL&quot;" />
+<Custom Action="PrepareFreshBootstrapProof" After="RollbackBootstrap" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED AND NOT REMOVE~=&quot;ALL&quot;" />
+<Custom Action="StageFreshBootstrapProof" After="PrepareFreshBootstrapProof" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED AND NOT REMOVE~=&quot;ALL&quot;" />
+<Custom Action="Bootstrap" After="StageFreshBootstrapProof" Condition="NOT REMOVE~=&quot;ALL&quot;" />
 <Custom Action="RollbackCounterReadGrant" After="Bootstrap" Condition="NOT REMOVE~=&quot;ALL&quot;" />
 <Custom Action="GrantCounterRead" After="RollbackCounterReadGrant" Condition="NOT REMOVE~=&quot;ALL&quot;" />
 <Custom Action="CommitCounterReadGrant" After="GrantCounterRead" Condition="NOT REMOVE~=&quot;ALL&quot;" />
