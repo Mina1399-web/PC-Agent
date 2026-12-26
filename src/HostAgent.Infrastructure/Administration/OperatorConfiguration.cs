@@ -46,23 +46,28 @@ public static class OperatorConfiguration
     }
 
     public static bool IsActivePairVerified(string programData, SecurityIdentifier monitor)
+        => ReadActivePolicyGeneration(programData, monitor) is not null;
+
+    public static ulong? ReadActivePolicyGeneration(string programData, SecurityIdentifier monitor)
     {
         try
         {
             var serviceDirectory = Path.Combine(Path.GetFullPath(programData), "HostAgent");
             var helperDirectory = Path.Combine(Path.GetFullPath(programData), "HostAgent.Helper");
             var helperBinaryPath = InstalledPolicyIdentityFile.ReadServiceBinaryPath("HostAgent.Helper");
-            if (helperBinaryPath is null) return false;
+            if (helperBinaryPath is null) return null;
             var gate = HelperPolicyGenerationGateFactory.CreateInstalled(serviceDirectory, helperDirectory, monitor,
                 helperBinaryPath);
             var result = gate.Acquire();
             using (result.Lease)
-                return result.Status == HelperPolicyGenerationGateStatus.Authorized && result.Lease is not null;
+                return result.Status == HelperPolicyGenerationGateStatus.Authorized && result.Lease is not null
+                    ? result.Lease.Snapshot.EffectiveGeneration
+                    : null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or
             System.Security.SecurityException or ArgumentException or InvalidOperationException)
         {
-            return false;
+            return null;
         }
     }
 

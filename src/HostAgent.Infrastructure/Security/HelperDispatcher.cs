@@ -14,7 +14,8 @@ public sealed record HelperSettings(bool ReadOnly = true, bool Shadow = true, bo
 public sealed record HelperPolicyGenerationSnapshot(
     HelperSettings Settings,
     HelperAllowlist Allowlist,
-    IReadOnlySet<string> ApproverSids);
+    IReadOnlySet<string> ApproverSids,
+    ulong EffectiveGeneration = 0);
 public enum HelperPolicyGenerationGateStatus { Authorized, Busy, Unavailable, RecoveryRequired, Rejected }
 public sealed class HelperPolicyGenerationDispatchLease : IDisposable
 {

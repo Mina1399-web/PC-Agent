@@ -75,7 +75,7 @@ internal sealed class PolicyGenerationHelperDispatchGate(
                     configuration.ConfigurationAvailable, configuration.ExecutionTimeoutSeconds) with
                 { KillSwitch = configuration.KillSwitch || killSwitchOverlay() },
                 new HelperAllowlist(configuration.Services, configuration.Processes),
-                configuration.ApproverSids.ToHashSet(StringComparer.Ordinal));
+                configuration.ApproverSids.ToHashSet(StringComparer.Ordinal), active.PolicyGeneration);
             return new(HelperPolicyGenerationGateStatus.Authorized, "active_policy_validated",
                 new HelperPolicyGenerationDispatchLease(transactionLease, snapshot));
         }
