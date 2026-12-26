@@ -43,6 +43,9 @@ public sealed class SituationSubsystemViewTests
         };
         view.Render(Snapshot(), loc, Now);
 
+        var powerDiagnostics = Find<Expander>(view, "OrbitPowerDiagnosticsExpander");
+        Assert.False(powerDiagnostics.IsExpanded);
+        powerDiagnostics.IsExpanded = true;
         Find<Button>(view, "OrbitPowerDiagnosticsReadAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 
         Assert.Equal(1, calls);
