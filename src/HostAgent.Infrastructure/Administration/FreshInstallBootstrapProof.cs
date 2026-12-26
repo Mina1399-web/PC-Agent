@@ -33,6 +33,9 @@ public static class FreshInstallBootstrapProof
             JsonSerializer.Serialize(stream, proof);
             stream.Flush(flushToDisk: true);
         }
+        var fileSecurity = new FileInfo(path).GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner);
+        fileSecurity.SetOwner(systemSid);
+        new FileInfo(path).SetAccessControl(fileSecurity);
         if (!Read(path, systemSid).Equals(proof)) throw new IOException("fresh_bootstrap_proof_readback_failed");
     }
 

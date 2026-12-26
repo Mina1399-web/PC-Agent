@@ -106,6 +106,10 @@ function Assert-Common($Source){
         $preflightSource.Contains('session.CustomActionData',[StringComparison]::Ordinal) -and
         $preflightSource.Contains('StageProof(Environment.GetFolderPath',[StringComparison]::Ordinal) -and
         $preflightSource.Contains('BOOTSTRAP_INITIAL_MODE',[StringComparison]::Ordinal)) 'product_code_formats_are_normalized_before_staging'
+    Assert-Source ($preflightSource.Contains('fileSecurity.SetOwner(system);',[StringComparison]::Ordinal) -and
+        $preflightSource.Contains('File.SetAccessControl(pending, fileSecurity);',[StringComparison]::Ordinal) -and
+        $preflightSource.IndexOf('File.SetAccessControl(pending, fileSecurity);',[StringComparison]::Ordinal) -lt
+        $preflightSource.IndexOf('ValidateProofFile(pending, system);',[StringComparison]::Ordinal)) 'fresh_proof_owner_is_set_before_acl_readback'
     $proofSource=[IO.File]::ReadAllText((Join-Path $repository 'src/HostAgent.Infrastructure/Administration/FreshInstallBootstrapProof.cs'))
     foreach($fieldName in @('Version','Purpose','ProductCode','OperationId','Mode','ServiceBinarySha256','HelperBinarySha256','IssuedAtUtc','ExpiresAtUtc')){
         Assert-Source ($proofSource.Contains($fieldName,[StringComparison]::Ordinal) -and $preflightSource.Contains($fieldName,[StringComparison]::Ordinal)) ('cross_runtime_proof_schema_'+$fieldName)
