@@ -47,7 +47,7 @@ public static class OverviewBuilder
                 SectionCodes.Bluetooth,
                 bluetooth.Adapters.Select(adapter => adapter.Status).Concat(bluetooth.Devices.Select(device => device.Status)).ToArray(),
                 bluetoothIssues,
-                notSupported: bluetooth.Adapters.Count == 0),
+                notSupported: bluetooth.Adapters.Count == 0 && bluetooth.EnumerationComplete),
             BuildSection(
                 SectionCodes.Printers,
                 printers.Printers.Select(printer => printer.Status).Concat(printers.Scanners.Select(scanner => scanner.Status)).ToArray(),

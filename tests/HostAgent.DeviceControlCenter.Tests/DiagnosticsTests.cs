@@ -268,6 +268,27 @@ public sealed class PeripheralDiagnosticsTests
 public sealed class OverviewBuilderTests
 {
     [Fact]
+    public void EmptyBluetoothEnumeration_IsUnavailableWhenIncomplete_AndNotSupportedWhenComplete()
+    {
+        var audio = AudioDiagnostics.Evaluate(TestSnapshots.Audio());
+        var printers = PrinterDiagnostics.Evaluate(TestSnapshots.Printers());
+        var monitors = MonitorDiagnostics.Evaluate(TestSnapshots.Monitors());
+        var peripherals = PeripheralDiagnostics.Evaluate(TestSnapshots.Peripherals());
+
+        var incompleteBluetooth = BluetoothDiagnostics.Evaluate(
+            TestSnapshots.Bluetooth() with { AdaptersComplete = false, DevicesComplete = false });
+        var incompleteOverview = OverviewBuilder.Build(audio, incompleteBluetooth, printers, monitors, peripherals, TestSnapshots.MeasuredAt);
+        var incompleteSection = Assert.Single(incompleteOverview.Sections, section => section.SectionCode == SectionCodes.Bluetooth);
+
+        var completeBluetooth = BluetoothDiagnostics.Evaluate(TestSnapshots.Bluetooth());
+        var completeOverview = OverviewBuilder.Build(audio, completeBluetooth, printers, monitors, peripherals, TestSnapshots.MeasuredAt);
+        var completeSection = Assert.Single(completeOverview.Sections, section => section.SectionCode == SectionCodes.Bluetooth);
+
+        Assert.Equal(DeviceStatus.Unavailable, incompleteSection.Status);
+        Assert.Equal(DeviceStatus.NotSupported, completeSection.Status);
+    }
+
+    [Fact]
     public void Overview_AggregatesAllSections_AndComputesStatus()
     {
         var audio = AudioDiagnostics.Evaluate(TestSnapshots.Audio(TestSnapshots.Playback("spk", isDefault: true)));
