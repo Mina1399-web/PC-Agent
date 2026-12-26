@@ -2377,4 +2377,5 @@ Složka karantény: {1}</value></data>
   <data name="OrbitPowerSourceAc" xml:space="preserve"><value>napájení ze sítě</value></data>
   <data name="OrbitPowerSourceBattery" xml:space="preserve"><value>baterie</value></data>
   <data name="OrbitPowerSourceUnknown" xml:space="preserve"><value>neznámý</value></data>
+  <data name="OrbitOpenDeviceCenter" xml:space="preserve"><value>Otevřít Centrum zařízení a konektivity</value></data>
 </root>

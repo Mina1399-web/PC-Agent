@@ -49,23 +49,94 @@ function Get-TestPackagePin([string]$LiteralPath, [string]$Id, [string]$Version,
     $hashes = Get-OfflineNuGetPackageHashes -LiteralPath $LiteralPath -HashProvider $HashProvider
     return [ordered]@{ id = $Id.ToLowerInvariant(); version = $Version; archiveSha256 = $hashes.ArchiveSha256; archiveSha512 = $hashes.ArchiveSha512; nugetContentHash = $hashes.NuGetContentHash }
 }
-function New-TestPublishAssets([string]$SourceRoot, [string]$PackageCache, [string]$DownloadId, [string]$DownloadVersion) {
+function New-TestPublishAssets([string]$SourceRoot, [string]$PackageCache, [string]$DownloadId, [string]$DownloadVersion, [string]$SdkDownloadId = '', [string]$SdkDownloadVersion = '') {
+    $powerDiagnosticsProjectPath = Join-Path $SourceRoot 'src/HostAgent.PowerDiagnostics/HostAgent.PowerDiagnostics.csproj'
+    $deviceControlProjectPath = Join-Path $SourceRoot 'src/HostAgent.DeviceControlCenter/HostAgent.DeviceControlCenter.csproj'
+    $deviceControlTestsProjectPath = Join-Path $SourceRoot 'tests/HostAgent.DeviceControlCenter.Tests/HostAgent.DeviceControlCenter.Tests.csproj'
+    foreach ($projectPath in @($powerDiagnosticsProjectPath, $deviceControlProjectPath, $deviceControlTestsProjectPath)) {
+        $null = New-Item -ItemType Directory -Path (Split-Path -Parent $projectPath) -Force
+        if (-not (Test-Path -LiteralPath $projectPath -PathType Leaf)) {
+            [IO.File]::WriteAllText($projectPath, '<Project Sdk="Microsoft.NET.Sdk" />', [Text.UTF8Encoding]::new($false))
+        }
+    }
     foreach ($projectName in @('HostAgent.Service', 'HostAgent.Helper', 'HostAgent.Cli', 'HostAgent.Desktop')) {
         $projectDirectory = Join-Path $SourceRoot ('src/' + $projectName)
         $assetsDirectory = Join-Path $projectDirectory 'obj'
         $null = New-Item -ItemType Directory -Path $assetsDirectory -Force
         $projectPath = [IO.Path]::GetFullPath((Join-Path $projectDirectory ($projectName + '.csproj')))
+        if (-not (Test-Path -LiteralPath $projectPath -PathType Leaf)) {
+            [IO.File]::WriteAllText($projectPath, '<Project Sdk="Microsoft.NET.Sdk" />', [Text.UTF8Encoding]::new($false))
+        }
+        $targetFramework = if ($projectName -ceq 'HostAgent.Desktop') { 'net10.0-windows10.0.19041.0' } else { 'net10.0-windows' }
+        $targetKey = $targetFramework + '/win-x64'
+        $downloadDependencies = @(@{ name = $DownloadId; version = ('[' + $DownloadVersion + ', ' + $DownloadVersion + ']') })
+        if (-not [string]::IsNullOrWhiteSpace($SdkDownloadId)) {
+            $downloadDependencies += @{ name = $SdkDownloadId; version = ('[' + $SdkDownloadVersion + ', ' + $SdkDownloadVersion + ']') }
+        }
+        $libraries = [ordered]@{}
+        $targets = [ordered]@{ $targetKey = [ordered]@{} }
+        if ($projectName -ceq 'HostAgent.Desktop') {
+            $relativePowerDiagnosticsPath = [IO.Path]::GetRelativePath($projectDirectory, $powerDiagnosticsProjectPath).Replace('\', '/')
+            $libraries['HostAgent.PowerDiagnostics/1.0.0'] = [ordered]@{ type = 'project'; path = $relativePowerDiagnosticsPath; msbuildProject = $relativePowerDiagnosticsPath }
+            $targets[$targetKey]['HostAgent.PowerDiagnostics/1.0.0'] = [ordered]@{ type = 'project' }
+            $relativeDeviceControlPath = [IO.Path]::GetRelativePath($projectDirectory, $deviceControlProjectPath).Replace('\', '/')
+            $libraries['HostAgent.DeviceControlCenter/1.0.0'] = [ordered]@{ type = 'project'; path = $relativeDeviceControlPath; msbuildProject = $relativeDeviceControlPath }
+            $targets[$targetKey]['HostAgent.DeviceControlCenter/1.0.0'] = [ordered]@{ type = 'project' }
+        }
         $assets = [ordered]@{
             packageFolders = [ordered]@{ (([IO.Path]::GetFullPath($PackageCache).TrimEnd('\', '/') + '\')) = [ordered]@{} }
-            targets = [ordered]@{ 'net10.0-windows/win-x64' = [ordered]@{} }
-            libraries = [ordered]@{}
+            targets = $targets
+            libraries = $libraries
             project = [ordered]@{
-                restore = [ordered]@{ projectName = $projectName; projectPath = $projectPath; projectUniqueName = $projectPath; originalTargetFrameworks = @('net10.0-windows') }
-                frameworks = [ordered]@{ 'net10.0-windows' = [ordered]@{ targetAlias = 'net10.0-windows'; downloadDependencies = @(@{ name = $DownloadId; version = ('[' + $DownloadVersion + ', ' + $DownloadVersion + ']') }) } }
+                restore = [ordered]@{ projectName = $projectName; projectPath = $projectPath; projectUniqueName = $projectPath; originalTargetFrameworks = @($targetFramework) }
+                frameworks = [ordered]@{ $targetFramework = [ordered]@{ targetAlias = $targetFramework; downloadDependencies = $downloadDependencies } }
                 runtimes = [ordered]@{ 'win-x64' = [ordered]@{} }
             }
         }
         [IO.File]::WriteAllText((Join-Path $assetsDirectory 'project.assets.json'), ($assets | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
+    }
+    $powerDiagnosticsDirectory = Join-Path $SourceRoot 'src/HostAgent.PowerDiagnostics'
+    $powerDiagnosticsAssetsDirectory = Join-Path $powerDiagnosticsDirectory 'obj'
+    $null = New-Item -ItemType Directory -Path $powerDiagnosticsAssetsDirectory -Force
+    $powerDiagnosticsProjectPath = [IO.Path]::GetFullPath((Join-Path $powerDiagnosticsDirectory 'HostAgent.PowerDiagnostics.csproj'))
+    $powerDiagnosticsTfm = 'net10.0-windows'
+    $powerDiagnosticsAssets = [ordered]@{
+        packageFolders = [ordered]@{ (([IO.Path]::GetFullPath($PackageCache).TrimEnd('\', '/') + '\')) = [ordered]@{} }
+        targets = [ordered]@{ $powerDiagnosticsTfm = [ordered]@{} }
+        libraries = [ordered]@{}
+        project = [ordered]@{
+            restore = [ordered]@{ projectName = 'HostAgent.PowerDiagnostics'; projectPath = $powerDiagnosticsProjectPath; projectUniqueName = $powerDiagnosticsProjectPath; originalTargetFrameworks = @($powerDiagnosticsTfm) }
+            frameworks = [ordered]@{ $powerDiagnosticsTfm = [ordered]@{ targetAlias = $powerDiagnosticsTfm; downloadDependencies = @() } }
+            runtimes = [ordered]@{}
+        }
+    }
+    [IO.File]::WriteAllText((Join-Path $powerDiagnosticsAssetsDirectory 'project.assets.json'), ($powerDiagnosticsAssets | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
+    if (-not [string]::IsNullOrWhiteSpace($SdkDownloadId)) {
+        $deviceControlTargetFramework = 'net10.0-windows10.0.19041.0'
+        foreach ($projectName in @('HostAgent.DeviceControlCenter', 'HostAgent.DeviceControlCenter.Tests')) {
+            $projectDirectory = Join-Path $SourceRoot $(if ($projectName -ceq 'HostAgent.DeviceControlCenter') { 'src/' + $projectName } else { 'tests/' + $projectName })
+            $projectPath = [IO.Path]::GetFullPath((Join-Path $projectDirectory ($projectName + '.csproj')))
+            $assetsDirectory = Join-Path $projectDirectory 'obj'
+            $null = New-Item -ItemType Directory -Path $assetsDirectory -Force
+            $libraries = [ordered]@{}
+            $targetLibraries = [ordered]@{}
+            if ($projectName -ceq 'HostAgent.DeviceControlCenter.Tests') {
+                $relativeDeviceControlPath = [IO.Path]::GetRelativePath($projectDirectory, $deviceControlProjectPath).Replace('\', '/')
+                $libraries['HostAgent.DeviceControlCenter/1.0.0'] = [ordered]@{ type = 'project'; path = $relativeDeviceControlPath; msbuildProject = $relativeDeviceControlPath }
+                $targetLibraries['HostAgent.DeviceControlCenter/1.0.0'] = [ordered]@{ type = 'project' }
+            }
+            $assets = [ordered]@{
+                packageFolders = [ordered]@{ (([IO.Path]::GetFullPath($PackageCache).TrimEnd('\', '/') + '\')) = [ordered]@{} }
+                targets = [ordered]@{ $deviceControlTargetFramework = $targetLibraries }
+                libraries = $libraries
+                project = [ordered]@{
+                    restore = [ordered]@{ projectName = $projectName; projectPath = $projectPath; projectUniqueName = $projectPath; originalTargetFrameworks = @($deviceControlTargetFramework) }
+                    frameworks = [ordered]@{ $deviceControlTargetFramework = [ordered]@{ targetAlias = $deviceControlTargetFramework; downloadDependencies = @(@{ name = $SdkDownloadId; version = ('[' + $SdkDownloadVersion + ', ' + $SdkDownloadVersion + ']') }) } }
+                    runtimes = [ordered]@{}
+                }
+            }
+            [IO.File]::WriteAllText((Join-Path $assetsDirectory 'project.assets.json'), ($assets | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
+        }
     }
 }
 function Add-TestCachedPackage([string]$PackageCache, [string]$PackagePath, [System.Collections.IDictionary]$Pin) {
@@ -579,6 +650,11 @@ try {
         Assert-Throws { Assert-OfflineNupkg -LiteralPath $samplePackage -Pin $wrongPin } 'beta_dependency_hash_mismatch'
         $restoreRoot = Join-Path $fixture 'restore-root'
         $packageCache = Join-Path $fixture 'isolated-cache'
+        $sdkPin = @($checkedInAllowlist.packages | Where-Object { $_.id -ceq 'microsoft.windows.sdk.net.ref' -and $_.version -ceq '10.0.19041.57' })
+        if ($sdkPin.Count -ne 1) { throw 'offline_unsigned_beta:windows_sdk_test_pin_missing' }
+        $sdkPackage = Join-Path (Join-Path (Join-Path $env:USERPROFILE '.nuget/packages/microsoft.windows.sdk.net.ref') '10.0.19041.57') 'microsoft.windows.sdk.net.ref.10.0.19041.57.nupkg'
+        if (-not (Test-Path -LiteralPath $sdkPackage -PathType Leaf)) { throw 'offline_unsigned_beta:windows_sdk_test_fixture_missing' }
+        $restoreAllowlist = [ordered]@{ format = 2; feed = $allowlist.feed; hashProvider = $allowlist.hashProvider; packages = @($allowlist.packages) + @($sdkPin[0]) }
         $assetsDirectory = Join-Path $restoreRoot 'tests/HostAgent.Infrastructure.Tests/obj'
         $cachedPackageDirectory = Join-Path $packageCache 'sample.package/1.0.0'
         $projectFilePath = Join-Path $restoreRoot 'tests/HostAgent.Infrastructure.Tests/HostAgent.Infrastructure.Tests.csproj'
@@ -603,10 +679,24 @@ try {
         [IO.File]::WriteAllText((Join-Path $cachedPackageDirectory 'sample.package.1.0.0.nupkg.sha512'), $samplePin.archiveSha512, [Text.UTF8Encoding]::new($false))
         [IO.File]::WriteAllText((Join-Path $cachedPackageDirectory '.nupkg.metadata'), (ConvertTo-Json -InputObject ([ordered]@{ version = 2; contentHash = [string]$samplePin.nugetContentHash; source = 'offline-test-fixture' }) -Compress), [Text.UTF8Encoding]::new($false))
         Add-TestCachedPackage -PackageCache $packageCache -PackagePath $runtimePackage -Pin $runtimePin
+        Add-TestCachedPackage -PackageCache $packageCache -PackagePath $sdkPackage -Pin $sdkPin[0]
         $assetsPath = Join-Path $assetsDirectory 'project.assets.json'
         $assets = [ordered]@{ packageFolders = [ordered]@{ (([IO.Path]::GetFullPath($packageCache).TrimEnd('\', '/') + '\')) = [ordered]@{} }; targets = [ordered]@{ 'net8.0' = [ordered]@{ 'HostAgent.Core/1.0.0' = [ordered]@{ type = 'project' }; 'HostAgent.Service/1.0.0' = [ordered]@{ type = 'project' } } }; project = [ordered]@{ restore = [ordered]@{ projectName = 'HostAgent.Infrastructure.Tests'; projectPath = [IO.Path]::GetFullPath($projectFilePath); projectUniqueName = [IO.Path]::GetFullPath($projectFilePath) }; frameworks = [ordered]@{ 'net8.0' = [ordered]@{} } }; libraries = [ordered]@{ 'sample.package/1.0.0' = [ordered]@{ type = 'package'; sha512 = $samplePin.nugetContentHash }; 'HostAgent.PipeProbe/1.0.0' = [ordered]@{ type = 'project'; path = '../HostAgent.PipeProbe/HostAgent.PipeProbe.csproj'; msbuildProject = '../HostAgent.PipeProbe/HostAgent.PipeProbe.csproj' }; 'HostAgent.Core/1.0.0' = [ordered]@{ type = 'project'; path = '../../src/HostAgent.Core/HostAgent.Core.csproj'; msbuildProject = '../../src/HostAgent.Core/HostAgent.Core.csproj' }; 'HostAgent.Service/1.0.0' = [ordered]@{ type = 'project'; path = '../../src/HostAgent.Service/HostAgent.Service.csproj'; msbuildProject = '../../src/HostAgent.Service/HostAgent.Service.csproj' } } }
+        $infraTestTfm = 'net10.0-windows10.0.19041.0'
+        $assets.targets[$infraTestTfm] = $assets.targets['net8.0']
+        $assets.targets.Remove('net8.0')
+        $assets.project.frameworks.Remove('net8.0')
+        $assets.project.frameworks[$infraTestTfm] = [ordered]@{ targetAlias = $infraTestTfm; downloadDependencies = @(@{ name = $sdkPin[0].id; version = '[10.0.19041.57, 10.0.19041.57]' }) }
+        $assets.project.restore.originalTargetFrameworks = @($infraTestTfm)
         [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
-        New-TestPublishAssets -SourceRoot $restoreRoot -PackageCache $packageCache -DownloadId $runtimePin.id -DownloadVersion $runtimePin.version
+        New-TestPublishAssets -SourceRoot $restoreRoot -PackageCache $packageCache -DownloadId $runtimePin.id -DownloadVersion $runtimePin.version -SdkDownloadId $sdkPin[0].id -SdkDownloadVersion $sdkPin[0].version
+        $deviceControlRelativePath = '../../src/HostAgent.DeviceControlCenter/HostAgent.DeviceControlCenter.csproj'
+        $assets.libraries['HostAgent.DeviceControlCenter/1.0.0'] = [ordered]@{ type = 'project'; path = $deviceControlRelativePath; msbuildProject = $deviceControlRelativePath }
+        $assets.targets[$infraTestTfm]['HostAgent.DeviceControlCenter/1.0.0'] = [ordered]@{ type = 'project' }
+        $powerDiagnosticsRelativePath = '../../src/HostAgent.PowerDiagnostics/HostAgent.PowerDiagnostics.csproj'
+        $assets.libraries['HostAgent.PowerDiagnostics/1.0.0'] = [ordered]@{ type = 'project'; path = $powerDiagnosticsRelativePath; msbuildProject = $powerDiagnosticsRelativePath }
+        $assets.targets[$infraTestTfm]['HostAgent.PowerDiagnostics/1.0.0'] = [ordered]@{ type = 'project' }
+        [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
         $helperAssets = Get-Content -LiteralPath $helperAssetsPath -Raw | ConvertFrom-Json -AsHashtable
         $helperAssets.libraries['HostAgent.Core/1.0.0'] = [ordered]@{ type = 'project'; path = '../HostAgent.Core/HostAgent.Core.csproj'; msbuildProject = '../HostAgent.Core/HostAgent.Core.csproj' }
         $helperAssets.targets['net10.0-windows/win-x64']['HostAgent.Core/1.0.0'] = [ordered]@{ type = 'project' }
@@ -615,87 +705,87 @@ try {
         $assets.project.restore.projectPath = [IO.Path]::GetFullPath($coreProjectPath)
         $assets.project.restore.projectUniqueName = [IO.Path]::GetFullPath($coreProjectPath)
         [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
-        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_project_library_invalid:'
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $restoreAllowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_project_library_invalid:'
         $assets.project.restore.projectName = 'HostAgent.Infrastructure.Tests'
         $assets.project.restore.projectPath = [IO.Path]::GetFullPath($projectFilePath)
         $assets.project.restore.projectUniqueName = [IO.Path]::GetFullPath($projectFilePath)
         $assets.project.restore.projectUniqueName = [IO.Path]::GetFullPath($coreProjectPath)
         [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
-        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_project_library_invalid:'
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $restoreAllowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_project_library_invalid:'
         $assets.project.restore.projectUniqueName = [IO.Path]::GetFullPath($projectFilePath)
         $assets.libraries['sample.package/1.0.0']['type'] = 'project'
         $assets.libraries['sample.package/1.0.0']['path'] = '../../src/HostAgent.Core/HostAgent.Core.csproj'
         $assets.libraries['sample.package/1.0.0']['msbuildProject'] = '../../src/HostAgent.Core/HostAgent.Core.csproj'
         [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
-        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_project_library_invalid:'
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $restoreAllowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_project_library_invalid:'
         $assets.libraries['sample.package/1.0.0'].Remove('path')
         $assets.libraries['sample.package/1.0.0'].Remove('msbuildProject')
         $assets.libraries['sample.package/1.0.0']['type'] = 'package'
         $assets.libraries['HostAgent.Core/2.0.0'] = [ordered]@{ type = 'project'; path = '../../src/HostAgent.Core/HostAgent.Core.csproj'; msbuildProject = '../../src/HostAgent.Core/HostAgent.Core.csproj' }
         [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
-        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_project_library_invalid:'
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $restoreAllowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_project_library_invalid:'
         $assets.libraries.Remove('HostAgent.Core/2.0.0')
         $assets.libraries['Unknown.Project/1.0.0'] = [ordered]@{ type = 'project'; path = '../../src/HostAgent.Core/HostAgent.Core.csproj'; msbuildProject = '../../src/HostAgent.Core/HostAgent.Core.csproj' }
         [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
-        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_project_library_invalid:'
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $restoreAllowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_project_library_invalid:'
         $assets.libraries.Remove('Unknown.Project/1.0.0')
-        $assets.targets['net8.0']['Orphan.Library/1.0.0'] = [ordered]@{ type = 'package' }
+        $assets.targets[$infraTestTfm]['Orphan.Library/1.0.0'] = [ordered]@{ type = 'package' }
         [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
-        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_target_library_orphaned:'
-        $assets.targets['net8.0'].Remove('Orphan.Library/1.0.0')
-        $assets.targets['net8.0']['HostAgent.Core/1.0.0']['type'] = 'package'
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $restoreAllowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_target_library_orphaned:'
+        $assets.targets[$infraTestTfm].Remove('Orphan.Library/1.0.0')
+        $assets.targets[$infraTestTfm]['HostAgent.Core/1.0.0']['type'] = 'package'
         [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
-        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_target_library_type_mismatch:'
-        $assets.targets['net8.0']['HostAgent.Core/1.0.0']['type'] = 'project'
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $restoreAllowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_target_library_type_mismatch:'
+        $assets.targets[$infraTestTfm]['HostAgent.Core/1.0.0']['type'] = 'project'
         $validCoreLibrary = $assets.libraries['HostAgent.Core/1.0.0']
         $validCorePath = $validCoreLibrary['path']
         $validCoreMsbuildProject = $validCoreLibrary['msbuildProject']
         $validCoreLibrary.Remove('path')
         [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
-        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_project_library_invalid:'
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $restoreAllowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_project_library_invalid:'
         $validCoreLibrary['path'] = '../../src/HostAgent.Service/HostAgent.Service.csproj'
         [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
-        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_project_library_invalid:'
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $restoreAllowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_project_library_invalid:'
         $validCoreLibrary['path'] = $validCorePath
         $validCoreLibrary['msbuildProject'] = '../../src/HostAgent.Service/HostAgent.Service.csproj'
         [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
-        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_project_library_invalid:'
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $restoreAllowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_project_library_invalid:'
         $validCoreLibrary['msbuildProject'] = $validCoreMsbuildProject
         $helperAssets.libraries['HostAgent.Service/1.0.0'] = [ordered]@{ type = 'project'; path = '../HostAgent.Service/HostAgent.Service.csproj'; msbuildProject = '../HostAgent.Service/HostAgent.Service.csproj' }
         [IO.File]::WriteAllText($helperAssetsPath, ($helperAssets | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
-        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_project_library_invalid:'
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $restoreAllowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_project_library_invalid:'
         $helperAssets.libraries.Remove('HostAgent.Service/1.0.0')
         [IO.File]::WriteAllText($helperAssetsPath, ($helperAssets | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
         $missingProjectAssets = [ordered]@{ packageFolders = $assets.packageFolders; libraries = $assets.libraries }
         [IO.File]::WriteAllText($assetsPath, ($missingProjectAssets | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
-        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_project_metadata_invalid:'
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $restoreAllowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_project_metadata_invalid:'
         [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
         $missingFrameworks = [ordered]@{ packageFolders = $assets.packageFolders; project = [ordered]@{}; libraries = $assets.libraries }
         [IO.File]::WriteAllText($assetsPath, ($missingFrameworks | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
-        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_frameworks_invalid:'
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $restoreAllowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_frameworks_invalid:'
         $wrongFrameworks = [ordered]@{ packageFolders = $assets.packageFolders; project = [ordered]@{ frameworks = 'invalid' }; libraries = $assets.libraries }
         [IO.File]::WriteAllText($assetsPath, ($wrongFrameworks | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
-        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_frameworks_invalid:'
-        $malformedDependency = [ordered]@{ packageFolders = $assets.packageFolders; project = [ordered]@{ frameworks = [ordered]@{ 'net8.0' = [ordered]@{ downloadDependencies = @([ordered]@{ name = 'sample.package' }) } } }; libraries = $assets.libraries }
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $restoreAllowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_frameworks_invalid:'
+        $malformedDependency = [ordered]@{ packageFolders = $assets.packageFolders; project = [ordered]@{ frameworks = [ordered]@{ $infraTestTfm = [ordered]@{ downloadDependencies = @([ordered]@{ name = 'sample.package' }) } } }; libraries = $assets.libraries }
         [IO.File]::WriteAllText($assetsPath, ($malformedDependency | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
-        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_download_dependency_invalid:'
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $restoreAllowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_download_dependency_invalid:'
         $assets.libraries['sample.package/1.0.0'].Remove('type')
         [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
-        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_library_invalid:'
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $restoreAllowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_library_invalid:'
         $assets.libraries['sample.package/1.0.0']['type'] = 'package'
         $assets.libraries['sample.package/1.0.0']['type'] = 'unexpected'
         [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
-        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_library_invalid:'
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $restoreAllowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_library_invalid:'
         $assets.libraries['sample.package/1.0.0']['type'] = 'package'
         $assets.libraries['sample.package/1.0.0'].Remove('sha512')
         [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
-        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_package_invalid:'
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $restoreAllowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_package_invalid:'
         $assets.libraries['sample.package/1.0.0']['sha512'] = $samplePin.nugetContentHash
         $assets.libraries['sample.package/1.0.0']['type'] = 'project'
         $assets.libraries['sample.package/1.0.0']['path'] = '../../src/HostAgent.Core/HostAgent.Core.csproj'
         $assets.libraries['sample.package/1.0.0']['msbuildProject'] = '../../src/HostAgent.Core/HostAgent.Core.csproj'
         [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
-        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_project_library_invalid:'
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $restoreAllowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_project_library_invalid:'
         $assets.libraries['sample.package/1.0.0'].Remove('path')
         $assets.libraries['sample.package/1.0.0'].Remove('msbuildProject')
         $assets.libraries['sample.package/1.0.0']['type'] = 'package'
@@ -704,32 +794,50 @@ try {
         $serviceAssets = Get-Content -LiteralPath $serviceAssetsPath -Raw | ConvertFrom-Json -AsHashtable
         $serviceAssets['project']['restore'].Remove('projectName')
         [IO.File]::WriteAllText($serviceAssetsPath, ($serviceAssets | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
-        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_app_identity_invalid:HostAgent.Service'
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $restoreAllowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_app_identity_invalid:HostAgent.Service'
         $serviceAssets['project']['restore']['projectName'] = 'HostAgent.Service'
         $serviceAssets['project']['frameworks']['net10.0-windows'].Remove('targetAlias')
         [IO.File]::WriteAllText($serviceAssetsPath, ($serviceAssets | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
-        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_app_tfm_invalid:HostAgent.Service'
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $restoreAllowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_app_tfm_invalid:HostAgent.Service'
         $serviceAssets['project']['frameworks']['net10.0-windows']['targetAlias'] = 'net10.0-windows'
         [IO.File]::WriteAllText($serviceAssetsPath, ($serviceAssets | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
-        $restoreResult = Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider
-        Assert-Offline ($restoreResult.PackageCount -eq 2 -and $restoreResult.PublishProjects.Count -eq 4) 'restored package assets must validate isolated hashes and all four win-x64 publish assets'
+        $restoreResult = Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $restoreAllowlist -HashProvider $nugetHashProvider
+        Assert-Offline ($restoreResult.PackageCount -eq 3 -and $restoreResult.PublishProjects.Count -eq 4 -and $restoreResult.PackageKeys -contains 'microsoft.windows.sdk.net.ref/10.0.19041.57') 'restored assets validate runtime and Windows SDK download hashes plus four win-x64 publish projects'
         foreach ($projectName in @('HostAgent.Service', 'HostAgent.Helper', 'HostAgent.Cli', 'HostAgent.Desktop')) {
             $appAssetsPath = Join-Path $restoreRoot ('src/' + $projectName + '/obj/project.assets.json')
             $appAssets = Get-Content -LiteralPath $appAssetsPath -Raw | ConvertFrom-Json -AsHashtable
+            $expectedTfm = if ($projectName -ceq 'HostAgent.Desktop') { 'net10.0-windows10.0.19041.0' } else { 'net10.0-windows' }
+            $runtimeTarget = $expectedTfm + '/win-x64'
             $runtimeKey = 'microsoft.aspnetcore.app.runtime.win-x64/10.0.12'
-            $downloadOnly = @($appAssets.project.frameworks['net10.0-windows'].downloadDependencies | Where-Object { $_.name -ieq $runtimePin.id -and $_.version -ceq '[10.0.12, 10.0.12]' }).Count -eq 1
-            Assert-Offline ($downloadOnly -and -not $appAssets.libraries.ContainsKey($runtimeKey)) ($projectName + '_aspnet_runtime_pack_is_download_dependency_only')
-            $appAssets.targets.Remove('net10.0-windows/win-x64')
+            $frameworkDownloads = @($appAssets.project.frameworks[$expectedTfm].downloadDependencies)
+            $runtimeDownloadOnly = @($frameworkDownloads | Where-Object { $_.name -ieq $runtimePin.id -and $_.version -ceq '[10.0.12, 10.0.12]' }).Count -eq 1
+            $sdkDownloadOnly = @($frameworkDownloads | Where-Object { $_.name -ieq $sdkPin[0].id -and $_.version -ceq '[10.0.19041.57, 10.0.19041.57]' }).Count -eq 1
+            Assert-Offline ($runtimeDownloadOnly -and $sdkDownloadOnly -and -not $appAssets.libraries.ContainsKey($runtimeKey)) ($projectName + '_runtime_and_sdk_packs_are_exact_download_dependencies')
+            if ($projectName -ceq 'HostAgent.Desktop') {
+                Assert-Offline ($appAssets.project.restore.originalTargetFrameworks -contains 'net10.0-windows10.0.19041.0' -and $appAssets.targets[$runtimeTarget].ContainsKey('HostAgent.DeviceControlCenter/1.0.0') -and $appAssets.targets[$runtimeTarget].ContainsKey('HostAgent.PowerDiagnostics/1.0.0')) 'desktop_assets_include_device_and_power_diagnostics_edges_on_actual_tfm_rid_key'
+            }
+            $appAssets.targets.Remove($runtimeTarget)
             [IO.File]::WriteAllText($appAssetsPath, ($appAssets | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
-            Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } ('beta_offline_restore_app_rid_target_missing:' + $projectName)
-            $appAssets.targets['net10.0-windows/win-x64'] = [ordered]@{}
+            Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $restoreAllowlist -HashProvider $nugetHashProvider } ('beta_offline_restore_app_rid_target_missing:' + $projectName)
+            $appAssets.targets[$runtimeTarget] = [ordered]@{}
             [IO.File]::WriteAllText($appAssetsPath, ($appAssets | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
+        }
+        foreach ($projectName in @('HostAgent.DeviceControlCenter', 'HostAgent.DeviceControlCenter.Tests')) {
+            $projectDirectory = if ($projectName -ceq 'HostAgent.DeviceControlCenter') { 'src' } else { 'tests' }
+            $projectAssetsPath = Join-Path $restoreRoot ($projectDirectory + '/' + $projectName + '/obj/project.assets.json')
+            $projectAssets = Get-Content -LiteralPath $projectAssetsPath -Raw | ConvertFrom-Json -AsHashtable
+            $projectTfm = 'net10.0-windows10.0.19041.0'
+            $sdkDownloadOnly = @($projectAssets.project.frameworks[$projectTfm].downloadDependencies | Where-Object { $_.name -ieq $sdkPin[0].id -and $_.version -ceq '[10.0.19041.57, 10.0.19041.57]' }).Count -eq 1
+            Assert-Offline ($projectAssets.project.restore.projectName -ceq $projectName -and $projectAssets.project.restore.originalTargetFrameworks -contains $projectTfm -and $sdkDownloadOnly) ($projectName + '_uses_pinned_windows_sdk_download')
+            if ($projectName -ceq 'HostAgent.DeviceControlCenter.Tests') {
+                Assert-Offline ($projectAssets.libraries.ContainsKey('HostAgent.DeviceControlCenter/1.0.0') -and $projectAssets.targets[$projectTfm].ContainsKey('HostAgent.DeviceControlCenter/1.0.0')) 'device_control_tests_restore_transitive_module_project_edge'
+            }
         }
         $serviceAssetsPath = Join-Path $restoreRoot 'src/HostAgent.Service/obj/project.assets.json'
         $serviceAssets = Get-Content -LiteralPath $serviceAssetsPath -Raw | ConvertFrom-Json -AsHashtable
         $serviceAssets.project.frameworks['net10.0-windows'].downloadDependencies[0].version = '[10.0.13, 10.0.13]'
         [IO.File]::WriteAllText($serviceAssetsPath, ($serviceAssets | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
-        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_package_unapproved'
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $restoreAllowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_package_unapproved'
         $serviceAssets.project.frameworks['net10.0-windows'].downloadDependencies[0].version = '[10.0.12, 10.0.12]'
         [IO.File]::WriteAllText($serviceAssetsPath, ($serviceAssets | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
         $serviceAssets.project.frameworks['net10.0-windows7.0'] = $serviceAssets.project.frameworks['net10.0-windows']
@@ -739,7 +847,7 @@ try {
         $serviceAssets.targets['net10.0-windows7.0/win-x64'] = [ordered]@{}
         $serviceAssets.targets.Remove('net10.0-windows/win-x64')
         [IO.File]::WriteAllText($serviceAssetsPath, ($serviceAssets | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
-        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_app_tfm_invalid:HostAgent.Service'
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $restoreAllowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_app_tfm_invalid:HostAgent.Service'
         $serviceAssets.project.frameworks['net10.0-windows'] = $serviceAssets.project.frameworks['net10.0-windows7.0']
         $serviceAssets.project.frameworks.Remove('net10.0-windows7.0')
         $serviceAssets.project.frameworks['net10.0-windows'].targetAlias = 'net10.0-windows'
@@ -749,20 +857,22 @@ try {
         [IO.File]::WriteAllText($serviceAssetsPath, ($serviceAssets | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
         $runtimeCachedPackage = Join-Path (Join-Path $packageCache $runtimePin.id) $runtimePin.version
         $runtimeCachedPackage = Join-Path $runtimeCachedPackage ($runtimePin.id + '.' + $runtimePin.version + '.nupkg')
-        foreach ($field in @('archiveSha256', 'archiveSha512', 'nugetContentHash')) {
-            $savedHash = [string]$runtimePin[$field]
-            $runtimePin[$field] = if ($field -ceq 'archiveSha256') { '0' * 64 } else { [Convert]::ToBase64String([Security.Cryptography.SHA512]::HashData([Text.Encoding]::UTF8.GetBytes('wrong-download-' + $field))) }
-            Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_cache_hash_mismatch'
-            $runtimePin[$field] = $savedHash
+        foreach ($pin in @($runtimePin, $sdkPin[0])) {
+            foreach ($field in @('archiveSha256', 'archiveSha512', 'nugetContentHash')) {
+                $savedHash = [string]$pin[$field]
+                $pin[$field] = if ($field -ceq 'archiveSha256') { '0' * 64 } else { [Convert]::ToBase64String([Security.Cryptography.SHA512]::HashData([Text.Encoding]::UTF8.GetBytes('wrong-download-' + $pin.id + '-' + $field))) }
+                Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $restoreAllowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_cache_hash_mismatch'
+                $pin[$field] = $savedHash
+            }
         }
         $runtimeHoldPath = $runtimeCachedPackage + '.hold'
         Move-Item -LiteralPath $runtimeCachedPackage -Destination $runtimeHoldPath
-        try { Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_cache_hash_mismatch' }
+        try { Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $restoreAllowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_cache_hash_mismatch' }
         finally { Move-Item -LiteralPath $runtimeHoldPath -Destination $runtimeCachedPackage }
-        Pass-Offline 'restore requires pinned downloadDependencies archive and each publish app win-x64 assets target'
+        Pass-Offline 'restore binds both runtime and Windows SDK archive/content hashes and validates the DeviceControl project graph'
         $assets.libraries['sample.package/1.0.0'].sha512 = ('A' * 88)
         [IO.File]::WriteAllText($assetsPath, ($assets | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
-        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_package_unapproved'
+        Assert-Throws { Assert-OfflineRestoredPackages -SourceRoot $restoreRoot -PackageCache $packageCache -Allowlist $restoreAllowlist -HashProvider $nugetHashProvider } 'beta_offline_restore_package_unapproved'
         $unapprovedPackage = Join-Path $nugetSource 'unexpected.package.1.0.0.nupkg'
         New-TestNupkg -LiteralPath $unapprovedPackage -Id 'unexpected.package' -Version '1.0.0' -Payload 'unexpected'
         Assert-Throws { Assert-OfflineNuGetSource -LiteralPath $nugetSource -Allowlist $allowlist -HashProvider $nugetHashProvider } 'beta_offline_nuget_package_unapproved'
@@ -948,7 +1058,8 @@ try {
         $allowlist.hashProvider.implementation -ceq 'NuGet.Packaging.PackageArchiveReader.GetContentHash' -and
         $allowlist.hashProvider.sdkVersion -ceq '10.0.401' -and @($allowlist.hashProvider.assemblies).Count -eq 5 -and
         @($allowlist.hashProvider.assemblies | Where-Object { $_.file -ceq 'NuGet.Configuration.dll' -and $_.sha256 -match '^[A-F0-9]{64}$' }).Count -eq 1 -and
-        @($allowlist.packages).Count -eq 100 -and
+        @($allowlist.packages).Count -eq 101 -and
+        @($allowlist.packages | Where-Object { $_.id -ceq 'microsoft.windows.sdk.net.ref' -and $_.version -ceq '10.0.19041.57' -and $_.archiveSha256 -match '^[A-F0-9]{64}$' -and $_.archiveSha512 -match '^[A-Za-z0-9+/]{86}==$' -and $_.nugetContentHash -match '^[A-Za-z0-9+/]{86}==$' }).Count -eq 1 -and
         @($allowlist.packages | Where-Object { $_.archiveSha256 -notmatch '^[A-F0-9]{64}$' -or $_.archiveSha512 -notmatch '^[A-Za-z0-9+/]{86}==$' -or $_.nugetContentHash -notmatch '^[A-Za-z0-9+/]{86}==$' }).Count -eq 0) 'checked_in_nuget_allowlist_pins_both_archive_hashes_and_separate_content_hash'
     Assert-Offline ($module.Contains('PackageArchiveReader', [StringComparison]::Ordinal) -and
         $module.Contains('GetContentHash', [StringComparison]::Ordinal) -and

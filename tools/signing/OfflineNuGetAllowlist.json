@@ -503,6 +503,13 @@
       "nugetContentHash": "H3eh1w8Yevp6yO2+R3zbOPfwJ1vs2c/5PKa1ez7igGCF8EIycnzZr8gTjeVBAKjCPbyGuOdMSazLUnNqMsfTkw=="
     },
     {
+      "id": "microsoft.windows.sdk.net.ref",
+      "version": "10.0.19041.57",
+      "archiveSha256": "90B18F2CF7D7A23F5B0BFE2B86D8DDA45881481F677CE36ECCAF6E9AB50B6B4B",
+      "archiveSha512": "TI9FqukRZSFfSZ6fLh0cjO0X0OIAn5vZKGU/iNzINt3IZeK7o9Y1Dmtp+xwEv696XO1cHMB7aUqTjql3/KY9xg==",
+      "nugetContentHash": "5I8PT7WbBvGU7kq8caXQwxm8V4/+5DD6XKpg5TfRK8QyFoxr1xvpa7Q5o+rmrdJweLAh7Dm9TqKkLTym3klvDA=="
+    },
+    {
       "id": "microsoft.testplatform.objectmodel",
       "version": "17.14.1",
       "archiveSha256": "40C7FA3BEC34213FB5E8CAF3A3BC27F8DDB47F72F5FE60E1B3FAA3984A35AD8B",

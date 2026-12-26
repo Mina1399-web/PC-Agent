@@ -1,0 +1,100 @@
+<Window x:Class="HostAgent.Desktop.DeviceCenterWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Device &amp; Connectivity Center"
+        Width="920" Height="720" MinWidth="640" MinHeight="480"
+        WindowStartupLocation="CenterOwner"
+        UseLayoutRounding="True" SnapsToDevicePixels="True">
+    <DockPanel Margin="16">
+        <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock x:Name="TitleText" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <TextBlock x:Name="OverallStatusText" Margin="0,4,0,0" TextWrapping="Wrap"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                <ProgressBar x:Name="BusyIndicator" Width="100" Height="16" IsIndeterminate="True"
+                             Visibility="Collapsed" Margin="0,8,10,0"/>
+                <Button x:Name="LoadRefreshButton" MinWidth="110" Padding="12,6"
+                        Click="LoadRefreshButton_Click"/>
+            </StackPanel>
+        </Grid>
+        <TextBlock x:Name="LastUpdatedText" DockPanel.Dock="Bottom" Margin="0,10,0,0"
+                   TextWrapping="Wrap"/>
+        <TabControl x:Name="SectionTabs">
+            <TabItem x:Name="AudioTab">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8">
+                    <StackPanel>
+                        <TextBlock x:Name="AudioStatusText" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="AudioMeasuredAtText" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="AudioSourceText" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="AudioSummaryText" Margin="0,8,0,4" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="AudioItemsText" TextWrapping="Wrap"/>
+                        <Expander x:Name="AudioDetailsExpander" Margin="0,10,0,0">
+                            <TextBlock x:Name="AudioDetailsText" TextWrapping="Wrap"/>
+                        </Expander>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem x:Name="BluetoothTab">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8">
+                    <StackPanel>
+                        <TextBlock x:Name="BluetoothStatusText" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="BluetoothMeasuredAtText" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="BluetoothSourceText" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="BluetoothSummaryText" Margin="0,8,0,4" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="BluetoothItemsText" TextWrapping="Wrap"/>
+                        <Expander x:Name="BluetoothDetailsExpander" Margin="0,10,0,0">
+                            <TextBlock x:Name="BluetoothDetailsText" TextWrapping="Wrap"/>
+                        </Expander>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem x:Name="PrintersTab">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8">
+                    <StackPanel>
+                        <TextBlock x:Name="PrintersStatusText" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="PrintersMeasuredAtText" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="PrintersSourceText" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="PrintersSummaryText" Margin="0,8,0,4" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="PrintersItemsText" TextWrapping="Wrap"/>
+                        <Expander x:Name="PrintersDetailsExpander" Margin="0,10,0,0">
+                            <TextBlock x:Name="PrintersDetailsText" TextWrapping="Wrap"/>
+                        </Expander>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem x:Name="MonitorsTab">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8">
+                    <StackPanel>
+                        <TextBlock x:Name="MonitorsStatusText" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="MonitorsMeasuredAtText" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="MonitorsSourceText" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="MonitorsSummaryText" Margin="0,8,0,4" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="MonitorsItemsText" TextWrapping="Wrap"/>
+                        <Expander x:Name="MonitorsDetailsExpander" Margin="0,10,0,0">
+                            <TextBlock x:Name="MonitorsDetailsText" TextWrapping="Wrap"/>
+                        </Expander>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem x:Name="PeripheralsTab">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8">
+                    <StackPanel>
+                        <TextBlock x:Name="PeripheralsStatusText" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="PeripheralsMeasuredAtText" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="PeripheralsSourceText" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="PeripheralsSummaryText" Margin="0,8,0,4" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="PeripheralsItemsText" TextWrapping="Wrap"/>
+                        <Expander x:Name="PeripheralsDetailsExpander" Margin="0,10,0,0">
+                            <TextBlock x:Name="PeripheralsDetailsText" TextWrapping="Wrap"/>
+                        </Expander>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</Window>

@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
- <PropertyGroup><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><IsTestProject>true</IsTestProject><IsPackable>false</IsPackable></PropertyGroup>
+ <PropertyGroup><TargetFramework>net10.0-windows10.0.19041.0</TargetFramework><WindowsSdkPackageVersion>10.0.19041.57</WindowsSdkPackageVersion><UseWPF>true</UseWPF><IsTestProject>true</IsTestProject><IsPackable>false</IsPackable></PropertyGroup>
+ <ItemGroup><FrameworkReference Include="Microsoft.Windows.SDK.NET.Ref" RuntimeFrameworkVersion="$(WindowsSdkPackageVersion)"/><FrameworkReference Update="Microsoft.Windows.SDK.NET.Ref.Windows" RuntimeFrameworkVersion="$(WindowsSdkPackageVersion)"/></ItemGroup>
  <ItemGroup><PackageReference Include="Microsoft.NET.Test.Sdk"/><PackageReference Include="xunit"/><PackageReference Include="xunit.runner.visualstudio"/></ItemGroup>
- <ItemGroup><ProjectReference Include="../../src/HostAgent.Desktop/HostAgent.Desktop.csproj"/></ItemGroup>
+ <ItemGroup>
+  <ProjectReference Include="../../src/HostAgent.Desktop/HostAgent.Desktop.csproj"/>
+  <ProjectReference Include="../../src/HostAgent.DeviceControlCenter/HostAgent.DeviceControlCenter.csproj"/>
+ </ItemGroup>
 </Project>

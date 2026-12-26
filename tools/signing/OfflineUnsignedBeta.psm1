@@ -532,10 +532,13 @@ function Assert-OfflineRestoredPackages {
         @('HostAgent.Helper/1.0.0', 'src/HostAgent.Helper/HostAgent.Helper.csproj'),
         @('HostAgent.Cli/1.0.0', 'src/HostAgent.Cli/HostAgent.Cli.csproj'),
         @('HostAgent.Desktop/1.0.0', 'src/HostAgent.Desktop/HostAgent.Desktop.csproj'),
+        @('HostAgent.PowerDiagnostics/1.0.0', 'src/HostAgent.PowerDiagnostics/HostAgent.PowerDiagnostics.csproj'),
+        @('HostAgent.DeviceControlCenter/1.0.0', 'src/HostAgent.DeviceControlCenter/HostAgent.DeviceControlCenter.csproj'),
         @('HostAgent.Core.Tests/1.0.0', 'tests/HostAgent.Core.Tests/HostAgent.Core.Tests.csproj'),
         @('HostAgent.Desktop.Tests/1.0.0', 'tests/HostAgent.Desktop.Tests/HostAgent.Desktop.Tests.csproj'),
         @('HostAgent.Infrastructure.Tests/1.0.0', 'tests/HostAgent.Infrastructure.Tests/HostAgent.Infrastructure.Tests.csproj'),
-        @('HostAgent.PipeProbe/1.0.0', 'tests/HostAgent.PipeProbe/HostAgent.PipeProbe.csproj')
+        @('HostAgent.PipeProbe/1.0.0', 'tests/HostAgent.PipeProbe/HostAgent.PipeProbe.csproj'),
+        @('HostAgent.DeviceControlCenter.Tests/1.0.0', 'tests/HostAgent.DeviceControlCenter.Tests/HostAgent.DeviceControlCenter.Tests.csproj')
     )) { $projectIdentityPaths.Add($entry[0], $entry[1]) }
     $projectIdentitiesByPath = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
     foreach ($identity in $projectIdentityPaths.Keys) {
@@ -549,10 +552,12 @@ function Assert-OfflineRestoredPackages {
     $ownerProjectTargets.Add('src/HostAgent.Service/HostAgent.Service.csproj', @('HostAgent.Core/1.0.0', 'HostAgent.Infrastructure/1.0.0'))
     $ownerProjectTargets.Add('src/HostAgent.Helper/HostAgent.Helper.csproj', @('HostAgent.Infrastructure/1.0.0', 'HostAgent.Core/1.0.0'))
     $ownerProjectTargets.Add('src/HostAgent.Cli/HostAgent.Cli.csproj', @('HostAgent.Infrastructure/1.0.0', 'HostAgent.Core/1.0.0'))
-    $ownerProjectTargets.Add('src/HostAgent.Desktop/HostAgent.Desktop.csproj', @('HostAgent.Infrastructure/1.0.0', 'HostAgent.Core/1.0.0'))
-    $ownerProjectTargets.Add('tests/HostAgent.PipeProbe/HostAgent.PipeProbe.csproj', @('HostAgent.Service/1.0.0', 'HostAgent.Desktop/1.0.0', 'HostAgent.Infrastructure/1.0.0', 'HostAgent.Core/1.0.0'))
-    $ownerProjectTargets.Add('tests/HostAgent.Desktop.Tests/HostAgent.Desktop.Tests.csproj', @('HostAgent.Desktop/1.0.0', 'HostAgent.Infrastructure/1.0.0', 'HostAgent.Core/1.0.0'))
-    $ownerProjectTargets.Add('tests/HostAgent.Infrastructure.Tests/HostAgent.Infrastructure.Tests.csproj', @('HostAgent.PipeProbe/1.0.0', 'HostAgent.Service/1.0.0', 'HostAgent.Helper/1.0.0', 'HostAgent.Cli/1.0.0', 'HostAgent.Desktop/1.0.0', 'HostAgent.Infrastructure/1.0.0', 'HostAgent.Core/1.0.0'))
+    $ownerProjectTargets.Add('src/HostAgent.PowerDiagnostics/HostAgent.PowerDiagnostics.csproj', [string[]]@())
+    $ownerProjectTargets.Add('src/HostAgent.Desktop/HostAgent.Desktop.csproj', @('HostAgent.Infrastructure/1.0.0', 'HostAgent.Core/1.0.0', 'HostAgent.PowerDiagnostics/1.0.0', 'HostAgent.DeviceControlCenter/1.0.0'))
+    $ownerProjectTargets.Add('tests/HostAgent.PipeProbe/HostAgent.PipeProbe.csproj', @('HostAgent.Service/1.0.0', 'HostAgent.Desktop/1.0.0', 'HostAgent.Infrastructure/1.0.0', 'HostAgent.Core/1.0.0', 'HostAgent.PowerDiagnostics/1.0.0', 'HostAgent.DeviceControlCenter/1.0.0'))
+    $ownerProjectTargets.Add('tests/HostAgent.Desktop.Tests/HostAgent.Desktop.Tests.csproj', @('HostAgent.Desktop/1.0.0', 'HostAgent.Infrastructure/1.0.0', 'HostAgent.Core/1.0.0', 'HostAgent.PowerDiagnostics/1.0.0', 'HostAgent.DeviceControlCenter/1.0.0'))
+    $ownerProjectTargets.Add('tests/HostAgent.Infrastructure.Tests/HostAgent.Infrastructure.Tests.csproj', @('HostAgent.PipeProbe/1.0.0', 'HostAgent.Service/1.0.0', 'HostAgent.Helper/1.0.0', 'HostAgent.Cli/1.0.0', 'HostAgent.Desktop/1.0.0', 'HostAgent.Infrastructure/1.0.0', 'HostAgent.Core/1.0.0', 'HostAgent.PowerDiagnostics/1.0.0', 'HostAgent.DeviceControlCenter/1.0.0'))
+    $ownerProjectTargets.Add('tests/HostAgent.DeviceControlCenter.Tests/HostAgent.DeviceControlCenter.Tests.csproj', @('HostAgent.DeviceControlCenter/1.0.0'))
     foreach ($file in $assetsFiles) {
         $assets = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json -AsHashtable
         if ($assets -isnot [System.Collections.IDictionary]) { throw ('beta_offline_restore_assets_shape_invalid:' + $file.FullName) }
@@ -691,14 +696,15 @@ function Assert-OfflineRestoredPackages {
                     throw ('beta_offline_restore_app_identity_invalid:' + $projectName + ':' + $file.FullName)
                 }
             }
-            if (-not $project['frameworks'].Contains('net10.0-windows')) { throw ('beta_offline_restore_app_tfm_invalid:' + $projectName + ':' + $file.FullName) }
-            $framework = $project['frameworks']['net10.0-windows']
+            $expectedTfm = if ($projectName -ceq 'HostAgent.Desktop') { 'net10.0-windows10.0.19041.0' } else { 'net10.0-windows' }
+            if (-not $project['frameworks'].Contains($expectedTfm)) { throw ('beta_offline_restore_app_tfm_invalid:' + $projectName + ':' + $file.FullName) }
+            $framework = $project['frameworks'][$expectedTfm]
             if ($framework -isnot [System.Collections.IDictionary] -or -not $framework.Contains('targetAlias') -or
-                [string]$framework['targetAlias'] -cne 'net10.0-windows') {
+                [string]$framework['targetAlias'] -cne $expectedTfm) {
                 throw ('beta_offline_restore_app_tfm_invalid:' + $projectName + ':' + $file.FullName)
             }
             if (-not $assets.Contains('targets') -or $assets['targets'] -isnot [System.Collections.IDictionary] -or
-                -not $assets['targets'].Contains('net10.0-windows/win-x64') -or
+                -not $assets['targets'].Contains($expectedTfm + '/win-x64') -or
                 -not $project.Contains('runtimes') -or $project['runtimes'] -isnot [System.Collections.IDictionary] -or
                 -not $project['runtimes'].Contains('win-x64')) {
                 throw ('beta_offline_restore_app_rid_target_missing:' + $projectName + ':' + $file.FullName)

@@ -1,13 +1,19 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <WindowsSdkPackageVersion>10.0.19041.57</WindowsSdkPackageVersion>
     <OutputType>WinExe</OutputType>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>disable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.Windows.SDK.NET.Ref" RuntimeFrameworkVersion="$(WindowsSdkPackageVersion)" />
+    <FrameworkReference Update="Microsoft.Windows.SDK.NET.Ref.Windows" RuntimeFrameworkVersion="$(WindowsSdkPackageVersion)" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\HostAgent.Infrastructure\HostAgent.Infrastructure.csproj" />
     <ProjectReference Include="..\HostAgent.PowerDiagnostics\HostAgent.PowerDiagnostics.csproj" />
+    <ProjectReference Include="..\HostAgent.DeviceControlCenter\HostAgent.DeviceControlCenter.csproj" />
   </ItemGroup>
 </Project>
