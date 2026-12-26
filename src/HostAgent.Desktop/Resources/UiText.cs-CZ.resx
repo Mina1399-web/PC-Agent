@@ -2358,4 +2358,23 @@ Složka karantény: {1}</value></data>
   <data name="NotificationDeliveryStateDisabled" xml:space="preserve"><value>Vypnuto</value></data>
   <data name="NotificationDeliveryStateQueued" xml:space="preserve"><value>Ve frontě</value></data>
   <data name="NotificationDeliveryStateUnknown" xml:space="preserve"><value>Neznámý stav</value></data>
+  <data name="OrbitPowerDiagnosticsHeading" xml:space="preserve"><value>Diagnostika napájení</value></data>
+  <data name="OrbitPowerDiagnosticsRead" xml:space="preserve"><value>Načíst stav napájení</value></data>
+  <data name="OrbitPowerDiagnosticsLoading" xml:space="preserve"><value>Načítám stav napájení…</value></data>
+  <data name="OrbitPowerDiagnosticsNotRead" xml:space="preserve"><value>V tomto zobrazení zatím nebyl načten stav napájení.</value></data>
+  <data name="OrbitPowerDiagnosticsAvailable" xml:space="preserve"><value>Aktuální informace o napájení jsou dostupné.</value></data>
+  <data name="OrbitPowerDiagnosticsPartial" xml:space="preserve"><value>Některé informace o napájení nejsou úplné.</value></data>
+  <data name="OrbitPowerDiagnosticsStale" xml:space="preserve"><value>Poslední měření napájení je zastaralé.</value></data>
+  <data name="OrbitPowerDiagnosticsUnavailable" xml:space="preserve"><value>Informace o napájení nejsou dostupné.</value></data>
+  <data name="OrbitPowerDiagnosticsUnknown" xml:space="preserve"><value>Informace o napájení nelze ověřit.</value></data>
+  <data name="OrbitPowerDiagnosticsMeasuredAge" xml:space="preserve"><value>Naměřeno {0}</value></data>
+  <data name="OrbitPowerAgeUnderMinute" xml:space="preserve"><value>před méně než minutou</value></data>
+  <data name="OrbitPowerAgeMinutes" xml:space="preserve"><value>před {0} min.</value></data>
+  <data name="OrbitPowerDiagnosticsNoDetails" xml:space="preserve"><value>Podrobnosti o napájení nejsou dostupné.</value></data>
+  <data name="OrbitPowerSource" xml:space="preserve"><value>Zdroj napájení: {0}</value></data>
+  <data name="OrbitBatteryCharge" xml:space="preserve"><value>Baterie: {0} %</value></data>
+  <data name="OrbitPowerPlan" xml:space="preserve"><value>Plán napájení: {0}</value></data>
+  <data name="OrbitPowerSourceAc" xml:space="preserve"><value>napájení ze sítě</value></data>
+  <data name="OrbitPowerSourceBattery" xml:space="preserve"><value>baterie</value></data>
+  <data name="OrbitPowerSourceUnknown" xml:space="preserve"><value>neznámý</value></data>
 </root>

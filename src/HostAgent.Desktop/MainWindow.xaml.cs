@@ -17,6 +17,8 @@ using HostAgent.Core.Models.Incidents;
 using HostAgent.Core.Models.Remediation;
 using HostAgent.Infrastructure.Dashboard;
 using HostAgent.Infrastructure.Collectors;
+using HostAgent.PowerDiagnostics;
+using HostAgent.PowerDiagnostics.Providers;
 
 namespace HostAgent.Desktop;
 
@@ -97,6 +99,7 @@ public partial class MainWindow:Window
                 && load is { TopRam.Count: <= 10, RamState: not null } ? load : null;
         };
         SubsystemView.LoadNetworkDiagnosticsAsync = ReadNetworkDiagnosticsForSnapshot;
+        SubsystemView.LoadPowerDiagnosticsAsync = () => new PowerDiagnosticsService(new WindowsPowerDataProvider()).RefreshAsync();
         SubsystemView.LoadDiskHistoryAsync = ReadOrbitDiskHistory;
         SubsystemView.IncidentEvidenceRequested = OpenRamIncidentEvidence;
         SubsystemView.GuidedActionRequested = OpenManagementArea;

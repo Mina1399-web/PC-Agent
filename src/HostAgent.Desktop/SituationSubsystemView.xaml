@@ -86,6 +86,15 @@
                                 <StackPanel x:Name="OrbitRecommendationsSummaryItems" Margin="0,4,0,0"/>
                                 <TextBlock x:Name="OrbitRecommendationsSummaryMoreText" TextWrapping="Wrap"
                                            Style="{DynamicResource Caption}" Margin="0,2,0,0"/>
+                                <TextBlock Text="{DynamicResource Loc.OrbitPowerDiagnosticsHeading}" FontWeight="SemiBold" Margin="0,8,0,0"/>
+                                <TextBlock x:Name="OrbitPowerDiagnosticsStatusText" TextWrapping="Wrap" Margin="0,4,0,0"
+                                           AutomationProperties.LiveSetting="Polite"/>
+                                <TextBlock x:Name="OrbitPowerDiagnosticsAgeText" TextWrapping="Wrap"
+                                           Style="{DynamicResource Caption}" Margin="0,2,0,0"/>
+                                <TextBlock x:Name="OrbitPowerDiagnosticsSummaryText" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                <Button x:Name="OrbitPowerDiagnosticsReadAction" Margin="0,6,0,0"
+                                        Content="{DynamicResource Loc.OrbitPowerDiagnosticsRead}"
+                                        Click="ReadOrbitPowerDiagnostics"/>
                             </StackPanel>
                         </Border>
                     </Grid>
