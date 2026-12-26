@@ -340,6 +340,75 @@ public sealed class OperationRunnerTests
     }
 
     [Fact]
+    public async Task UncertainWriteAttempt_PreservesMayHaveChangedAndUsesBoundedReadback()
+    {
+        var readCount = 0;
+        var mismatch = await OperationRunner.ExecuteAsync(
+            TestSnapshots.Guard(),
+            _ =>
+            {
+                readCount++;
+                return Task.FromResult("snapshot");
+            },
+            _ => new OperationTargetLookup(true, "fp-current"),
+            _ => Task.FromResult(new OperationWriteAttempt(OperationOutcome.Cancelled, "OpCancelled", "write_cancelled_uncertain", Uncertain: true)),
+            _ => new OperationReadback(true, false, "False"),
+            CancellationToken.None);
+
+        Assert.Equal(OperationOutcome.ReadbackFailed, mismatch.Outcome);
+        Assert.Equal("ErrReadbackMismatch", mismatch.MessageCode);
+        Assert.Equal("write_cancelled_uncertain", mismatch.Detail);
+        Assert.True(mismatch.SystemMayHaveChanged);
+        Assert.False(mismatch.IsConfirmed);
+        Assert.Equal(2, readCount);
+
+        var confirmedReads = 0;
+        var confirmed = await OperationRunner.ExecuteAsync(
+            TestSnapshots.Guard(),
+            _ =>
+            {
+                confirmedReads++;
+                return Task.FromResult("snapshot");
+            },
+            _ => new OperationTargetLookup(true, "fp-current"),
+            _ => Task.FromResult(new OperationWriteAttempt(OperationOutcome.Failed, "ErrApiFailure", nameof(InvalidOperationException), Uncertain: true)),
+            _ => new OperationReadback(true, true, "True"),
+            CancellationToken.None);
+
+        Assert.Equal(OperationOutcome.Confirmed, confirmed.Outcome);
+        Assert.Equal("True", confirmed.ReadbackSummary);
+        Assert.True(confirmed.SystemMayHaveChanged);
+        Assert.True(confirmed.IsConfirmed);
+        Assert.Equal(2, confirmedReads);
+
+        var timeoutReads = 0;
+        var timeout = await OperationRunner.ExecuteAsync(
+            TestSnapshots.Guard(),
+            async token =>
+            {
+                timeoutReads++;
+                if (timeoutReads == 1)
+                {
+                    return "snapshot";
+                }
+
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                return "snapshot";
+            },
+            _ => new OperationTargetLookup(true, "fp-current"),
+            _ => Task.FromResult(new OperationWriteAttempt(OperationOutcome.Failed, "ErrApiFailure", nameof(InvalidOperationException), Uncertain: true)),
+            _ => new OperationReadback(true, true),
+            CancellationToken.None,
+            TimeSpan.FromMilliseconds(50));
+
+        Assert.Equal(OperationOutcome.ReadbackFailed, timeout.Outcome);
+        Assert.Equal("ErrReadbackUnverified", timeout.MessageCode);
+        Assert.Equal("readback_timeout", timeout.Detail);
+        Assert.True(timeout.SystemMayHaveChanged);
+        Assert.Equal(2, timeoutReads);
+    }
+
+    [Fact]
     public void FingerprintComparison_RequiresBothFingerprints()
     {
         Assert.True(OperationRunner.FingerprintMismatch(null, "current"));

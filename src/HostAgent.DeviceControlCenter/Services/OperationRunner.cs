@@ -18,7 +18,14 @@ public sealed record OperationTargetLookup(
     OperationOutcome FailureOutcome = OperationOutcome.StaleIdentity,
     string? FailureMessageCode = null);
 
-public sealed record OperationWriteAttempt(OperationOutcome Outcome = OperationOutcome.Accepted, string? MessageCode = null, string? Detail = null);
+public sealed record OperationWriteAttempt(
+    OperationOutcome Outcome = OperationOutcome.Accepted,
+    string? MessageCode = null,
+    string? Detail = null,
+    bool Uncertain = false)
+{
+    internal IDisposable? CompletionLease { get; init; }
+}
 
 public sealed record OperationReadback(bool TargetFound, bool Matches, string? Summary = null, string? MessageCode = null, string? Detail = null);
 
@@ -165,7 +172,8 @@ public static class OperationRunner
             return Result(guard, OperationOutcome.Failed, "ErrApiFailure", exception.GetType().Name, systemMayHaveChanged: true);
         }
 
-        if (write.Outcome is not (OperationOutcome.Accepted or OperationOutcome.Confirmed))
+        using var completionLease = write.CompletionLease;
+        if (!write.Uncertain && write.Outcome is not (OperationOutcome.Accepted or OperationOutcome.Confirmed))
         {
             return Result(guard, write.Outcome, write.MessageCode, write.Detail);
         }
@@ -228,7 +236,7 @@ public static class OperationRunner
                 guard,
                 OperationOutcome.ReadbackFailed,
                 readback.MessageCode ?? "ErrDeviceDisconnected",
-                readback.Detail,
+                readback.Detail ?? write.Detail,
                 readback.Summary ?? "unverified",
                 systemMayHaveChanged: true);
         }
@@ -239,7 +247,7 @@ public static class OperationRunner
                 guard,
                 OperationOutcome.ReadbackFailed,
                 readback.MessageCode ?? "ErrReadbackMismatch",
-                readback.Detail,
+                readback.Detail ?? write.Detail,
                 readback.Summary,
                 systemMayHaveChanged: true);
         }

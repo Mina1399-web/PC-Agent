@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using HostAgent.DeviceControlCenter.Models;
 using HostAgent.DeviceControlCenter.Services;
 using Windows.Devices.Bluetooth;
@@ -9,6 +10,10 @@ namespace HostAgent.DeviceControlCenter.Providers.Live;
 
 public sealed partial class WindowsBluetoothProvider
 {
+    private const int AccessDeniedHResult = unchecked((int)0x80070005);
+    private static readonly object pendingLock = new();
+    private static readonly Dictionary<VerifiedDeviceIdentity, TargetReservation> pendingTargets = [];
+
     public Task<OperationResult> SetRadioAsync(string adapterId, string? expectedFingerprint, bool enabled, bool confirmed, CancellationToken cancellationToken)
     {
         var guard = new OperationGuard("ActionBluetoothRadio", adapterId, expectedFingerprint, IsSimulated, true, confirmed, timeProvider);
@@ -26,9 +31,9 @@ public sealed partial class WindowsBluetoothProvider
         var guard = new OperationGuard("ActionBluetoothPair", deviceId, expectedFingerprint, IsSimulated, true, confirmed, timeProvider);
         return OperationRunner.ExecuteAsync(
             guard,
-            token => Task.Run(() => ReadCore(token), token),
+            token => Task.Run(() => readSnapshotCore(token), token),
             snapshot => LocateDevice(snapshot, deviceId),
-            (snapshot, lookup, token) => Task.Run(() => WritePair(deviceId, lookup.CurrentFingerprint, token), token),
+            (snapshot, lookup, token) => WritePairAsync(deviceId, lookup.CurrentFingerprint, token),
             (snapshot, lookup) => VerifyPair(snapshot, deviceId, lookup.CurrentFingerprint),
             cancellationToken);
     }
@@ -38,9 +43,9 @@ public sealed partial class WindowsBluetoothProvider
         var guard = new OperationGuard("ActionBluetoothRemove", deviceId, expectedFingerprint, IsSimulated, true, confirmed, timeProvider);
         return OperationRunner.ExecuteAsync(
             guard,
-            token => Task.Run(() => ReadCore(token), token),
+            token => Task.Run(() => readSnapshotCore(token), token),
             snapshot => LocateDevice(snapshot, deviceId),
-            (snapshot, lookup, token) => Task.Run(() => WriteUnpair(deviceId, lookup.CurrentFingerprint, token), token),
+            (snapshot, lookup, token) => WriteUnpairAsync(deviceId, lookup.CurrentFingerprint, token),
             (snapshot, lookup) => VerifyRemoval(snapshot, deviceId, lookup.CurrentFingerprint),
             cancellationToken);
     }
@@ -258,128 +263,238 @@ public sealed partial class WindowsBluetoothProvider
         return MapRadioSetStatus(result);
     }
 
-    private static OperationWriteAttempt WritePair(string deviceId, string? expectedFingerprint, CancellationToken cancellationToken)
+    internal bool IsTargetPending(string targetId)
     {
-        cancellationToken.ThrowIfCancellationRequested();
+        lock (pendingLock)
+        {
+            return pendingTargets.Keys.Any(identity => string.Equals(identity.StableId, targetId, StringComparison.Ordinal));
+        }
+    }
+
+    internal bool IsTargetNativePending(string targetId, string fingerprint)
+    {
+        lock (pendingLock)
+        {
+            return pendingTargets.TryGetValue(new VerifiedDeviceIdentity(targetId, fingerprint), out var reservation) &&
+                !reservation.NativeCompleted;
+        }
+    }
+
+    private Task<OperationWriteAttempt> WritePairAsync(string deviceId, string? expectedFingerprint, CancellationToken cancellationToken) =>
+        WritePairingAsync(
+            deviceId,
+            expectedFingerprint,
+            static device => device.PairAsync(),
+            MapPairingResult,
+            cancellationToken);
+
+    private Task<OperationWriteAttempt> WriteUnpairAsync(string deviceId, string? expectedFingerprint, CancellationToken cancellationToken) =>
+        WritePairingAsync(
+            deviceId,
+            expectedFingerprint,
+            static device => device.UnpairAsync(),
+            MapUnpairingResult,
+            cancellationToken);
+
+    private async Task<OperationWriteAttempt> WritePairingAsync<TStatus>(
+        string deviceId,
+        string? expectedFingerprint,
+        Func<IWindowsBluetoothPairingDevice, Task<TStatus>> dispatch,
+        Func<TStatus, OperationWriteAttempt> mapStatus,
+        CancellationToken cancellationToken)
+    {
         if (string.IsNullOrWhiteSpace(expectedFingerprint))
         {
             return new OperationWriteAttempt(OperationOutcome.StaleIdentity, "ErrIdentityMismatch");
         }
 
-        DeviceInformation? information;
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return new OperationWriteAttempt(OperationOutcome.Cancelled, "OpCancelled");
+        }
+
+        IWindowsBluetoothPairingDevice? device;
         try
         {
-            information = DeviceInformation.CreateFromIdAsync(deviceId, RequestedDeviceProperties)
-                .AsTask()
-                .WaitAsync(cancellationToken)
-                .GetAwaiter()
-                .GetResult();
+            device = await pairingAccess.ResolveDeviceAsync(deviceId, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
-            throw;
+            return new OperationWriteAttempt(OperationOutcome.Cancelled, "OpCancelled");
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return new OperationWriteAttempt(OperationOutcome.Failed, "ErrAccessDenied");
+        }
+        catch (COMException exception) when (exception.HResult == AccessDeniedHResult)
+        {
+            return new OperationWriteAttempt(OperationOutcome.Failed, "ErrAccessDenied");
         }
         catch (Exception)
         {
             return new OperationWriteAttempt(OperationOutcome.Failed, "ErrApiFailure");
         }
 
-        if (information is null || !MatchesFingerprint(information, deviceId, expectedFingerprint))
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return new OperationWriteAttempt(OperationOutcome.Cancelled, "OpCancelled");
+        }
+
+        if (device is null || !MatchesFingerprint(device, deviceId, expectedFingerprint))
         {
             return new OperationWriteAttempt(OperationOutcome.StaleIdentity, "ErrIdentityMismatch");
         }
 
-        var pairing = information.Pairing;
-        if (pairing is null)
+        if (!TryBeginPending(deviceId, expectedFingerprint!, out var reservation))
         {
-            return new OperationWriteAttempt(OperationOutcome.Failed, "ErrApiFailure");
+            return new OperationWriteAttempt(OperationOutcome.Rejected, "ErrOperationPending");
         }
 
+        var reservationTransferred = false;
+        var nativeTaskStarted = false;
         try
         {
-            var result = pairing.PairAsync()
-                .AsTask()
-                .WaitAsync(cancellationToken)
-                .GetAwaiter()
-                .GetResult();
-            return MapPairingResult(result.Status);
+            Task<TStatus> nativeTask;
+            try
+            {
+                nativeTask = dispatch(device);
+                nativeTaskStarted = true;
+            }
+            catch (Exception exception)
+            {
+                reservation.MarkNativeCompleted();
+                reservationTransferred = true;
+                return MapPostDispatchFailure(exception) with { CompletionLease = reservation };
+            }
+
+            TrackPendingCompletion(reservation, nativeTask);
+            try
+            {
+                var status = await nativeTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+                var attempt = mapStatus(status);
+                if (attempt.Outcome is OperationOutcome.Accepted or OperationOutcome.Confirmed)
+                {
+                    reservationTransferred = true;
+                    return attempt with { CompletionLease = reservation };
+                }
+
+                reservation.MarkNativeCompleted();
+                reservation.Dispose();
+                reservationTransferred = true;
+                return attempt;
+            }
+            catch (Exception exception)
+            {
+                reservationTransferred = true;
+                return MapPostDispatchFailure(exception) with { CompletionLease = reservation };
+            }
         }
-        catch (OperationCanceledException)
+        finally
         {
-            throw;
-        }
-        catch (Exception)
-        {
-            return new OperationWriteAttempt(OperationOutcome.Failed, "ErrApiFailure");
+            if (!reservationTransferred)
+            {
+                if (!nativeTaskStarted)
+                {
+                    reservation.MarkNativeCompleted();
+                }
+
+                reservation.Dispose();
+            }
         }
     }
 
-    private static OperationWriteAttempt WriteUnpair(string deviceId, string? expectedFingerprint, CancellationToken cancellationToken)
+    private static bool TryBeginPending(string targetId, string fingerprint, out TargetReservation reservation)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        if (string.IsNullOrWhiteSpace(expectedFingerprint))
+        lock (pendingLock)
         {
-            return new OperationWriteAttempt(OperationOutcome.StaleIdentity, "ErrIdentityMismatch");
-        }
+            var identity = new VerifiedDeviceIdentity(targetId, fingerprint);
+            if (pendingTargets.ContainsKey(identity))
+            {
+                reservation = null!;
+                return false;
+            }
 
-        DeviceInformation? information;
-        try
-        {
-            information = DeviceInformation.CreateFromIdAsync(deviceId, RequestedDeviceProperties)
-                .AsTask()
-                .WaitAsync(cancellationToken)
-                .GetAwaiter()
-                .GetResult();
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception)
-        {
-            return new OperationWriteAttempt(OperationOutcome.Failed, "ErrApiFailure");
-        }
-
-        if (information is null || !MatchesFingerprint(information, deviceId, expectedFingerprint))
-        {
-            return new OperationWriteAttempt(OperationOutcome.StaleIdentity, "ErrIdentityMismatch");
-        }
-
-        var pairing = information.Pairing;
-        if (pairing is null)
-        {
-            return new OperationWriteAttempt(OperationOutcome.Failed, "ErrApiFailure");
-        }
-
-        try
-        {
-            var result = pairing.UnpairAsync()
-                .AsTask()
-                .WaitAsync(cancellationToken)
-                .GetAwaiter()
-                .GetResult();
-            return MapUnpairingResult(result.Status);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception)
-        {
-            return new OperationWriteAttempt(OperationOutcome.Failed, "ErrApiFailure");
+            reservation = new TargetReservation(identity);
+            pendingTargets.Add(identity, reservation);
+            return true;
         }
     }
 
-    private static bool MatchesFingerprint(DeviceInformation information, string deviceId, string? expectedFingerprint)
+    private static OperationWriteAttempt MapPostDispatchFailure(Exception exception) => exception switch
+    {
+        OperationCanceledException => new OperationWriteAttempt(OperationOutcome.Cancelled, "OpCancelled", "write_cancelled_uncertain", Uncertain: true),
+        UnauthorizedAccessException => new OperationWriteAttempt(OperationOutcome.Failed, "ErrAccessDenied", "write_failed_uncertain", Uncertain: true),
+        COMException com when com.HResult == AccessDeniedHResult => new OperationWriteAttempt(OperationOutcome.Failed, "ErrAccessDenied", "write_failed_uncertain", Uncertain: true),
+        _ => new OperationWriteAttempt(OperationOutcome.Failed, "ErrApiFailure", exception.GetType().Name, Uncertain: true),
+    };
+
+    private static void CompleteReservation(TargetReservation reservation, bool nativeCompleted)
+    {
+        lock (pendingLock)
+        {
+            if (!pendingTargets.TryGetValue(reservation.Identity, out var current) || !ReferenceEquals(current, reservation))
+            {
+                return;
+            }
+
+            if (nativeCompleted)
+            {
+                reservation.NativeCompleted = true;
+            }
+            else
+            {
+                reservation.OperationCompleted = true;
+            }
+
+            if (reservation.NativeCompleted && reservation.OperationCompleted)
+            {
+                pendingTargets.Remove(reservation.Identity);
+            }
+        }
+    }
+
+    private static void TrackPendingCompletion(TargetReservation reservation, Task nativeTask) =>
+        _ = ObservePendingCompletionAsync(reservation, nativeTask);
+
+    private static async Task ObservePendingCompletionAsync(TargetReservation reservation, Task nativeTask)
+    {
+        try
+        {
+            await nativeTask.ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+        }
+        finally
+        {
+            reservation.MarkNativeCompleted();
+        }
+    }
+
+    private readonly record struct VerifiedDeviceIdentity(string StableId, string Fingerprint);
+
+    private sealed class TargetReservation(VerifiedDeviceIdentity identity) : IDisposable
+    {
+        public VerifiedDeviceIdentity Identity { get; } = identity;
+
+        public bool NativeCompleted { get; set; }
+
+        public bool OperationCompleted { get; set; }
+
+        public void MarkNativeCompleted() => CompleteReservation(this, nativeCompleted: true);
+
+        public void Dispose() => CompleteReservation(this, nativeCompleted: false);
+    }
+
+    private static bool MatchesFingerprint(IWindowsBluetoothPairingDevice device, string deviceId, string? expectedFingerprint)
     {
         if (string.IsNullOrWhiteSpace(expectedFingerprint))
         {
             return false;
         }
 
-        var currentId = string.IsNullOrWhiteSpace(information.Id) ? deviceId : information.Id.Trim();
-        var address = NormalizeAddress(TryReadString(information, "System.Devices.Aep.DeviceAddress"));
-        return string.Equals(DeviceFingerprint(currentId, address), expectedFingerprint, StringComparison.Ordinal);
+        var currentId = string.IsNullOrWhiteSpace(device.Id) ? deviceId : device.Id.Trim();
+        return string.Equals(DeviceFingerprint(currentId, device.Address), expectedFingerprint, StringComparison.Ordinal);
     }
 
     internal static OperationReadback VerifyRadioState(
