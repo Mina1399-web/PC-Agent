@@ -6,6 +6,7 @@ namespace HostAgent.Infrastructure.Administration;
 
 internal enum InstallationBootstrapPhase
 {
+    ProofClaimed,
     ProjectionsProvisioned,
     JournalCommitted,
     IdentityCommitted
@@ -100,7 +101,7 @@ public static class InstallationBootstrap
         {
             // Fresh install journal creation is the durable commit of the exact identity + projection pair.
             // A missing receipt is recoverable only from that complete, verified first-install chain.
-            RecoverFreshIdentityReceipt(journalPath, identityPath, servicePath, helperPath, monitorSid, systemSid,
+            RecoverFreshIdentityReceipt(programData, journalPath, identityPath, servicePath, helperPath, monitorSid, systemSid,
                 identity, serviceBinaryPath, helperBinaryPath);
             afterPhase?.Invoke(InstallationBootstrapPhase.IdentityCommitted);
             return;
@@ -150,13 +151,14 @@ public static class InstallationBootstrap
 
         try
         {
-            FreshInstallBootstrapProof.Consume(programData, systemSid, identity, bootstrapOperationId, initialMode,
+            FreshInstallBootstrapProof.BeginBootstrap(programData, systemSid, identity, bootstrapOperationId, initialMode,
                 serviceBinaryPath, helperBinaryPath);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
         {
             throw RecoveryRequired("policy_generation_fresh_install_proof_invalid");
         }
+        afterPhase?.Invoke(InstallationBootstrapPhase.ProofClaimed);
 
         var shadow = initialMode == OperatingMode.Shadow;
         var serviceJson = shadow
@@ -179,6 +181,15 @@ public static class InstallationBootstrap
             createdActive.InstalledIdentity != identity || createdChain.EffectivePolicyGeneration != createdActive.PolicyGeneration)
             throw new InvalidDataException("policy_generation_bootstrap_active_readback_invalid");
         afterPhase?.Invoke(InstallationBootstrapPhase.JournalCommitted);
+        try
+        {
+            FreshInstallBootstrapProof.CompleteBootstrap(programData, systemSid, identity, bootstrapOperationId,
+                initialMode, serviceBinaryPath, helperBinaryPath);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+        {
+            throw RecoveryRequired("policy_generation_bootstrap_proof_completion_failed");
+        }
 
         WriteIdentityOnce(identityPath, monitorSid, identity, serviceBinaryPath, helperBinaryPath);
         afterPhase?.Invoke(InstallationBootstrapPhase.IdentityCommitted);
@@ -193,7 +204,7 @@ public static class InstallationBootstrap
             throw new InvalidDataException("policy_generation_binary_identity_mismatch");
     }
 
-    private static void RecoverFreshIdentityReceipt(string journalPath, string identityPath, string servicePath,
+    private static void RecoverFreshIdentityReceipt(string programData, string journalPath, string identityPath, string servicePath,
         string helperPath, SecurityIdentifier monitorSid, SecurityIdentifier systemSid, InstallerBinaryIdentity identity,
         string serviceBinaryPath, string helperBinaryPath)
     {
@@ -230,6 +241,15 @@ public static class InstallationBootstrap
             !pair.CanonicalPolicyPayload.AsSpan().SequenceEqual(active.CanonicalPolicyPayload.AsSpan()))
             throw RecoveryRequired("policy_generation_bootstrap_existing_projection_mismatch");
         ValidateRequestedIdentity(identity, serviceBinaryPath, helperBinaryPath);
+        try
+        {
+            FreshInstallBootstrapProof.CompleteBootstrap(programData, systemSid,
+                identity, pending.CorrelationId, pair.Service!.Service!.Mode, serviceBinaryPath, helperBinaryPath);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+        {
+            throw RecoveryRequired("policy_generation_bootstrap_proof_recovery_failed");
+        }
         WriteIdentityOnce(identityPath, monitorSid, identity, serviceBinaryPath, helperBinaryPath);
     }
 

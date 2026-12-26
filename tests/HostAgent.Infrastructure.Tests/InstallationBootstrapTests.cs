@@ -271,6 +271,52 @@ public sealed class InstallationBootstrapTests
     }
 
     [Fact]
+    public void Interrupted_after_fresh_proof_claim_resumes_only_the_same_transaction_before_projection_write()
+    {
+        var root=Path.Combine(Path.GetTempPath(),"bootstrap-interrupted-proof-claim-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
+        try
+        {
+            var sid=WindowsIdentity.GetCurrent().User!;
+            var (identity,serviceBinary,helperBinary)=CreateIdentity(root);
+            var operationId=Guid.NewGuid();StageProof(root,sid,identity,serviceBinary,helperBinary,operationId);
+            var proofDirectory=Path.Combine(root,"HostAgent.Bootstrap");
+            var pendingPath=Path.Combine(proofDirectory,operationId.ToString("N")+".pending.json");
+            var inProgressPath=Path.Combine(proofDirectory,operationId.ToString("N")+".in-progress.json");
+            var consumedPath=Path.Combine(proofDirectory,operationId.ToString("N")+".consumed.json");
+
+            Assert.Throws<IOException>(()=>InstallationBootstrap.Provision(root,sid,sid,identity,serviceBinary,helperBinary,
+                operationId,phase=>
+                {
+                    if(phase==InstallationBootstrapPhase.ProofClaimed)throw new IOException("injected_after_proof_claim");
+                }));
+
+            Assert.False(File.Exists(pendingPath));
+            Assert.True(File.Exists(inProgressPath));
+            Assert.False(File.Exists(consumedPath));
+            Assert.False(File.Exists(Path.Combine(root,"HostAgent","service.json")));
+            Assert.False(File.Exists(Path.Combine(root,"HostAgent.Helper","helper.json")));
+            Assert.False(File.Exists(Path.Combine(root,"HostAgent","policy-generation.journal")));
+
+            var wrongOperation=Guid.NewGuid();
+            Assert.Throws<InstallationBootstrapRecoveryRequiredException>(()=>InstallationBootstrap.Provision(root,sid,sid,
+                identity,serviceBinary,helperBinary,wrongOperation));
+            Assert.True(File.Exists(inProgressPath));
+            Assert.False(File.Exists(Path.Combine(root,"HostAgent","service.json")));
+
+            InstallationBootstrap.Provision(root,sid,sid,identity,serviceBinary,helperBinary,operationId);
+
+            Assert.False(File.Exists(inProgressPath));
+            Assert.True(File.Exists(consumedPath));
+            var chain=Assert.IsType<PolicyGenerationJournalV2Chain>(new PolicyGenerationJournalV2FileStore(
+                Path.Combine(root,"HostAgent","policy-generation.journal"),sid).Read().Version2Chain);
+            Assert.Equal(operationId,chain.Records[0].CorrelationId);
+            Assert.Equal(identity,InstalledPolicyIdentityFile.Read(Path.Combine(root,"HostAgent","policy-install-identity.json"),
+                sid,helperBinary,serviceBinary));
+        }
+        finally{Directory.Delete(root,true);}
+    }
+
+    [Fact]
     public void Fresh_bootstrap_proof_refuses_wrong_directory_owner_and_receipt_acl()
     {
         var systemSid=new SecurityIdentifier(WellKnownSidType.LocalSystemSid,null);
