@@ -111,6 +111,7 @@ public partial class DeviceCenterWindow : Window
     {
         if (_operationInProgress) return;
         if (_actions?.SetEndpointVolume is null || _actions.ConfirmEndpointVolume is null || !IsLoaded ||
+            _refreshInProgress ||
             _snapshot is null || _showingStale || AudioOutputSelector.SelectedItem is not AudioEndpointRecord selected ||
             !IsEligibleVolumeTarget(_snapshot, selected, DateTimeOffset.UtcNow) ||
             !double.IsFinite(AudioVolumeSlider.Value) || AudioVolumeSlider.Value is < 0d or > 100d)
@@ -422,6 +423,7 @@ public partial class DeviceCenterWindow : Window
         var generation = ++_viewGeneration;
         _refreshInProgress = true;
         UpdateAudioMuteActionEnabled();
+        UpdateAudioVolumeActionEnabled();
         LoadRefreshButton.Content = T("Refresh");
         BusyIndicator.Visibility = Visibility.Visible;
         OverallStatusText.Text = T("RefreshInProgress");
@@ -454,6 +456,7 @@ public partial class DeviceCenterWindow : Window
                 _refreshInProgress = false;
                 BusyIndicator.Visibility = Visibility.Collapsed;
                 UpdateAudioMuteActionEnabled();
+                UpdateAudioVolumeActionEnabled();
             }
         }
     }

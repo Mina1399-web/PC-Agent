@@ -468,6 +468,56 @@ public sealed class DeviceCenterWindowTests
     }
 
     [Fact]
+    public async Task Audio_volume_refresh_already_in_progress_blocks_confirmation_and_dispatch()
+    {
+        await StaTest.RunAsync(() =>
+        {
+            var endpoint = Endpoint("out-1", "fp-1", muted: false, DateTimeOffset.UtcNow) with { Volume = 0.25f };
+            var snapshot = SnapshotWithAudio(endpoint);
+            var secondRead = new TaskCompletionSource<DeviceCenterSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var reads = 0;
+            var prompts = 0;
+            var writes = 0;
+            var window = new DeviceCenterWindow(_ =>
+            {
+                reads++;
+                return reads == 1 ? Task.FromResult(snapshot) : secondRead.Task;
+            }, new DeviceCenterLocalization("en"),
+            new DeviceCenterWindowActions(
+                _ => Task.FromResult(SettingsResult()), (_, _, _, _) => Task.FromResult(SettingsResult()), _ => true,
+                _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()),
+                _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()),
+                (_, _, _, _) => { writes++; return Task.FromResult(SettingsResult()); },
+                _ => { prompts++; return true; }));
+            window.Show();
+            try
+            {
+                Assert.IsType<Button>(window.FindName("LoadRefreshButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.IsType<ComboBox>(window.FindName("AudioOutputSelector")).SelectedItem = endpoint;
+                Assert.IsType<Slider>(window.FindName("AudioVolumeSlider")).Value = 73d;
+
+                var pendingRefresh = window.RefreshAsync();
+                var apply = Assert.IsType<Button>(window.FindName("AudioApplyVolumeButton"));
+                Assert.False(apply.IsEnabled);
+                apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.Equal(0, prompts);
+                Assert.Equal(0, writes);
+
+                secondRead.SetResult(snapshot);
+                var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+                var frame = new System.Windows.Threading.DispatcherFrame();
+                pendingRefresh.ContinueWith(_ =>
+                    dispatcher.BeginInvoke(
+                        new Action(() => frame.Continue = false)), TaskScheduler.Default);
+                System.Windows.Threading.Dispatcher.PushFrame(frame);
+                Assert.True(pendingRefresh.IsCompletedSuccessfully);
+                Assert.True(apply.IsEnabled);
+            }
+            finally { window.Close(); }
+        }, TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
     public async Task Audio_volume_mismatched_readback_is_not_reported_as_confirmed()
     {
         await StaTest.RunAsync(() =>
