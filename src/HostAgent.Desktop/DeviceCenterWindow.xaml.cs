@@ -52,6 +52,9 @@ public partial class DeviceCenterWindow : Window
         DisplaySwitchButton.Content = T("MonitorsOpenDisplaySwitch");
         PeripheralsSettingsButton.Content = T("PeripheralsOpenSettings");
         AudioMuteButton.Content = T("AudioMute");
+        AudioVolumeLabel.Text = T("AudioVolume");
+        AudioApplyVolumeButton.Content = T("AudioApplyVolume");
+        UpdateAudioVolumeValueText();
         SetOperationButtonsEnabled(actions is not null);
         SetEmptyPanel("Audio", "AudioDetailsExpander");
         SetEmptyPanel("Bluetooth", "BluetoothDetailsExpander");
@@ -87,7 +90,105 @@ public partial class DeviceCenterWindow : Window
     private void AudioOutputSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         ++_audioSelectionGeneration;
+        if (AudioOutputSelector.SelectedItem is AudioEndpointRecord selected &&
+            selected.Volume is float volume && float.IsFinite(volume) && volume is >= 0f and <= 1f)
+            AudioVolumeSlider.Value = Math.Round(volume * 100d);
+        UpdateAudioVolumeValueText();
         UpdateAudioMuteActionEnabled();
+        UpdateAudioVolumeActionEnabled();
+    }
+
+    private void AudioVolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        UpdateAudioVolumeValueText();
+        UpdateAudioVolumeActionEnabled();
+    }
+
+    private void UpdateAudioVolumeValueText() =>
+        AudioVolumeValueText.Text = T("AudioVolumePercent", (int)Math.Round(AudioVolumeSlider.Value));
+
+    private async void AudioApplyVolumeButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_operationInProgress) return;
+        if (_actions?.SetEndpointVolume is null || _actions.ConfirmEndpointVolume is null || !IsLoaded ||
+            _refreshInProgress ||
+            _snapshot is null || _showingStale || AudioOutputSelector.SelectedItem is not AudioEndpointRecord selected ||
+            !IsEligibleVolumeTarget(_snapshot, selected, DateTimeOffset.UtcNow) ||
+            !double.IsFinite(AudioVolumeSlider.Value) || AudioVolumeSlider.Value is < 0d or > 100d)
+        {
+            if (IsLoaded)
+            {
+                AudioOperationStatusText.Text = T("OpStaleIdentity");
+                UpdateAudioVolumeActionEnabled();
+            }
+            return;
+        }
+
+        var generation = _viewGeneration;
+        var selectionGeneration = _audioSelectionGeneration;
+        var targetId = selected.Identity.StableId;
+        var fingerprint = selected.IdentityFingerprint;
+        var priorVolume = selected.Volume;
+        var requestedPercent = (int)Math.Round(AudioVolumeSlider.Value);
+        var requestedVolume = requestedPercent / 100f;
+        var confirmation = T("AudioConfirmVolumeTarget", requestedPercent, selected.DisplayName, targetId);
+        _operationInProgress = true;
+        SetOperationButtonsEnabled(false);
+        try
+        {
+            if (!_actions.ConfirmEndpointVolume(confirmation))
+            {
+                if (IsLoaded) AudioOperationStatusText.Text = T("OpCancelled");
+                return;
+            }
+
+            if (!IsLoaded || generation != _viewGeneration || selectionGeneration != _audioSelectionGeneration ||
+                _refreshInProgress || _snapshot is null ||
+                AudioOutputSelector.SelectedItem is not AudioEndpointRecord current ||
+                !string.Equals(current.Identity.StableId, targetId, StringComparison.Ordinal) ||
+                !string.Equals(current.IdentityFingerprint, fingerprint, StringComparison.Ordinal) ||
+                current.Volume != priorVolume || (int)Math.Round(AudioVolumeSlider.Value) != requestedPercent ||
+                _showingStale || !IsEligibleVolumeTarget(_snapshot, current, DateTimeOffset.UtcNow))
+            {
+                if (IsLoaded) AudioOperationStatusText.Text = T("OpStaleIdentity");
+                return;
+            }
+
+            AudioOperationStatusText.Text = T("OpInProgress");
+            var result = await _actions.SetEndpointVolume(targetId, fingerprint, requestedVolume, _windowLifetime.Token);
+            if (!IsLoaded) return;
+            var reportableResult = IsExactAudioVolumeConfirmation(result, targetId, requestedVolume)
+                ? result
+                : result.Outcome == OperationOutcome.Confirmed
+                    ? new OperationResult(
+                        OperationOutcome.ReadbackFailed,
+                        "ActionAudioVolumeSet",
+                        targetId,
+                        result.Timestamp,
+                        "ErrReadbackUnverified",
+                        "operation_result_mismatch",
+                        "unverified")
+                    {
+                        SystemMayHaveChanged = true,
+                    }
+                    : result;
+            AudioOperationStatusText.Text = DeviceCenterViewLogic.DescribeOperationResult(_localization, reportableResult);
+            if (DeviceCenterViewLogic.RequiresRefreshAfterOperation(reportableResult))
+                await RefreshAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            if (IsLoaded) AudioOperationStatusText.Text = T("OpCancelled");
+        }
+        catch (Exception)
+        {
+            if (IsLoaded) AudioOperationStatusText.Text = $"{T("OpFailed")} — {T("ErrApiFailure")}";
+        }
+        finally
+        {
+            _operationInProgress = false;
+            if (IsLoaded) SetOperationButtonsEnabled(_actions is not null);
+        }
     }
 
     private async void AudioMuteButton_Click(object sender, RoutedEventArgs e)
@@ -178,6 +279,15 @@ public partial class DeviceCenterWindow : Window
         string.Equals(result.TargetId, targetId, StringComparison.Ordinal) &&
         string.Equals(result.ReadbackSummary, desiredMuted.ToString(), StringComparison.OrdinalIgnoreCase);
 
+    private static bool IsExactAudioVolumeConfirmation(OperationResult result, string targetId, float desiredVolume) =>
+        result.Outcome == OperationOutcome.Confirmed &&
+        string.Equals(result.ActionCode, "ActionAudioVolumeSet", StringComparison.Ordinal) &&
+        string.Equals(result.TargetId, targetId, StringComparison.Ordinal) &&
+        float.TryParse(result.ReadbackSummary, System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out var actualVolume) &&
+        float.IsFinite(actualVolume) && actualVolume is >= 0f and <= 1f &&
+        Math.Abs(actualVolume - desiredVolume) <= 0.01f;
+
     private async void BluetoothSettingsButton_Click(object sender, RoutedEventArgs e) =>
         await RunSystemActionAsync("BluetoothOperationStatusText", _actions?.OpenBluetoothSettings);
 
@@ -224,6 +334,7 @@ public partial class DeviceCenterWindow : Window
     private void SetOperationButtonsEnabled(bool enabled)
     {
         UpdateAudioMuteActionEnabled(enabled);
+        UpdateAudioVolumeActionEnabled(enabled);
         AudioSettingsButton.IsEnabled = enabled;
         BluetoothSettingsButton.IsEnabled = enabled;
         PrintersSettingsButton.IsEnabled = enabled;
@@ -240,6 +351,16 @@ public partial class DeviceCenterWindow : Window
             IsEligibleMuteTarget(_snapshot, target, DateTimeOffset.UtcNow);
         AudioMuteButton.IsEnabled = eligible;
         if (target?.Muted is bool muted) AudioMuteButton.Content = T(muted ? "AudioUnmute" : "AudioMute");
+    }
+
+    private void UpdateAudioVolumeActionEnabled(bool actionsEnabled = true)
+    {
+        var target = AudioOutputSelector.SelectedItem as AudioEndpointRecord;
+        AudioApplyVolumeButton.IsEnabled = _actions?.SetEndpointVolume is not null &&
+            _actions.ConfirmEndpointVolume is not null && actionsEnabled && !_operationInProgress &&
+            !_showingStale && !_refreshInProgress && _snapshot is not null && target is not null &&
+            double.IsFinite(AudioVolumeSlider.Value) && AudioVolumeSlider.Value is >= 0d and <= 100d &&
+            IsEligibleVolumeTarget(_snapshot, target, DateTimeOffset.UtcNow);
     }
 
     private static bool IsEligibleMuteTarget(
@@ -272,6 +393,28 @@ public partial class DeviceCenterWindow : Window
             matches[0].Muted is not null;
     }
 
+    private static bool IsEligibleVolumeTarget(
+        DeviceCenterSnapshot snapshot,
+        AudioEndpointRecord target,
+        DateTimeOffset now)
+    {
+        var summary = snapshot.Overview.Sections.SingleOrDefault(section => section.SectionCode == SectionCodes.Audio);
+        if (summary?.Status != DeviceStatus.Available || !snapshot.Audio.PlaybackEndpointsComplete ||
+            snapshot.Audio.ServiceStatus != AudioServiceStatus.Running || target.Kind != AudioEndpointKind.Playback ||
+            target.EndpointState != AudioEndpointState.Active || target.Status != DeviceStatus.Available ||
+            target.Volume is not float volume || !float.IsFinite(volume) || volume is < 0f or > 1f ||
+            string.IsNullOrWhiteSpace(target.Identity.StableId) || string.IsNullOrWhiteSpace(target.IdentityFingerprint) ||
+            !IsFresh(target.MeasuredAt, now) || !IsFresh(snapshot.Audio.MeasuredAt, now))
+            return false;
+
+        var matches = snapshot.Audio.Endpoints.Where(endpoint =>
+            string.Equals(endpoint.Identity.StableId, target.Identity.StableId, StringComparison.Ordinal)).ToArray();
+        return matches.Length == 1 &&
+            string.Equals(matches[0].IdentityFingerprint, target.IdentityFingerprint, StringComparison.Ordinal) &&
+            matches[0].Kind == AudioEndpointKind.Playback && matches[0].EndpointState == AudioEndpointState.Active &&
+            matches[0].Volume is float exactVolume && float.IsFinite(exactVolume) && exactVolume is >= 0f and <= 1f;
+    }
+
     private static bool IsFresh(DateTimeOffset sample, DateTimeOffset now) =>
         sample != default && sample <= now && now - sample <= AudioActionFreshnessWindow;
 
@@ -280,6 +423,7 @@ public partial class DeviceCenterWindow : Window
         var generation = ++_viewGeneration;
         _refreshInProgress = true;
         UpdateAudioMuteActionEnabled();
+        UpdateAudioVolumeActionEnabled();
         LoadRefreshButton.Content = T("Refresh");
         BusyIndicator.Visibility = Visibility.Visible;
         OverallStatusText.Text = T("RefreshInProgress");
@@ -312,6 +456,7 @@ public partial class DeviceCenterWindow : Window
                 _refreshInProgress = false;
                 BusyIndicator.Visibility = Visibility.Collapsed;
                 UpdateAudioMuteActionEnabled();
+                UpdateAudioVolumeActionEnabled();
             }
         }
     }
