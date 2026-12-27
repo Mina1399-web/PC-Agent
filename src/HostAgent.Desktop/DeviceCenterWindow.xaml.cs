@@ -16,16 +16,21 @@ public partial class DeviceCenterWindow : Window
 {
     private readonly DeviceCenterLocalization _localization;
     private readonly DeviceCenterRefreshCoordinator _refresh;
+    private readonly DeviceCenterWindowActions? _actions;
+    private readonly CancellationTokenSource _windowLifetime = new();
     private DeviceCenterSnapshot? _snapshot;
     private long _viewGeneration;
     private bool _showingStale;
+    private bool _operationInProgress;
 
     internal DeviceCenterWindow(
         Func<CancellationToken, Task<DeviceCenterSnapshot>> readSnapshot,
-        DeviceCenterLocalization localization)
+        DeviceCenterLocalization localization,
+        DeviceCenterWindowActions? actions = null)
     {
         _localization = localization ?? throw new ArgumentNullException(nameof(localization));
         _refresh = new DeviceCenterRefreshCoordinator(readSnapshot);
+        _actions = actions;
         InitializeComponent();
         Title = T("AppTitle");
         TitleText.Text = T("AppTitle");
@@ -37,6 +42,14 @@ public partial class DeviceCenterWindow : Window
         PrintersTab.Header = T("SectionPrinters");
         MonitorsTab.Header = T("SectionMonitors");
         PeripheralsTab.Header = T("SectionPeripherals");
+        AudioSettingsButton.Content = T("AudioOpenSettings");
+        BluetoothSettingsButton.Content = T("BluetoothOpenSettings");
+        PrintersSettingsButton.Content = T("PrintersOpenSettings");
+        DisplaySettingsButton.Content = T("MonitorsOpenDisplaySettings");
+        DisplaySwitchButton.Content = T("MonitorsOpenDisplaySwitch");
+        ProjectionSettingsButton.Content = T("MonitorsOpenProjection");
+        PeripheralsSettingsButton.Content = T("PeripheralsOpenSettings");
+        SetOperationButtonsEnabled(actions is not null);
         SetEmptyPanel("Audio", "AudioDetailsExpander");
         SetEmptyPanel("Bluetooth", "BluetoothDetailsExpander");
         SetEmptyPanel("Printers", "PrintersDetailsExpander");
@@ -46,6 +59,7 @@ public partial class DeviceCenterWindow : Window
         {
             ++_viewGeneration;
             _refresh.Cancel();
+            _windowLifetime.Cancel();
         };
     }
 
@@ -63,6 +77,66 @@ public partial class DeviceCenterWindow : Window
     }
 
     private async void LoadRefreshButton_Click(object sender, RoutedEventArgs e) => await RefreshAsync();
+
+    private async void AudioSettingsButton_Click(object sender, RoutedEventArgs e) =>
+        await RunSystemActionAsync("AudioOperationStatusText", _actions?.OpenAudioSettings);
+
+    private async void BluetoothSettingsButton_Click(object sender, RoutedEventArgs e) =>
+        await RunSystemActionAsync("BluetoothOperationStatusText", _actions?.OpenBluetoothSettings);
+
+    private async void PrintersSettingsButton_Click(object sender, RoutedEventArgs e) =>
+        await RunSystemActionAsync("PrintersOperationStatusText", _actions?.OpenPrinterSettings);
+
+    private async void DisplaySettingsButton_Click(object sender, RoutedEventArgs e) =>
+        await RunSystemActionAsync("MonitorsOperationStatusText", _actions?.OpenDisplaySettings);
+
+    private async void DisplaySwitchButton_Click(object sender, RoutedEventArgs e) =>
+        await RunSystemActionAsync("MonitorsOperationStatusText", _actions?.OpenDisplaySwitch);
+
+    private async void ProjectionSettingsButton_Click(object sender, RoutedEventArgs e) =>
+        await RunSystemActionAsync("MonitorsOperationStatusText", _actions?.OpenProjectionSettings);
+
+    private async void PeripheralsSettingsButton_Click(object sender, RoutedEventArgs e) =>
+        await RunSystemActionAsync("PeripheralsOperationStatusText", _actions?.OpenPeripheralSettings);
+
+    private async Task RunSystemActionAsync(string statusName, Func<CancellationToken, Task<OperationResult>>? action)
+    {
+        if (action is null || _operationInProgress || !IsLoaded) return;
+        _operationInProgress = true;
+        SetOperationButtonsEnabled(false);
+        var status = (TextBlock)FindName(statusName)!;
+        status.Text = T("OpInProgress");
+        try
+        {
+            var result = await action(_windowLifetime.Token);
+            if (IsLoaded)
+                status.Text = $"{DeviceCenterViewLogic.DescribeOperationResult(_localization, result)} {T("OpReadbackNotPerformed")}";
+        }
+        catch (OperationCanceledException)
+        {
+            if (IsLoaded) status.Text = T("OpCancelled");
+        }
+        catch (Exception)
+        {
+            if (IsLoaded) status.Text = $"{T("OpFailed")} — {T("ErrApiFailure")}";
+        }
+        finally
+        {
+            _operationInProgress = false;
+            if (IsLoaded) SetOperationButtonsEnabled(_actions is not null);
+        }
+    }
+
+    private void SetOperationButtonsEnabled(bool enabled)
+    {
+        AudioSettingsButton.IsEnabled = enabled;
+        BluetoothSettingsButton.IsEnabled = enabled;
+        PrintersSettingsButton.IsEnabled = enabled;
+        DisplaySettingsButton.IsEnabled = enabled;
+        DisplaySwitchButton.IsEnabled = enabled;
+        ProjectionSettingsButton.IsEnabled = enabled;
+        PeripheralsSettingsButton.IsEnabled = enabled;
+    }
 
     internal async Task RefreshAsync()
     {

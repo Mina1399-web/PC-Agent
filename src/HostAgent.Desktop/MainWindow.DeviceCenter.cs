@@ -19,7 +19,15 @@ public partial class MainWindow
         var service = DeviceCenterService.CreateLive();
         var localization = new DeviceCenterLocalization(
             DeviceCenterLocalization.ResolveWindowsLanguage(Localization.Culture));
-        var window = new DeviceCenterWindow(service.GetSnapshotAsync, localization) { Owner = this };
+        var actions = new DeviceCenterWindowActions(
+            service.Audio.OpenSoundSettingsAsync,
+            service.Bluetooth.OpenSettingsAsync,
+            token => service.Printers.OpenPrinterSettingsAsync(null, token),
+            service.Monitors.OpenDisplaySettingsAsync,
+            service.Monitors.OpenDisplaySwitchAsync,
+            service.Monitors.OpenProjectionSettingsAsync,
+            token => service.Peripherals.OpenDeviceSettingsAsync(null, token));
+        var window = new DeviceCenterWindow(service.GetSnapshotAsync, localization, actions) { Owner = this };
         _deviceCenterWindow = window;
         window.Closed += (_, _) =>
         {

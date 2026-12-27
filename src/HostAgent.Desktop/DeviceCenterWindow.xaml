@@ -33,6 +33,10 @@
                         <TextBlock x:Name="AudioSourceText" Margin="0,2,0,0" TextWrapping="Wrap"/>
                         <TextBlock x:Name="AudioSummaryText" Margin="0,8,0,4" TextWrapping="Wrap"/>
                         <TextBlock x:Name="AudioItemsText" TextWrapping="Wrap"/>
+                        <Button x:Name="AudioSettingsButton" Margin="0,10,0,0" HorizontalAlignment="Left"
+                                Click="AudioSettingsButton_Click"/>
+                        <TextBlock x:Name="AudioOperationStatusText" Margin="0,4,0,0" TextWrapping="Wrap"
+                                   AutomationProperties.LiveSetting="Polite"/>
                         <Expander x:Name="AudioDetailsExpander" Margin="0,10,0,0">
                             <TextBlock x:Name="AudioDetailsText" TextWrapping="Wrap"/>
                         </Expander>
@@ -47,6 +51,10 @@
                         <TextBlock x:Name="BluetoothSourceText" Margin="0,2,0,0" TextWrapping="Wrap"/>
                         <TextBlock x:Name="BluetoothSummaryText" Margin="0,8,0,4" TextWrapping="Wrap"/>
                         <TextBlock x:Name="BluetoothItemsText" TextWrapping="Wrap"/>
+                        <Button x:Name="BluetoothSettingsButton" Margin="0,10,0,0" HorizontalAlignment="Left"
+                                Click="BluetoothSettingsButton_Click"/>
+                        <TextBlock x:Name="BluetoothOperationStatusText" Margin="0,4,0,0" TextWrapping="Wrap"
+                                   AutomationProperties.LiveSetting="Polite"/>
                         <Expander x:Name="BluetoothDetailsExpander" Margin="0,10,0,0">
                             <TextBlock x:Name="BluetoothDetailsText" TextWrapping="Wrap"/>
                         </Expander>
@@ -61,6 +69,10 @@
                         <TextBlock x:Name="PrintersSourceText" Margin="0,2,0,0" TextWrapping="Wrap"/>
                         <TextBlock x:Name="PrintersSummaryText" Margin="0,8,0,4" TextWrapping="Wrap"/>
                         <TextBlock x:Name="PrintersItemsText" TextWrapping="Wrap"/>
+                        <Button x:Name="PrintersSettingsButton" Margin="0,10,0,0" HorizontalAlignment="Left"
+                                Click="PrintersSettingsButton_Click"/>
+                        <TextBlock x:Name="PrintersOperationStatusText" Margin="0,4,0,0" TextWrapping="Wrap"
+                                   AutomationProperties.LiveSetting="Polite"/>
                         <Expander x:Name="PrintersDetailsExpander" Margin="0,10,0,0">
                             <TextBlock x:Name="PrintersDetailsText" TextWrapping="Wrap"/>
                         </Expander>
@@ -75,6 +87,16 @@
                         <TextBlock x:Name="MonitorsSourceText" Margin="0,2,0,0" TextWrapping="Wrap"/>
                         <TextBlock x:Name="MonitorsSummaryText" Margin="0,8,0,4" TextWrapping="Wrap"/>
                         <TextBlock x:Name="MonitorsItemsText" TextWrapping="Wrap"/>
+                        <WrapPanel Margin="0,10,0,0">
+                            <Button x:Name="DisplaySettingsButton" Margin="0,0,8,6"
+                                    Click="DisplaySettingsButton_Click"/>
+                            <Button x:Name="DisplaySwitchButton" Margin="0,0,8,6"
+                                    Click="DisplaySwitchButton_Click"/>
+                            <Button x:Name="ProjectionSettingsButton" Margin="0,0,8,6"
+                                    Click="ProjectionSettingsButton_Click"/>
+                        </WrapPanel>
+                        <TextBlock x:Name="MonitorsOperationStatusText" Margin="0,4,0,0" TextWrapping="Wrap"
+                                   AutomationProperties.LiveSetting="Polite"/>
                         <Expander x:Name="MonitorsDetailsExpander" Margin="0,10,0,0">
                             <TextBlock x:Name="MonitorsDetailsText" TextWrapping="Wrap"/>
                         </Expander>
@@ -89,6 +111,10 @@
                         <TextBlock x:Name="PeripheralsSourceText" Margin="0,2,0,0" TextWrapping="Wrap"/>
                         <TextBlock x:Name="PeripheralsSummaryText" Margin="0,8,0,4" TextWrapping="Wrap"/>
                         <TextBlock x:Name="PeripheralsItemsText" TextWrapping="Wrap"/>
+                        <Button x:Name="PeripheralsSettingsButton" Margin="0,10,0,0" HorizontalAlignment="Left"
+                                Click="PeripheralsSettingsButton_Click"/>
+                        <TextBlock x:Name="PeripheralsOperationStatusText" Margin="0,4,0,0" TextWrapping="Wrap"
+                                   AutomationProperties.LiveSetting="Polite"/>
                         <Expander x:Name="PeripheralsDetailsExpander" Margin="0,10,0,0">
                             <TextBlock x:Name="PeripheralsDetailsText" TextWrapping="Wrap"/>
                         </Expander>

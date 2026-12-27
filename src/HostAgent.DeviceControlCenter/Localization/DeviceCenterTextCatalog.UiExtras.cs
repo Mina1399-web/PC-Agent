@@ -91,6 +91,8 @@ internal static partial class DeviceCenterTextCatalog
         Put(map, "CommonNone", "None", "Žádné", "Keine");
         Put(map, "FilteredSummary", "Showing {0} of {1} devices", "Zobrazeno {0} z {1} zařízení", "Zeige {0} von {1} Geräten");
         Put(map, "AudioOpenSettings", "Open sound settings", "Otevřít nastavení zvuku", "Toneinstellungen öffnen");
+        Put(map, "OpInProgress", "Opening system settings…", "Otevírání systémového nastavení…", "Systemeinstellungen werden geöffnet…");
+        Put(map, "OpReadbackNotPerformed", "Opening settings does not confirm a device change. Use Load/Refresh to inspect the current state.", "Otevření nastavení nepotvrzuje změnu zařízení. Aktuální stav ověřte tlačítkem Načíst/Obnovit.", "Das Öffnen der Einstellungen bestätigt keine Geräteänderung. Prüfen Sie den aktuellen Status mit Laden/Aktualisieren.");
         Put(map, "ConfirmAudioDefault", "Open Windows sound settings to change the default audio device?", "Otevřít nastavení zvuku Windows pro změnu výchozího zvukového zařízení?", "Windows-Toneinstellungen öffnen, um das Standard-Audiogerät zu ändern?");
         Put(map, "BluetoothConfirmPair", "Open the Windows pairing dialog for this Bluetooth device?", "Otevřít dialog párování Windows pro toto Bluetooth zařízení?", "Windows-Kopplungsdialog für dieses Bluetooth-Gerät öffnen?");
         Put(map, "BluetoothConfirmConnect", "Open the Windows dialog to connect this Bluetooth device?", "Otevřít dialog Windows pro připojení tohoto Bluetooth zařízení?", "Windows-Dialog zum Verbinden dieses Bluetooth-Geräts öffnen?");
