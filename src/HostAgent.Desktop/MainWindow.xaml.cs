@@ -108,6 +108,7 @@ public partial class MainWindow:Window
         SubsystemView.DiskMaintenanceRequested = OpenGeneralMaintenance;
         SubsystemView.DiskCleanupRequested = OpenDiskCleanup;
         SubsystemView.OrbitCenterRequested = route => NavigateTo(route);
+        SubsystemView.GuidedRecommendationsRequested = OpenGuidedRecommendations;
         SubsystemView.WindowsAreaRequested = OpenManagementArea;
         SubsystemView.HardwareManagementRequested = OpenHardwareDetails;
         SubsystemView.DeviceCenterRequested = OpenDeviceCenter;

@@ -148,6 +148,7 @@ public partial class SituationSubsystemView : UserControl
     internal Action? HardwareManagementRequested { get; set; }
     internal Action? DeviceCenterRequested { get; set; }
     internal Action? AutomationSimulationRequested { get; set; }
+    internal Action? GuidedRecommendationsRequested { get; set; }
     internal Action? HardwareInventoryReadRequested { get; set; }
     internal Action? SecurityDetailsRequested { get; set; }
 
@@ -264,6 +265,9 @@ public partial class SituationSubsystemView : UserControl
 
     private void OpenOrbitCenterRecommendations(object sender, RoutedEventArgs e) =>
         OrbitCenterRequested?.Invoke(DesktopRoute.Recommendations);
+
+    private void OpenGuidedRecommendations(object sender, RoutedEventArgs e) =>
+        GuidedRecommendationsRequested?.Invoke();
 
     private async void ReadOrbitPowerDiagnostics(object sender, RoutedEventArgs e)
     {

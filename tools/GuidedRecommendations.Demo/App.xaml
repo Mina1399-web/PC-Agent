@@ -1,0 +1,106 @@
+<Application x:Class="HostAgent.GuidedRecommendations.Demo.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             StartupUri="MainWindow.xaml">
+  <Application.Resources>
+    <SolidColorBrush x:Key="WindowBackground" Color="#101822" />
+    <SolidColorBrush x:Key="PanelBackground" Color="#18212F" />
+    <SolidColorBrush x:Key="PanelBackgroundAlt" Color="#1F2938" />
+    <SolidColorBrush x:Key="PanelBorder" Color="#34455C" />
+    <SolidColorBrush x:Key="PrimaryText" Color="#E8F0F7" />
+    <SolidColorBrush x:Key="SecondaryText" Color="#AEBBCB" />
+    <SolidColorBrush x:Key="Accent" Color="#7EA8FF" />
+    <SolidColorBrush x:Key="AccentSoft" Color="#27385C" />
+    <SolidColorBrush x:Key="Success" Color="#78D38B" />
+    <SolidColorBrush x:Key="Danger" Color="#FF8F9C" />
+    <SolidColorBrush x:Key="Warning" Color="#F0C674" />
+
+    <Style TargetType="{x:Type Window}">
+      <Setter Property="Background" Value="{StaticResource WindowBackground}" />
+      <Setter Property="Foreground" Value="{StaticResource PrimaryText}" />
+      <Setter Property="FontFamily" Value="Segoe UI" />
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="UseLayoutRounding" Value="True" />
+    </Style>
+    <Style TargetType="{x:Type TextBlock}">
+      <Setter Property="Foreground" Value="{StaticResource PrimaryText}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style x:Key="Heading" TargetType="{x:Type TextBlock}">
+      <Setter Property="FontSize" Value="18" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,0,0,10" />
+    </Style>
+    <Style x:Key="Subheading" TargetType="{x:Type TextBlock}">
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{StaticResource Accent}" />
+      <Setter Property="Margin" Value="0,14,0,6" />
+    </Style>
+    <Style x:Key="Caption" TargetType="{x:Type TextBlock}">
+      <Setter Property="Foreground" Value="{StaticResource SecondaryText}" />
+      <Setter Property="Margin" Value="0,0,0,3" />
+    </Style>
+    <Style TargetType="{x:Type ListBox}">
+      <Setter Property="Background" Value="{StaticResource PanelBackgroundAlt}" />
+      <Setter Property="BorderBrush" Value="{StaticResource PanelBorder}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="{StaticResource PrimaryText}" />
+      <Setter Property="Padding" Value="4" />
+      <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+    </Style>
+    <Style TargetType="{x:Type ListBoxItem}">
+      <Setter Property="Padding" Value="8,6" />
+      <Setter Property="Margin" Value="2" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type ListBoxItem}">
+            <Border x:Name="Border" Background="Transparent" BorderThickness="1" BorderBrush="Transparent"
+                    Padding="{TemplateBinding Padding}" CornerRadius="4">
+              <ContentPresenter />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                <Setter TargetName="Border" Property="BorderBrush" Value="{StaticResource Accent}" />
+              </Trigger>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="Border" Property="Background" Value="{StaticResource AccentSoft}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="{x:Type Button}">
+      <Setter Property="Background" Value="{StaticResource AccentSoft}" />
+      <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="{StaticResource PrimaryText}" />
+      <Setter Property="Padding" Value="14,7" />
+      <Setter Property="Margin" Value="0,14,8,0" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property='Template'>
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type Button}">
+            <Border x:Name="Border" Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="4" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Border" Property="BorderThickness" Value="2" />
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.45" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Application.Resources>
+</Application>
