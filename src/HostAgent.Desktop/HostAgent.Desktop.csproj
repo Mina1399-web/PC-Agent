@@ -12,6 +12,7 @@
     <FrameworkReference Update="Microsoft.Windows.SDK.NET.Ref.Windows" RuntimeFrameworkVersion="$(WindowsSdkPackageVersion)" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\HostAgent.NotificationCenter\HostAgent.NotificationCenter.csproj" />
     <ProjectReference Include="..\HostAgent.Infrastructure\HostAgent.Infrastructure.csproj" />
     <ProjectReference Include="..\HostAgent.PowerDiagnostics\HostAgent.PowerDiagnostics.csproj" />
     <ProjectReference Include="..\HostAgent.DeviceControlCenter\HostAgent.DeviceControlCenter.csproj" />

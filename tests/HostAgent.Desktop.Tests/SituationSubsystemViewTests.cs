@@ -120,6 +120,104 @@ public sealed class SituationSubsystemViewTests
         });
 
     [Theory]
+    [InlineData("en")]
+    [InlineData("cs-CZ")]
+    [InlineData("de")]
+    public Task Orbit_notification_settings_are_default_off_confirmed_in_memory_and_do_not_change_history(string language)
+        => StaTest.RunAsync(() =>
+        {
+            var loc = new DesktopLocalization(new TranslationPreferences(language), CultureInfo.GetCultureInfo(language));
+            var originalEvent = new ViewNotificationDeliveryEvent("Acknowledged", Now.AddMinutes(-1));
+            var snapshot = Snapshot() with
+            {
+                NotificationDeliveryHistory = new("available", null, Now, [originalEvent])
+            };
+            var view = new SituationSubsystemView();
+            view.Render(snapshot, loc, Now);
+
+            Assert.False(Find<CheckBox>(view, "OrbitNotificationLocalPreference").IsChecked);
+            Assert.False(Find<CheckBox>(view, "OrbitNotificationPushPreference").IsChecked);
+            Assert.False(Find<CheckBox>(view, "OrbitNotificationHeartbeatPreference").IsChecked);
+            Assert.Equal(loc.Text("OrbitNotificationSettingsDefaultOff", 1),
+                Text(view, "OrbitNotificationSettingsStatusText"));
+            Assert.Equal(loc.Text("OrbitNotificationReadback", loc.Text("OrbitNotificationDisabled"),
+                loc.Text("OrbitNotificationDisabled"), loc.Text("OrbitNotificationDisabled"), 1),
+                Text(view, "OrbitNotificationReadbackText"));
+
+            Find<Button>(view, "OrbitNotificationPreviewAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Assert.Equal(loc.Text("OrbitNotificationPreviewNoEnabledChannels"),
+                Text(view, "OrbitNotificationPreviewStatusText"));
+            Assert.Empty(Find<StackPanel>(view, "OrbitNotificationPreviewRows").Children);
+            Assert.True(Find<CheckBox>(view, "OrbitNotificationConfirmSimulation").IsEnabled);
+            Assert.False(Find<Button>(view, "OrbitNotificationSaveSimulationAction").IsEnabled);
+
+            var push = Find<CheckBox>(view, "OrbitNotificationPushPreference");
+            push.IsChecked = true;
+            Find<CheckBox>(view, "OrbitNotificationHeartbeatPreference").IsChecked = true;
+            Assert.False(Find<CheckBox>(view, "OrbitNotificationConfirmSimulation").IsEnabled);
+            Assert.Equal(loc.Text("OrbitNotificationSettingsDraftChanged"),
+                Text(view, "OrbitNotificationSettingsStatusText"));
+
+            Find<Button>(view, "OrbitNotificationPreviewAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            var previewRows = Find<StackPanel>(view, "OrbitNotificationPreviewRows").Children
+                .OfType<TextBlock>().Select(block => block.Text).ToArray();
+            Assert.Equal(2, previewRows.Length);
+            Assert.Contains(loc.Text("OrbitNotificationPushoverPush"), previewRows[0]);
+            Assert.Contains(loc.Text("OrbitNotificationPreviewSynthetic"), previewRows[0]);
+            Assert.Contains(loc.Text("OrbitNotificationPreviewDetails", "sim_thermal_pressure",
+                loc.Text("OrbitNotificationNotApplicable"), "high"),
+                previewRows[0]);
+            Assert.Contains(loc.Text("OrbitNotificationHeartbeat"), previewRows[1]);
+            var heartbeatPayload = Assert.Single(view.NotificationPreviewsForTesting,
+                payload => payload.Channel == "heartbeat");
+            Assert.Equal("degraded", heartbeatPayload.HeartbeatState);
+            Assert.NotNull(heartbeatPayload.ObservedMinuteUtc);
+            var heartbeatAt = heartbeatPayload.ObservedMinuteUtc!.Value.ToLocalTime().ToString("G", loc.Culture);
+            Assert.Contains(loc.Text("OrbitNotificationHeartbeatPayloadDetails",
+                loc.Text("OrbitNotificationHeartbeatDegraded"), heartbeatAt), previewRows[1]);
+
+            var confirm = Find<CheckBox>(view, "OrbitNotificationConfirmSimulation");
+            confirm.IsChecked = true;
+            var save = Find<Button>(view, "OrbitNotificationSaveSimulationAction");
+            Assert.True(save.IsEnabled);
+            save.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+            Assert.Contains(loc.Text("OrbitNotificationEnabled"), Text(view, "OrbitNotificationReadbackText"));
+            Assert.Equal(loc.Text("OrbitNotificationSimulationSaved", 2),
+                Text(view, "OrbitNotificationSettingsStatusText"));
+            view.Render(snapshot, loc, Now);
+            Assert.Equal(loc.Text("OrbitNotificationReadback", loc.Text("OrbitNotificationDisabled"),
+                loc.Text("OrbitNotificationEnabled"), loc.Text("OrbitNotificationEnabled"), 2),
+                Text(view, "OrbitNotificationReadbackText"));
+            Assert.Contains(loc.Text("NotificationDeliveryStateAcknowledged"),
+                string.Join(" ", Find<StackPanel>(view, "OrbitNotificationHistoryRows")
+                    .Children.OfType<TextBlock>().Select(block => block.Text)));
+            Assert.Equal(originalEvent, Assert.Single(snapshot.NotificationDeliveryHistory!.Events));
+
+            push.IsChecked = false;
+            Find<CheckBox>(view, "OrbitNotificationHeartbeatPreference").IsChecked = false;
+            Find<Button>(view, "OrbitNotificationPreviewAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Assert.Equal(loc.Text("OrbitNotificationPreviewNoEnabledChannels"),
+                Text(view, "OrbitNotificationPreviewStatusText"));
+            Assert.Empty(view.NotificationPreviewsForTesting);
+            confirm.IsChecked = true;
+            Assert.True(save.IsEnabled);
+            save.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Assert.Equal(loc.Text("OrbitNotificationNoPayloadSaved", 3),
+                Text(view, "OrbitNotificationSettingsStatusText"));
+            Assert.Equal(loc.Text("OrbitNotificationReadback", loc.Text("OrbitNotificationDisabled"),
+                loc.Text("OrbitNotificationDisabled"), loc.Text("OrbitNotificationDisabled"), 3),
+                Text(view, "OrbitNotificationReadbackText"));
+            view.Render(snapshot, loc, Now);
+            Assert.Equal(loc.Text("OrbitNotificationReadback", loc.Text("OrbitNotificationDisabled"),
+                loc.Text("OrbitNotificationDisabled"), loc.Text("OrbitNotificationDisabled"), 3),
+                Text(view, "OrbitNotificationReadbackText"));
+            Assert.True(view.NotificationSimulationForTesting.Readback.SimulationOnly);
+            Assert.True(view.NotificationSimulationForTesting.MockHistoryIsSeparateFromProduct);
+            Assert.Empty(view.NotificationSimulationForTesting.ReadMockHistory());
+        });
+
+    [Theory]
     [InlineData("en", "some instances or individual readings were unavailable")]
     [InlineData("cs-CZ", "některé instance nebo jednotlivá čtení nebyly dostupné")]
     [InlineData("de", "einige Instanzen oder einzelne Messwerte nicht verfügbar waren")]

@@ -2348,6 +2348,40 @@ Složka karantény: {1}</value></data>
   <data name="NotificationDeliveryHistoryNoTime" xml:space="preserve"><value>Čas načtení historie není znám.</value></data>
   <data name="NotificationDeliveryHistorySampledAt" xml:space="preserve"><value>Načteno {0}.</value></data>
   <data name="NotificationDeliveryHistoryEvent" xml:space="preserve"><value>{0} · {1}</value></data>
+  <data name="OrbitNotificationSettingsHeading" xml:space="preserve"><value>Nastavení oznámení · simulace</value></data>
+  <data name="OrbitNotificationSettingsScope" xml:space="preserve"><value>Tato nastavení se ukládají jen v tomto zobrazení. Nic se neodesílá a historie doručení se nemění.</value></data>
+  <data name="OrbitNotificationLocalInApp" xml:space="preserve"><value>Místní oznámení v aplikaci</value></data>
+  <data name="OrbitNotificationPushoverPush" xml:space="preserve"><value>Push oznámení Pushover</value></data>
+  <data name="OrbitNotificationHeartbeat" xml:space="preserve"><value>Oznámení o pravidelné kontrole</value></data>
+  <data name="OrbitNotificationPreviewAction" xml:space="preserve"><value>Náhled syntetického příkladu</value></data>
+  <data name="OrbitNotificationPreviewNotReady" xml:space="preserve"><value>Náhled zatím není vytvořen. Zvolte simulovaná nastavení a vytvořte náhled.</value></data>
+  <data name="OrbitNotificationPreviewSynthetic" xml:space="preserve"><value>POUZE SIMULACE · Náhled syntetické datové zprávy. Žádné oznámení se neodesílá.</value></data>
+  <data name="OrbitNotificationPreviewChannel" xml:space="preserve"><value>Kanál: {0}.</value></data>
+  <data name="OrbitNotificationPreviewDetails" xml:space="preserve"><value>Příklad: {0}; kategorie: {1}; závažnost: {2}. Neobsahuje volný text ani přihlašovací údaje.</value></data>
+  <data name="OrbitNotificationHeartbeatPayloadDetails" xml:space="preserve"><value>Syntetický stav Helperu: {0}; čas vzorku: {1}.</value></data>
+  <data name="OrbitNotificationHeartbeatHealthy" xml:space="preserve"><value>v pořádku</value></data>
+  <data name="OrbitNotificationHeartbeatDegraded" xml:space="preserve"><value>omezený stav</value></data>
+  <data name="OrbitNotificationHeartbeatUnknown" xml:space="preserve"><value>neznámý</value></data>
+  <data name="OrbitNotificationNoSampleTime" xml:space="preserve"><value>čas vzorku není dostupný</value></data>
+  <data name="OrbitNotificationPreviewNoEnabledChannels" xml:space="preserve"><value>V této simulaci není zapnutý žádný kanál, proto nebyl vytvořen náhled datové zprávy.</value></data>
+  <data name="OrbitNotificationNoSyntheticEvent" xml:space="preserve"><value>syntetická pravidelná kontrola</value></data>
+  <data name="OrbitNotificationNotApplicable" xml:space="preserve"><value>nepoužije se</value></data>
+  <data name="OrbitNotificationPreviewWouldBeOutbound" xml:space="preserve"><value>Rozsah by byl v živém produktu odchozí; zde zůstává pouze simulací.</value></data>
+  <data name="OrbitNotificationPreviewLocalOnly" xml:space="preserve"><value>Rozsah je pouze místní; zde zůstává pouze simulací.</value></data>
+  <data name="OrbitNotificationPreviewUnavailable" xml:space="preserve"><value>Syntetický náhled nelze vytvořit; nic se neodeslalo.</value></data>
+  <data name="OrbitNotificationSimulationSaveFailed" xml:space="preserve"><value>Simulovaná nastavení se neuložila. Zkontrolujte načtený stav a vytvořte nový náhled.</value></data>
+  <data name="OrbitNotificationConfirmSimulation" xml:space="preserve"><value>Potvrzuji uložení těchto simulovaných nastavení pouze v tomto zobrazení.</value></data>
+  <data name="OrbitNotificationSaveSimulation" xml:space="preserve"><value>Potvrdit a uložit simulaci</value></data>
+  <data name="OrbitNotificationSettingsDefaultOff" xml:space="preserve"><value>Všechny simulované kanály jsou ve výchozím stavu vypnuté. Revize {0}.</value></data>
+  <data name="OrbitNotificationSettingsDraftChanged" xml:space="preserve"><value>Návrh se změnil. Před potvrzením vytvořte nový syntetický náhled.</value></data>
+  <data name="OrbitNotificationPreviewReady" xml:space="preserve"><value>Syntetický náhled je připraven; stále je nutné výslovné potvrzení.</value></data>
+  <data name="OrbitNotificationConfirmationReady" xml:space="preserve"><value>Potvrzení je zaškrtnuto. Uložte změnu simulovaných nastavení.</value></data>
+  <data name="OrbitNotificationConfirmationRequired" xml:space="preserve"><value>Před uložením vytvořte náhled a výslovně jej potvrďte.</value></data>
+  <data name="OrbitNotificationSimulationSaved" xml:space="preserve"><value>Simulovaná nastavení byla uložena a načtena zpět, revize {0}. Žádné oznámení nebylo odesláno.</value></data>
+  <data name="OrbitNotificationNoPayloadSaved" xml:space="preserve"><value>Všechny simulované kanály jsou vypnuté. Nastavení bylo uloženo a načteno zpět, revize {0}; datová zpráva nevznikla a nic se neodeslalo.</value></data>
+  <data name="OrbitNotificationReadback" xml:space="preserve"><value>Načtená simulace · místní: {0} · push: {1} · pravidelná kontrola: {2} · revize {3}</value></data>
+  <data name="OrbitNotificationEnabled" xml:space="preserve"><value>zapnuto</value></data>
+  <data name="OrbitNotificationDisabled" xml:space="preserve"><value>vypnuto</value></data>
   <data name="NotificationDeliveryStateLocal" xml:space="preserve"><value>Pouze místně</value></data>
   <data name="NotificationDeliveryStateSent" xml:space="preserve"><value>Odesláno</value></data>
   <data name="NotificationDeliveryStatePending" xml:space="preserve"><value>Čeká na potvrzení</value></data>

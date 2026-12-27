@@ -1,0 +1,52 @@
+namespace HostAgent.NotificationCenter.Models;
+
+public static class SimulationCodes
+{
+    public const string PolicyUnknown = "policy_unknown";
+    public const string PolicyKillSwitch = "policy_kill_switch";
+    public const string PolicyLocalAllowed = "policy_local_allowed";
+    public const string PolicyPushoverAllowed = "policy_pushover_allowed";
+    public const string PolicyPushoverDisabled = "policy_pushover_disabled";
+    public const string PolicyHeartbeatAllowed = "policy_heartbeat_allowed";
+    public const string PolicyHeartbeatDisabled = "policy_heartbeat_disabled";
+    public const string UserDisabled = "user_disabled";
+    public const string ReadbackMissing = "readback_missing";
+    public const string ReadbackCorrupt = "readback_corrupt";
+    public const string ReadbackUncertain = "readback_uncertain";
+    public const string CredentialsAbsent = "credentials_absent";
+    public const string CredentialsUnknown = "credentials_unknown";
+    public const string EligibleLocal = "eligible_local";
+    public const string EligiblePushover = "eligible_pushover";
+    public const string EligibleHeartbeat = "eligible_heartbeat";
+    public const string FilteredOut = "filtered_out";
+    public const string HeartbeatHealthOnly = "heartbeat_health_only";
+    public const string LocalOnlyInformation = "local_only_information";
+    public const string ConfigurationMissing = "configuration_missing";
+    public const string ConfigurationCorrupt = "configuration_corrupt";
+    public const string ConfigurationUncertain = "configuration_uncertain";
+    public const string PreferencesInvalid = "preferences_invalid";
+    public const string ConfirmationRequired = "confirmation_required";
+    public const string TargetMismatch = "target_mismatch";
+    public const string RevisionConflict = "revision_conflict";
+    public const string RequestMissing = "request_missing";
+    public const string SimulationSuccess = "simulation_success";
+    public const string SimulationDenied = "simulation_denied";
+    public const string SimulationRetryableFailed = "simulation_retryable_failed";
+    public const string SimulationUncertain = "simulation_uncertain";
+    public const string SimulationCooldown = "simulation_cooldown";
+    public const string RetrySuppressed = "retry_suppressed";
+    public const string CooldownCapacityExceeded = "cooldown_capacity_exceeded";
+    public const string InvalidChannel = "invalid_channel";
+    public const string InvalidScenario = "invalid_scenario";
+    public const string InvalidPayload = "invalid_payload";
+    public const string PushoverInformationLocalOnly = "pushover_information_local_only";
+    public const string QuietHoursEmpty = "quiet_hours_empty";
+    public const string SeedInvalid = "seed_invalid";
+    public const string PreferencesMissing = "preferences_missing";
+    public const string CategoriesInvalid = "categories_invalid";
+    public const string CategoriesEmpty = "categories_empty";
+    public const string SeveritiesInvalid = "severities_invalid";
+    public const string SeveritiesEmpty = "severities_empty";
+    public const string PushoverSeverityUnsupported = "pushover_severity_unsupported";
+    public const string SimulationLabel = "SIMULATION_ONLY_NO_REAL_DELIVERY";
+}

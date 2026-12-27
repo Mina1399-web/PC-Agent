@@ -11,6 +11,8 @@ using System.Windows.Shapes;
 using HostAgent.Core.Dashboard;
 using HostAgent.Core.Models.Security;
 using HostAgent.Core.Models.Telemetry;
+using HostAgent.NotificationCenter.Models;
+using HostAgent.NotificationCenter.Simulation;
 using HostAgent.PowerDiagnostics;
 using HostAgent.PowerDiagnostics.Models;
 
@@ -104,6 +106,12 @@ public partial class SituationSubsystemView : UserControl
     private ViewTpmBitLockerStatus? _tpmBitLockerStatus;
     private ViewGpuEngineStatus? _gpuEngineStatus;
     private DesktopLocalization? _localization;
+    private readonly NotificationCenterSimulation _notificationSettingsSimulation =
+        new(SimulationConfigurationSeed.Normal());
+    private NotificationPreferences _notificationDraft = NotificationPreferences.DefaultOff;
+    private MinimalPayloadPreview[]? _notificationPreviews;
+    private ConfigTarget? _notificationPreviewTarget;
+    private string _notificationSettingsStatusKey = "OrbitNotificationSettingsDefaultOff";
     private DateTimeOffset _now;
     private DateTimeOffset? _networkDiagnosticsCompletedAt;
     private bool _syncingChoices;
@@ -396,6 +404,7 @@ public partial class SituationSubsystemView : UserControl
         RenderProductComponents(localization);
         RenderCenter(localization);
         RenderNotificationHistory();
+        RenderNotificationSettings();
         RenderSelection();
         if (_recommendationSummary is { } recommendationSummary)
             RenderRecommendationSummary(recommendationSummary);
@@ -454,6 +463,180 @@ public partial class SituationSubsystemView : UserControl
             });
         }
     }
+
+    private void RenderNotificationSettings()
+    {
+        if (_localization is not { } loc) return;
+        var readback = _notificationSettingsSimulation.Readback;
+        var preferences = readback.Preferences ?? NotificationPreferences.DefaultOff;
+        OrbitNotificationSettingsStatusText.Text = loc.Text(_notificationSettingsStatusKey,
+            readback.Target?.Revision ?? 0);
+        OrbitNotificationReadbackText.Text = loc.Text("OrbitNotificationReadback",
+            loc.Text(preferences.LocalInApp.Enabled ? "OrbitNotificationEnabled" : "OrbitNotificationDisabled"),
+            loc.Text(preferences.PushoverPush.Enabled ? "OrbitNotificationEnabled" : "OrbitNotificationDisabled"),
+            loc.Text(preferences.Heartbeat.Enabled ? "OrbitNotificationEnabled" : "OrbitNotificationDisabled"),
+            readback.Target?.Revision ?? 0);
+        if (_notificationPreviews is null)
+            OrbitNotificationPreviewStatusText.Text = loc.Text("OrbitNotificationPreviewNotReady");
+    }
+
+    private void NotificationPreferenceChanged(object sender, RoutedEventArgs e)
+    {
+        if (_localization is not { } loc) return;
+        _notificationDraft = _notificationDraft
+            .WithEnabled(NotificationChannel.LocalInApp, OrbitNotificationLocalPreference.IsChecked == true)
+            .WithEnabled(NotificationChannel.PushoverPush, OrbitNotificationPushPreference.IsChecked == true)
+            .WithEnabled(NotificationChannel.Heartbeat, OrbitNotificationHeartbeatPreference.IsChecked == true);
+        _notificationPreviews = null;
+        _notificationPreviewTarget = null;
+        OrbitNotificationConfirmSimulation.IsChecked = false;
+        OrbitNotificationConfirmSimulation.IsEnabled = false;
+        OrbitNotificationSaveSimulationAction.IsEnabled = false;
+        OrbitNotificationPreviewRows.Children.Clear();
+        OrbitNotificationPreviewStatusText.Text = loc.Text("OrbitNotificationPreviewNotReady");
+        _notificationSettingsStatusKey = "OrbitNotificationSettingsDraftChanged";
+        OrbitNotificationSettingsStatusText.Text = loc.Text(_notificationSettingsStatusKey);
+    }
+
+    private void PreviewNotificationSettings(object sender, RoutedEventArgs e)
+    {
+        if (_localization is not { } loc) return;
+        _notificationDraft = _notificationDraft
+            .WithEnabled(NotificationChannel.LocalInApp, OrbitNotificationLocalPreference.IsChecked == true)
+            .WithEnabled(NotificationChannel.PushoverPush, OrbitNotificationPushPreference.IsChecked == true)
+            .WithEnabled(NotificationChannel.Heartbeat, OrbitNotificationHeartbeatPreference.IsChecked == true);
+        var channels = new[] { NotificationChannel.LocalInApp, NotificationChannel.PushoverPush, NotificationChannel.Heartbeat }
+            .Where(_notificationDraft.IsEnabled).ToArray();
+        OrbitNotificationPreviewRows.Children.Clear();
+        if (channels.Length == 0)
+        {
+            _notificationPreviews = [];
+            _notificationPreviewTarget = _notificationSettingsSimulation.Readback.Target;
+            OrbitNotificationConfirmSimulation.IsChecked = false;
+            OrbitNotificationConfirmSimulation.IsEnabled = true;
+            OrbitNotificationSaveSimulationAction.IsEnabled = false;
+            OrbitNotificationPreviewStatusText.Text = loc.Text("OrbitNotificationPreviewNoEnabledChannels");
+            _notificationSettingsStatusKey = "OrbitNotificationPreviewNoEnabledChannels";
+            OrbitNotificationSettingsStatusText.Text = loc.Text(_notificationSettingsStatusKey);
+            return;
+        }
+
+        var payloads = new List<MinimalPayloadPreview>(channels.Length);
+        foreach (var channel in channels)
+        {
+            var payloadResult = _notificationSettingsSimulation.BuildSamplePayload(channel);
+            if (!payloadResult.Succeeded || payloadResult.Payload is not { SimulationOnly: true } payload)
+            {
+                _notificationPreviews = null;
+                _notificationPreviewTarget = null;
+                OrbitNotificationConfirmSimulation.IsChecked = false;
+                OrbitNotificationConfirmSimulation.IsEnabled = false;
+                OrbitNotificationSaveSimulationAction.IsEnabled = false;
+                OrbitNotificationPreviewRows.Children.Clear();
+                OrbitNotificationPreviewStatusText.Text = loc.Text("OrbitNotificationPreviewUnavailable");
+                _notificationSettingsStatusKey = "OrbitNotificationPreviewUnavailable";
+                OrbitNotificationSettingsStatusText.Text = loc.Text(_notificationSettingsStatusKey);
+                return;
+            }
+
+            payloads.Add(payload);
+            OrbitNotificationPreviewRows.Children.Add(new TextBlock
+            {
+                Text = FormatNotificationPreview(channel, payload, loc),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 3, 0, 3)
+            });
+        }
+
+        _notificationPreviews = payloads.ToArray();
+        _notificationPreviewTarget = _notificationSettingsSimulation.Readback.Target;
+        OrbitNotificationConfirmSimulation.IsChecked = false;
+        OrbitNotificationConfirmSimulation.IsEnabled = true;
+        OrbitNotificationSaveSimulationAction.IsEnabled = false;
+        OrbitNotificationPreviewStatusText.Text = loc.Text("OrbitNotificationPreviewReady");
+        _notificationSettingsStatusKey = "OrbitNotificationPreviewReady";
+        OrbitNotificationSettingsStatusText.Text = loc.Text(_notificationSettingsStatusKey);
+    }
+
+    private void NotificationSimulationConfirmationChanged(object sender, RoutedEventArgs e)
+    {
+        if (_localization is not { } loc) return;
+        var confirmed = OrbitNotificationConfirmSimulation.IsChecked == true;
+        OrbitNotificationSaveSimulationAction.IsEnabled = confirmed && _notificationPreviews is not null;
+        _notificationSettingsStatusKey = confirmed ? "OrbitNotificationConfirmationReady" :
+            _notificationPreviews is null ? "OrbitNotificationSettingsDraftChanged" : "OrbitNotificationPreviewReady";
+        OrbitNotificationSettingsStatusText.Text = loc.Text(_notificationSettingsStatusKey);
+    }
+
+    private void SaveNotificationSimulation(object sender, RoutedEventArgs e)
+    {
+        if (_localization is not { } loc) return;
+        var confirmed = OrbitNotificationConfirmSimulation.IsChecked == true;
+        if (_notificationPreviews is null)
+        {
+            _notificationSettingsStatusKey = "OrbitNotificationConfirmationRequired";
+            OrbitNotificationSettingsStatusText.Text = loc.Text(_notificationSettingsStatusKey);
+            return;
+        }
+
+        var result = _notificationSettingsSimulation.Save(new SimulationChangeRequest(
+            _notificationPreviewTarget, _notificationDraft, confirmed));
+        if (!result.Succeeded || !result.Readback.IsAvailable)
+        {
+            _notificationSettingsStatusKey = "OrbitNotificationSimulationSaveFailed";
+            OrbitNotificationSettingsStatusText.Text = loc.Text(_notificationSettingsStatusKey);
+            return;
+        }
+
+        var readback = result.Readback;
+        _notificationDraft = readback.Preferences ?? NotificationPreferences.DefaultOff;
+        _notificationPreviews = null;
+        _notificationPreviewTarget = null;
+        OrbitNotificationConfirmSimulation.IsChecked = false;
+        OrbitNotificationConfirmSimulation.IsEnabled = false;
+        OrbitNotificationSaveSimulationAction.IsEnabled = false;
+        _notificationSettingsStatusKey = readback.Preferences is { LocalInApp.Enabled: false, PushoverPush.Enabled: false,
+            Heartbeat.Enabled: false } ? "OrbitNotificationNoPayloadSaved" : "OrbitNotificationSimulationSaved";
+        OrbitNotificationSettingsStatusText.Text = loc.Text(_notificationSettingsStatusKey,
+            readback.Target?.Revision ?? 0);
+        OrbitNotificationPreviewRows.Children.Clear();
+        OrbitNotificationPreviewStatusText.Text = loc.Text("OrbitNotificationPreviewNotReady");
+        RenderNotificationSettings();
+    }
+
+    private static string FormatNotificationPreview(NotificationChannel channel, MinimalPayloadPreview payload,
+        DesktopLocalization localization)
+    {
+        var channelKey = channel switch
+        {
+            NotificationChannel.PushoverPush => "OrbitNotificationPushoverPush",
+            NotificationChannel.Heartbeat => "OrbitNotificationHeartbeat",
+            _ => "OrbitNotificationLocalInApp"
+        };
+        var details = channel == NotificationChannel.Heartbeat
+            ? localization.Text("OrbitNotificationHeartbeatPayloadDetails",
+                payload.HeartbeatState switch
+                {
+                    "healthy" => localization.Text("OrbitNotificationHeartbeatHealthy"),
+                    "degraded" => localization.Text("OrbitNotificationHeartbeatDegraded"),
+                    _ => localization.Text("OrbitNotificationHeartbeatUnknown")
+                },
+                payload.ObservedMinuteUtc?.ToLocalTime().ToString("G", localization.Culture) ??
+                    localization.Text("OrbitNotificationNoSampleTime"))
+            : localization.Text("OrbitNotificationPreviewDetails",
+                payload.SyntheticEventCode ?? localization.Text("OrbitNotificationNoSyntheticEvent"),
+                payload.Category ?? localization.Text("OrbitNotificationNotApplicable"),
+                payload.Severity ?? localization.Text("OrbitNotificationNotApplicable"));
+        var scopeKey = payload.LeavesDeviceIfLive
+            ? "OrbitNotificationPreviewWouldBeOutbound"
+            : "OrbitNotificationPreviewLocalOnly";
+        return localization.Text("OrbitNotificationPreviewSynthetic") + " " +
+            localization.Text("OrbitNotificationPreviewChannel", localization.Text(channelKey)) + " " + details + " " +
+            localization.Text(scopeKey);
+    }
+
+    internal NotificationCenterSimulation NotificationSimulationForTesting => _notificationSettingsSimulation;
+    internal IReadOnlyList<MinimalPayloadPreview> NotificationPreviewsForTesting => _notificationPreviews ?? [];
 
     internal void SetSecuritySources(ViewDefenderStatus? defender, ViewFirewallPosture? firewall,
         ViewSecureBootStatus? secureBoot = null, ViewTpmBitLockerStatus? tpmBitLocker = null)
