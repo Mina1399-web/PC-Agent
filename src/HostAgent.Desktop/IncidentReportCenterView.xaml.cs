@@ -5,8 +5,9 @@ using System.Resources;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
+using HostAgent.Core.Dashboard;
 using HostAgent.IncidentReportCenter;
+using HostAgent.IncidentReportCenter.Dashboard;
 
 namespace HostAgent.Desktop;
 
@@ -16,6 +17,11 @@ public partial class IncidentReportCenterView : UserControl
         "HostAgent.Desktop.Resources.IncidentReportText", typeof(IncidentReportCenterView).Assembly);
     private DesktopLocalization? _localization;
     private IncidentReportPreview? _preview;
+    private DateTimeOffset? _previewEvaluatedAtUtc;
+    private ViewIncidentDetail? _selectedDetail;
+    private string? _selectedIncidentId;
+    private bool _selectionChanged;
+    private bool _previewUnavailable;
 
     public IncidentReportCenterView()
     {
@@ -26,6 +32,22 @@ public partial class IncidentReportCenterView : UserControl
     }
 
     internal IncidentReportPreview? CurrentPreview => _preview;
+
+    internal void SetSelectedIncident(string? incidentId, ViewIncidentDetail? detail)
+    {
+        var changed = !string.Equals(_selectedIncidentId, incidentId, StringComparison.Ordinal)
+            || !ReferenceEquals(_selectedDetail, detail);
+        _selectedIncidentId = incidentId;
+        _selectedDetail = detail;
+        if (changed)
+        {
+            _preview = null;
+            _previewEvaluatedAtUtc = null;
+            _selectionChanged = true;
+            _previewUnavailable = false;
+        }
+        RenderPreview();
+    }
 
     internal void BindLocalization(DesktopLocalization localization)
     {
@@ -40,7 +62,7 @@ public partial class IncidentReportCenterView : UserControl
         _localization = localization;
         _localization.Changed += LocalizationChanged;
         RenderText();
-        RenderPreview();
+        RefreshLocalizedPreview();
     }
 
     private CultureInfo Culture => _localization?.Culture ?? CultureInfo.CurrentUICulture;
@@ -74,7 +96,15 @@ public partial class IncidentReportCenterView : UserControl
     private void LocalizationChanged(object? sender, EventArgs e)
     {
         RenderText();
-        RenderPreview();
+        RefreshLocalizedPreview();
+    }
+
+    private void RefreshLocalizedPreview()
+    {
+        if (_preview is not null && _previewEvaluatedAtUtc is { } evaluatedAt)
+            BuildPreview(evaluatedAt);
+        else
+            RenderPreview();
     }
 
     private void RenderText()
@@ -82,55 +112,29 @@ public partial class IncidentReportCenterView : UserControl
         HeadingText.Text = Text("Heading");
         IntroText.Text = Text("Intro");
         BuildPreviewButton.Content = Text("BuildPreview");
-        ConfirmSimulationButton.Content = Text("ConfirmSimulation");
-        CancelSimulationButton.Content = Text("CancelSimulation");
-        JsonPreviewExpander.Header = Text("JsonPreviewHeading");
-        JsonPreviewExpander.ToolTip = Text("JsonPreviewHelp");
         AutomationProperties.SetName(this, Text("Heading"));
         AutomationProperties.SetHelpText(BuildPreviewButton, Text("Intro"));
     }
 
     private void BuildPreviewClick(object sender, RoutedEventArgs e)
-    {
-        var now = DateTimeOffset.UtcNow;
-        var synthetic = new IncidentReportSource(
-            Kind: IncidentKind.ServiceUnavailable,
-            Severity: IncidentSeverity.Warning,
-            Confidence: ReportConfidence.Low,
-            RecommendedAction: RecommendedAction.RunDiagnostics,
-            Impact: ReportImpact.Moderate,
-            OpenedAtUtc: now.AddMinutes(-8),
-            ObservedAtUtc: now.AddMinutes(-3),
-            Evidence:
-            [
-                new IncidentReportEvidence(EvidenceKind.ServiceState, EvidenceCoverage.Partial,
-                    now.AddMinutes(-4), NumericValue: 0),
-                new IncidentReportEvidence(EvidenceKind.MemoryCommit, EvidenceCoverage.Complete,
-                    now.AddMinutes(-3), NumericValue: 68.2)
-            ],
-            UntrustedIncidentId: "SYNTHETIC-INCIDENT-ID-001",
-            UntrustedCorrelationKey: "SYNTHETIC-CORRELATION-001",
-            UntrustedMachineName: "SYNTHETIC-MACHINE-NAME",
-            UntrustedUserName: "SYNTHETIC-USER-NAME",
-            UntrustedRawDescription: "Synthetic-only raw description must be omitted.",
-            UntrustedRawJson: "{\"syntheticOnlyRawData\":true}",
-            UntrustedSourcePath: @"C:\synthetic\incident.json");
+        => BuildPreview(DateTimeOffset.UtcNow);
 
-        _preview = IncidentReportPreviewBuilder.Build(synthetic, ReportLanguage, now);
-        RenderPreview();
-    }
-
-    private void ConfirmSimulationClick(object sender, RoutedEventArgs e)
+    internal void BuildPreview(DateTimeOffset nowUtc)
     {
-        if (_preview?.SaveOutcome != SimulatedSaveOutcome.NotRun) return;
-        _preview = _preview.Confirm(SimulatedSaveOutcome.Success);
-        RenderPreview();
-    }
-
-    private void CancelSimulationClick(object sender, RoutedEventArgs e)
-    {
-        if (_preview?.SaveOutcome != SimulatedSaveOutcome.NotRun) return;
-        _preview = _preview.Cancel();
+        IncidentReportPreview? preview = null;
+        try
+        {
+            var source = IncidentDetailReportSourceAdapter.TryAdapt(_selectedIncidentId, _selectedDetail, nowUtc);
+            if (source is not null) preview = IncidentReportPreviewBuilder.Build(source, ReportLanguage, nowUtc);
+        }
+        catch (ArgumentException)
+        {
+            preview = null;
+        }
+        _preview = preview;
+        _previewEvaluatedAtUtc = preview is null ? null : nowUtc;
+        _selectionChanged = false;
+        _previewUnavailable = preview is null;
         RenderPreview();
     }
 
@@ -138,12 +142,15 @@ public partial class IncidentReportCenterView : UserControl
     {
         var preview = _preview;
         PreviewPanel.Visibility = preview is null ? Visibility.Collapsed : Visibility.Visible;
-        PreviewStatusText.Text = preview is null ? Text("StatusNotGenerated") : Text("StatusSyntheticPreviewReady");
-        ConfirmSimulationButton.IsEnabled = preview?.SaveOutcome == SimulatedSaveOutcome.NotRun;
-        CancelSimulationButton.IsEnabled = preview?.SaveOutcome == SimulatedSaveOutcome.NotRun;
+        PreviewStatusText.Text = preview switch
+        {
+            null when _previewUnavailable => Text("StatusPreviewUnavailable"),
+            null when _selectionChanged => Text("StatusSelectionChanged"),
+            null => Text("StatusNotGenerated"),
+            _ => Text("StatusPreviewReady")
+        };
         if (preview is null)
         {
-            DestinationText.Text = string.Empty;
             WhatHappenedText.Text = string.Empty;
             ObservedFactsText.Text = string.Empty;
             PossibleCauseText.Text = string.Empty;
@@ -152,23 +159,19 @@ public partial class IncidentReportCenterView : UserControl
             LimitationsText.Text = string.Empty;
             IncludedFieldsText.Text = string.Empty;
             ExcludedFieldsText.Text = string.Empty;
-            JsonPreviewText.Text = string.Empty;
-            SimulationResultText.Text = string.Empty;
             return;
         }
 
-        DestinationText.Text = Text("Destination") + " " + preview.DestinationDisplay;
-        WhatHappenedText.Text = Text("WhatHappened") + " " + preview.Summary.WhatHappened;
+        WhatHappenedText.Text = Text("WhatHappened") + " " + preview.Summary.WhatHappened + " " + preview.Summary.Severity;
         ObservedFactsText.Text = Text("ObservedFacts") + " " + preview.Summary.ObservedFacts;
         PossibleCauseText.Text = Text("PossibleCause") + " " + preview.Summary.InferredCause;
-        ConfidenceFreshnessText.Text = Text("ConfidenceAndFreshness", preview.Summary.Confidence, preview.Summary.Freshness);
+        ConfidenceFreshnessText.Text = preview.Summary.Confidence + ". " + preview.Summary.Freshness + ".";
         ReportTimeText.Text = Text("ReportTime") + " " + preview.Summary.Time;
-        LimitationsText.Text = Text("Limitations") + " " + preview.Summary.Limitations;
+        LimitationsText.Text = Text("Limitations") + " " + preview.Summary.Limitations + " " + Text("EvidenceLimitations");
         IncludedFieldsText.Text = Text("IncludedFields") + Environment.NewLine
-            + string.Join(Environment.NewLine, preview.IncludedFields.Select(field => $"• {field.Name}: {field.Value}"));
+            + string.Join(Environment.NewLine, preview.IncludedFields.Select(field => $"• {field.Name}: " +
+                (field.Code == "privacy.destination" ? Text("PreviewDestinationValue") : field.Value)));
         ExcludedFieldsText.Text = Text("ExcludedFields") + Environment.NewLine
             + string.Join(Environment.NewLine, preview.ExcludedFields.Select(field => $"• {field.Name}: {field.Reason}"));
-        JsonPreviewText.Text = preview.JsonPreview;
-        SimulationResultText.Text = preview.ResultText;
     }
 }

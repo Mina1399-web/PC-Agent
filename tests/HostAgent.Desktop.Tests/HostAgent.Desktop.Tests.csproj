@@ -7,5 +7,6 @@
   <ProjectReference Include="../../src/HostAgent.GuidedRecommendations/HostAgent.GuidedRecommendations.csproj"/>
   <ProjectReference Include="../../src/HostAgent.Desktop/HostAgent.Desktop.csproj"/>
   <ProjectReference Include="../../src/HostAgent.DeviceControlCenter/HostAgent.DeviceControlCenter.csproj"/>
+    <ProjectReference Include="../../src/HostAgent.IncidentReportCenter.Dashboard/HostAgent.IncidentReportCenter.Dashboard.csproj"/>
  </ItemGroup>
 </Project>
