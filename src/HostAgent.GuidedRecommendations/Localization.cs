@@ -323,7 +323,51 @@ public static class GuidedTextCatalog
             ["scenario.denied.description"] = Text(
                 "Přístup k požadovaným důkazům byl odepřen.",
                 "Access to the required evidence was denied.",
-                "Der Zugriff auf die erforderlichen Nachweise wurde verweigert.")
+                "Der Zugriff auf die erforderlichen Nachweise wurde verweigert."),
+            ["live.subtitle"] = Text(
+                "Doporučení pouze pro čtení z uloženého snímku přehledu. Pouze zobrazení; neprovádí se navigace ani žádná změna.",
+                "Read-only recommendations from the cached dashboard snapshot. Display only; no navigation or change is performed.",
+                "Nur-Lese-Empfehlungen aus dem zwischengespeicherten Dashboard-Snapshot. Nur Anzeige; es wird weder navigiert noch etwas geändert."),
+            ["live.details.heading"] = Text(
+                "Podrobnosti doporučení",
+                "Recommendation details",
+                "Empfehlungsdetails"),
+            ["live.footer"] = Text(
+                "Pouze pro čtení z uloženého snímku přehledu. Nespouští navigaci, nastavení Windows, aplikace, příkazy, skripty, opravy, síťové ani souborové akce.",
+                "Read-only view of the cached dashboard snapshot. It does not launch navigation, Windows settings, apps, commands, scripts, repairs, network or file actions.",
+                "Nur-Lese-Ansicht des zwischengespeicherten Dashboard-Snapshots. Es werden weder Navigation noch Windows-Einstellungen, Apps, Befehle, Skripte, Reparaturen, Netzwerk- oder Dateiaktionen gestartet."),
+            ["live.displayOnly"] = Text(
+                "Pouze zobrazení. Dostupnost trasy je neznámá; neprovádí se navigace ani žádná změna.",
+                "Display only. Route availability is unknown; no navigation or change is performed.",
+                "Nur Anzeige. Die Routenverfügbarkeit ist unbekannt; es wird weder navigiert noch etwas geändert."),
+            ["live.snapshotSummary"] = Text(
+                "Snímek {0} · Vyhodnoceno {1} · Aktuálnost: {2}",
+                "Snapshot {0} · Evaluated {1} · Freshness: {2}",
+                "Aufnahme {0} · Ausgewertet {1} · Aktualität: {2}"),
+            ["live.freshness.current"] = Text("Aktuální", "Current", "Aktuell"),
+            ["live.freshness.stale"] = Text("Zastaralé", "Stale", "Veraltet"),
+            ["live.freshness.degraded"] = Text("Snížená kvalita", "Degraded", "Beeinträchtigt"),
+            ["live.freshness.unavailable"] = Text("Nedostupné", "Unavailable", "Nicht verfügbar"),
+            ["live.state.missing"] = Text(
+                "Uložený snímek přehledu není k dispozici. Nezobrazují se žádná doporučení.",
+                "No cached dashboard snapshot is available. No recommendations are shown.",
+                "Kein zwischengespeicherter Dashboard-Snapshot verfügbar. Es werden keine Empfehlungen angezeigt."),
+            ["live.state.stale"] = Text(
+                "Uložený snímek přehledu je zastaralý. Nezobrazují se žádná doporučení; obnovte přehled.",
+                "The cached dashboard snapshot is stale. No recommendations are shown; refresh the dashboard.",
+                "Der zwischengespeicherte Dashboard-Snapshot ist veraltet. Es werden keine Empfehlungen angezeigt; aktualisieren Sie das Dashboard."),
+            ["live.state.degraded"] = Text(
+                "Uložený snímek přehledu je ve snížené kvalitě. Nezobrazují se žádná doporučení.",
+                "The cached dashboard snapshot is degraded. No recommendations are shown.",
+                "Der zwischengespeicherte Dashboard-Snapshot ist beeinträchtigt. Es werden keine Empfehlungen angezeigt."),
+            ["live.state.rejected"] = Text(
+                "Důkazy doporučení se nepodařilo ověřit proti uloženému snímku. Nezobrazují se žádná doporučení.",
+                "Recommendation evidence could not be verified against the cached snapshot. No recommendations are shown.",
+                "Die Empfehlungsnachweise konnten nicht gegen den zwischengespeicherten Snapshot verifiziert werden. Es werden keine Empfehlungen angezeigt."),
+            ["live.state.empty"] = Text(
+                "Uložený snímek nevyvolává žádné doporučení. Prázdný stav není důkazem zdravého systému.",
+                "The cached snapshot does not call for a recommendation. An empty state is not proof of a healthy system.",
+                "Der zwischengespeicherte Snapshot erfordert keine Empfehlung. Ein leerer Zustand ist kein Nachweis für ein gesundes System.")
         };
 
     public static IReadOnlyDictionary<string, LocalizedText> All => Entries;
