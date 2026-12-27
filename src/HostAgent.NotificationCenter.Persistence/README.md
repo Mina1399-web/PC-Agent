@@ -1,8 +1,8 @@
 # HostAgent Notification Center Persistence
 
 This library contains the narrow persistence source contract for notification
-preferences. It has no production disk writer, configuration path, service,
-dispatcher, credential accessor, network access, or IPC endpoint.
+preferences. It has a local file store implementation, but no production path
+selection, initialization, service, dispatcher, credential accessor, network access, or IPC endpoint.
 
 The codec is strict, bounded, versioned, and preferences-only. Decoding rejects
 overlength input, malformed JSON, duplicate or unknown properties, missing or null
@@ -27,3 +27,28 @@ uncertain even if old or proposed bytes are visible; one read cannot establish o
 The library references `HostAgent.NotificationCenter` only. It is included in
 `HostAgent.sln` and the standard hosted test workflow, but is not yet wired to
 product settings or notification delivery.
+
+## Local file store contract
+
+`LocalNotificationPreferenceFileStore` accepts exactly one validated target and one
+preexisting, absolute, regular local file supplied by the caller. The directory and
+file are trusted to be owned and controlled by that caller. The store never selects
+a product path, creates or recovers the active preference file, or accepts an
+arbitrary target path from later calls.
+
+The on-disk envelope is bounded and strictly framed with a magic value, version,
+exact ordinal target ID, positive revision, and codec-encoded bytes. Reads reject
+missing, corrupt, target-mismatched, invalid-revision, and oversized files. CAS
+validates the fixed target, expected revision, and proposed codec bytes before
+writing.
+
+Cooperating instances and processes in the same Windows session, all using the same canonical path (no aliases, hard links or alternate names), are serialized by a fixed named mutex derived
+from the exact local file path, with a bounded wait (maximum 30 seconds) and cancellation. Local synchronous filesystem I/O runs on a worker; cancellation is checked between stages and cannot interrupt a native filesystem call. Production cross-session/path/ownership binding requires separate review. The store
+writes only its own same-directory temporary file, flushes it, and atomically
+replaces the preexisting file. Conflicts and precommit failures preserve the old
+file; ambiguous replacement failures remain uncertain. Only the store-owned
+temporary file is cleaned.
+
+The caller must independently read back committed state. The local file store makes
+no safety claims about uncooperative or malicious writers, and does not enforce
+directory ownership or ACL policy.
