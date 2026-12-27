@@ -21,7 +21,10 @@ public partial class MainWindow
             "de" => GuidedLanguage.German,
             _ => GuidedLanguage.English
         };
-        var window = new GuidedRecommendationsWindow(language) { Owner = this };
+        var window = new GuidedRecommendationsWindow(
+            language,
+            () => new GuidedDashboardSnapshot(_controller.Snapshot, _controller.State),
+            _utcNow) { Owner = this };
         _guidedRecommendationsWindow = window;
         window.Closed += (_, _) =>
         {

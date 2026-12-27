@@ -37,14 +37,14 @@
         </StackPanel>
       </Grid>
 
-      <Grid Grid.Row="1" Margin="0,18,0,0">
+      <Grid x:Name="ColumnsGrid" Grid.Row="1" Margin="0,18,0,0">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="250" />
           <ColumnDefinition Width="310" />
           <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <StackPanel Grid.Column="0" Margin="0,0,12,0">
+        <StackPanel x:Name="ScenarioPanel" Grid.Column="0" Margin="0,0,12,0">
           <TextBlock x:Name="ScenariosHeading" Style="{StaticResource Subheading}" Margin="0,0,0,6" />
           <ListBox x:Name="ScenarioList" Height="390" TabIndex="1" DisplayMemberPath="Label"
                    SelectionChanged="ScenarioList_SelectionChanged"
