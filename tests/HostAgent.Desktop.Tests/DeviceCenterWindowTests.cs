@@ -860,13 +860,16 @@ public sealed class DeviceCenterWindowTests
         }, TimeSpan.FromSeconds(10));
     }
 
-    [Fact]
-    public async Task Printer_queue_evidence_does_not_claim_installation_state_when_snapshot_is_empty()
+    [Theory]
+    [InlineData("en")]
+    [InlineData("cs-CZ")]
+    [InlineData("de")]
+    public async Task Printer_queue_evidence_does_not_claim_installation_state_when_snapshot_is_empty(string language)
     {
         await StaTest.RunAsync(() =>
         {
             var snapshot = SnapshotWithPrinters();
-            var localization = new DeviceCenterLocalization("en");
+            var localization = new DeviceCenterLocalization(language);
             var window = new DeviceCenterWindow(_ => Task.FromResult(snapshot), localization);
             window.Show();
             try
