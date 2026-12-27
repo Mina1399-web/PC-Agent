@@ -5,6 +5,8 @@ public sealed class FakeAtomicNotificationPreferenceStore : INotificationPrefere
     private readonly object _gate = new();
     private NotificationPreferenceRecord? _record;
     private bool _readAfterCas;
+    private readonly TaskCompletionSource<NotificationPreferenceStoreReadResult> _pendingRead =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public FakeAtomicNotificationPreferenceStore(NotificationPreferenceRecord? initialRecord = null)
     {
@@ -21,7 +23,11 @@ public sealed class FakeAtomicNotificationPreferenceStore : INotificationPrefere
 
     public NotificationPreferenceRecord? PostCommitReadRecord { get; set; }
 
+    public bool PostCommitReadHangs { get; set; }
+
     public bool CasCalled { get; private set; }
+
+    public int CasCallCount { get; private set; }
 
     public NotificationPreferenceRecord? CurrentRecord
     {
@@ -49,6 +55,13 @@ public sealed class FakeAtomicNotificationPreferenceStore : INotificationPrefere
                     PostCommitReadStatus.Value,
                     PostCommitReadRecord,
                     CodeForReadStatus(PostCommitReadStatus.Value)));
+            }
+
+            if (_readAfterCas && PostCommitReadHangs)
+            {
+                // Deliberately ignore cancellation to prove the coordinator's
+                // own wait bound protects callers from a broken store.
+                return _pendingRead.Task;
             }
 
             if (ReadStatus != NotificationPreferenceStoreReadStatus.Available)
@@ -82,6 +95,7 @@ public sealed class FakeAtomicNotificationPreferenceStore : INotificationPrefere
 
         lock (_gate)
         {
+            CasCallCount++;
             CasCalled = true;
             if (CasStatus != NotificationPreferenceStoreCasStatus.Committed)
             {

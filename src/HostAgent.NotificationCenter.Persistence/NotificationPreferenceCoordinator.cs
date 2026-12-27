@@ -4,6 +4,7 @@ namespace HostAgent.NotificationCenter.Persistence;
 
 public sealed class NotificationPreferenceCoordinator
 {
+    private static readonly TimeSpan PostCommitReadbackTimeout = TimeSpan.FromSeconds(2);
     private readonly INotificationPreferenceStore _store;
 
     public NotificationPreferenceCoordinator(INotificationPreferenceStore store)
@@ -210,7 +211,9 @@ public sealed class NotificationPreferenceCoordinator
         NotificationPreferenceStoreReadResult readback;
         try
         {
-            readback = await _store.ReadAsync(request.Target, CancellationToken.None);
+            using var timeout = new CancellationTokenSource(PostCommitReadbackTimeout);
+            readback = await _store.ReadAsync(request.Target, timeout.Token)
+                .WaitAsync(PostCommitReadbackTimeout);
         }
         catch
         {

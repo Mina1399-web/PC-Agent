@@ -211,6 +211,23 @@ public sealed class NotificationPreferenceCoordinatorTests
     }
 
     [Fact]
+    public async Task HangingPostCommitReadbackReturnsUncertainWithoutAnotherCas()
+    {
+        var store = CreateDefaultOffStore();
+        store.PostCommitReadHangs = true;
+        var request = CreateRequest();
+
+        var result = await new NotificationPreferenceCoordinator(store)
+            .CommitAsync(request, CreateConfirmation(request));
+
+        AssertFailure(result, PersistenceCodes.PostCommitUncertain);
+        Assert.Equal(NotificationPreferences.DefaultOff, result.EffectivePreferences);
+        Assert.True(store.CasCalled);
+        Assert.Equal(1, store.CasCallCount);
+        Assert.Equal(2, store.CurrentRecord?.Revision);
+    }
+
+    [Fact]
     public async Task UncertainCasWithMatchingOldReadbackDoesNotClaimNoWrite()
     {
         var store = CreateDefaultOffStore();
