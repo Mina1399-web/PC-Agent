@@ -117,6 +117,8 @@ public sealed partial class WindowsAudioProvider : IAudioProvider
                 ServiceStatus = denied ? AudioServiceStatus.AccessDenied : AudioServiceStatus.Unknown,
                 Issues = [new DeviceIssue(denied ? "IssueAudioServiceAccessDenied" : "IssueProviderFailed", IssueSeverity.Error, null, true)],
                 LimitationCode = denied ? "access_denied" : "provider_failed",
+                PlaybackEndpointsComplete = false,
+                CaptureEndpointsComplete = false,
             };
         }
     }

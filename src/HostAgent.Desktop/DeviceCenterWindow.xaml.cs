@@ -249,6 +249,7 @@ public partial class DeviceCenterWindow : Window
     {
         var summary = snapshot.Overview.Sections.SingleOrDefault(section => section.SectionCode == SectionCodes.Audio);
         if (summary?.Status != DeviceStatus.Available ||
+            !snapshot.Audio.PlaybackEndpointsComplete ||
             snapshot.Audio.ServiceStatus != AudioServiceStatus.Running ||
             target.Kind != AudioEndpointKind.Playback ||
             target.EndpointState != AudioEndpointState.Active ||

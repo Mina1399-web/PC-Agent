@@ -530,6 +530,38 @@ public sealed class DeviceCenterWindowTests
         }, TimeSpan.FromSeconds(10));
     }
 
+    [Fact]
+    public async Task Audio_mute_is_disabled_and_partial_status_is_shown_for_incomplete_playback_inventory()
+    {
+        await StaTest.RunAsync(() =>
+        {
+            var endpoint = Endpoint("out-1", "fp-1", muted: false, DateTimeOffset.UtcNow);
+            var snapshot = SnapshotWithAudio(false, endpoint);
+            var writes = 0;
+            var localization = new DeviceCenterLocalization("en");
+            var window = new DeviceCenterWindow(_ => Task.FromResult(snapshot), localization,
+                new DeviceCenterWindowActions(
+                    _ => Task.FromResult(SettingsResult()),
+                    (_, _, _, _) => { writes++; return Task.FromResult(SettingsResult()); },
+                    _ => true,
+                    _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()),
+                    _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()),
+                    _ => Task.FromResult(SettingsResult())));
+            window.Show();
+            try
+            {
+                Assert.IsType<Button>(window.FindName("LoadRefreshButton"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.IsType<ComboBox>(window.FindName("AudioOutputSelector")).SelectedItem = endpoint;
+
+                Assert.False(Assert.IsType<Button>(window.FindName("AudioMuteButton")).IsEnabled);
+                Assert.Equal(localization.Text("StatusPartial"), Text(window, "AudioStatusText"));
+                Assert.Equal(0, writes);
+            }
+            finally { window.Close(); }
+        }, TimeSpan.FromSeconds(10));
+    }
+
     private static OperationResult SettingsResult() => new(
         OperationOutcome.Accepted, "ActionOpenSystemDialog", null, DateTimeOffset.UtcNow, Detail: "system_dialog_opened");
 
@@ -546,12 +578,15 @@ public sealed class DeviceCenterWindowTests
         Muted = muted,
     };
 
-    private static DeviceCenterSnapshot SnapshotWithAudio(params AudioEndpointRecord[] endpoints)
+    private static DeviceCenterSnapshot SnapshotWithAudio(params AudioEndpointRecord[] endpoints) =>
+        SnapshotWithAudio(playbackEndpointsComplete: true, endpoints);
+
+    private static DeviceCenterSnapshot SnapshotWithAudio(bool playbackEndpointsComplete, params AudioEndpointRecord[] endpoints)
     {
         var baseline = SampleSnapshot();
         var now = DateTimeOffset.UtcNow;
         var sections = baseline.Overview.Sections.Select(section => section.SectionCode == "audio"
-            ? new SectionSummary("audio", DeviceStatus.Available, endpoints.Length, 0, [])
+            ? new SectionSummary("audio", playbackEndpointsComplete ? DeviceStatus.Available : DeviceStatus.Partial, endpoints.Length, 0, [])
             : section).ToArray();
         return baseline with
         {
@@ -562,6 +597,7 @@ public sealed class DeviceCenterWindowTests
                 Source = "fake-audio",
                 ServiceStatus = AudioServiceStatus.Running,
                 Endpoints = endpoints,
+                PlaybackEndpointsComplete = playbackEndpointsComplete,
             },
             Overview = baseline.Overview with { Sections = sections },
         };

@@ -9,6 +9,10 @@ public static class AudioDiagnostics
         ArgumentNullException.ThrowIfNull(snapshot);
 
         var globalIssues = new IssueCollector(snapshot.Issues);
+        if (!snapshot.EnumerationComplete)
+        {
+            globalIssues.Add("IssueAudioEndpointEnumerationIncomplete", IssueSeverity.Warning);
+        }
         switch (snapshot.ServiceStatus)
         {
             case AudioServiceStatus.Stopped:
