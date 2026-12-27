@@ -96,7 +96,7 @@ internal static partial class DeviceCenterTextCatalog
         Put(map, "ErrStaleData", "Data is stale.", "Data jsou zastaralá.", "Daten sind veraltet.");
         Put(map, "ErrIdentityMismatch", "Device identity does not match.", "Identita zařízení nesouhlasí.", "Die Geräteidentität stimmt nicht überein.");
         Put(map, "ErrReadbackMismatch", "Readback did not match the requested change.", "Čtení neodpovídá požadované změně.", "Das Zurücklesen entspricht nicht der angeforderten Änderung.");
-        Put(map, "ErrOperationInProgress", "Another operation is still in progress for this device.", "Pro toto zařízení stále probíhá jiná operace.", "Für dieses Gerät läuft noch ein anderer Vorgang.");
+        Put(map, "ErrOperationInProgress", "Another Bluetooth radio operation is still in progress.", "Stále probíhá jiná operace Bluetooth rádia.", "Ein anderer Bluetooth-Funkvorgang läuft noch.");
         Put(map, "ErrJobNotResumable", "The print job is not in a safe paused state to resume.", "Tisková úloha není bezpečně pozastavena pro pokračování.", "Der Druckauftrag befindet sich nicht in einem sicheren Pausenzustand zum Fortsetzen.");
         Put(map, "ErrUnsupportedAction", "Action is not supported.", "Akce není podporována.", "Aktion wird nicht unterstützt.");
         Put(map, "ErrConfirmationRequired", "Confirmation is required.", "Je vyžadováno potvrzení.", "Bestätigung erforderlich.");

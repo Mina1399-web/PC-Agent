@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using HostAgent.DeviceControlCenter.Models;
 using HostAgent.DeviceControlCenter.Services;
@@ -10,7 +9,7 @@ namespace HostAgent.DeviceControlCenter.Providers.Live;
 
 public sealed partial class WindowsBluetoothProvider
 {
-    private static readonly ConcurrentDictionary<string, SemaphoreSlim> RadioOperationReservations = new(StringComparer.Ordinal);
+    private static readonly SemaphoreSlim RadioOperationReservation = new(1, 1);
 
     public async Task<OperationResult> SetRadioAsync(string adapterId, string? expectedFingerprint, bool enabled, bool confirmed, CancellationToken cancellationToken)
     {
@@ -30,12 +29,12 @@ public sealed partial class WindowsBluetoothProvider
         if (cancellationToken.IsCancellationRequested)
             return OperationRunner.Result(guard, OperationOutcome.Cancelled, "OpCancelled");
 
-        // Invalid targets are rejected by OperationRunner without adding attacker-controlled keys.
+        // Radio writes are user-triggered and infrequent; one process-wide lease avoids
+        // unbounded reservation keys from unverified target IDs.
         if (string.IsNullOrWhiteSpace(adapterId)) return await RunAsync().ConfigureAwait(false);
 
-        var reservation = RadioOperationReservations.GetOrAdd(adapterId, static _ => new SemaphoreSlim(1, 1));
-        if (!reservation.Wait(0))
-            return OperationRunner.Result(guard, OperationOutcome.Rejected, "ErrOperationInProgress", "same_radio_operation_in_progress");
+        if (!RadioOperationReservation.Wait(0))
+            return OperationRunner.Result(guard, OperationOutcome.Rejected, "ErrOperationInProgress", "radio_operation_in_progress");
 
         try
         {
@@ -44,7 +43,7 @@ public sealed partial class WindowsBluetoothProvider
         }
         finally
         {
-            reservation.Release();
+            RadioOperationReservation.Release();
         }
     }
 

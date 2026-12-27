@@ -205,11 +205,14 @@ public sealed class BluetoothRadioUiDispatchTests
     }
 
     [Fact]
-    public async Task RadioReservation_SurvivesCallerCancellationUntilNativeWriteAndReadbackFinish()
+    public async Task RadioReservation_IsProcessWideAndSurvivesCallerCancellationUntilNativeWriteAndReadbackFinish()
     {
         const string informationId = "RADIO\\BT-RESERVATION-TEST";
+        const string otherInformationId = "RADIO\\BT-OTHER-RESERVATION-TEST";
         var stableId = WindowsBluetoothProvider.AdapterStableId(informationId);
         var fingerprint = WindowsBluetoothProvider.AdapterFingerprint(informationId, "Bluetooth");
+        var otherStableId = WindowsBluetoothProvider.AdapterStableId(otherInformationId);
+        var otherFingerprint = WindowsBluetoothProvider.AdapterFingerprint(otherInformationId, "Bluetooth");
         var before = TestSnapshots.Bluetooth(adapters:
         [
             TestSnapshots.Adapter(stableId) with
@@ -226,11 +229,19 @@ public sealed class BluetoothRadioUiDispatchTests
                 RadioState = BluetoothRadioState.Off,
             },
         ]);
+        var otherAfter = TestSnapshots.Bluetooth(adapters:
+        [
+            TestSnapshots.Adapter(otherStableId) with
+            {
+                IdentityFingerprint = otherFingerprint,
+                RadioState = BluetoothRadioState.Off,
+            },
+        ]);
         var nativeWrite = new TaskCompletionSource<RadioAccessStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
         var readback = new TaskCompletionSource<BluetoothSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
         var readCount = 0;
         var firstRadio = new FakeRadio(informationId, "Bluetooth", setStateTask: nativeWrite.Task);
-        var secondRadio = new FakeRadio(informationId, "Bluetooth");
+        var secondRadio = new FakeRadio(otherInformationId, "Bluetooth");
         var firstDispatcher = new FakeUiDispatcher();
         var secondDispatcher = new FakeUiDispatcher();
         var firstProvider = CreateProvider(
@@ -239,7 +250,7 @@ public sealed class BluetoothRadioUiDispatchTests
             [firstRadio],
             new FakeRadioAccess(firstDispatcher, RadioAccessStatus.Allowed));
         var secondProvider = CreateProvider(
-            () => after,
+            () => otherAfter,
             secondDispatcher,
             [secondRadio],
             new FakeRadioAccess(secondDispatcher, RadioAccessStatus.Allowed));
@@ -249,17 +260,17 @@ public sealed class BluetoothRadioUiDispatchTests
         await WaitUntilAsync(() => firstRadio.SetStateCalls == 1);
         caller.Cancel();
 
-        var unconfirmedWhileNativePending = await secondProvider.SetRadioAsync(stableId, fingerprint, enabled: true, confirmed: false, CancellationToken.None);
+        var unconfirmedWhileNativePending = await secondProvider.SetRadioAsync(otherStableId, otherFingerprint, enabled: true, confirmed: false, CancellationToken.None);
         Assert.Equal(OperationOutcome.ConfirmationRequired, unconfirmedWhileNativePending.Outcome);
 
-        var whileNativePending = await secondProvider.SetRadioAsync(stableId, fingerprint, enabled: true, confirmed: true, CancellationToken.None);
+        var whileNativePending = await secondProvider.SetRadioAsync(otherStableId, otherFingerprint, enabled: true, confirmed: true, CancellationToken.None);
         Assert.Equal(OperationOutcome.Rejected, whileNativePending.Outcome);
         Assert.Equal("ErrOperationInProgress", whileNativePending.MessageCode);
         Assert.Equal(0, secondRadio.SetStateCalls);
 
         nativeWrite.TrySetResult(RadioAccessStatus.Allowed);
         await WaitUntilAsync(() => Volatile.Read(ref readCount) == 2);
-        var whileReadbackPending = await secondProvider.SetRadioAsync(stableId, fingerprint, enabled: true, confirmed: true, CancellationToken.None);
+        var whileReadbackPending = await secondProvider.SetRadioAsync(otherStableId, otherFingerprint, enabled: true, confirmed: true, CancellationToken.None);
         Assert.Equal(OperationOutcome.Rejected, whileReadbackPending.Outcome);
         Assert.Equal(0, secondRadio.SetStateCalls);
 
@@ -269,7 +280,7 @@ public sealed class BluetoothRadioUiDispatchTests
         Assert.Equal("write_confirmed_after_cancel", firstResult.Detail);
         Assert.False(firstRadio.LastSetTokenCanBeCanceled);
 
-        var afterReservationReleased = await secondProvider.SetRadioAsync(stableId, fingerprint, enabled: false, confirmed: true, CancellationToken.None);
+        var afterReservationReleased = await secondProvider.SetRadioAsync(otherStableId, otherFingerprint, enabled: false, confirmed: true, CancellationToken.None);
         Assert.Equal(OperationOutcome.Confirmed, afterReservationReleased.Outcome);
         Assert.Equal(1, secondRadio.SetStateCalls);
     }
