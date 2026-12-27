@@ -315,7 +315,7 @@ public sealed class PrinterRegressionTests
     }
 
     [Fact]
-    public void NetworkQueueOwnership_RequiresExactCurrentAuthority()
+    public void RemoteQueueJobWrites_FailClosedWithoutVerifiedLocalOwnership()
     {
         const string current = "CORP\\operator";
 
@@ -339,6 +339,41 @@ public sealed class PrinterRegressionTests
         Assert.False(blockedWrite.Found);
         Assert.Equal(OperationOutcome.Rejected, blockedWrite.FailureOutcome);
         Assert.Equal("ErrAccessDenied", blockedWrite.FailureMessageCode);
+    }
+
+    [Theory]
+    [InlineData("192.0.2.10")]
+    [InlineData("CustomTcpMonitor")]
+    public void UnknownPrinterPort_CannotAuthorizeJobMutation(string port)
+    {
+        const string current = "CORP\\operator";
+        var scope = WindowsPrinterProvider.ClassifyConnection("Printer A", "Printer A", "Driver", port);
+
+        Assert.Equal(PrinterConnectionType.Unknown, scope);
+        Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser(current, current, scope));
+
+        var exactLookingJob = Job() with
+        {
+            IsOwnedByCurrentUser = WindowsPrinterProvider.IsOwnedByCurrentUser(current, current, scope),
+        };
+        var blockedWrite = WindowsPrinterProvider.LocateJob(
+            PrintSnapshot(Printer(jobs: [exactLookingJob]) with { ConnectionType = scope }),
+            "Printer A",
+            exactLookingJob.JobId,
+            WindowsPrinterProvider.JobAction.Pause);
+
+        Assert.False(blockedWrite.Found);
+        Assert.Equal(OperationOutcome.Rejected, blockedWrite.FailureOutcome);
+        Assert.Equal("ErrAccessDenied", blockedWrite.FailureMessageCode);
+    }
+
+    [Fact]
+    public void KnownLocalPortCanStillAuthorizeOwnedJobMutation()
+    {
+        const string current = "CORP\\operator";
+        var scope = WindowsPrinterProvider.ClassifyConnection("Printer A", "Printer A", "Driver", "USB001");
+        Assert.Equal(PrinterConnectionType.Local, scope);
+        Assert.True(WindowsPrinterProvider.IsOwnedByCurrentUser("operator", current, scope));
     }
 
     [Fact]

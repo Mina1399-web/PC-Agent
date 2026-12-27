@@ -739,7 +739,7 @@ public sealed partial class WindowsPrinterProvider : IPrinterProvider
         }
     }
 
-    private static PrinterConnectionType ClassifyConnection(string fullName, string? name, string? driver, string? port)
+    internal static PrinterConnectionType ClassifyConnection(string fullName, string? name, string? driver, string? port)
     {
         var text = $"{name} {driver} {port}".ToLowerInvariant();
         var virtualQueue = text.Contains("onenote", StringComparison.Ordinal) ||
@@ -769,8 +769,23 @@ public sealed partial class WindowsPrinterProvider : IPrinterProvider
             return PrinterConnectionType.Network;
         }
 
-        return string.IsNullOrWhiteSpace(port) ? PrinterConnectionType.Unknown : PrinterConnectionType.Local;
+        // A non-empty port name is not proof that a queue is local. Only known
+        // local port families may authorize job writes; custom or unfamiliar
+        // monitors remain readable but fail closed for mutations.
+        if (normalizedPort.StartsWith("USB", StringComparison.OrdinalIgnoreCase) ||
+            IsNumberedLocalPort(normalizedPort, "COM") ||
+            IsNumberedLocalPort(normalizedPort, "LPT"))
+        {
+            return PrinterConnectionType.Local;
+        }
+
+        return PrinterConnectionType.Unknown;
     }
+
+    private static bool IsNumberedLocalPort(string port, string prefix) =>
+        port.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
+        int.TryParse(port.AsSpan(prefix.Length), out var number) &&
+        number > 0;
 
     private static bool IsOwnedByCurrentUser(string? submitter, PrinterConnectionType queueScope)
     {
