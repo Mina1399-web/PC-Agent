@@ -66,6 +66,13 @@
                         <TextBlock x:Name="BluetoothSourceText" Margin="0,2,0,0" TextWrapping="Wrap"/>
                         <TextBlock x:Name="BluetoothSummaryText" Margin="0,8,0,4" TextWrapping="Wrap"/>
                         <TextBlock x:Name="BluetoothItemsText" TextWrapping="Wrap"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0" VerticalAlignment="Center">
+                            <ComboBox x:Name="BluetoothAdapterSelector" MinWidth="260" MaxWidth="420"
+                                      DisplayMemberPath="DisplayName" SelectionChanged="BluetoothAdapterSelector_SelectionChanged"/>
+                            <TextBlock x:Name="BluetoothRadioStateText" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <Button x:Name="BluetoothRadioOnButton" Margin="0,8,0,0" HorizontalAlignment="Left"
+                                Click="BluetoothRadioOnButton_Click"/>
                         <Button x:Name="BluetoothSettingsButton" Margin="0,10,0,0" HorizontalAlignment="Left"
                                 Click="BluetoothSettingsButton_Click"/>
                         <TextBlock x:Name="BluetoothOperationStatusText" Margin="0,4,0,0" TextWrapping="Wrap"

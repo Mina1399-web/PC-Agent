@@ -14,6 +14,7 @@ internal static partial class DeviceCenterTextCatalog
         Put(map, "BluetoothTurnOff", "Turn Bluetooth off", "Vypnout Bluetooth", "Bluetooth ausschalten");
         Put(map, "BluetoothConfirmTurnOffImpact", "Turning Bluetooth off disconnects all Bluetooth devices. Continue?", "Vypnutím Bluetooth se odpojí všechna Bluetooth zařízení. Pokračovat?", "Durch das Ausschalten von Bluetooth werden alle Bluetooth-Geräte getrennt. Fortfahren?");
         Put(map, "BluetoothConfirmTurnOnImpact", "Turning Bluetooth on makes Bluetooth devices available. Continue?", "Zapnutím Bluetooth budou Bluetooth zařízení dostupná. Pokračovat?", "Durch das Einschalten von Bluetooth werden Bluetooth-Geräte verfügbar. Fortfahren?");
+        Put(map, "BluetoothConfirmTurnOnTarget", "Turn on Bluetooth adapter {0} ({1})?", "Zapnout Bluetooth adaptér {0} ({1})?", "Bluetooth-Adapter {0} ({1}) einschalten?");
         Put(map, "BluetoothPaired", "Paired", "Spárováno", "Gekoppelt");
         Put(map, "BluetoothConnected", "Connected", "Připojeno", "Verbunden");
         Put(map, "BluetoothDisconnected", "Disconnected", "Odpojeno", "Getrennt");
