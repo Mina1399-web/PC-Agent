@@ -1,0 +1,37 @@
+<UserControl x:Class="HostAgent.Desktop.IncidentReportCenterView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Loaded="ViewLoaded" Unloaded="ViewUnloaded">
+    <Border Style="{DynamicResource Card}" Padding="16" Margin="0,12,0,0">
+        <StackPanel>
+            <TextBlock x:Name="HeadingText" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock x:Name="IntroText" Style="{DynamicResource Caption}" TextWrapping="Wrap" Margin="0,4,0,10"/>
+            <Button x:Name="BuildPreviewButton" HorizontalAlignment="Left" Click="BuildPreviewClick"/>
+            <TextBlock x:Name="PreviewStatusText" TextWrapping="Wrap" Margin="0,8,0,4"
+                       AutomationProperties.LiveSetting="Polite"/>
+            <StackPanel x:Name="PreviewPanel" Visibility="Collapsed" Margin="0,4,0,0">
+                <TextBlock x:Name="DestinationText" Style="{DynamicResource Caption}" TextWrapping="Wrap"/>
+                <TextBlock x:Name="WhatHappenedText" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                <TextBlock x:Name="ObservedFactsText" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                <TextBlock x:Name="PossibleCauseText" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                <TextBlock x:Name="ConfidenceFreshnessText" Style="{DynamicResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                <TextBlock x:Name="ReportTimeText" Style="{DynamicResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                <TextBlock x:Name="LimitationsText" Style="{DynamicResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                <TextBlock x:Name="IncludedFieldsText" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                <TextBlock x:Name="ExcludedFieldsText" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                <Expander x:Name="JsonPreviewExpander" Margin="0,8,0,0">
+                    <TextBox x:Name="JsonPreviewText" IsReadOnly="True" AcceptsReturn="True"
+                             TextWrapping="NoWrap" HorizontalScrollBarVisibility="Auto"
+                             VerticalScrollBarVisibility="Auto" MinHeight="110" MaxHeight="220"
+                             FontFamily="Consolas"/>
+                </Expander>
+                <WrapPanel Margin="0,8,0,0">
+                    <Button x:Name="ConfirmSimulationButton" Click="ConfirmSimulationClick" Margin="0,0,8,0"/>
+                    <Button x:Name="CancelSimulationButton" Click="CancelSimulationClick"/>
+                </WrapPanel>
+                <TextBlock x:Name="SimulationResultText" TextWrapping="Wrap" Margin="0,6,0,0"
+                           AutomationProperties.LiveSetting="Polite"/>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</UserControl>
