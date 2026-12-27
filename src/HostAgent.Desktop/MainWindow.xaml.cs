@@ -111,6 +111,7 @@ public partial class MainWindow:Window
         SubsystemView.WindowsAreaRequested = OpenManagementArea;
         SubsystemView.HardwareManagementRequested = OpenHardwareDetails;
         SubsystemView.DeviceCenterRequested = OpenDeviceCenter;
+        SubsystemView.AutomationSimulationRequested = OpenAutomationSimulation;
         SubsystemView.HardwareInventoryReadRequested = () => _ = LoadHardwareInventory();
         SystemHardwareInventoryView.ReadRequested += (_, _) => _ = LoadHardwareInventory();
         SubsystemView.SecurityDetailsRequested = OpenSecurityDetails;

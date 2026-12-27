@@ -226,6 +226,8 @@
                             <local:HardwareInventoryView x:Name="OrbitHardwareInventoryView" Margin="0,12,0,0"/>
                             <Button x:Name="OrbitDeviceCenterButton" Content="{DynamicResource Loc.OrbitOpenDeviceCenter}"
                                     HorizontalAlignment="Left" Margin="0,12,0,0" Click="OpenDeviceCenter"/>
+                            <Button x:Name="OrbitAutomationSimulationButton" Content="{DynamicResource Loc.OrbitOpenAutomationSimulation}"
+                                    HorizontalAlignment="Left" Margin="0,8,0,0" Click="OpenAutomationSimulation"/>
                         </StackPanel>
                         <StackPanel x:Name="SecurityContent" Visibility="Collapsed" Margin="0,8,0,0">
                             <TextBlock Text="{DynamicResource Loc.OrbitSecurityScope}" TextWrapping="Wrap" Style="{DynamicResource Caption}"/>

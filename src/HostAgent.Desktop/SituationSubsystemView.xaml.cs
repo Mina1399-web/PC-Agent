@@ -147,6 +147,7 @@ public partial class SituationSubsystemView : UserControl
     internal Action<WindowsArea>? WindowsAreaRequested { get; set; }
     internal Action? HardwareManagementRequested { get; set; }
     internal Action? DeviceCenterRequested { get; set; }
+    internal Action? AutomationSimulationRequested { get; set; }
     internal Action? HardwareInventoryReadRequested { get; set; }
     internal Action? SecurityDetailsRequested { get; set; }
 
@@ -350,6 +351,7 @@ public partial class SituationSubsystemView : UserControl
     private void OpenStartupManagement(object sender, RoutedEventArgs e) => WindowsAreaRequested?.Invoke(WindowsArea.Startup);
     private void OpenHardwareManagement(object sender, RoutedEventArgs e) => HardwareManagementRequested?.Invoke();
     private void OpenDeviceCenter(object sender, RoutedEventArgs e) => DeviceCenterRequested?.Invoke();
+    private void OpenAutomationSimulation(object sender, RoutedEventArgs e) => AutomationSimulationRequested?.Invoke();
     private void OpenSecurityDetails(object sender, RoutedEventArgs e) => SecurityDetailsRequested?.Invoke();
 
     private RadioButton[] CreateChoices(Panel panel, bool map) =>

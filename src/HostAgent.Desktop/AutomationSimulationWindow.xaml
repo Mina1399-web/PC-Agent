@@ -1,0 +1,56 @@
+<Window x:Class="HostAgent.Desktop.AutomationSimulationWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Automation &amp; Repair Center"
+        Width="720" Height="540" WindowStartupLocation="CenterOwner"
+        AutomationProperties.Name="Automation &amp; Repair Center">
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Padding="12" Background="{DynamicResource OrbitPrimaryBrush}">
+            <StackPanel>
+                <TextBlock x:Name="TitleText" FontSize="20" FontWeight="SemiBold"/>
+                <TextBlock x:Name="SimulationBannerText" Margin="0,4,0,0" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <TextBlock x:Name="SimulationScopeText" Margin="0,4,0,0" TextWrapping="Wrap"/>
+            </StackPanel>
+        </Border>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12">
+            <StackPanel>
+                <GroupBox x:Name="ScenarioGroup">
+                    <StackPanel>
+                        <ComboBox x:Name="ScenarioChoice"
+                                  AutomationProperties.HelpText="Choose a synthetic scenario."
+                                  SelectionChanged="ScenarioChanged"/>
+                        <TextBlock x:Name="ScenarioDescriptionText" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </GroupBox>
+                <GroupBox x:Name="PreviewGroup" Margin="0,12,0,0">
+                    <StackPanel>
+                        <TextBlock x:Name="PreviewStatusText" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <Button x:Name="CreatePreviewButton" Margin="0,8,0,0" HorizontalAlignment="Left"
+                                Click="CreatePreview"/>
+                    </StackPanel>
+                </GroupBox>
+                <GroupBox x:Name="ConfirmationGroup" Margin="0,12,0,0">
+                    <StackPanel>
+                        <CheckBox x:Name="ConfirmCheckBox"
+                                  IsChecked="False" IsEnabled="False" Checked="ConfirmationChanged" Unchecked="ConfirmationChanged"/>
+                        <Button x:Name="ExecuteButton" Margin="0,8,0,0" HorizontalAlignment="Left" IsEnabled="False"
+                                Click="ExecuteSimulation"/>
+                        <Button x:Name="CancelButton" Margin="0,8,0,0" HorizontalAlignment="Left" IsEnabled="False"
+                                Click="CancelExecution"/>
+                    </StackPanel>
+                </GroupBox>
+                <GroupBox x:Name="KillSwitchGroup" Margin="0,12,0,0">
+                    <StackPanel>
+                        <CheckBox x:Name="KillSwitchCheckBox"
+                                  IsChecked="True" IsEnabled="False"/>
+                        <Button x:Name="KillSwitchButton" Margin="0,8,0,0" HorizontalAlignment="Left"
+                                Click="ToggleKillSwitch"/>
+                    </StackPanel>
+                </GroupBox>
+                <GroupBox x:Name="ResultGroup" Margin="0,12,0,0">
+                    <TextBlock x:Name="ResultText" TextWrapping="Wrap"/>
+                </GroupBox>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

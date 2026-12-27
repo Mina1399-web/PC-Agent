@@ -2415,4 +2415,5 @@ Quarantine folder: {1}</value></data>
   <data name="OrbitPowerSourceBattery" xml:space="preserve"><value>battery</value></data>
   <data name="OrbitPowerSourceUnknown" xml:space="preserve"><value>unknown</value></data>
   <data name="OrbitOpenDeviceCenter" xml:space="preserve"><value>Open Device &amp; Connectivity Center</value></data>
+  <data name="OrbitOpenAutomationSimulation" xml:space="preserve"><value>Open Automation &amp; Repair simulation</value></data>
 </root>
