@@ -21,6 +21,10 @@ public partial class MainWindow
             DeviceCenterLocalization.ResolveWindowsLanguage(Localization.Culture));
         var actions = new DeviceCenterWindowActions(
             service.Audio.OpenSoundSettingsAsync,
+            service.Audio.SetEndpointMuteAsync,
+            prompt => Messages.Show(this, prompt, T("Confirm"),
+                System.Windows.MessageBoxButton.OKCancel, System.Windows.MessageBoxImage.Warning) ==
+                System.Windows.MessageBoxResult.OK,
             service.Bluetooth.OpenSettingsAsync,
             token => service.Printers.OpenPrinterSettingsAsync(null, token),
             service.Monitors.OpenDisplaySettingsAsync,

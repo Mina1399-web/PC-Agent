@@ -33,6 +33,12 @@
                         <TextBlock x:Name="AudioSourceText" Margin="0,2,0,0" TextWrapping="Wrap"/>
                         <TextBlock x:Name="AudioSummaryText" Margin="0,8,0,4" TextWrapping="Wrap"/>
                         <TextBlock x:Name="AudioItemsText" TextWrapping="Wrap"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <ComboBox x:Name="AudioOutputSelector" MinWidth="260" MaxWidth="420"
+                                      DisplayMemberPath="DisplayName" SelectionChanged="AudioOutputSelector_SelectionChanged"/>
+                            <Button x:Name="AudioMuteButton" Margin="8,0,0,0"
+                                    Click="AudioMuteButton_Click"/>
+                        </StackPanel>
                         <Button x:Name="AudioSettingsButton" Margin="0,10,0,0" HorizontalAlignment="Left"
                                 Click="AudioSettingsButton_Click"/>
                         <TextBlock x:Name="AudioOperationStatusText" Margin="0,4,0,0" TextWrapping="Wrap"

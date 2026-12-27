@@ -447,11 +447,19 @@ public sealed partial class WindowsAudioProvider
         string? expectedFingerprint,
         bool expected)
     {
-        var endpoint = snapshot.Endpoints.FirstOrDefault(candidate => candidate.Identity.StableId == endpointId);
-        if (endpoint is null)
+        var matchingEndpoints = snapshot.Endpoints
+            .Where(candidate => string.Equals(candidate.Identity.StableId, endpointId, StringComparison.Ordinal))
+            .ToArray();
+        if (matchingEndpoints.Length == 0)
         {
             return new OperationReadback(false, false);
         }
+        if (matchingEndpoints.Length != 1)
+        {
+            return new OperationReadback(false, false, MessageCode: "ErrAmbiguousIdentity");
+        }
+
+        var endpoint = matchingEndpoints[0];
 
         if (endpoint.EndpointState != AudioEndpointState.Active)
         {
@@ -464,8 +472,8 @@ public sealed partial class WindowsAudioProvider
             return new OperationReadback(true, false, Summary: "identity_mismatch", MessageCode: "ErrIdentityMismatch");
         }
 
-        var matches = endpoint.Muted == expected;
-        return new OperationReadback(true, matches, Summary: endpoint.Muted?.ToString(), MessageCode: matches ? null : "ErrReadbackMismatch");
+        var muteMatches = endpoint.Muted == expected;
+        return new OperationReadback(true, muteMatches, Summary: endpoint.Muted?.ToString(), MessageCode: muteMatches ? null : "ErrReadbackMismatch");
     }
 
     internal static OperationReadback VerifySessionVolume(
