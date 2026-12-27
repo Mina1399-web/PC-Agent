@@ -336,7 +336,7 @@ public partial class MainWindow:Window
                 SubsystemView.SetRecommendationSummary(new(null, now, T("OrbitRecommendationsSummaryUnavailable"), 0, []));
                 RecommendationsPanel.Children.Add(Notice(T("RecommendationsAreUnavailableWithoutCurrentMeasurementsCheckTheLocal")));
                 OperationHintText.Text=T("ActionsAreBlockedTheCurrentServiceStatusIsUnavailable");
-                _selectedDetail=null;DetailText.Text=T("DetailsAreUnavailableAPreviousStatusIsNotCurrentEvidence");return;
+                _selectedDetail=null;UpdateIncidentReportPreview();DetailText.Text=T("DetailsAreUnavailableAPreviousStatusIsNotCurrentEvidence");return;
             }
             var limited=view.Degraded || (view.DataState is {} data &&
                 new[]{data.Cpu,data.Memory,data.Uptime,data.Disks,data.Processes,data.Services,data.Network}
@@ -648,6 +648,7 @@ public partial class MainWindow:Window
         var requestVersion=++_detailRequestVersion;
         _selectedDetail=null;
         _detailLoading=false;
+        UpdateIncidentReportPreview();
         if (_historySupported && !_historyConnected) { RenderDetail(); return; }
         if(SelectedEventIncident is not { } incident)
         {
@@ -679,6 +680,7 @@ public partial class MainWindow:Window
     }
     private void RenderDetail()
     {
+            UpdateIncidentReportPreview();
             if(_hasRefreshed&&_renderedView is null){HideDeviceHealthDetails();TechnicalDetailsExpander.Visibility=Visibility.Collapsed;DetailText.Text=T("DetailsAreUnavailableAPreviousStatusIsNotCurrentEvidence");return;}
             if(_detailLoading){HideDeviceHealthDetails();TechnicalDetailsExpander.Visibility=Visibility.Collapsed;DetailText.Text=T("LoadingLimitedEvidence");return;}
             if(SelectedEventIncident is null){HideDeviceHealthDetails();TechnicalDetailsExpander.Visibility=Visibility.Collapsed;DetailText.Text=T("SelectAnIncidentToViewTheAvailableCodesTimesAndNumericEvidence");return;}

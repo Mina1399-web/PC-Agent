@@ -5,10 +5,14 @@
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <data name="Heading" xml:space="preserve"><value>Incident report preview</value></data>
-  <data name="Intro" xml:space="preserve"><value>This privacy-minimized example uses synthetic incident evidence only. No real incident data is read and no file is written.</value></data>
-  <data name="BuildPreview" xml:space="preserve"><value>Build synthetic preview</value></data>
-  <data name="StatusNotGenerated" xml:space="preserve"><value>No preview has been generated.</value></data>
-  <data name="StatusSyntheticPreviewReady" xml:space="preserve"><value>Synthetic preview ready. Review the included and omitted fields before choosing a simulated outcome.</value></data>
+  <data name="Intro" xml:space="preserve"><value>This read-only preview uses the selected incident detail already loaded by HostAgent. It is privacy-minimized and does not save, send, or export anything.</value></data>
+  <data name="BuildPreview" xml:space="preserve"><value>Build read-only preview</value></data>
+  <data name="StatusNotGenerated" xml:space="preserve"><value>No preview is shown. Select an incident and build a read-only preview.</value></data>
+  <data name="StatusPreviewReady" xml:space="preserve"><value>Read-only preview ready. Review the included fields, omitted fields, and limitations. Saving and sending are unavailable.</value></data>
+  <data name="StatusPreviewUnavailable" xml:space="preserve"><value>No safe preview can be built for the selected incident. The previous preview is not shown.</value></data>
+  <data name="StatusSelectionChanged" xml:space="preserve"><value>The selected incident changed. The previous preview was cleared.</value></data>
+  <data name="PreviewDestinationValue" xml:space="preserve"><value>Read-only in-memory preview; no filesystem path.</value></data>
+  <data name="EvidenceLimitations" xml:space="preserve"><value>Evidence limitations: times are UTC; confidence, coverage, freshness, and evidence count may be unknown or limited. No cause is inferred.</value></data>
   <data name="WhatHappened" xml:space="preserve"><value>What happened:</value></data>
   <data name="ObservedFacts" xml:space="preserve"><value>Observed facts:</value></data>
   <data name="PossibleCause" xml:space="preserve"><value>Possible cause:</value></data>
@@ -17,9 +21,4 @@
   <data name="Limitations" xml:space="preserve"><value>Limits:</value></data>
   <data name="IncludedFields" xml:space="preserve"><value>Included fields</value></data>
   <data name="ExcludedFields" xml:space="preserve"><value>Excluded fields</value></data>
-  <data name="Destination" xml:space="preserve"><value>Preview destination:</value></data>
-  <data name="JsonPreviewHeading" xml:space="preserve"><value>Exact synthetic JSON preview</value></data>
-  <data name="JsonPreviewHelp" xml:space="preserve"><value>Review only. This preview is not saved or sent.</value></data>
-  <data name="ConfirmSimulation" xml:space="preserve"><value>Simulate confirmation</value></data>
-  <data name="CancelSimulation" xml:space="preserve"><value>Cancel preview</value></data>
 </root>

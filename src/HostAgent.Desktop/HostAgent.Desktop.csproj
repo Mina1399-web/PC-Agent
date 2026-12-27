@@ -19,5 +19,6 @@
     <ProjectReference Include="..\HostAgent.PowerDiagnostics\HostAgent.PowerDiagnostics.csproj" />
     <ProjectReference Include="..\HostAgent.DeviceControlCenter\HostAgent.DeviceControlCenter.csproj" />
     <ProjectReference Include="..\HostAgent.IncidentReportCenter\IncidentReportCenter.csproj" />
+    <ProjectReference Include="..\HostAgent.IncidentReportCenter.Dashboard\HostAgent.IncidentReportCenter.Dashboard.csproj" />
   </ItemGroup>
 </Project>

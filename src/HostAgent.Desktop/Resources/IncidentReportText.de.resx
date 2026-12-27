@@ -5,10 +5,14 @@
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <data name="Heading" xml:space="preserve"><value>Vorschau des Incident-Berichts</value></data>
-  <data name="Intro" xml:space="preserve"><value>Dieses datensparsame Beispiel verwendet ausschließlich synthetische Incident-Nachweise. Es werden keine echten Incident-Daten gelesen und keine Datei geschrieben.</value></data>
-  <data name="BuildPreview" xml:space="preserve"><value>Synthetische Vorschau erstellen</value></data>
-  <data name="StatusNotGenerated" xml:space="preserve"><value>Es wurde noch keine Vorschau erstellt.</value></data>
-  <data name="StatusSyntheticPreviewReady" xml:space="preserve"><value>Die synthetische Vorschau ist bereit. Prüfen Sie ein- und ausgeschlossene Felder, bevor Sie ein simuliertes Ergebnis wählen.</value></data>
+  <data name="Intro" xml:space="preserve"><value>Diese schreibgeschützte Vorschau verwendet die bereits geladenen Details des ausgewählten Incidents. Sie ist datenschutzminimiert und speichert, sendet oder exportiert nichts.</value></data>
+  <data name="BuildPreview" xml:space="preserve"><value>Schreibgeschützte Vorschau erstellen</value></data>
+  <data name="StatusNotGenerated" xml:space="preserve"><value>Es wird keine Vorschau angezeigt. Wählen Sie einen Incident aus und erstellen Sie eine schreibgeschützte Vorschau.</value></data>
+  <data name="StatusPreviewReady" xml:space="preserve"><value>Die schreibgeschützte Vorschau ist bereit. Prüfen Sie enthaltene Felder, ausgeschlossene Felder und Grenzen. Speichern und Senden sind nicht verfügbar.</value></data>
+  <data name="StatusPreviewUnavailable" xml:space="preserve"><value>Für den ausgewählten Incident kann keine sichere Vorschau erstellt werden. Die vorherige Vorschau wird nicht angezeigt.</value></data>
+  <data name="StatusSelectionChanged" xml:space="preserve"><value>Der ausgewählte Incident hat sich geändert. Die vorherige Vorschau wurde gelöscht.</value></data>
+  <data name="PreviewDestinationValue" xml:space="preserve"><value>Schreibgeschützte In-Memory-Vorschau; kein Dateisystempfad.</value></data>
+  <data name="EvidenceLimitations" xml:space="preserve"><value>Nachweisgrenzen: Zeiten sind in UTC; Konfidenz, Abdeckung, Aktualität und Nachweisanzahl können unbekannt oder begrenzt sein. Es wird keine Ursache abgeleitet.</value></data>
   <data name="WhatHappened" xml:space="preserve"><value>Was ist passiert:</value></data>
   <data name="ObservedFacts" xml:space="preserve"><value>Beobachtete Fakten:</value></data>
   <data name="PossibleCause" xml:space="preserve"><value>Mögliche Ursache:</value></data>
@@ -17,9 +21,4 @@
   <data name="Limitations" xml:space="preserve"><value>Grenzen:</value></data>
   <data name="IncludedFields" xml:space="preserve"><value>Enthaltene Felder</value></data>
   <data name="ExcludedFields" xml:space="preserve"><value>Ausgeschlossene Felder</value></data>
-  <data name="Destination" xml:space="preserve"><value>Vorschauziel:</value></data>
-  <data name="JsonPreviewHeading" xml:space="preserve"><value>Genaue synthetische JSON-Vorschau</value></data>
-  <data name="JsonPreviewHelp" xml:space="preserve"><value>Nur zur Prüfung. Diese Vorschau wird weder gespeichert noch gesendet.</value></data>
-  <data name="ConfirmSimulation" xml:space="preserve"><value>Bestätigung simulieren</value></data>
-  <data name="CancelSimulation" xml:space="preserve"><value>Vorschau abbrechen</value></data>
 </root>
