@@ -29,7 +29,11 @@ public partial class MainWindow
             token => service.Printers.OpenPrinterSettingsAsync(null, token),
             service.Monitors.OpenDisplaySettingsAsync,
             service.Monitors.OpenDisplaySwitchAsync,
-            token => service.Peripherals.OpenDeviceSettingsAsync(null, token));
+            token => service.Peripherals.OpenDeviceSettingsAsync(null, token),
+            service.Audio.SetEndpointVolumeAsync,
+            prompt => Messages.Show(this, prompt, T("Confirm"),
+                System.Windows.MessageBoxButton.OKCancel, System.Windows.MessageBoxImage.Warning) ==
+                System.Windows.MessageBoxResult.OK);
         var window = new DeviceCenterWindow(service.GetSnapshotAsync, localization, actions) { Owner = this };
         _deviceCenterWindow = window;
         window.Closed += (_, _) =>

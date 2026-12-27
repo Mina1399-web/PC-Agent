@@ -18,7 +18,7 @@ public sealed partial class WindowsAudioProvider
         return OperationRunner.ExecuteAsync(
             guard,
             token => Task.Run(() => ReadCore(token, endpointId, includeSessions: false), token),
-            snapshot => LocateEndpoint(snapshot, endpointId),
+            snapshot => LocateActivePlaybackEndpoint(snapshot, endpointId),
             (snapshot, lookup, token) => Task.Run(() => WriteEndpointVolume(endpointId, lookup.CurrentFingerprint, volume, token), token),
             (snapshot, lookup) => VerifyEndpointVolume(snapshot, endpointId, lookup.CurrentFingerprint, volume),
             cancellationToken);
@@ -30,7 +30,7 @@ public sealed partial class WindowsAudioProvider
         return OperationRunner.ExecuteAsync(
             guard,
             token => Task.Run(() => ReadCore(token, endpointId, includeSessions: false), token),
-            snapshot => LocateMuteEndpoint(snapshot, endpointId),
+            snapshot => LocateActivePlaybackEndpoint(snapshot, endpointId),
             (snapshot, lookup, token) => Task.Run(() => WriteEndpointMute(endpointId, lookup.CurrentFingerprint, muted, token), token),
             (snapshot, lookup) => VerifyEndpointMute(snapshot, endpointId, lookup.CurrentFingerprint, muted),
             cancellationToken);
@@ -118,14 +118,24 @@ public sealed partial class WindowsAudioProvider
         };
     }
 
-    internal static OperationTargetLookup LocateMuteEndpoint(AudioSnapshot snapshot, string endpointId)
+    internal static OperationTargetLookup LocateActivePlaybackEndpoint(AudioSnapshot snapshot, string endpointId)
     {
         if (!snapshot.PlaybackEndpointsComplete)
         {
             return new OperationTargetLookup(false, FailureOutcome: OperationOutcome.Rejected, FailureMessageCode: "ErrEnumerationIncomplete");
         }
+        if (snapshot.ServiceStatus != AudioServiceStatus.Running)
+            return new OperationTargetLookup(false, FailureOutcome: OperationOutcome.Rejected, FailureMessageCode: "ErrProviderUnavailable");
 
-        return LocateEndpoint(snapshot, endpointId);
+        var lookup = LocateEndpoint(snapshot, endpointId);
+        if (!lookup.Found) return lookup;
+        var endpoint = snapshot.Endpoints.Single(candidate =>
+            string.Equals(candidate.Identity.StableId, endpointId, StringComparison.Ordinal));
+        if (endpoint.Kind != AudioEndpointKind.Playback)
+            return new OperationTargetLookup(false, FailureOutcome: OperationOutcome.Rejected, FailureMessageCode: "ErrUnsupportedAction");
+        if (endpoint.EndpointState != AudioEndpointState.Active)
+            return new OperationTargetLookup(false, FailureOutcome: OperationOutcome.Rejected, FailureMessageCode: "ErrDeviceDisconnected");
+        return lookup;
     }
 
     internal static OperationTargetLookup LocateSession(AudioSnapshot snapshot, string endpointId, string sessionInstanceId)
@@ -424,15 +434,26 @@ public sealed partial class WindowsAudioProvider
         AudioSnapshot snapshot,
         string endpointId,
         string? expectedFingerprint,
-        float expected)
+        float expected,
+        DateTimeOffset? now = null)
     {
-        var endpoint = snapshot.Endpoints.FirstOrDefault(candidate => candidate.Identity.StableId == endpointId);
-        if (endpoint is null)
+        if (!snapshot.PlaybackEndpointsComplete)
         {
-            return new OperationReadback(false, false);
+            return new OperationReadback(false, false, Summary: "unverified", MessageCode: "ErrEnumerationIncomplete");
         }
+        if (snapshot.ServiceStatus != AudioServiceStatus.Running)
+            return new OperationReadback(false, false, Summary: "unverified", MessageCode: "ErrProviderUnavailable");
 
-        if (endpoint.EndpointState != AudioEndpointState.Active)
+        var matches = snapshot.Endpoints
+            .Where(candidate => string.Equals(candidate.Identity.StableId, endpointId, StringComparison.Ordinal))
+            .ToArray();
+        if (matches.Length == 0) return new OperationReadback(false, false);
+        if (matches.Length != 1)
+            return new OperationReadback(false, false, MessageCode: "ErrAmbiguousIdentity");
+
+        var endpoint = matches[0];
+
+        if (endpoint.Kind != AudioEndpointKind.Playback || endpoint.EndpointState != AudioEndpointState.Active)
         {
             return new OperationReadback(true, false, MessageCode: "ErrDeviceDisconnected");
         }
@@ -443,12 +464,20 @@ public sealed partial class WindowsAudioProvider
             return new OperationReadback(true, false, Summary: "identity_mismatch", MessageCode: "ErrIdentityMismatch");
         }
 
-        var matches = endpoint.Volume is float actual && Math.Abs(actual - expected) <= 0.01f;
+        var observedAt = snapshot.MeasuredAt;
+        var verificationTime = now ?? DateTimeOffset.UtcNow;
+        if (observedAt == default || observedAt > verificationTime || verificationTime - observedAt > TimeSpan.FromSeconds(30))
+            return new OperationReadback(true, false, Summary: "stale", MessageCode: "ErrStaleData");
+        if (!float.IsFinite(expected) || expected is < 0f or > 1f ||
+            endpoint.Volume is not float actual || !float.IsFinite(actual) || actual is < 0f or > 1f)
+            return new OperationReadback(true, false, Summary: "unverified", MessageCode: "ErrReadbackUnverified");
+
+        var matchesValue = Math.Abs(actual - expected) <= 0.01f;
         return new OperationReadback(
             true,
-            matches,
+            matchesValue,
             Summary: endpoint.Volume?.ToString("0.00", CultureInfo.InvariantCulture),
-            MessageCode: matches ? null : "ErrReadbackMismatch");
+            MessageCode: matchesValue ? null : "ErrReadbackMismatch");
     }
 
     internal static OperationReadback VerifyEndpointMute(
