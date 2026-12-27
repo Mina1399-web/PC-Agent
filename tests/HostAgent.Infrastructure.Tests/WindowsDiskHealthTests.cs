@@ -1,5 +1,6 @@
 using HostAgent.Core.Models.Telemetry;
 using HostAgent.Infrastructure.Collectors;
+using Microsoft.Win32.SafeHandles;
 using Xunit;
 
 namespace HostAgent.Infrastructure.Tests;
@@ -40,6 +41,214 @@ public sealed class WindowsDiskHealthTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await new WindowsDiskHealthReader().ReadAsync(token.Token));
     }
 
+    [Fact]
+    public async Task Bounded_scan_uses_the_declared_candidate_limit_and_read_only_native_arguments()
+    {
+        var query = new FakeNativeQuery();
+        var now = DateTimeOffset.Parse("2026-12-27T10:00:00Z");
+        var reader = new WindowsDiskHealthReader(query, () => now, TimeSpan.FromSeconds(3));
+
+        var result = await reader.ReadAsync(CancellationToken.None);
+
+        Assert.Equal(DiskHealthCoverage.CandidateIndexLimit, query.OpenCalls.Count);
+        Assert.Equal(DiskHealthCoverage.CandidateIndexLimit, query.QueryCalls.Count);
+        Assert.Equal(Enumerable.Range(0, DiskHealthCoverage.CandidateIndexLimit), query.OpenCalls.Select(call => call.CandidateIndex));
+        Assert.All(query.OpenCalls, call =>
+        {
+            Assert.Equal($@"\\.\PhysicalDrive{call.CandidateIndex}", call.Path);
+            Assert.Equal(0u, call.DesiredAccess);
+            Assert.Equal(3u, call.ShareMode);
+            Assert.Equal(IntPtr.Zero, call.SecurityAttributes);
+            Assert.Equal(3u, call.CreationDisposition);
+            Assert.Equal(0u, call.FlagsAndAttributes);
+            Assert.Equal(IntPtr.Zero, call.TemplateFile);
+        });
+        Assert.All(query.QueryCalls, call =>
+        {
+            Assert.Equal(0x002D1100u, call.ControlCode);
+            Assert.Equal(IntPtr.Zero, call.Input);
+            Assert.Equal(0u, call.InputLength);
+            Assert.Equal(516u, call.OutputLength);
+            Assert.Equal(516, call.OutputBufferLength);
+            Assert.Equal(IntPtr.Zero, call.Overlapped);
+        });
+        Assert.Equal(DiskHealthCoverage.DeviceScoped, result.Coverage.Status);
+        Assert.Equal(DiskHealthCoverage.CandidateIndexLimit, result.Coverage.DevicesResponded);
+    }
+
+    [Theory]
+    [InlineData(0u)]
+    [InlineData(1u)]
+    [InlineData(uint.MaxValue)]
+    public async Task Full_valid_reply_distinguishes_failure_prediction_from_no_failure(uint prediction)
+    {
+        var query = new FakeNativeQuery(
+            index => index == 0,
+            new NativeProbeResponse(Succeeded: true, BytesReturned: 516, prediction));
+        var now = DateTimeOffset.Parse("2026-12-27T10:00:00Z");
+        var reader = new WindowsDiskHealthReader(query, () => now, TimeSpan.FromSeconds(3));
+
+        var result = await reader.ReadAsync(CancellationToken.None);
+
+        var device = Assert.Single(result.Devices);
+        var failed = prediction != 0;
+        Assert.Equal("PhysicalDrive0", device.DeviceId);
+        Assert.Equal(failed ? "FailurePredicted" : "NoFailurePredicted", device.Status);
+        Assert.Equal(failed ? "smart_failure_predicted" : null, device.FailureCode);
+        Assert.Equal(now, device.ObservedAtUtc);
+        Assert.Equal(1, result.Coverage.DevicesResponded);
+    }
+
+    [Fact]
+    public async Task Invalid_handles_do_not_query_or_claim_health()
+    {
+        var query = new FakeNativeQuery(_ => false);
+        var now = DateTimeOffset.Parse("2026-12-27T10:00:00Z");
+        var reader = new WindowsDiskHealthReader(query, () => now, TimeSpan.FromSeconds(3));
+
+        // An invalid CreateFile result does not distinguish an unsupported device from access denial.
+        // The reader therefore stays conservative and reports no supported responses rather than guessing.
+        var result = await reader.ReadAsync(CancellationToken.None);
+
+        Assert.Equal(DiskHealthCoverage.CandidateIndexLimit, query.OpenCalls.Count);
+        Assert.Empty(query.QueryCalls);
+        Assert.Empty(result.Devices);
+        Assert.Equal(DiskHealthCoverage.Unavailable, result.Coverage.Status);
+        Assert.Equal(DiskHealthCoverage.NoSupportedResponses, result.Coverage.Reason);
+        Assert.Equal(0, result.Coverage.DevicesResponded);
+        Assert.Equal(DiskHealthCoverage.CandidateIndexLimit, result.Coverage.CandidateIndexesChecked);
+    }
+
+    [Theory]
+    [InlineData(false, 0u, 1u)]
+    [InlineData(true, 515u, 1u)]
+    [InlineData(true, 517u, 1u)]
+    public async Task Failed_short_and_overlong_replies_do_not_claim_health(bool succeeded, uint bytesReturned, uint prediction)
+    {
+        var query = new FakeNativeQuery(
+            index => index == 0,
+            new NativeProbeResponse(succeeded, bytesReturned, prediction));
+        var now = DateTimeOffset.Parse("2026-12-27T10:00:00Z");
+        var reader = new WindowsDiskHealthReader(query, () => now, TimeSpan.FromSeconds(3));
+
+        var result = await reader.ReadAsync(CancellationToken.None);
+
+        Assert.Single(query.QueryCalls);
+        Assert.Empty(result.Devices);
+        Assert.Equal(DiskHealthCoverage.Unavailable, result.Coverage.Status);
+        Assert.Equal(DiskHealthCoverage.NoSupportedResponses, result.Coverage.Reason);
+        Assert.Equal(0, result.Coverage.DevicesResponded);
+    }
+
+    [Fact]
+    public async Task Mixed_partial_replies_only_count_full_valid_predictions()
+    {
+        var query = new FakeNativeQuery(
+            index => index < 4,
+            new NativeProbeResponse(true, 516, 1),
+            new NativeProbeResponse(true, 516, 0),
+            new NativeProbeResponse(true, 515, 1),
+            new NativeProbeResponse(false, 0, 1));
+        var now = DateTimeOffset.Parse("2026-12-27T10:00:00Z");
+        var reader = new WindowsDiskHealthReader(query, () => now, TimeSpan.FromSeconds(3));
+
+        var result = await reader.ReadAsync(CancellationToken.None);
+
+        Assert.Equal(2, result.Devices.Count);
+        Assert.Equal("PhysicalDrive0", result.Devices[0].DeviceId);
+        Assert.Equal("FailurePredicted", result.Devices[0].Status);
+        Assert.Equal("PhysicalDrive1", result.Devices[1].DeviceId);
+        Assert.Equal("NoFailurePredicted", result.Devices[1].Status);
+        Assert.Equal(DiskHealthCoverage.DeviceScoped, result.Coverage.Status);
+        Assert.Equal(DiskHealthCoverage.CandidateIndexLimit, result.Coverage.CandidateIndexesChecked);
+        Assert.Equal(2, result.Coverage.DevicesResponded);
+    }
+
+    [Fact]
+    public async Task Timeout_returns_unavailable_while_native_query_is_still_pending()
+    {
+        var query = new FakeNativeQuery
+        {
+            Started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
+            Release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
+        };
+        var now = DateTimeOffset.Parse("2026-12-27T10:00:00Z");
+        var reader = new WindowsDiskHealthReader(query, () => now, TimeSpan.Zero);
+
+        var read = reader.ReadAsync(CancellationToken.None);
+        await query.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var result = await read;
+
+        Assert.Single(query.OpenCalls);
+        Assert.Equal(DiskHealthCoverage.Unavailable, result.Coverage.Status);
+        Assert.Equal(DiskHealthCoverage.ReadTimeout, result.Coverage.Reason);
+        Assert.Null(result.Coverage.CompletedAtUtc);
+        Assert.Empty(result.Devices);
+        query.Release.SetResult();
+    }
+
+    [Fact]
+    public async Task Pending_read_is_coalesced_into_one_native_scan()
+    {
+        var query = new FakeNativeQuery
+        {
+            Started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
+            Release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
+        };
+        var now = DateTimeOffset.Parse("2026-12-27T10:00:00Z");
+        var reader = new WindowsDiskHealthReader(query, () => now, TimeSpan.FromMinutes(1));
+
+        var first = reader.ReadAsync(CancellationToken.None);
+        await query.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var second = reader.ReadAsync(CancellationToken.None);
+        query.Release.SetResult();
+        var firstResult = await first;
+        var secondResult = await second;
+
+        Assert.Same(firstResult, secondResult);
+        Assert.Equal(DiskHealthCoverage.CandidateIndexLimit, query.OpenCalls.Count);
+        Assert.Equal(DiskHealthCoverage.CandidateIndexLimit, query.QueryCalls.Count);
+    }
+
+    [Fact]
+    public async Task Cancellation_is_observed_for_a_pending_native_read()
+    {
+        var query = new FakeNativeQuery
+        {
+            Started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
+            Release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
+        };
+        var now = DateTimeOffset.Parse("2026-12-27T10:00:00Z");
+        var reader = new WindowsDiskHealthReader(query, () => now, TimeSpan.FromMinutes(1));
+        using var cancellationSource = new CancellationTokenSource();
+
+        var read = reader.ReadAsync(cancellationSource.Token);
+        await query.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        cancellationSource.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await read);
+
+        query.Release.SetResult();
+    }
+
+    [Fact]
+    public async Task Completed_read_is_cached_for_five_minutes_then_refreshed()
+    {
+        var query = new FakeNativeQuery();
+        var now = DateTimeOffset.Parse("2026-12-27T10:00:00Z");
+        var reader = new WindowsDiskHealthReader(query, () => now, TimeSpan.FromSeconds(3));
+
+        var first = await reader.ReadAsync(CancellationToken.None);
+        now += DiskHealthCoverage.MaximumAge;
+        var cached = await reader.ReadAsync(CancellationToken.None);
+        now += TimeSpan.FromSeconds(1);
+        var refreshed = await reader.ReadAsync(CancellationToken.None);
+
+        Assert.Same(first, cached);
+        Assert.NotSame(first, refreshed);
+        Assert.Equal(DiskHealthCoverage.CandidateIndexLimit, first.Coverage.DevicesResponded);
+        Assert.Equal(DiskHealthCoverage.CandidateIndexLimit * 2, query.OpenCalls.Count);
+    }
+
     private sealed class HealthReader(IReadOnlyList<DiskHealthTelemetry> values) : IDiskHealthReader
     {
         public ValueTask<DiskHealthReadResult> ReadAsync(CancellationToken cancellationToken)
@@ -53,6 +262,95 @@ public sealed class WindowsDiskHealthTests
                 DiskHealthCoverage.CandidateIndexLimit,
                 values.Count);
             return ValueTask.FromResult(new DiskHealthReadResult(coverage, values.Select(value => value with { ObservedAtUtc = now }).ToArray()));
+        }
+    }
+
+    private sealed record NativeOpenCall(
+        string Path,
+        uint DesiredAccess,
+        uint ShareMode,
+        IntPtr SecurityAttributes,
+        uint CreationDisposition,
+        uint FlagsAndAttributes,
+        IntPtr TemplateFile,
+        int CandidateIndex);
+
+    private sealed record NativeQueryCall(
+        uint ControlCode,
+        IntPtr Input,
+        uint InputLength,
+        uint OutputLength,
+        int OutputBufferLength,
+        IntPtr Overlapped);
+
+    private sealed record NativeProbeResponse(bool Succeeded, uint BytesReturned, uint Prediction);
+
+    private sealed class FakeNativeQuery : IWindowsDiskHealthNativeQuery
+    {
+        private readonly Queue<NativeProbeResponse> responses;
+        private readonly Func<int, bool> canOpen;
+
+        public FakeNativeQuery(params NativeProbeResponse[] responses)
+            : this(_ => true, responses)
+        {
+        }
+
+        public FakeNativeQuery(Func<int, bool> canOpen, params NativeProbeResponse[] responses)
+        {
+            this.canOpen = canOpen;
+            this.responses = new Queue<NativeProbeResponse>(responses);
+        }
+
+        public TaskCompletionSource? Started { get; init; }
+
+        public TaskCompletionSource? Release { get; init; }
+
+        public List<NativeOpenCall> OpenCalls { get; } = [];
+
+        public List<NativeQueryCall> QueryCalls { get; } = [];
+
+        public SafeFileHandle CreateFile(
+            string path,
+            uint desiredAccess,
+            uint shareMode,
+            IntPtr securityAttributes,
+            uint creationDisposition,
+            uint flagsAndAttributes,
+            IntPtr templateFile)
+        {
+            var candidateIndex = int.Parse(path[@"\\.\PhysicalDrive".Length..]);
+            OpenCalls.Add(new(path, desiredAccess, shareMode, securityAttributes, creationDisposition, flagsAndAttributes, templateFile, candidateIndex));
+            return canOpen(candidateIndex)
+                ? new SafeFileHandle((IntPtr)(candidateIndex + 1), ownsHandle: false)
+                : new SafeFileHandle(IntPtr.Zero, ownsHandle: false);
+        }
+
+        public bool DeviceIoControl(
+            SafeFileHandle handle,
+            uint controlCode,
+            IntPtr input,
+            uint inputLength,
+            byte[] output,
+            uint outputLength,
+            out uint bytesReturned,
+            IntPtr overlapped)
+        {
+            QueryCalls.Add(new(controlCode, input, inputLength, outputLength, output.Length, overlapped));
+            Started?.TrySetResult();
+            if (Release is not null)
+            {
+                Release.Task.GetAwaiter().GetResult();
+            }
+
+            var response = responses.Count == 0
+                ? new NativeProbeResponse(Succeeded: true, BytesReturned: 516, Prediction: 0)
+                : responses.Dequeue();
+            bytesReturned = response.BytesReturned;
+            if (response.Succeeded)
+            {
+                BitConverter.GetBytes(response.Prediction).CopyTo(output, 0);
+            }
+            return response.Succeeded;
         }
     }
 }
