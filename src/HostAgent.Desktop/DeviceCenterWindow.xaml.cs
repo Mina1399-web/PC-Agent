@@ -21,6 +21,7 @@ public partial class DeviceCenterWindow : Window
     private readonly CancellationTokenSource _windowLifetime = new();
     private DeviceCenterSnapshot? _snapshot;
     private long _viewGeneration;
+    private bool _refreshInProgress;
     private bool _showingStale;
     private bool _operationInProgress;
 
@@ -87,48 +88,68 @@ public partial class DeviceCenterWindow : Window
 
     private async void AudioMuteButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_actions is null || _operationInProgress || !IsLoaded || _snapshot is null ||
+        if (_operationInProgress) return;
+        if (_actions is null || !IsLoaded || _snapshot is null ||
             _showingStale ||
             AudioOutputSelector.SelectedItem is not AudioEndpointRecord selected ||
             !IsEligibleMuteTarget(_snapshot, selected, DateTimeOffset.UtcNow))
         {
-            AudioOperationStatusText.Text = T("OpStaleIdentity");
-            UpdateAudioMuteActionEnabled();
+            if (IsLoaded)
+            {
+                AudioOperationStatusText.Text = T("OpStaleIdentity");
+                UpdateAudioMuteActionEnabled();
+            }
             return;
         }
 
+        var generation = _viewGeneration;
         var targetId = selected.Identity.StableId;
         var fingerprint = selected.IdentityFingerprint;
         var desiredMuted = !selected.Muted!.Value;
         var confirmKey = desiredMuted ? "AudioConfirmMuteTarget" : "AudioConfirmUnmuteTarget";
         var confirmation = T(confirmKey, selected.DisplayName, targetId);
-        if (!_actions.ConfirmEndpointMute(confirmation))
-        {
-            AudioOperationStatusText.Text = T("OpCancelled");
-            return;
-        }
-
-        if (_snapshot is null || AudioOutputSelector.SelectedItem is not AudioEndpointRecord current ||
-            !string.Equals(current.Identity.StableId, targetId, StringComparison.Ordinal) ||
-            !string.Equals(current.IdentityFingerprint, fingerprint, StringComparison.Ordinal) ||
-            current.Muted != !desiredMuted || _showingStale ||
-            !IsEligibleMuteTarget(_snapshot, current, DateTimeOffset.UtcNow))
-        {
-            AudioOperationStatusText.Text = T("OpStaleIdentity");
-            UpdateAudioMuteActionEnabled();
-            return;
-        }
-
         _operationInProgress = true;
         SetOperationButtonsEnabled(false);
-        AudioOperationStatusText.Text = T("OpInProgress");
         try
         {
+            if (!_actions.ConfirmEndpointMute(confirmation))
+            {
+                if (IsLoaded) AudioOperationStatusText.Text = T("OpCancelled");
+                return;
+            }
+
+            if (!IsLoaded || generation != _viewGeneration || _refreshInProgress ||
+                _snapshot is null || AudioOutputSelector.SelectedItem is not AudioEndpointRecord current ||
+                !string.Equals(current.Identity.StableId, targetId, StringComparison.Ordinal) ||
+                !string.Equals(current.IdentityFingerprint, fingerprint, StringComparison.Ordinal) ||
+                current.Muted != !desiredMuted || _showingStale ||
+                !IsEligibleMuteTarget(_snapshot, current, DateTimeOffset.UtcNow))
+            {
+                if (IsLoaded) AudioOperationStatusText.Text = T("OpStaleIdentity");
+                return;
+            }
+
+            AudioOperationStatusText.Text = T("OpInProgress");
             var result = await _actions.SetEndpointMute(
                 targetId, fingerprint, desiredMuted, _windowLifetime.Token);
             if (!IsLoaded) return;
-            AudioOperationStatusText.Text = DeviceCenterViewLogic.DescribeOperationResult(_localization, result);
-            if (DeviceCenterViewLogic.RequiresRefreshAfterOperation(result))
+            var reportableResult = IsExactAudioMuteConfirmation(result, targetId, desiredMuted)
+                ? result
+                : result.Outcome == OperationOutcome.Confirmed
+                    ? new OperationResult(
+                        OperationOutcome.ReadbackFailed,
+                        "ActionAudioMuteSet",
+                        targetId,
+                        result.Timestamp,
+                        "ErrReadbackUnverified",
+                        "operation_result_mismatch",
+                        "unverified")
+                    {
+                        SystemMayHaveChanged = true,
+                    }
+                    : result;
+            AudioOperationStatusText.Text = DeviceCenterViewLogic.DescribeOperationResult(_localization, reportableResult);
+            if (DeviceCenterViewLogic.RequiresRefreshAfterOperation(reportableResult))
                 await RefreshAsync();
         }
         catch (OperationCanceledException)
@@ -145,6 +166,12 @@ public partial class DeviceCenterWindow : Window
             if (IsLoaded) SetOperationButtonsEnabled(_actions is not null);
         }
     }
+
+    private static bool IsExactAudioMuteConfirmation(OperationResult result, string targetId, bool desiredMuted) =>
+        result.Outcome == OperationOutcome.Confirmed &&
+        string.Equals(result.ActionCode, "ActionAudioMuteSet", StringComparison.Ordinal) &&
+        string.Equals(result.TargetId, targetId, StringComparison.Ordinal) &&
+        string.Equals(result.ReadbackSummary, desiredMuted.ToString(), StringComparison.OrdinalIgnoreCase);
 
     private async void BluetoothSettingsButton_Click(object sender, RoutedEventArgs e) =>
         await RunSystemActionAsync("BluetoothOperationStatusText", _actions?.OpenBluetoothSettings);
@@ -204,7 +231,7 @@ public partial class DeviceCenterWindow : Window
     {
         var target = AudioOutputSelector.SelectedItem as AudioEndpointRecord;
         var eligible = _actions is not null && actionsEnabled && !_operationInProgress && !_showingStale &&
-            _snapshot is not null && target is not null &&
+            !_refreshInProgress && _snapshot is not null && target is not null &&
             IsEligibleMuteTarget(_snapshot, target, DateTimeOffset.UtcNow);
         AudioMuteButton.IsEnabled = eligible;
         if (target?.Muted is bool muted) AudioMuteButton.Content = T(muted ? "AudioUnmute" : "AudioMute");
@@ -245,6 +272,8 @@ public partial class DeviceCenterWindow : Window
     internal async Task RefreshAsync()
     {
         var generation = ++_viewGeneration;
+        _refreshInProgress = true;
+        UpdateAudioMuteActionEnabled();
         LoadRefreshButton.Content = T("Refresh");
         BusyIndicator.Visibility = Visibility.Visible;
         OverallStatusText.Text = T("RefreshInProgress");
@@ -272,7 +301,12 @@ public partial class DeviceCenterWindow : Window
         }
         finally
         {
-            if (generation == _viewGeneration) BusyIndicator.Visibility = Visibility.Collapsed;
+            if (generation == _viewGeneration)
+            {
+                _refreshInProgress = false;
+                BusyIndicator.Visibility = Visibility.Collapsed;
+                UpdateAudioMuteActionEnabled();
+            }
         }
     }
 

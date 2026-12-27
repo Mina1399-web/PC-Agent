@@ -195,7 +195,7 @@ public sealed class DeviceCenterWindowTests
                     writes.Add((id, fingerprint, muted));
                     return Task.FromResult(new OperationResult(
                         OperationOutcome.Confirmed, "ActionAudioMuteSet", id,
-                        DateTimeOffset.UtcNow, ReadbackSummary: "muted"));
+                        DateTimeOffset.UtcNow, ReadbackSummary: bool.TrueString));
                 },
                 prompt => { confirmations.Add(prompt); return true; },
                 _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()),
@@ -259,6 +259,152 @@ public sealed class DeviceCenterWindowTests
                     .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Assert.Equal(0, writes);
                 Assert.Equal("out-2", ((AudioEndpointRecord)selector.SelectedItem!).Identity.StableId);
+            }
+            finally { window.Close(); }
+        }, TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task Audio_mute_reentrant_click_during_confirmation_prompts_and_writes_once()
+    {
+        await StaTest.RunAsync(() =>
+        {
+            var endpoint = Endpoint("out-1", "fp-1", muted: false, DateTimeOffset.UtcNow);
+            var snapshot = SnapshotWithAudio(endpoint);
+            var writes = 0;
+            var prompts = 0;
+            DeviceCenterWindow? window = null;
+            var actions = new DeviceCenterWindowActions(
+                _ => Task.FromResult(SettingsResult()),
+                (id, _, muted, _) =>
+                {
+                    writes++;
+                    return Task.FromResult(new OperationResult(
+                        OperationOutcome.Confirmed, "ActionAudioMuteSet", id,
+                        DateTimeOffset.UtcNow, ReadbackSummary: muted.ToString()));
+                },
+                _ =>
+                {
+                    prompts++;
+                    Assert.IsType<Button>(window!.FindName("AudioMuteButton"))
+                        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    return true;
+                },
+                _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()),
+                _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()),
+                _ => Task.FromResult(SettingsResult()));
+            window = new DeviceCenterWindow(_ => Task.FromResult(snapshot), new DeviceCenterLocalization("en"), actions);
+            window.Show();
+            try
+            {
+                Assert.IsType<Button>(window.FindName("LoadRefreshButton"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.IsType<ComboBox>(window.FindName("AudioOutputSelector")).SelectedItem = endpoint;
+                Assert.IsType<Button>(window.FindName("AudioMuteButton"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+                Assert.Equal(1, prompts);
+                Assert.Equal(1, writes);
+                Assert.Contains(new DeviceCenterLocalization("en").Text("OpConfirmed"),
+                    Text(window, "AudioOperationStatusText"), StringComparison.Ordinal);
+            }
+            finally { window.Close(); }
+        }, TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task Audio_mute_refresh_started_during_confirmation_invalidates_dispatch()
+    {
+        await StaTest.RunAsync(() =>
+        {
+            var endpoint = Endpoint("out-1", "fp-1", muted: false, DateTimeOffset.UtcNow);
+            var snapshot = SnapshotWithAudio(endpoint);
+            var reads = 0;
+            var writes = 0;
+            DeviceCenterWindow? window = null;
+            var actions = new DeviceCenterWindowActions(
+                _ => Task.FromResult(SettingsResult()),
+                (_, _, _, _) => { writes++; return Task.FromResult(SettingsResult()); },
+                _ =>
+                {
+                    Assert.False(Assert.IsType<Button>(window!.FindName("AudioMuteButton")).IsEnabled);
+                    Assert.IsType<Button>(window.FindName("LoadRefreshButton"))
+                        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    return true;
+                },
+                _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()),
+                _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()),
+                _ => Task.FromResult(SettingsResult()));
+            window = new DeviceCenterWindow(_ =>
+            {
+                reads++;
+                return Task.FromResult(snapshot);
+            }, new DeviceCenterLocalization("en"), actions);
+            window.Show();
+            try
+            {
+                Assert.IsType<Button>(window.FindName("LoadRefreshButton"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.IsType<ComboBox>(window.FindName("AudioOutputSelector")).SelectedItem = endpoint;
+                Assert.IsType<Button>(window.FindName("AudioMuteButton"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+                Assert.Equal(2, reads);
+                Assert.Equal(0, writes);
+                Assert.Contains(new DeviceCenterLocalization("en").Text("OpStaleIdentity"),
+                    Text(window, "AudioOperationStatusText"), StringComparison.Ordinal);
+            }
+            finally { window.Close(); }
+        }, TimeSpan.FromSeconds(10));
+    }
+
+    [Theory]
+    [InlineData("ActionBluetoothPair", "out-1", "True")]
+    [InlineData("ActionAudioMuteSet", "out-2", "True")]
+    [InlineData("ActionAudioMuteSet", "out-1", "False")]
+    public async Task Audio_mute_mismatched_confirmed_result_is_unverified_and_not_retried(
+        string actionCode,
+        string targetId,
+        string readbackSummary)
+    {
+        await StaTest.RunAsync(() =>
+        {
+            var endpoint = Endpoint("out-1", "fp-1", muted: false, DateTimeOffset.UtcNow);
+            var snapshot = SnapshotWithAudio(endpoint);
+            var writes = 0;
+            var reads = 0;
+            var localization = new DeviceCenterLocalization("en");
+            var window = new DeviceCenterWindow(_ =>
+            {
+                reads++;
+                return Task.FromResult(snapshot);
+            }, localization, new DeviceCenterWindowActions(
+                _ => Task.FromResult(SettingsResult()),
+                (_, _, _, _) =>
+                {
+                    writes++;
+                    return Task.FromResult(new OperationResult(
+                        OperationOutcome.Confirmed, actionCode, targetId,
+                        DateTimeOffset.UtcNow, ReadbackSummary: readbackSummary));
+                },
+                _ => true,
+                _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()),
+                _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()),
+                _ => Task.FromResult(SettingsResult())));
+            window.Show();
+            try
+            {
+                Assert.IsType<Button>(window.FindName("LoadRefreshButton"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.IsType<ComboBox>(window.FindName("AudioOutputSelector")).SelectedItem = endpoint;
+                Assert.IsType<Button>(window.FindName("AudioMuteButton"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+                var status = Text(window, "AudioOperationStatusText");
+                Assert.Contains(localization.Text("OpReadbackFailed"), status, StringComparison.Ordinal);
+                Assert.DoesNotContain(localization.Text("OpConfirmed"), status, StringComparison.Ordinal);
+                Assert.Equal(1, writes);
+                Assert.Equal(2, reads);
             }
             finally { window.Close(); }
         }, TimeSpan.FromSeconds(10));
