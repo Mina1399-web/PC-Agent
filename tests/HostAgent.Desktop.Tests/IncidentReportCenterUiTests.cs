@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Linq;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows;
@@ -38,6 +39,12 @@ public sealed class IncidentReportCenterUiTests
             Assert.Contains(preview.Summary.InferredCause, Find<TextBlock>(view, "PossibleCauseText").Text, StringComparison.Ordinal);
             Assert.Contains(preview.IncludedFields[0].Name, Find<TextBlock>(view, "IncludedFieldsText").Text, StringComparison.Ordinal);
             Assert.Contains(preview.ExcludedFields[0].Name, Find<TextBlock>(view, "ExcludedFieldsText").Text, StringComparison.Ordinal);
+            var inferredCauseField = preview.IncludedFields.Single(field => field.Code == "diagnosis.inferredCause");
+            Assert.NotEqual(inferredCauseField.Code, inferredCauseField.Name);
+            Assert.Contains(inferredCauseField.Name, Find<TextBlock>(view, "IncludedFieldsText").Text, StringComparison.Ordinal);
+            var evidenceValueField = preview.IncludedFields.Single(field => field.Code == "evidence[].numericValue");
+            Assert.NotEqual(evidenceValueField.Code, evidenceValueField.Name);
+            Assert.Contains(evidenceValueField.Name, Find<TextBlock>(view, "IncludedFieldsText").Text, StringComparison.Ordinal);
             Assert.DoesNotContain("SYNTHETIC-INCIDENT-ID-001", preview.JsonPreview, StringComparison.Ordinal);
             Assert.DoesNotContain("SYNTHETIC-MACHINE-NAME", preview.JsonPreview, StringComparison.Ordinal);
             Assert.DoesNotContain("SYNTHETIC-USER-NAME", preview.JsonPreview, StringComparison.Ordinal);

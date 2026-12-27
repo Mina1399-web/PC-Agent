@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -32,9 +33,10 @@ public static class IncidentReportPreviewBuilder
         var coverage = OverallCoverage(evidence);
         var freshness = OverallFreshness(evidence, nowUtc);
         var summary = BuildSummary(source, language, openedAtUtc, observedAtUtc, coverage, freshness, nowUtc);
-        var includedFields = BuildIncludedFields(source, language, openedAtUtc, observedAtUtc, coverage, freshness);
         var excludedFields = BuildExcludedFields(language);
-        var jsonPreview = BuildJson(source, openedAtUtc, observedAtUtc, coverage, freshness, nowUtc);
+        var includedFields = BuildIncludedFields(source, language, openedAtUtc, observedAtUtc, coverage, freshness, excludedFields, nowUtc);
+        var jsonPreview = BuildJson(source, openedAtUtc, observedAtUtc, coverage, freshness, nowUtc,
+            includedFields.Select(field => field.Code).ToArray(), excludedFields);
 
         return new IncidentReportPreview(
             FormatVersion,
@@ -191,24 +193,42 @@ public static class IncidentReportPreviewBuilder
         DateTimeOffset openedAtUtc,
         DateTimeOffset observedAtUtc,
         EvidenceCoverage coverage,
-        EvidenceFreshness freshness)
+        EvidenceFreshness freshness,
+        IReadOnlyList<IncidentReportOmission> excludedFields,
+        DateTimeOffset nowUtc)
     {
-        var evidenceKinds = string.Join(", ", source.Evidence
-            .Select(item => item.Kind.ToString())
-            .Distinct()
-            .OrderBy(value => value, StringComparer.Ordinal));
-        return new[]
+        var fields = new List<IncidentReportField>();
+        void Add(string code, string value) => fields.Add(new IncidentReportField(
+            code, FieldName(code, language), value, IncludedReason(language)));
+
+        Add("formatVersion", FormatVersion);
+        Add("incident.kind", source.Kind.ToString());
+        Add("incident.severity", source.Severity.ToString());
+        Add("incident.openedAtUtc", openedAtUtc.ToString("O", CultureInfo.InvariantCulture));
+        Add("incident.observedAtUtc", observedAtUtc.ToString("O", CultureInfo.InvariantCulture));
+        Add("diagnosis.inferredCause", "NotEstablished");
+        Add("diagnosis.confidence", source.Confidence.ToString());
+        Add("diagnosis.coverage", coverage.ToString());
+        Add("diagnosis.freshness", freshness.ToString());
+        Add("diagnosis.evidenceCount", source.Evidence.Count.ToString(CultureInfo.InvariantCulture));
+        if (source.Evidence.Count > 0)
         {
-            new IncidentReportField("incident.kind", FieldName("incident.kind", language), source.Kind.ToString(), IncludedReason(language)),
-            new IncidentReportField("incident.severity", FieldName("incident.severity", language), source.Severity.ToString(), IncludedReason(language)),
-            new IncidentReportField("incident.openedAtUtc", FieldName("incident.openedAtUtc", language), openedAtUtc.ToString("O", CultureInfo.InvariantCulture), IncludedReason(language)),
-            new IncidentReportField("incident.observedAtUtc", FieldName("incident.observedAtUtc", language), observedAtUtc.ToString("O", CultureInfo.InvariantCulture), IncludedReason(language)),
-            new IncidentReportField("diagnosis.confidence", FieldName("diagnosis.confidence", language), source.Confidence.ToString(), IncludedReason(language)),
-            new IncidentReportField("diagnosis.coverage", FieldName("diagnosis.coverage", language), coverage.ToString(), IncludedReason(language)),
-            new IncidentReportField("diagnosis.freshness", FieldName("diagnosis.freshness", language), freshness.ToString(), IncludedReason(language)),
-            new IncidentReportField("evidence.count", FieldName("evidence.count", language), source.Evidence.Count.ToString(CultureInfo.InvariantCulture), IncludedReason(language)),
-            new IncidentReportField("evidence.kinds", FieldName("evidence.kinds", language), evidenceKinds.Length == 0 ? "None" : evidenceKinds, IncludedReason(language))
-        };
+            Add("evidence[].kind", string.Join(", ", source.Evidence.Select(item => item.Kind.ToString())));
+            Add("evidence[].coverage", string.Join(", ", source.Evidence.Select(item => item.Coverage.ToString())));
+            Add("evidence[].freshness", string.Join(", ", source.Evidence.Select(item => FreshnessFor(item, nowUtc).ToString())));
+            Add("evidence[].observedAtUtc", string.Join(", ", source.Evidence.Select(item =>
+                item.ObservedAtUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture))));
+            if (source.Evidence.Any(item => item.NumericValue is not null))
+                Add("evidence[].numericValue", string.Join(", ", source.Evidence.Select(item => item.NumericValue is { } number
+                    ? number.ToString("R", CultureInfo.InvariantCulture) : "omitted")));
+        }
+
+        Add("privacy.includedFields[]", string.Join(", ", fields.Select(field => field.Code)
+            .Concat(["privacy.includedFields[]", "privacy.excludedFields[].code", "privacy.excludedFields[].reason", "privacy.destination"])));
+        Add("privacy.excludedFields[].code", string.Join(", ", excludedFields.Select(field => field.Code)));
+        Add("privacy.excludedFields[].reason", string.Join(", ", excludedFields.Select(field => OmissionReasonCode(field.Code))));
+        Add("privacy.destination", "syntheticPreviewOnly");
+        return fields;
     }
 
     private static IReadOnlyList<IncidentReportOmission> BuildExcludedFields(ReportLanguage language) => new[]
@@ -229,7 +249,9 @@ public static class IncidentReportPreviewBuilder
         DateTimeOffset observedAtUtc,
         EvidenceCoverage coverage,
         EvidenceFreshness freshness,
-        DateTimeOffset nowUtc)
+        DateTimeOffset nowUtc,
+        IReadOnlyList<string> includedFieldCodes,
+        IReadOnlyList<IncidentReportOmission> excludedFields)
     {
         var payload = new
         {
@@ -259,29 +281,8 @@ public static class IncidentReportPreviewBuilder
             }).ToArray(),
             privacy = new
             {
-                includedFields = new[]
-                {
-                    "incident.kind",
-                    "incident.severity",
-                    "incident.openedAtUtc",
-                    "incident.observedAtUtc",
-                    "diagnosis.confidence",
-                    "diagnosis.coverage",
-                    "diagnosis.freshness",
-                    "evidence.count",
-                    "evidence.kinds"
-                },
-                excludedFields = new object[]
-                {
-                    new { code = "incident.id", reason = "rawIdentifier" },
-                    new { code = "incident.correlationKey", reason = "rawIdentifier" },
-                    new { code = "host.machineName", reason = "freeformName" },
-                    new { code = "host.userName", reason = "freeformName" },
-                    new { code = "incident.rawDescription", reason = "freeformText" },
-                    new { code = "incident.rawJson", reason = "arbitraryJson" },
-                    new { code = "incident.sourcePath", reason = "arbitraryPath" },
-                    new { code = "evidence.rawMessage", reason = "freeformText" }
-                },
+                includedFields = includedFieldCodes,
+                excludedFields = excludedFields.Select(field => new { code = field.Code, reason = OmissionReasonCode(field.Code) }).ToArray(),
                 destination = "syntheticPreviewOnly"
             }
         };
@@ -442,15 +443,25 @@ public static class IncidentReportPreviewBuilder
     {
         ReportLanguage.Czech => code switch
         {
+            "formatVersion" => "Verze formátu náhledu",
             "incident.kind" => "Typ incidentu",
             "incident.severity" => "Závažnost",
             "incident.openedAtUtc" => "Zahájeno (UTC)",
             "incident.observedAtUtc" => "Pozorováno (UTC)",
+            "diagnosis.inferredCause" => "Odvozená příčina",
             "diagnosis.confidence" => "Jistota",
             "diagnosis.coverage" => "Pokrytí",
             "diagnosis.freshness" => "Čerstvost",
-            "evidence.count" => "Počet důkazů",
-            "evidence.kinds" => "Typy důkazů",
+            "diagnosis.evidenceCount" => "Počet položek důkazů",
+            "evidence[].kind" => "Typ položky důkazu",
+            "evidence[].coverage" => "Pokrytí položky důkazu",
+            "evidence[].freshness" => "Čerstvost položky důkazu",
+            "evidence[].observedAtUtc" => "Čas pozorování položky (UTC)",
+            "evidence[].numericValue" => "Číselná hodnota položky důkazu",
+            "privacy.includedFields[]" => "Seznam zahrnutých cest polí",
+            "privacy.excludedFields[].code" => "Kód vynechaného pole",
+            "privacy.excludedFields[].reason" => "Kód důvodu vynechání",
+            "privacy.destination" => "Cíl náhledu",
             "incident.id" => "Identifikátor incidentu",
             "incident.correlationKey" => "Korelační klíč",
             "host.machineName" => "Název počítače",
@@ -463,15 +474,25 @@ public static class IncidentReportPreviewBuilder
         },
         ReportLanguage.German => code switch
         {
+            "formatVersion" => "Vorschauformatversion",
             "incident.kind" => "Vorfalltyp",
             "incident.severity" => "Schweregrad",
             "incident.openedAtUtc" => "Eröffnet (UTC)",
             "incident.observedAtUtc" => "Beobachtet (UTC)",
+            "diagnosis.inferredCause" => "Abgeleitete Ursache",
             "diagnosis.confidence" => "Konfidenz",
             "diagnosis.coverage" => "Abdeckung",
             "diagnosis.freshness" => "Aktualität",
-            "evidence.count" => "Anzahl Nachweise",
-            "evidence.kinds" => "Nachweistypen",
+            "diagnosis.evidenceCount" => "Anzahl der Nachweisfelder",
+            "evidence[].kind" => "Typ des Nachweisfelds",
+            "evidence[].coverage" => "Abdeckung des Nachweisfelds",
+            "evidence[].freshness" => "Aktualität des Nachweisfelds",
+            "evidence[].observedAtUtc" => "Beobachtungszeit des Felds (UTC)",
+            "evidence[].numericValue" => "Numerischer Wert des Nachweisfelds",
+            "privacy.includedFields[]" => "Liste enthaltener Feldpfade",
+            "privacy.excludedFields[].code" => "Code des ausgeschlossenen Felds",
+            "privacy.excludedFields[].reason" => "Ausschlussgrundcode",
+            "privacy.destination" => "Vorschauziel",
             "incident.id" => "Vorfallbezeichner",
             "incident.correlationKey" => "Korrelationsschlüssel",
             "host.machineName" => "Computername",
@@ -484,15 +505,25 @@ public static class IncidentReportPreviewBuilder
         },
         _ => code switch
         {
+            "formatVersion" => "Preview format version",
             "incident.kind" => "Incident kind",
             "incident.severity" => "Severity",
             "incident.openedAtUtc" => "Opened at (UTC)",
             "incident.observedAtUtc" => "Observed at (UTC)",
+            "diagnosis.inferredCause" => "Inferred cause",
             "diagnosis.confidence" => "Confidence",
             "diagnosis.coverage" => "Coverage",
             "diagnosis.freshness" => "Freshness",
-            "evidence.count" => "Evidence count",
-            "evidence.kinds" => "Evidence kinds",
+            "diagnosis.evidenceCount" => "Evidence item count",
+            "evidence[].kind" => "Evidence item kind",
+            "evidence[].coverage" => "Evidence item coverage",
+            "evidence[].freshness" => "Evidence item freshness",
+            "evidence[].observedAtUtc" => "Evidence item observed time (UTC)",
+            "evidence[].numericValue" => "Evidence item numeric value",
+            "privacy.includedFields[]" => "Included field path list",
+            "privacy.excludedFields[].code" => "Excluded field code",
+            "privacy.excludedFields[].reason" => "Exclusion reason code",
+            "privacy.destination" => "Preview destination",
             "incident.id" => "Incident identifier",
             "incident.correlationKey" => "Correlation key",
             "host.machineName" => "Machine name",
@@ -510,6 +541,16 @@ public static class IncidentReportPreviewBuilder
         ReportLanguage.Czech => "Zahrnuto, protože je typované a na seznamu povolených.",
         ReportLanguage.German => "Enthalten, weil es typisiert und allowlisted ist.",
         _ => "Included because it is typed and allowlisted."
+    };
+
+    private static string OmissionReasonCode(string code) => code switch
+    {
+        "incident.id" or "incident.correlationKey" => "rawIdentifier",
+        "host.machineName" or "host.userName" => "freeformName",
+        "incident.rawDescription" or "evidence.rawMessage" => "freeformText",
+        "incident.rawJson" => "arbitraryJson",
+        "incident.sourcePath" => "arbitraryPath",
+        _ => throw new ArgumentOutOfRangeException(nameof(code), "The omitted field code is not recognized.")
     };
 
     private static string OmissionReason(string code, ReportLanguage language) => language switch

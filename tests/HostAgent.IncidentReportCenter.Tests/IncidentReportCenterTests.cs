@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using HostAgent.IncidentReportCenter;
 using Xunit;
@@ -45,6 +47,39 @@ public sealed class IncidentReportCenterTests
         Assert.Contains("incident.sourcePath", codes);
         Assert.Contains("evidence.rawMessage", codes);
         Assert.All(preview.ExcludedFields, field => Assert.False(string.IsNullOrWhiteSpace(field.Reason)));
+    }
+
+    [Fact]
+    public void Build_disclosure_matches_every_emitted_json_field()
+    {
+        var preview = BuildDefault();
+        using var document = JsonDocument.Parse(preview.JsonPreview);
+        var root = document.RootElement;
+
+        var emittedFieldPaths = JsonLeafPaths(root, string.Empty)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(value => value, StringComparer.Ordinal)
+            .ToArray();
+        var previewFieldPaths = preview.IncludedFields.Select(field => field.Code)
+            .OrderBy(value => value, StringComparer.Ordinal)
+            .ToArray();
+        var payloadDisclosure = root.GetProperty("privacy").GetProperty("includedFields")
+            .EnumerateArray().Select(value => value.GetString()!)
+            .OrderBy(value => value, StringComparer.Ordinal).ToArray();
+        var previewOmissions = preview.ExcludedFields.Select(field => field.Code)
+            .OrderBy(value => value, StringComparer.Ordinal).ToArray();
+        var payloadOmissions = root.GetProperty("privacy").GetProperty("excludedFields")
+            .EnumerateArray().Select(value => value.GetProperty("code").GetString()!)
+            .OrderBy(value => value, StringComparer.Ordinal).ToArray();
+
+        Assert.Equal(emittedFieldPaths, previewFieldPaths);
+        Assert.Equal(emittedFieldPaths, payloadDisclosure);
+        Assert.Equal(previewOmissions, payloadOmissions);
+        Assert.Contains("diagnosis.inferredCause", previewFieldPaths);
+        Assert.Contains("evidence[].coverage", previewFieldPaths);
+        Assert.Contains("evidence[].freshness", previewFieldPaths);
+        Assert.Contains("evidence[].observedAtUtc", previewFieldPaths);
+        Assert.Contains("evidence[].numericValue", previewFieldPaths);
     }
 
     [Fact]
@@ -285,6 +320,29 @@ public sealed class IncidentReportCenterTests
 
     private static IncidentReportPreview BuildDefault(ReportLanguage language = ReportLanguage.English)
         => IncidentReportPreviewBuilder.Build(CreateSource(), language, Now);
+
+    private static IEnumerable<string> JsonLeafPaths(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in element.EnumerateObject())
+            {
+                var childPath = string.IsNullOrEmpty(path) ? property.Name : path + "." + property.Name;
+                foreach (var nested in JsonLeafPaths(property.Value, childPath)) yield return nested;
+            }
+            yield break;
+        }
+
+        if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+                foreach (var nested in JsonLeafPaths(item, path + "[]")) yield return nested;
+            yield break;
+        }
+
+        if (element.ValueKind is JsonValueKind.String or JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False)
+            yield return path;
+    }
 
     private static IncidentReportSource CreateSourceWithoutUntrustedText()
         => CreateSource() with
