@@ -2412,4 +2412,5 @@ Quarantäneordner: {1}</value></data>
   <data name="OrbitPowerSourceBattery" xml:space="preserve"><value>Akku</value></data>
   <data name="OrbitPowerSourceUnknown" xml:space="preserve"><value>unbekannt</value></data>
   <data name="OrbitOpenDeviceCenter" xml:space="preserve"><value>Geräte- und Konnektivitätszentrum öffnen</value></data>
+  <data name="OrbitOpenAutomationSimulation" xml:space="preserve"><value>Automatisierungs- und Reparatur-Simulation öffnen</value></data>
 </root>

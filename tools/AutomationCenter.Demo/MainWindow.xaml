@@ -1,0 +1,312 @@
+<Window x:Class="HostAgent.AutomationCenter.Demo.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="HostAgent Automation &amp; Repair Center – SIMULATION"
+        Width="1480" Height="940" MinWidth="1120" MinHeight="720"
+        Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource InkBrush}"
+        FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True" SnapsToDevicePixels="True"
+        PreviewKeyDown="Window_PreviewKeyDown" Closed="Window_Closed">
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Themes/OrbitDemo.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+        <Setter Property="Margin" Value="0,10,0,4" />
+      </Style>
+      <Style x:Key="EditorTextBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+        <Setter Property="Width" Value="170" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+      </Style>
+      <DataTemplate x:Key="DetailRowTemplate">
+        <Border Style="{StaticResource InsetCard}" Padding="10" Margin="0,0,0,6">
+          <StackPanel>
+            <TextBlock Text="{Binding Label}" Style="{StaticResource RowLabel}" />
+            <TextBlock Text="{Binding Value}" Style="{StaticResource RowValue}" Margin="0,2,0,0" />
+          </StackPanel>
+        </Border>
+      </DataTemplate>
+      <DataTemplate x:Key="HistoryItemTemplate">
+        <Border Style="{StaticResource Card}" Padding="12" Margin="0,0,0,10">
+          <StackPanel>
+            <DockPanel>
+              <Border DockPanel.Dock="Left" Style="{StaticResource SimulationBadge}" Margin="0,0,8,0" VerticalAlignment="Center">
+                <TextBlock Text="{Binding SimulationBadge}" Style="{StaticResource SimulationBadgeText}" />
+              </Border>
+              <TextBlock Text="{Binding Summary}" Style="{StaticResource RowValue}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            </DockPanel>
+            <TextBlock Text="{Binding Outcome}" Style="{StaticResource RowValue}" Margin="0,8,0,0" />
+            <TextBlock Text="{Binding Readback}" Style="{StaticResource Caption}" Margin="0,4,0,0" />
+            <TextBlock Text="{Binding Failure}" Style="{StaticResource Caption}" Margin="0,4,0,0" />
+            <TextBlock Text="{Binding NextStep}" Style="{StaticResource Caption}" Margin="0,4,0,0" />
+            <TextBlock Text="{Binding Escalation}" Style="{StaticResource Caption}" Margin="0,4,0,0" />
+            <TextBlock Text="{Binding Reversible}" Style="{StaticResource Caption}" Margin="0,4,0,0" />
+            <TextBlock Text="{Binding Disk}" Style="{StaticResource Caption}" Margin="0,4,0,0" />
+          </StackPanel>
+        </Border>
+      </DataTemplate>
+    </ResourceDictionary>
+  </Window.Resources>
+
+  <Grid Margin="16">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <Border Grid.Row="0" Style="{StaticResource Card}" Padding="18,14" Margin="0,0,0,10">
+      <DockPanel LastChildFill="True">
+        <Border DockPanel.Dock="Right" Style="{StaticResource SimulationBadge}" VerticalAlignment="Center" Margin="12,0,0,0">
+          <TextBlock x:Name="HeaderSimulationBadgeText" Style="{StaticResource SimulationBadgeText}" Text="SIMULATION" />
+        </Border>
+        <StackPanel>
+          <TextBlock x:Name="AppTitleText" Style="{StaticResource SectionTitle}" Margin="0,0,0,2" />
+          <TextBlock x:Name="BannerText" Style="{StaticResource Caption}" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <Border Grid.Row="1" Style="{StaticResource Card}" Padding="14,10" Margin="0,0,0,8">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="230" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="135" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Grid.Column="0" x:Name="ScenarioLabelText" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,8,0" />
+        <ComboBox Grid.Column="1" x:Name="ScenarioCombo" SelectionChanged="ScenarioCombo_SelectionChanged" />
+        <TextBlock Grid.Column="2" x:Name="ScenarioDescriptionText" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="12,0,12,0" />
+        <Button Grid.Column="3" x:Name="ResetScenarioButton" Click="ResetScenarioButton_Click" Margin="0,0,12,0" />
+        <TextBlock Grid.Column="4" x:Name="LanguageLabelText" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,8,0" />
+        <ComboBox Grid.Column="5" x:Name="LanguageCombo" SelectionChanged="LanguageCombo_SelectionChanged" />
+        <StackPanel Grid.Column="6" Margin="14,0,0,0" VerticalAlignment="Center">
+          <CheckBox x:Name="KillSwitchCheckBox" Checked="KillSwitchCheckBox_Changed" Unchecked="KillSwitchCheckBox_Changed" />
+          <TextBlock x:Name="KillSwitchStateText" Style="{StaticResource Caption}" Margin="0,2,0,0" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="2" Margin="0,0,0,8" Padding="12,8" Background="{DynamicResource AlternateBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8">
+      <TextBlock x:Name="StatusText" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
+    </Border>
+
+    <Grid Grid.Row="3">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="390" />
+        <ColumnDefinition Width="14" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+
+      <Border Grid.Column="0" Style="{StaticResource Card}" Padding="14">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <DockPanel Grid.Row="0" Margin="0,0,0,4">
+            <Border DockPanel.Dock="Right" Style="{StaticResource SimulationBadge}" VerticalAlignment="Center">
+              <TextBlock x:Name="OverviewSimulationBadgeText" Style="{StaticResource SimulationBadgeText}" Text="SIMULATION" />
+            </Border>
+            <TextBlock x:Name="OverviewTitleText" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center" />
+          </DockPanel>
+          <StackPanel Grid.Row="1" Margin="0,0,0,8">
+            <TextBlock x:Name="OverviewCountsLabelText" Style="{StaticResource Caption}" />
+            <TextBlock x:Name="OverviewCountsText" Style="{StaticResource RowValue}" />
+          </StackPanel>
+          <TextBlock Grid.Row="2" x:Name="RulesHeaderText" Style="{StaticResource SubTitle}" Margin="0,0,0,6" />
+          <ListBox Grid.Row="3" x:Name="RulesList" SelectionChanged="RulesList_SelectionChanged" MinHeight="200">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <StackPanel Margin="2,4">
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding State}" Style="{StaticResource Caption}" Margin="0,2,0,0" />
+                  <TextBlock Text="{Binding Suggestion}" Style="{StaticResource Caption}" Margin="0,2,0,0" />
+                  <TextBlock Text="{Binding LastRun}" Style="{StaticResource Caption}" Margin="0,2,0,0" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <TextBlock Grid.Row="3" x:Name="RulesEmptyText" Style="{StaticResource Caption}" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed" />
+          <Border Grid.Row="4" Style="{StaticResource InsetCard}" Padding="10" Margin="0,10,0,0">
+            <StackPanel>
+              <TextBlock x:Name="OverviewSelectedRuleLabelText" Style="{StaticResource Caption}" />
+              <TextBlock x:Name="OverviewSelectedRuleText" Style="{StaticResource RowValue}" FontWeight="SemiBold" />
+              <TextBlock x:Name="OverviewLastRunLabelText" Style="{StaticResource Caption}" Margin="0,8,0,0" />
+              <TextBlock x:Name="OverviewLastRunText" Style="{StaticResource Caption}" />
+              <TextBlock x:Name="OverviewSuggestionLabelText" Style="{StaticResource Caption}" Margin="0,8,0,0" />
+              <TextBlock x:Name="OverviewSuggestionText" Style="{StaticResource Caption}" />
+            </StackPanel>
+          </Border>
+          <Button Grid.Row="5" x:Name="EvaluateButton" Style="{StaticResource PrimaryButton}" Click="EvaluateButton_Click" Margin="0,10,0,0" HorizontalAlignment="Left" />
+        </Grid>
+      </Border>
+
+      <TabControl Grid.Column="2" x:Name="MainTabs">
+        <TabItem x:Name="DetailTab">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="0,6,8,0">
+              <DockPanel Margin="0,0,0,6">
+                <Border DockPanel.Dock="Right" Style="{StaticResource SimulationBadge}" VerticalAlignment="Center">
+                  <TextBlock x:Name="DetailSimulationBadgeText" Style="{StaticResource SimulationBadgeText}" Text="SIMULATION" />
+                </Border>
+                <TextBlock x:Name="DetailTitleText" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center" />
+              </DockPanel>
+              <Border Style="{StaticResource InsetCard}" Margin="0,0,0,10">
+                <StackPanel>
+                  <TextBlock x:Name="DetailRuleNameText" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock x:Name="DetailSimulationNoteText" Style="{StaticResource Caption}" Margin="0,4,0,0" />
+                  <TextBlock x:Name="DetailSummaryText" Style="{StaticResource Caption}" Margin="0,8,0,0" />
+                  <TextBlock x:Name="DetailMetaText" Style="{StaticResource Caption}" Margin="0,8,0,0" />
+                </StackPanel>
+              </Border>
+              <Border Style="{StaticResource Card}" Padding="14" Margin="0,0,0,10">
+                <StackPanel>
+                  <TextBlock x:Name="DetailEvidenceHeaderText" Style="{StaticResource SubTitle}" />
+                  <ItemsControl x:Name="DetailEvidenceItems" ItemTemplate="{StaticResource DetailRowTemplate}" />
+                  <TextBlock x:Name="DetailNoEvidenceText" Style="{StaticResource Caption}" />
+                </StackPanel>
+              </Border>
+              <Border Style="{StaticResource Card}" Padding="14" Margin="0,0,0,10">
+                <StackPanel>
+                  <TextBlock x:Name="DetailInferenceHeaderText" Style="{StaticResource SubTitle}" />
+                  <ItemsControl x:Name="DetailInferenceItems" ItemTemplate="{StaticResource DetailRowTemplate}" />
+                </StackPanel>
+              </Border>
+              <Border Style="{StaticResource Card}" Padding="14">
+                <StackPanel>
+                  <TextBlock x:Name="DetailMissingEvidenceHeaderText" Style="{StaticResource SubTitle}" />
+                  <ItemsControl x:Name="DetailMissingItems" ItemTemplate="{StaticResource DetailRowTemplate}" />
+                  <TextBlock x:Name="DetailNoMissingEvidenceText" Style="{StaticResource Caption}" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+
+        <TabItem x:Name="EditorTab">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="0,6,8,0">
+              <DockPanel Margin="0,0,0,6">
+                <Border DockPanel.Dock="Right" Style="{StaticResource SimulationBadge}" VerticalAlignment="Center">
+                  <TextBlock x:Name="EditorSimulationBadgeText" Style="{StaticResource SimulationBadgeText}" Text="SIMULATION" />
+                </Border>
+                <TextBlock x:Name="EditorTitleText" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center" />
+              </DockPanel>
+              <Border Style="{StaticResource InsetCard}" Margin="0,0,0,10">
+                <StackPanel>
+                  <TextBlock x:Name="EditorRuleNameText" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock x:Name="EditorSimulationNoteText" Style="{StaticResource Caption}" Margin="0,4,0,0" />
+                </StackPanel>
+              </Border>
+              <Border Style="{StaticResource Card}" Padding="14">
+                <StackPanel x:Name="EditorFormPanel">
+                  <CheckBox x:Name="EditorEnabledCheckBox" />
+                  <UniformGrid Columns="2" Margin="0,6,0,0">
+                    <StackPanel Margin="0,0,18,0">
+                      <TextBlock x:Name="EditorPrimaryLabelText" Style="{StaticResource FieldLabel}" />
+                      <TextBox x:Name="EditorPrimaryTextBox" Style="{StaticResource EditorTextBox}" />
+                      <TextBlock x:Name="EditorMaxEvidenceAgeLabelText" Style="{StaticResource FieldLabel}" />
+                      <TextBox x:Name="EditorMaxEvidenceAgeTextBox" Style="{StaticResource EditorTextBox}" />
+                      <TextBlock x:Name="EditorCooldownLabelText" Style="{StaticResource FieldLabel}" />
+                      <TextBox x:Name="EditorCooldownTextBox" Style="{StaticResource EditorTextBox}" />
+                      <TextBlock x:Name="EditorMaxAttemptsLabelText" Style="{StaticResource FieldLabel}" />
+                      <TextBox x:Name="EditorMaxAttemptsTextBox" Style="{StaticResource EditorTextBox}" />
+                    </StackPanel>
+                    <StackPanel>
+                      <TextBlock x:Name="EditorSecondaryLabelText" Style="{StaticResource FieldLabel}" />
+                      <TextBox x:Name="EditorSecondaryTextBox" Style="{StaticResource EditorTextBox}" />
+                      <TextBlock x:Name="EditorRateWindowLabelText" Style="{StaticResource FieldLabel}" />
+                      <TextBox x:Name="EditorRateWindowTextBox" Style="{StaticResource EditorTextBox}" />
+                      <TextBlock x:Name="EditorPreviewLifetimeLabelText" Style="{StaticResource FieldLabel}" />
+                      <TextBox x:Name="EditorPreviewLifetimeTextBox" Style="{StaticResource EditorTextBox}" />
+                      <TextBlock x:Name="EditorMaxExecutionsLabelText" Style="{StaticResource FieldLabel}" />
+                      <TextBox x:Name="EditorMaxExecutionsTextBox" Style="{StaticResource EditorTextBox}" />
+                    </StackPanel>
+                  </UniformGrid>
+                  <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                    <Button x:Name="ApplyEditorButton" Style="{StaticResource PrimaryButton}" Click="ApplyEditorButton_Click" />
+                    <Button x:Name="ResetEditorButton" Click="ResetEditorButton_Click" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+
+        <TabItem x:Name="PreviewTab">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="0,6,8,0">
+              <DockPanel Margin="0,0,0,6">
+                <Border DockPanel.Dock="Right" Style="{StaticResource SimulationBadge}" VerticalAlignment="Center">
+                  <TextBlock x:Name="PreviewSimulationBadgeText" Style="{StaticResource SimulationBadgeText}" Text="SIMULATION" />
+                </Border>
+                <TextBlock x:Name="PreviewTitleText" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center" />
+              </DockPanel>
+              <Border Style="{StaticResource InsetCard}" Margin="0,0,0,10">
+                <StackPanel>
+                  <TextBlock x:Name="PreviewSimulationNoteText" Style="{StaticResource Caption}" />
+                  <TextBlock x:Name="PreviewDetailsText" Style="{StaticResource RowValue}" Margin="0,8,0,0" />
+                  <CheckBox x:Name="ConfirmCheckBox" Checked="ConfirmCheckBox_Changed" Unchecked="ConfirmCheckBox_Changed" Margin="0,12,0,0" />
+                  <WrapPanel Margin="0,12,0,0">
+                    <Button x:Name="CreatePreviewButton" Style="{StaticResource PrimaryButton}" Click="CreatePreviewButton_Click" />
+                    <Button x:Name="ConfirmSimulateButton" Style="{StaticResource PrimaryButton}" Click="ConfirmSimulateButton_Click" />
+                    <Button x:Name="CancelSimulationButton" Click="CancelSimulationButton_Click" />
+                    <Button x:Name="DiscardPreviewButton" Click="DiscardPreviewButton_Click" />
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
+              <Border Style="{StaticResource Card}" Padding="14">
+                <StackPanel>
+                  <DockPanel Margin="0,0,0,6">
+                    <Border DockPanel.Dock="Right" Style="{StaticResource SimulationBadge}" VerticalAlignment="Center">
+                      <TextBlock x:Name="ResultSimulationBadgeText" Style="{StaticResource SimulationBadgeText}" Text="SIMULATION" />
+                    </Border>
+                    <TextBlock x:Name="ResultTitleText" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center" />
+                  </DockPanel>
+                  <TextBlock x:Name="ResultSimulationNoteText" Style="{StaticResource Caption}" />
+                  <TextBlock x:Name="ResultSummaryText" Style="{StaticResource RowValue}" FontWeight="SemiBold" Margin="0,8,0,0" />
+                  <TextBlock x:Name="ResultEmptyText" Style="{StaticResource Caption}" Margin="0,8,0,0" />
+                  <ItemsControl x:Name="ResultDetailsItems" ItemTemplate="{StaticResource DetailRowTemplate}" Margin="0,8,0,0" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+
+        <TabItem x:Name="HistoryTab">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="0,6,8,0">
+              <DockPanel Margin="0,0,0,6">
+                <Border DockPanel.Dock="Right" Style="{StaticResource SimulationBadge}" VerticalAlignment="Center">
+                  <TextBlock x:Name="HistorySimulationBadgeText" Style="{StaticResource SimulationBadgeText}" Text="SIMULATION" />
+                </Border>
+                <TextBlock x:Name="HistoryTitleText" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center" />
+              </DockPanel>
+              <Border Style="{StaticResource InsetCard}" Margin="0,0,0,10">
+                <DockPanel LastChildFill="True">
+                  <Button DockPanel.Dock="Right" x:Name="ClearHistoryButton" Click="ClearHistoryButton_Click" Margin="10,0,0,0" VerticalAlignment="Center" />
+                  <StackPanel>
+                    <TextBlock x:Name="HistorySimulationNoteText" Style="{StaticResource Caption}" />
+                    <TextBlock x:Name="HistoryBoundedNoteText" Style="{StaticResource Caption}" Margin="0,4,0,0" />
+                  </StackPanel>
+                </DockPanel>
+              </Border>
+              <TextBlock x:Name="HistoryEmptyText" Style="{StaticResource Caption}" />
+              <ItemsControl x:Name="HistoryItems" ItemTemplate="{StaticResource HistoryItemTemplate}" />
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+      </TabControl>
+    </Grid>
+  </Grid>
+</Window>
