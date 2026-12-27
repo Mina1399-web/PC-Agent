@@ -282,10 +282,23 @@ public sealed partial class WindowsBluetoothProvider
             return new OperationWriteAttempt(OperationOutcome.Cancelled, "OpCancelled");
         }
 
-        var result = await matchedRadio
-            .SetStateAsync(enabled ? RadioState.On : RadioState.Off, CancellationToken.None)
-            .ConfigureAwait(false);
-        return MapRadioSetStatus(result);
+        try
+        {
+            var result = await matchedRadio
+                .SetStateAsync(enabled ? RadioState.On : RadioState.Off, CancellationToken.None)
+                .ConfigureAwait(false);
+            return MapRadioSetStatus(result);
+        }
+        catch (Exception)
+        {
+            // The native API may change the radio before its task reports failure.
+            // Mark the write uncertain so OperationRunner performs one bounded independent readback.
+            return new OperationWriteAttempt(
+                OperationOutcome.Accepted,
+                "ErrApiFailure",
+                "write_failed_uncertain",
+                Uncertain: true);
+        }
     }
 
     internal bool IsTargetPending(string targetId)

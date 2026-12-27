@@ -181,16 +181,19 @@ public sealed class BluetoothRadioUiDispatchTests
     }
 
     [Fact]
-    public async Task RadioWrite_ExceptionAfterSetStateAttempt_RemainsUncertain()
+    public async Task RadioWrite_ExceptionAfterSetStateAttempt_UsesIndependentReadback()
     {
         var before = TestSnapshots.Bluetooth(adapters: [Adapter(BluetoothRadioState.On)]);
+        var after = TestSnapshots.Bluetooth(adapters: [Adapter(BluetoothRadioState.Off)]);
+        var reads = 0;
         var radio = new FakeRadio(
             AdapterInformationId,
             "Bluetooth",
             new OperationCanceledException("Simulated interruption after radio write."));
         var dispatcher = new FakeUiDispatcher();
         var access = new FakeRadioAccess(dispatcher, RadioAccessStatus.Allowed);
-        var provider = CreateProvider(() => before, dispatcher, [radio], access);
+        var provider = CreateProvider(
+            () => ++reads == 1 ? before : after, dispatcher, [radio], access);
 
         var result = await provider.SetRadioAsync(
             AdapterStableId,
@@ -199,8 +202,29 @@ public sealed class BluetoothRadioUiDispatchTests
             confirmed: true,
             CancellationToken.None);
 
-        Assert.Equal(OperationOutcome.Cancelled, result.Outcome);
+        Assert.Equal(OperationOutcome.Confirmed, result.Outcome);
+        Assert.Equal("Off", result.ReadbackSummary);
         Assert.True(result.SystemMayHaveChanged);
+        Assert.Equal(2, reads);
+        Assert.Equal(1, radio.SetStateCalls);
+    }
+
+    [Fact]
+    public async Task RadioWrite_ExceptionWithUnchangedReadback_RemainsUnverifiedWithoutRetry()
+    {
+        var before = TestSnapshots.Bluetooth(adapters: [Adapter(BluetoothRadioState.On)]);
+        var reads = 0;
+        var radio = new FakeRadio(AdapterInformationId, "Bluetooth", new InvalidOperationException("write result unknown"));
+        var dispatcher = new FakeUiDispatcher();
+        var access = new FakeRadioAccess(dispatcher, RadioAccessStatus.Allowed);
+        var provider = CreateProvider(() => { reads++; return before; }, dispatcher, [radio], access);
+
+        var result = await provider.SetRadioAsync(
+            AdapterStableId, AdapterFingerprint, enabled: false, confirmed: true, CancellationToken.None);
+
+        Assert.Equal(OperationOutcome.ReadbackFailed, result.Outcome);
+        Assert.True(result.SystemMayHaveChanged);
+        Assert.Equal(2, reads);
         Assert.Equal(1, radio.SetStateCalls);
     }
 

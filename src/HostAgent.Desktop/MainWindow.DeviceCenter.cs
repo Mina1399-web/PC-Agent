@@ -33,6 +33,10 @@ public partial class MainWindow
             service.Audio.SetEndpointVolumeAsync,
             prompt => Messages.Show(this, prompt, T("Confirm"),
                 System.Windows.MessageBoxButton.OKCancel, System.Windows.MessageBoxImage.Warning) ==
+                System.Windows.MessageBoxResult.OK,
+            SetBluetoothRadio: service.Bluetooth.SetRadioAsync,
+            ConfirmBluetoothRadio: prompt => Messages.Show(this, prompt, T("Confirm"),
+                System.Windows.MessageBoxButton.OKCancel, System.Windows.MessageBoxImage.Warning) ==
                 System.Windows.MessageBoxResult.OK);
         var window = new DeviceCenterWindow(service.GetSnapshotAsync, localization, actions) { Owner = this };
         _deviceCenterWindow = window;

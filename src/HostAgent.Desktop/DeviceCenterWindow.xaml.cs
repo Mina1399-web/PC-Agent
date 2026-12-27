@@ -22,6 +22,7 @@ public partial class DeviceCenterWindow : Window
     private DeviceCenterSnapshot? _snapshot;
     private long _viewGeneration;
     private long _audioSelectionGeneration;
+    private long _bluetoothSelectionGeneration;
     private bool _refreshInProgress;
     private bool _showingStale;
     private bool _operationInProgress;
@@ -54,6 +55,8 @@ public partial class DeviceCenterWindow : Window
         AudioMuteButton.Content = T("AudioMute");
         AudioVolumeLabel.Text = T("AudioVolume");
         AudioApplyVolumeButton.Content = T("AudioApplyVolume");
+        BluetoothRadioOnButton.Content = T("BluetoothTurnOn");
+        BluetoothRadioStateText.Text = T("CommonNotAvailable");
         UpdateAudioVolumeValueText();
         SetOperationButtonsEnabled(actions is not null);
         SetEmptyPanel("Audio", "AudioDetailsExpander");
@@ -106,6 +109,101 @@ public partial class DeviceCenterWindow : Window
 
     private void UpdateAudioVolumeValueText() =>
         AudioVolumeValueText.Text = T("AudioVolumePercent", (int)Math.Round(AudioVolumeSlider.Value));
+
+    private void BluetoothAdapterSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        ++_bluetoothSelectionGeneration;
+        var selected = BluetoothAdapterSelector.SelectedItem as BluetoothAdapterRecord;
+        BluetoothRadioStateText.Text = T(selected is null ? "CommonNotAvailable" : BluetoothRadioStateKey(selected.RadioState));
+        UpdateBluetoothRadioActionEnabled();
+    }
+
+    private async void BluetoothRadioOnButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_operationInProgress) return;
+        if (_actions?.SetBluetoothRadio is null || _actions.ConfirmBluetoothRadio is null || !IsLoaded ||
+            _refreshInProgress || _snapshot is null || _showingStale ||
+            BluetoothAdapterSelector.SelectedItem is not BluetoothAdapterRecord selected ||
+            !IsEligibleBluetoothOnTarget(_snapshot, selected, DateTimeOffset.UtcNow))
+        {
+            if (IsLoaded)
+            {
+                BluetoothOperationStatusText.Text = T("OpStaleIdentity");
+                UpdateBluetoothRadioActionEnabled();
+            }
+            return;
+        }
+
+        var generation = _viewGeneration;
+        var selectionGeneration = _bluetoothSelectionGeneration;
+        var targetId = selected.Identity.StableId;
+        var fingerprint = selected.IdentityFingerprint;
+        var confirmation = T("BluetoothConfirmTurnOnTarget", selected.DisplayName, targetId);
+        _operationInProgress = true;
+        SetOperationButtonsEnabled(false);
+        try
+        {
+            if (!_actions.ConfirmBluetoothRadio(confirmation))
+            {
+                if (IsLoaded) BluetoothOperationStatusText.Text = T("OpCancelled");
+                return;
+            }
+
+            if (!IsLoaded || generation != _viewGeneration || selectionGeneration != _bluetoothSelectionGeneration ||
+                _refreshInProgress || _snapshot is null || _showingStale ||
+                BluetoothAdapterSelector.SelectedItem is not BluetoothAdapterRecord current ||
+                !string.Equals(current.Identity.StableId, targetId, StringComparison.Ordinal) ||
+                !string.Equals(current.IdentityFingerprint, fingerprint, StringComparison.Ordinal) ||
+                current.RadioState != BluetoothRadioState.Off ||
+                !IsEligibleBluetoothOnTarget(_snapshot, current, DateTimeOffset.UtcNow))
+            {
+                if (IsLoaded) BluetoothOperationStatusText.Text = T("OpStaleIdentity");
+                return;
+            }
+
+            BluetoothOperationStatusText.Text = T("OpInProgress");
+            var result = await _actions.SetBluetoothRadio(
+                targetId, fingerprint, true, true, _windowLifetime.Token);
+            if (!IsLoaded) return;
+            var reportableResult = IsExactBluetoothRadioConfirmation(result, targetId)
+                ? result
+                : result.Outcome == OperationOutcome.Confirmed
+                    ? new OperationResult(
+                        OperationOutcome.ReadbackFailed,
+                        "ActionBluetoothRadio",
+                        targetId,
+                        result.Timestamp,
+                        "ErrReadbackUnverified",
+                        "operation_result_mismatch",
+                        "unverified")
+                    {
+                        SystemMayHaveChanged = true,
+                    }
+                    : result;
+            BluetoothOperationStatusText.Text = DeviceCenterViewLogic.DescribeOperationResult(_localization, reportableResult);
+            if (DeviceCenterViewLogic.RequiresRefreshAfterOperation(reportableResult))
+                await RefreshAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            if (IsLoaded) BluetoothOperationStatusText.Text = T("OpCancelled");
+        }
+        catch (Exception)
+        {
+            if (IsLoaded) BluetoothOperationStatusText.Text = $"{T("OpFailed")} — {T("ErrApiFailure")}";
+        }
+        finally
+        {
+            _operationInProgress = false;
+            if (IsLoaded) SetOperationButtonsEnabled(_actions is not null);
+        }
+    }
+
+    private static bool IsExactBluetoothRadioConfirmation(OperationResult result, string targetId) =>
+        result.Outcome == OperationOutcome.Confirmed &&
+        string.Equals(result.ActionCode, "ActionBluetoothRadio", StringComparison.Ordinal) &&
+        string.Equals(result.TargetId, targetId, StringComparison.Ordinal) &&
+        string.Equals(result.ReadbackSummary, "On", StringComparison.OrdinalIgnoreCase);
 
     private async void AudioApplyVolumeButton_Click(object sender, RoutedEventArgs e)
     {
@@ -335,6 +433,7 @@ public partial class DeviceCenterWindow : Window
     {
         UpdateAudioMuteActionEnabled(enabled);
         UpdateAudioVolumeActionEnabled(enabled);
+        UpdateBluetoothRadioActionEnabled(enabled);
         AudioSettingsButton.IsEnabled = enabled;
         BluetoothSettingsButton.IsEnabled = enabled;
         PrintersSettingsButton.IsEnabled = enabled;
@@ -362,6 +461,41 @@ public partial class DeviceCenterWindow : Window
             double.IsFinite(AudioVolumeSlider.Value) && AudioVolumeSlider.Value is >= 0d and <= 100d &&
             IsEligibleVolumeTarget(_snapshot, target, DateTimeOffset.UtcNow);
     }
+
+    private void UpdateBluetoothRadioActionEnabled(bool actionsEnabled = true)
+    {
+        var target = BluetoothAdapterSelector.SelectedItem as BluetoothAdapterRecord;
+        BluetoothRadioOnButton.IsEnabled = _actions?.SetBluetoothRadio is not null &&
+            _actions.ConfirmBluetoothRadio is not null && actionsEnabled && !_operationInProgress &&
+            !_showingStale && !_refreshInProgress && _snapshot is not null && target is not null &&
+            IsEligibleBluetoothOnTarget(_snapshot, target, DateTimeOffset.UtcNow);
+    }
+
+    private static bool IsEligibleBluetoothOnTarget(
+        DeviceCenterSnapshot snapshot,
+        BluetoothAdapterRecord target,
+        DateTimeOffset now)
+    {
+        if (!snapshot.Bluetooth.EnumerationComplete ||
+            !target.IsPresent || target.RadioState != BluetoothRadioState.Off ||
+            string.IsNullOrWhiteSpace(target.Identity.StableId) || string.IsNullOrWhiteSpace(target.IdentityFingerprint) ||
+            !IsFresh(target.MeasuredAt, now) || !IsFresh(snapshot.Bluetooth.MeasuredAt, now))
+            return false;
+
+        var matches = snapshot.Bluetooth.Adapters.Where(adapter =>
+            string.Equals(adapter.Identity.StableId, target.Identity.StableId, StringComparison.Ordinal)).ToArray();
+        return matches.Length == 1 &&
+            string.Equals(matches[0].IdentityFingerprint, target.IdentityFingerprint, StringComparison.Ordinal) &&
+            matches[0].IsPresent && matches[0].RadioState == BluetoothRadioState.Off;
+    }
+
+    private static string BluetoothRadioStateKey(BluetoothRadioState state) => state switch
+    {
+        BluetoothRadioState.On => "BluetoothRadioOn",
+        BluetoothRadioState.Off => "BluetoothRadioOff",
+        BluetoothRadioState.Disabled => "BluetoothRadioDisabled",
+        _ => "BluetoothRadioUnknown",
+    };
 
     private static bool IsEligibleMuteTarget(
         DeviceCenterSnapshot snapshot,
@@ -424,6 +558,7 @@ public partial class DeviceCenterWindow : Window
         _refreshInProgress = true;
         UpdateAudioMuteActionEnabled();
         UpdateAudioVolumeActionEnabled();
+        UpdateBluetoothRadioActionEnabled();
         LoadRefreshButton.Content = T("Refresh");
         BusyIndicator.Visibility = Visibility.Visible;
         OverallStatusText.Text = T("RefreshInProgress");
@@ -457,6 +592,7 @@ public partial class DeviceCenterWindow : Window
                 BusyIndicator.Visibility = Visibility.Collapsed;
                 UpdateAudioMuteActionEnabled();
                 UpdateAudioVolumeActionEnabled();
+                UpdateBluetoothRadioActionEnabled();
             }
         }
     }
@@ -473,6 +609,10 @@ public partial class DeviceCenterWindow : Window
         RenderSection("Bluetooth", SectionCodes.Bluetooth, snapshot.Bluetooth.MeasuredAt, snapshot.Bluetooth.Source,
             snapshot.Bluetooth.LimitationCode,
             snapshot.Bluetooth.Adapters.Cast<DeviceRecord>().Concat(snapshot.Bluetooth.Devices).ToArray(), snapshot);
+        ++_bluetoothSelectionGeneration;
+        BluetoothAdapterSelector.ItemsSource = snapshot.Bluetooth.Adapters;
+        BluetoothAdapterSelector.SelectedItem = null;
+        BluetoothRadioStateText.Text = T("CommonNotAvailable");
         RenderSection("Printers", SectionCodes.Printers, snapshot.Printers.MeasuredAt, snapshot.Printers.Source,
             snapshot.Printers.LimitationCode,
             snapshot.Printers.Printers.Cast<DeviceRecord>().Concat(snapshot.Printers.Scanners).ToArray(), snapshot);

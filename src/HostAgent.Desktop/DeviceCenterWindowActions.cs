@@ -15,4 +15,6 @@ internal sealed record DeviceCenterWindowActions(
     Func<CancellationToken, Task<OperationResult>> OpenDisplaySwitch,
     Func<CancellationToken, Task<OperationResult>> OpenPeripheralSettings,
     Func<string, string?, float, CancellationToken, Task<OperationResult>>? SetEndpointVolume = null,
-    Func<string, bool>? ConfirmEndpointVolume = null);
+    Func<string, bool>? ConfirmEndpointVolume = null,
+    Func<string, string?, bool, bool, CancellationToken, Task<OperationResult>>? SetBluetoothRadio = null,
+    Func<string, bool>? ConfirmBluetoothRadio = null);

@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using HostAgent.DeviceControlCenter.Diagnostics;
 using HostAgent.DeviceControlCenter.Localization;
 using HostAgent.DeviceControlCenter.Models;
 using HostAgent.Desktop;
@@ -795,6 +796,164 @@ public sealed class DeviceCenterWindowTests
 
     private static OperationResult SettingsResult() => new(
         OperationOutcome.Accepted, "ActionOpenSystemDialog", null, DateTimeOffset.UtcNow, Detail: "system_dialog_opened");
+
+    [Fact]
+    public async Task Bluetooth_radio_enable_requires_complete_fresh_target_and_exact_confirmation_readback()
+    {
+        await StaTest.RunAsync(() =>
+        {
+            var now = DateTimeOffset.UtcNow;
+            var adapter = BluetoothAdapter("bt-1", "fp-1", "Office adapter", BluetoothRadioState.Off, now);
+            var snapshot = SnapshotWithBluetooth(complete: true, adapter);
+            var selectedAdapter = Assert.Single(snapshot.Bluetooth.Adapters);
+            var localization = new DeviceCenterLocalization("en");
+            var confirmations = 0;
+            var writes = 0;
+            string? prompt = null;
+            var window = new DeviceCenterWindow(_ => Task.FromResult(snapshot), localization,
+                new DeviceCenterWindowActions(
+                    _ => Task.FromResult(SettingsResult()), (_, _, _, _) => Task.FromResult(SettingsResult()),
+                    _ => true, _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()),
+                    _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()),
+                    _ => Task.FromResult(SettingsResult()),
+                    SetBluetoothRadio: (id, fingerprint, enabled, confirmed, token) =>
+                    {
+                        writes++;
+                        Assert.Equal("bt-1", id);
+                        Assert.Equal("fp-1", fingerprint);
+                        Assert.True(enabled);
+                        Assert.True(confirmed);
+                        Assert.False(token.IsCancellationRequested);
+                        return Task.FromResult(new OperationResult(
+                            OperationOutcome.Confirmed, "ActionBluetoothRadio", id, DateTimeOffset.UtcNow,
+                            ReadbackSummary: "On") { SystemMayHaveChanged = true });
+                    },
+                    ConfirmBluetoothRadio: value =>
+                    {
+                        confirmations++;
+                        prompt = value;
+                        return true;
+                    }));
+            window.Show();
+            try
+            {
+                var button = Assert.IsType<Button>(window.FindName("BluetoothRadioOnButton"));
+                Assert.False(button.IsEnabled);
+                Assert.IsType<Button>(window.FindName("LoadRefreshButton"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.IsType<ComboBox>(window.FindName("BluetoothAdapterSelector")).SelectedItem = selectedAdapter;
+                Assert.True(button.IsEnabled);
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+                Assert.Equal(1, confirmations);
+                Assert.Equal(1, writes);
+                Assert.Contains("Office adapter", prompt, StringComparison.Ordinal);
+                Assert.Contains("bt-1", prompt, StringComparison.Ordinal);
+                Assert.Contains(localization.Text("OpConfirmed"), Text(window, "BluetoothOperationStatusText"), StringComparison.Ordinal);
+            }
+            finally { window.Close(); }
+        }, TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task Bluetooth_radio_enable_is_disabled_for_incomplete_inventory_and_rejected_after_selection_changes_in_confirmation()
+    {
+        await StaTest.RunAsync(() =>
+        {
+            var now = DateTimeOffset.UtcNow;
+            var first = BluetoothAdapter("bt-1", "fp-1", "Adapter one", BluetoothRadioState.Off, now);
+            var second = BluetoothAdapter("bt-2", "fp-2", "Adapter two", BluetoothRadioState.Off, now);
+            var partial = SnapshotWithBluetooth(complete: false, first);
+            var partialAdapter = Assert.Single(partial.Bluetooth.Adapters);
+            var partialWindow = new DeviceCenterWindow(_ => Task.FromResult(partial), new DeviceCenterLocalization("en"),
+                new DeviceCenterWindowActions(
+                    _ => Task.FromResult(SettingsResult()), (_, _, _, _) => Task.FromResult(SettingsResult()),
+                    _ => true, _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()),
+                    _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()),
+                    _ => Task.FromResult(SettingsResult()), SetBluetoothRadio: (_, _, _, _, _) => Task.FromResult(SettingsResult()),
+                    ConfirmBluetoothRadio: _ => true));
+            partialWindow.Show();
+            try
+            {
+                Assert.IsType<Button>(partialWindow.FindName("LoadRefreshButton"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.IsType<ComboBox>(partialWindow.FindName("BluetoothAdapterSelector")).SelectedItem = partialAdapter;
+                Assert.False(Assert.IsType<Button>(partialWindow.FindName("BluetoothRadioOnButton")).IsEnabled);
+            }
+            finally { partialWindow.Close(); }
+
+            var complete = SnapshotWithBluetooth(complete: true, first, second);
+            var completeFirst = complete.Bluetooth.Adapters.Single(adapter => adapter.Identity.StableId == "bt-1");
+            var completeSecond = complete.Bluetooth.Adapters.Single(adapter => adapter.Identity.StableId == "bt-2");
+            var writes = 0;
+            DeviceCenterWindow? window = null;
+            var actions = new DeviceCenterWindowActions(
+                _ => Task.FromResult(SettingsResult()), (_, _, _, _) => Task.FromResult(SettingsResult()), _ => true,
+                _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()),
+                _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()),
+                _ => Task.FromResult(SettingsResult()),
+                SetBluetoothRadio: (_, _, _, _, _) => { writes++; return Task.FromResult(SettingsResult()); },
+                ConfirmBluetoothRadio: _ =>
+                {
+                    Assert.IsType<ComboBox>(window!.FindName("BluetoothAdapterSelector")).SelectedItem = completeSecond;
+                    return true;
+                });
+            window = new DeviceCenterWindow(_ => Task.FromResult(complete), new DeviceCenterLocalization("en"), actions);
+            window.Show();
+            try
+            {
+                Assert.IsType<Button>(window.FindName("LoadRefreshButton"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.IsType<ComboBox>(window.FindName("BluetoothAdapterSelector")).SelectedItem = completeFirst;
+                Assert.IsType<Button>(window.FindName("BluetoothRadioOnButton"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+                Assert.Equal(0, writes);
+                Assert.Contains(new DeviceCenterLocalization("en").Text("OpStaleIdentity"),
+                    Text(window, "BluetoothOperationStatusText"), StringComparison.Ordinal);
+            }
+            finally { window.Close(); }
+        }, TimeSpan.FromSeconds(10));
+    }
+
+    private static BluetoothAdapterRecord BluetoothAdapter(
+        string id,
+        string? fingerprint,
+        string name,
+        BluetoothRadioState state,
+        DateTimeOffset measuredAt) => new()
+    {
+        Identity = new DeviceIdentity("bluetooth-adapter", id),
+        IdentityFingerprint = fingerprint,
+        DisplayName = name,
+        Status = state == BluetoothRadioState.On ? DeviceStatus.Available : DeviceStatus.Partial,
+        MeasuredAt = measuredAt,
+        Source = "fake-bluetooth",
+        Address = "00:11:22:33:44:55",
+        RadioState = state,
+        IsPresent = true,
+    };
+
+    private static DeviceCenterSnapshot SnapshotWithBluetooth(bool complete, params BluetoothAdapterRecord[] adapters)
+    {
+        var baseline = SampleSnapshot();
+        var now = DateTimeOffset.UtcNow;
+        var bluetooth = BluetoothDiagnostics.Evaluate(new BluetoothSnapshot
+        {
+            MeasuredAt = now,
+            Source = "fake-bluetooth",
+            Adapters = adapters,
+            AdaptersComplete = complete,
+            DevicesComplete = complete,
+        });
+        return baseline with
+        {
+            MeasuredAt = now,
+            Bluetooth = bluetooth,
+            Overview = OverviewBuilder.Build(
+                baseline.Audio, bluetooth, baseline.Printers, baseline.Monitors, baseline.Peripherals, now),
+        };
+    }
 
     private static AudioEndpointRecord Endpoint(string id, string? fingerprint, bool? muted, DateTimeOffset measuredAt) => new()
     {
