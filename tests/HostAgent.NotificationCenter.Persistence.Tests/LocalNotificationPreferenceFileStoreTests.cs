@@ -1,10 +1,65 @@
 using System.Buffers.Binary;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 using System.Text;
 using HostAgent.NotificationCenter.Models;
 using HostAgent.NotificationCenter.Persistence;
 using Xunit;
 
 namespace HostAgent.NotificationCenter.Persistence.Tests;
+
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class RequiresDirectorySymbolicLinkAttribute : FactAttribute
+{
+    public RequiresDirectorySymbolicLinkAttribute()
+    {
+        if (!CanCreateDirectorySymbolicLink())
+            Skip = "The current test account cannot create a temporary directory symbolic link.";
+    }
+
+    private static bool CanCreateDirectorySymbolicLink()
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+
+        var root = Path.Combine(Path.GetTempPath(), $"HostAgent.LinkProbe.{Guid.NewGuid():N}");
+        var target = Path.Combine(root, "target");
+        var link = Path.Combine(root, "link");
+        try
+        {
+            Directory.CreateDirectory(target);
+            Directory.CreateSymbolicLink(link, target);
+            return (File.GetAttributes(link) & FileAttributes.ReparsePoint) != 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+            return false;
+        }
+        finally
+        {
+            try
+            {
+                if (Directory.Exists(link)) Directory.Delete(link);
+                if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+}
+
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class WindowsFactAttribute : FactAttribute
+{
+    public WindowsFactAttribute()
+    {
+        if (!OperatingSystem.IsWindows()) Skip = "The junction regression requires Windows.";
+    }
+}
 
 public sealed class LocalNotificationPreferenceFileStoreTests : IDisposable
 {
@@ -265,7 +320,7 @@ public sealed class LocalNotificationPreferenceFileStoreTests : IDisposable
         Assert.Equal(original, await File.ReadAllBytesAsync(_filePath));
     }
 
-    [Fact]
+    [RequiresDirectorySymbolicLink]
     public void ReparsePathIsRejectedWhenSymbolicLinksAreSupported()
     {
         var targetPath = Path.Combine(_directory, "target.store");
@@ -274,20 +329,50 @@ public sealed class LocalNotificationPreferenceFileStoreTests : IDisposable
             1,
             NotificationPreferencesCodec.Serialize(NotificationPreferences.DefaultOff).Bytes));
         var linkPath = Path.Combine(_directory, "link.store");
-        try
-        {
-            File.CreateSymbolicLink(linkPath, targetPath);
-        }
-        catch (IOException)
-        {
-            return;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return;
-        }
+        File.CreateSymbolicLink(linkPath, targetPath);
 
         Assert.Throws<NotSupportedException>(() => CreateStore(linkPath));
+    }
+
+    [WindowsFact]
+    public async Task ReplacedParentReparseDirectoryIsDeniedBeforeReadingTheTarget()
+    {
+        var parentPath = Path.Combine(_directory, "replaceable-parent");
+        var movedParentPath = Path.Combine(_directory, "original-parent");
+        var emptyTargetPath = Path.Combine(_directory, "empty-target");
+        Directory.CreateDirectory(parentPath);
+        Directory.CreateDirectory(emptyTargetPath);
+        var targetPath = Path.Combine(parentPath, "preferences.store");
+        var originalBytes = CreateEnvelope(
+            Target,
+            1,
+            NotificationPreferencesCodec.Serialize(NotificationPreferences.DefaultOff).Bytes);
+        SeedFile(targetPath, originalBytes);
+        var store = CreateStore(targetPath);
+
+        Directory.Move(parentPath, movedParentPath);
+        Directory.CreateDirectory(parentPath);
+        CreateDirectoryJunction(parentPath, emptyTargetPath);
+
+        try
+        {
+            var read = await store.ReadAsync(Target);
+            var proposedBytes = NotificationPreferencesCodec.Serialize(
+                NotificationPreferences.DefaultOff.WithEnabled(NotificationChannel.LocalInApp, true)).Bytes;
+            var cas = await store.CompareExchangeAsync(Target, 1, proposedBytes);
+
+            Assert.Equal(NotificationPreferenceStoreReadStatus.Denied, read.Status);
+            Assert.Equal(PersistenceCodes.Denied, read.Code);
+            Assert.Equal(NotificationPreferenceStoreCasStatus.Denied, cas.Status);
+            Assert.Equal(PersistenceCodes.Denied, cas.Code);
+            Assert.Empty(Directory.GetFiles(emptyTargetPath));
+            Assert.Equal(originalBytes, await File.ReadAllBytesAsync(Path.Combine(movedParentPath, "preferences.store")));
+        }
+        finally
+        {
+            Directory.Delete(parentPath);
+            Directory.Move(movedParentPath, parentPath);
+        }
     }
 
     [Fact]
@@ -304,6 +389,76 @@ public sealed class LocalNotificationPreferenceFileStoreTests : IDisposable
         SeedFile(_filePath, CreateEnvelope(target, revision, bytes));
 
     private static void SeedFile(string path, byte[] bytes) => File.WriteAllBytes(path, bytes);
+
+    private static void CreateDirectoryJunction(string junctionPath, string targetPath)
+    {
+        const uint GenericWrite = 0x40000000;
+        const uint ShareReadWriteDelete = 0x00000007;
+        const uint OpenExisting = 3;
+        const uint FileFlagOpenReparsePoint = 0x00200000;
+        const uint FileFlagBackupSemantics = 0x02000000;
+        const uint FsctlSetReparsePoint = 0x000900A4;
+        const uint MountPointTag = 0xA0000003;
+
+        var fullTargetPath = Path.GetFullPath(targetPath);
+        var substituteName = @"\??\" + fullTargetPath;
+        var substituteBytes = Encoding.Unicode.GetBytes(substituteName);
+        var printBytes = Encoding.Unicode.GetBytes(fullTargetPath);
+        var pathBufferLength = substituteBytes.Length + sizeof(char) + printBytes.Length + sizeof(char);
+        var reparseDataLength = 8 + pathBufferLength;
+        var buffer = new byte[8 + reparseDataLength];
+
+        BinaryPrimitives.WriteUInt32LittleEndian(buffer, MountPointTag);
+        BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(4), checked((ushort)reparseDataLength));
+        BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(8), 0);
+        BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(10), checked((ushort)substituteBytes.Length));
+        BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(12), checked((ushort)(substituteBytes.Length + sizeof(char))));
+        BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(14), checked((ushort)printBytes.Length));
+        substituteBytes.CopyTo(buffer, 16);
+        printBytes.CopyTo(buffer, 16 + substituteBytes.Length + sizeof(char));
+
+        using var handle = CreateFile(
+            junctionPath,
+            GenericWrite,
+            ShareReadWriteDelete,
+            IntPtr.Zero,
+            OpenExisting,
+            FileFlagOpenReparsePoint | FileFlagBackupSemantics,
+            IntPtr.Zero);
+        if (handle.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error());
+        if (!DeviceIoControl(
+                handle,
+                FsctlSetReparsePoint,
+                buffer,
+                checked((uint)buffer.Length),
+                IntPtr.Zero,
+                0,
+                out _,
+                IntPtr.Zero))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+    }
+
+    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFile(
+        string fileName,
+        uint desiredAccess,
+        uint shareMode,
+        IntPtr securityAttributes,
+        uint creationDisposition,
+        uint flagsAndAttributes,
+        IntPtr templateFile);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DeviceIoControl(
+        SafeFileHandle device,
+        uint controlCode,
+        byte[] inputBuffer,
+        uint inputBufferSize,
+        IntPtr outputBuffer,
+        uint outputBufferSize,
+        out uint bytesReturned,
+        IntPtr overlapped);
 
     private static byte[] CreateEnvelope(NotificationPreferenceTarget target, long revision, ReadOnlyMemory<byte> bytes)
     {

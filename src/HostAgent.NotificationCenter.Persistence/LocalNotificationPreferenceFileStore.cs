@@ -438,6 +438,11 @@ public sealed class LocalNotificationPreferenceFileStore : INotificationPreferen
 
     private bool IsLocalRegularNonReparseFile()
     {
+        // Check every directory component before touching the target path. A
+        // missing file behind a directory junction must be denied, not reported
+        // as a normal missing-state result.
+        if (!HasNoReparsePointParent(_filePath)) return false;
+
         var fileInfo = new FileInfo(_filePath);
         var attributes = File.GetAttributes(_filePath);
         if ((attributes & FileAttributes.Directory) != 0 ||
@@ -447,7 +452,7 @@ public sealed class LocalNotificationPreferenceFileStore : INotificationPreferen
             return false;
         }
 
-        return HasNoReparsePointParent(_filePath);
+        return true;
     }
 
     private static bool HasNoReparsePointParent(string fullPath)
@@ -500,12 +505,14 @@ public sealed class LocalNotificationPreferenceFileStore : INotificationPreferen
             throw new NotSupportedException("The file store currently supports Windows fixed drives only.");
         }
 
+        if (!HasNoReparsePointParent(fullPath))
+            throw new NotSupportedException("The path must not traverse a reparse-point parent.");
+
         var fileInfo = new FileInfo(fullPath);
         var attributes = File.GetAttributes(fullPath);
         if ((attributes & FileAttributes.Directory) != 0 ||
             (attributes & FileAttributes.ReparsePoint) != 0 ||
-            fileInfo.LinkTarget is not null ||
-            !HasNoReparsePointParent(fullPath))
+            fileInfo.LinkTarget is not null)
         {
             throw new NotSupportedException("The path must identify a regular local file without reparse points.");
         }
