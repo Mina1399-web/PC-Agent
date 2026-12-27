@@ -25,7 +25,6 @@ public partial class MainWindow
             token => service.Printers.OpenPrinterSettingsAsync(null, token),
             service.Monitors.OpenDisplaySettingsAsync,
             service.Monitors.OpenDisplaySwitchAsync,
-            service.Monitors.OpenProjectionSettingsAsync,
             token => service.Peripherals.OpenDeviceSettingsAsync(null, token));
         var window = new DeviceCenterWindow(service.GetSnapshotAsync, localization, actions) { Owner = this };
         _deviceCenterWindow = window;

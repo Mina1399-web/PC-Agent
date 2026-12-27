@@ -11,5 +11,4 @@ internal sealed record DeviceCenterWindowActions(
     Func<CancellationToken, Task<OperationResult>> OpenPrinterSettings,
     Func<CancellationToken, Task<OperationResult>> OpenDisplaySettings,
     Func<CancellationToken, Task<OperationResult>> OpenDisplaySwitch,
-    Func<CancellationToken, Task<OperationResult>> OpenProjectionSettings,
     Func<CancellationToken, Task<OperationResult>> OpenPeripheralSettings);

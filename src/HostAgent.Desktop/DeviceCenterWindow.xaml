@@ -92,8 +92,6 @@
                                     Click="DisplaySettingsButton_Click"/>
                             <Button x:Name="DisplaySwitchButton" Margin="0,0,8,6"
                                     Click="DisplaySwitchButton_Click"/>
-                            <Button x:Name="ProjectionSettingsButton" Margin="0,0,8,6"
-                                    Click="ProjectionSettingsButton_Click"/>
                         </WrapPanel>
                         <TextBlock x:Name="MonitorsOperationStatusText" Margin="0,4,0,0" TextWrapping="Wrap"
                                    AutomationProperties.LiveSetting="Polite"/>

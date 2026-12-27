@@ -47,7 +47,6 @@ public partial class DeviceCenterWindow : Window
         PrintersSettingsButton.Content = T("PrintersOpenSettings");
         DisplaySettingsButton.Content = T("MonitorsOpenDisplaySettings");
         DisplaySwitchButton.Content = T("MonitorsOpenDisplaySwitch");
-        ProjectionSettingsButton.Content = T("MonitorsOpenProjection");
         PeripheralsSettingsButton.Content = T("PeripheralsOpenSettings");
         SetOperationButtonsEnabled(actions is not null);
         SetEmptyPanel("Audio", "AudioDetailsExpander");
@@ -93,9 +92,6 @@ public partial class DeviceCenterWindow : Window
     private async void DisplaySwitchButton_Click(object sender, RoutedEventArgs e) =>
         await RunSystemActionAsync("MonitorsOperationStatusText", _actions?.OpenDisplaySwitch);
 
-    private async void ProjectionSettingsButton_Click(object sender, RoutedEventArgs e) =>
-        await RunSystemActionAsync("MonitorsOperationStatusText", _actions?.OpenProjectionSettings);
-
     private async void PeripheralsSettingsButton_Click(object sender, RoutedEventArgs e) =>
         await RunSystemActionAsync("PeripheralsOperationStatusText", _actions?.OpenPeripheralSettings);
 
@@ -134,7 +130,6 @@ public partial class DeviceCenterWindow : Window
         PrintersSettingsButton.IsEnabled = enabled;
         DisplaySettingsButton.IsEnabled = enabled;
         DisplaySwitchButton.IsEnabled = enabled;
-        ProjectionSettingsButton.IsEnabled = enabled;
         PeripheralsSettingsButton.IsEnabled = enabled;
     }
 

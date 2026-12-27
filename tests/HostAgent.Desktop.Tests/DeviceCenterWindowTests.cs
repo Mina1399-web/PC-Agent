@@ -105,7 +105,6 @@ public sealed class DeviceCenterWindowTests
                 token => Result("printers", token),
                 token => Result("display", token),
                 token => Result("display-switch", token),
-                token => Result("projection", token),
                 token => Result("peripherals", token));
             var window = new DeviceCenterWindow(_ =>
             {
@@ -123,7 +122,6 @@ public sealed class DeviceCenterWindowTests
                     ("PrintersSettingsButton", "printers", "PrintersOperationStatusText"),
                     ("DisplaySettingsButton", "display", "MonitorsOperationStatusText"),
                     ("DisplaySwitchButton", "display-switch", "MonitorsOperationStatusText"),
-                    ("ProjectionSettingsButton", "projection", "MonitorsOperationStatusText"),
                     ("PeripheralsSettingsButton", "peripherals", "PeripheralsOperationStatusText"),
                 };
 
@@ -156,7 +154,7 @@ public sealed class DeviceCenterWindowTests
             {
                 reads++;
                 return Task.FromResult(SampleSnapshot());
-            }, localization, new DeviceCenterWindowActions(Failed, Failed, Failed, Failed, Failed, Failed, Failed));
+            }, localization, new DeviceCenterWindowActions(Failed, Failed, Failed, Failed, Failed, Failed));
             window.Show();
             try
             {
