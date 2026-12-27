@@ -28,7 +28,7 @@ public static class AudioDiagnostics
 
         var endpoints = snapshot.Endpoints.Select(EvaluateEndpoint).ToArray();
         var hasActiveEndpoint = endpoints.Any(endpoint => endpoint.EndpointState == AudioEndpointState.Active);
-        if (!hasActiveEndpoint)
+        if (!hasActiveEndpoint && snapshot.EnumerationComplete)
         {
             globalIssues.Add("IssueAudioNoDevices", IssueSeverity.Warning);
         }
@@ -38,7 +38,7 @@ public static class AudioDiagnostics
             endpoint.EndpointState == AudioEndpointState.Active &&
             endpoint.IsDefault);
 
-        if (!hasDefaultPlayback &&
+        if (!hasDefaultPlayback && snapshot.PlaybackEndpointsComplete &&
             snapshot.ServiceStatus is AudioServiceStatus.Running or AudioServiceStatus.Unknown)
         {
             globalIssues.Add("IssueAudioNoDefaultOutput", IssueSeverity.Error, isBlocking: true);
