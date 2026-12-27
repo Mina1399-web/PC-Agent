@@ -772,7 +772,7 @@ public sealed partial class WindowsPrinterProvider : IPrinterProvider
         // A non-empty port name is not proof that a queue is local. Only known
         // local port families may authorize job writes; custom or unfamiliar
         // monitors remain readable but fail closed for mutations.
-        if (normalizedPort.StartsWith("USB", StringComparison.OrdinalIgnoreCase) ||
+        if (IsNumberedLocalPort(normalizedPort, "USB") ||
             IsNumberedLocalPort(normalizedPort, "COM") ||
             IsNumberedLocalPort(normalizedPort, "LPT"))
         {
@@ -782,39 +782,43 @@ public sealed partial class WindowsPrinterProvider : IPrinterProvider
         return PrinterConnectionType.Unknown;
     }
 
-    private static bool IsNumberedLocalPort(string port, string prefix) =>
-        port.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
-        int.TryParse(port.AsSpan(prefix.Length), out var number) &&
-        number > 0;
-
-    private static bool IsOwnedByCurrentUser(string? submitter, PrinterConnectionType queueScope)
+    private static bool IsNumberedLocalPort(string port, string prefix)
     {
-        if (string.IsNullOrWhiteSpace(submitter))
+        if (!port.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
 
-        var currentUser = Environment.UserName;
-        var currentQualifiedName = string.IsNullOrWhiteSpace(Environment.UserDomainName)
-            ? currentUser
-            : $"{Environment.UserDomainName}\\{currentUser}";
-        return IsOwnedByCurrentUser(submitter, currentQualifiedName, queueScope);
+        var suffix = port.AsSpan(prefix.Length);
+        if (suffix.IsEmpty)
+        {
+            return false;
+        }
+
+        foreach (var character in suffix)
+        {
+            if (character is < '0' or > '9')
+            {
+                return false;
+            }
+        }
+
+        return int.TryParse(
+            suffix,
+            System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture,
+            out var number) && number > 0;
     }
+
+    private static bool IsOwnedByCurrentUser(string? submitter, PrinterConnectionType queueScope) =>
+        IsOwnedByCurrentUser(submitter, currentQualifiedName: null, queueScope);
 
     internal static bool IsOwnedByCurrentUser(string? submitter, string? currentQualifiedName, PrinterConnectionType queueScope)
     {
-        if (string.IsNullOrWhiteSpace(submitter) || string.IsNullOrWhiteSpace(currentQualifiedName)) return false;
-        // Network queues remain readable, but a display name is not an authoritative
-        // security identity for authorizing remote queue-job mutations.
-        if (queueScope != PrinterConnectionType.Local) return false;
-
-        var qualifiedName = currentQualifiedName.Trim();
-        if (string.Equals(submitter.Trim(), qualifiedName, StringComparison.OrdinalIgnoreCase)) return true;
-
-        var separator = qualifiedName.LastIndexOf('\\');
-        var shortName = separator < 0 ? qualifiedName : qualifiedName[(separator + 1)..];
-        if (string.IsNullOrWhiteSpace(shortName)) return false;
-        return string.Equals(submitter.Trim(), shortName, StringComparison.OrdinalIgnoreCase);
+        // The spooler exposes Submitter as a display string, not an authenticated
+        // owner identity. Neither a matching name nor a locally classified port
+        // proves job ownership, so live queue-job mutations stay fail-closed.
+        return false;
     }
 
     private static bool IsAccessDenied(Exception exception) =>

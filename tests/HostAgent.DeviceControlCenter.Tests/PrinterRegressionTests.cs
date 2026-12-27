@@ -322,7 +322,8 @@ public sealed class PrinterRegressionTests
         Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser(current, current, PrinterConnectionType.Network));
         Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser("operator", current, PrinterConnectionType.Network));
         Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser("OTHER\\operator", current, PrinterConnectionType.Network));
-        Assert.True(WindowsPrinterProvider.IsOwnedByCurrentUser("operator", current, PrinterConnectionType.Local));
+        Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser(current, current, PrinterConnectionType.Local));
+        Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser("operator", current, PrinterConnectionType.Local));
         Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser("OTHER\\operator", current, PrinterConnectionType.Local));
         Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser(null, current, PrinterConnectionType.Network));
 
@@ -342,38 +343,52 @@ public sealed class PrinterRegressionTests
     }
 
     [Theory]
-    [InlineData("192.0.2.10")]
-    [InlineData("CustomTcpMonitor")]
-    public void UnknownPrinterPort_CannotAuthorizeJobMutation(string port)
+    [InlineData("192.0.2.10", PrinterConnectionType.Unknown)]
+    [InlineData("CustomTcpMonitor", PrinterConnectionType.Unknown)]
+    [InlineData("USBRemote", PrinterConnectionType.Unknown)]
+    [InlineData("USB 1", PrinterConnectionType.Unknown)]
+    [InlineData("COM 1", PrinterConnectionType.Unknown)]
+    [InlineData("COM+1", PrinterConnectionType.Unknown)]
+    [InlineData("LPT-1", PrinterConnectionType.Unknown)]
+    [InlineData("USB001", PrinterConnectionType.Local)]
+    public void PrinterPortAndSubmitterNames_CannotAuthorizeJobMutation(
+        string port,
+        PrinterConnectionType expectedScope)
     {
         const string current = "CORP\\operator";
         var scope = WindowsPrinterProvider.ClassifyConnection("Printer A", "Printer A", "Driver", port);
 
-        Assert.Equal(PrinterConnectionType.Unknown, scope);
+        Assert.Equal(expectedScope, scope);
         Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser(current, current, scope));
 
         var exactLookingJob = Job() with
         {
             IsOwnedByCurrentUser = WindowsPrinterProvider.IsOwnedByCurrentUser(current, current, scope),
         };
-        var blockedWrite = WindowsPrinterProvider.LocateJob(
-            PrintSnapshot(Printer(jobs: [exactLookingJob]) with { ConnectionType = scope }),
-            "Printer A",
-            exactLookingJob.JobId,
-            WindowsPrinterProvider.JobAction.Pause);
+        foreach (var action in Enum.GetValues<WindowsPrinterProvider.JobAction>())
+        {
+            var blockedWrite = WindowsPrinterProvider.LocateJob(
+                PrintSnapshot(Printer(jobs: [exactLookingJob]) with { ConnectionType = scope }),
+                "Printer A",
+                exactLookingJob.JobId,
+                action);
 
-        Assert.False(blockedWrite.Found);
-        Assert.Equal(OperationOutcome.Rejected, blockedWrite.FailureOutcome);
-        Assert.Equal("ErrAccessDenied", blockedWrite.FailureMessageCode);
+            Assert.False(blockedWrite.Found);
+            Assert.Equal(OperationOutcome.Rejected, blockedWrite.FailureOutcome);
+            Assert.Equal("ErrAccessDenied", blockedWrite.FailureMessageCode);
+        }
     }
 
     [Fact]
-    public void KnownLocalPortCanStillAuthorizeOwnedJobMutation()
+    public void LocalQueueNameAndPortDoNotVerifyJobOwner()
     {
         const string current = "CORP\\operator";
         var scope = WindowsPrinterProvider.ClassifyConnection("Printer A", "Printer A", "Driver", "USB001");
+
         Assert.Equal(PrinterConnectionType.Local, scope);
-        Assert.True(WindowsPrinterProvider.IsOwnedByCurrentUser("operator", current, scope));
+        Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser(current, current, scope));
+        Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser("operator", current, scope));
+        Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser("OTHER\\operator", current, scope));
     }
 
     [Fact]
