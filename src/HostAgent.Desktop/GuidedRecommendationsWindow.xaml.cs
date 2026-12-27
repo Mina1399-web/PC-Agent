@@ -46,8 +46,7 @@ public partial class GuidedRecommendationsWindow
                 .Single(x => x.Scenario.Id == selectedScenario.Id);
         RefreshRecommendationItems();
         if (selectedCode is not null)
-            RecommendationList.SelectedItem = _scenarios.SelectMany(x => x.Recommendations)
-                .Select(x => new RecommendationDisplay(x.Narrative.Title.For(SelectedLanguage), x))
+            RecommendationList.SelectedItem = RecommendationList.Items.OfType<RecommendationDisplay>()
                 .SingleOrDefault(x => x.Recommendation.Code.StableId == selectedCode);
         UpdateDetails();
     }

@@ -76,6 +76,32 @@ public sealed class GuidedRecommendationsOrbitTests
         });
     }
 
+    [Fact]
+    public void Changing_language_preserves_selected_recommendation_and_updates_its_detail()
+    {
+        RunSta(() =>
+        {
+            var window = new GuidedRecommendationsWindow(GuidedLanguage.English);
+            try
+            {
+                window.Show();
+                var codeBefore = Assert.IsType<TextBlock>(window.FindName("CodeValue")).Text;
+                Assert.Equal(GuidedTextCatalog.Text(GuidedLanguage.English, "narrative.sustained_cpu.title"),
+                    Assert.IsType<TextBlock>(window.FindName("SelectedTitle")).Text);
+
+                Assert.IsType<ComboBox>(window.FindName("LanguageSelector")).SelectedIndex = (int)GuidedLanguage.German;
+
+                Assert.Equal(codeBefore, Assert.IsType<TextBlock>(window.FindName("CodeValue")).Text);
+                Assert.Equal(GuidedTextCatalog.Text(GuidedLanguage.German, "narrative.sustained_cpu.title"),
+                    Assert.IsType<TextBlock>(window.FindName("SelectedTitle")).Text);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     private static void RunSta(Action action) =>
         StaTest.RunAsync(action, TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
 
