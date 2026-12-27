@@ -172,6 +172,11 @@ public sealed partial class WindowsPrinterProvider
             return new OperationTargetLookup(false, FailureOutcome: OperationOutcome.Rejected, FailureMessageCode: "ErrJobAlreadyCompleted");
         }
 
+        if (action == JobAction.Resume && job.State != PrintJobState.Paused)
+        {
+            return new OperationTargetLookup(false, FailureOutcome: OperationOutcome.Rejected, FailureMessageCode: "ErrJobNotResumable");
+        }
+
         _ = action;
         return new OperationTargetLookup(true, job.IdentityFingerprint);
     }
@@ -257,7 +262,12 @@ public sealed partial class WindowsPrinterProvider
                 return new OperationWriteAttempt(OperationOutcome.StaleIdentity, "ErrIdentityMismatch");
             }
 
-            if (!IsOwnedByCurrentUser(job.Submitter))
+            var queueScope = WindowsPrinterProvider.ClassifyConnection(
+                printerFullName,
+                queue.Name,
+                queue.QueueDriver?.Name,
+                queue.QueuePort?.Name);
+            if (!WindowsPrinterProvider.IsOwnedByCurrentUser(job.Submitter, EnvironmentQualifiedUserName(), queueScope))
             {
                 return new OperationWriteAttempt(OperationOutcome.Rejected, "ErrAccessDenied", "job_not_owned");
             }
@@ -275,9 +285,15 @@ public sealed partial class WindowsPrinterProvider
                 return new OperationWriteAttempt(OperationOutcome.StaleIdentity, "ErrIdentityMismatch");
             }
 
-            if (DetermineJobState(job) == PrintJobState.Completed)
+            var currentJobState = DetermineJobState(job);
+            if (currentJobState == PrintJobState.Completed)
             {
                 return new OperationWriteAttempt(OperationOutcome.Rejected, "ErrJobAlreadyCompleted");
+            }
+
+            if (action == JobAction.Resume && currentJobState != PrintJobState.Paused)
+            {
+                return new OperationWriteAttempt(OperationOutcome.Rejected, "ErrJobNotResumable");
             }
 
             actionStarted = true;
@@ -410,9 +426,12 @@ public sealed partial class WindowsPrinterProvider
             return new OperationReadback(true, false, Summary: "identity_mismatch", MessageCode: "ErrIdentityMismatch");
         }
 
-        var matchesState = action == JobAction.Pause
-            ? job.State == PrintJobState.Paused
-            : job.State is not (PrintJobState.Paused or PrintJobState.Unknown);
+        var matchesState = action switch
+        {
+            JobAction.Pause => job.State == PrintJobState.Paused,
+            JobAction.Resume => job.State is PrintJobState.Normal or PrintJobState.Spooling or PrintJobState.Printing,
+            _ => false,
+        };
         return new OperationReadback(
             true,
             matchesState,
@@ -426,6 +445,11 @@ public sealed partial class WindowsPrinterProvider
         Resume,
         Cancel,
     }
+
+    private static string EnvironmentQualifiedUserName() =>
+        string.IsNullOrWhiteSpace(Environment.UserDomainName)
+            ? Environment.UserName
+            : $"{Environment.UserDomainName}\\{Environment.UserName}";
 
     [DllImport("winspool.drv", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

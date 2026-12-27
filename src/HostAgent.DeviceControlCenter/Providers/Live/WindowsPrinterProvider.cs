@@ -146,7 +146,7 @@ public sealed partial class WindowsPrinterProvider : IPrinterProvider
                 ? DetermineAvailability(status, connection, isOffline, isPaused, isInError, isNotAvailable)
                 : PrinterAvailability.Unknown;
             var supplies = ReadSupplies(statusReadOk, status, hasToner, isTonerLow, isOutOfPaper, hasPaperProblem, isPaperJammed);
-            var jobResult = ReadJobs(fullName, queue, jobCount, cancellationToken);
+            var jobResult = ReadJobs(fullName, connection, queue, jobCount, cancellationToken);
             var limitation = detailsPartial ? "queue_details_partial" : jobResult.Limitation;
             var isDefault = defaultFullName is not null &&
                 (string.Equals(fullName, defaultFullName, StringComparison.OrdinalIgnoreCase) ||
@@ -272,6 +272,7 @@ public sealed partial class WindowsPrinterProvider : IPrinterProvider
 
     private static JobReadResult ReadJobs(
         string printerFullName,
+        PrinterConnectionType connection,
         PrintQueue queue,
         int? expectedJobCount,
         CancellationToken cancellationToken)
@@ -313,7 +314,7 @@ public sealed partial class WindowsPrinterProvider : IPrinterProvider
                     {
                         JobId = jobId,
                         IdentityFingerprint = fingerprint,
-                        IsOwnedByCurrentUser = IsOwnedByCurrentUser(submitter),
+                        IsOwnedByCurrentUser = IsOwnedByCurrentUser(submitter, connection),
                         State = state,
                         PageCount = pageCount,
                         SubmittedAt = submittedAt,
@@ -738,7 +739,7 @@ public sealed partial class WindowsPrinterProvider : IPrinterProvider
         }
     }
 
-    private static PrinterConnectionType ClassifyConnection(string fullName, string? name, string? driver, string? port)
+    internal static PrinterConnectionType ClassifyConnection(string fullName, string? name, string? driver, string? port)
     {
         var text = $"{name} {driver} {port}".ToLowerInvariant();
         var virtualQueue = text.Contains("onenote", StringComparison.Ordinal) ||
@@ -768,22 +769,56 @@ public sealed partial class WindowsPrinterProvider : IPrinterProvider
             return PrinterConnectionType.Network;
         }
 
-        return string.IsNullOrWhiteSpace(port) ? PrinterConnectionType.Unknown : PrinterConnectionType.Local;
+        // Port names are used only to describe likely queue scope for display.
+        // They do not prove queue origin or job ownership; unfamiliar monitors
+        // remain Unknown, and no scope grants job-mutation authority.
+        if (IsNumberedLocalPort(normalizedPort, "USB") ||
+            IsNumberedLocalPort(normalizedPort, "COM") ||
+            IsNumberedLocalPort(normalizedPort, "LPT"))
+        {
+            return PrinterConnectionType.Local;
+        }
+
+        return PrinterConnectionType.Unknown;
     }
 
-    private static bool IsOwnedByCurrentUser(string? submitter)
+    private static bool IsNumberedLocalPort(string port, string prefix)
     {
-        if (string.IsNullOrWhiteSpace(submitter))
+        if (!port.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
 
-        var userName = Environment.UserName;
-        var domainUser = string.IsNullOrWhiteSpace(Environment.UserDomainName)
-            ? userName
-            : $"{Environment.UserDomainName}\\{userName}";
-        return string.Equals(submitter, userName, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(submitter, domainUser, StringComparison.OrdinalIgnoreCase);
+        var suffix = port.AsSpan(prefix.Length);
+        if (suffix.IsEmpty)
+        {
+            return false;
+        }
+
+        foreach (var character in suffix)
+        {
+            if (character is < '0' or > '9')
+            {
+                return false;
+            }
+        }
+
+        return int.TryParse(
+            suffix,
+            System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture,
+            out var number) && number > 0;
+    }
+
+    private static bool IsOwnedByCurrentUser(string? submitter, PrinterConnectionType queueScope) =>
+        IsOwnedByCurrentUser(submitter, currentQualifiedName: null, queueScope);
+
+    internal static bool IsOwnedByCurrentUser(string? submitter, string? currentQualifiedName, PrinterConnectionType queueScope)
+    {
+        // The spooler exposes Submitter as a display string, not an authenticated
+        // owner identity. Neither a matching name nor a locally classified port
+        // proves job ownership, so live queue-job mutations stay fail-closed.
+        return false;
     }
 
     private static bool IsAccessDenied(Exception exception) =>
