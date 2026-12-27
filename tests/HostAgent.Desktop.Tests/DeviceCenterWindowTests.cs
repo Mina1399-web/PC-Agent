@@ -797,6 +797,147 @@ public sealed class DeviceCenterWindowTests
     private static OperationResult SettingsResult() => new(
         OperationOutcome.Accepted, "ActionOpenSystemDialog", null, DateTimeOffset.UtcNow, Detail: "system_dialog_opened");
 
+    [Theory]
+    [InlineData("en")]
+    [InlineData("cs-CZ")]
+    [InlineData("de")]
+    public async Task Printer_queue_evidence_shows_complete_job_details_in_supported_languages(string language)
+    {
+        await StaTest.RunAsync(() =>
+        {
+            var now = new DateTimeOffset(2026, 12, 27, 12, 0, 0, TimeSpan.Zero);
+            var submitted = now.AddMinutes(-3);
+            var snapshot = SnapshotWithPrinters(
+                Printer("office", "Office printer", true,
+                    new PrintJobRecord { JobId = 42, State = PrintJobState.Printing, PageCount = 3, SubmittedAt = submitted }));
+            var localization = new DeviceCenterLocalization(language);
+            var window = new DeviceCenterWindow(_ => Task.FromResult(snapshot), localization);
+            window.Show();
+            try
+            {
+                Assert.IsType<Button>(window.FindName("LoadRefreshButton"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var queue = Text(window, "PrintersQueueText");
+                Assert.Contains("Office printer", queue, StringComparison.Ordinal);
+                Assert.Contains(localization.Text("PrintersJobId"), queue, StringComparison.Ordinal);
+                Assert.Contains("42", queue, StringComparison.Ordinal);
+                Assert.Contains(localization.Text("PrintersJobPrinting"), queue, StringComparison.Ordinal);
+                Assert.Contains(localization.Text("PrintersJobPages"), queue, StringComparison.Ordinal);
+                Assert.Contains("3", queue, StringComparison.Ordinal);
+                Assert.Contains(localization.Text("PrintersJobSubmitted"), queue, StringComparison.Ordinal);
+                Assert.Contains(submitted.ToLocalTime().ToString("g", localization.Culture), queue, StringComparison.Ordinal);
+            }
+            finally { window.Close(); }
+        }, TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task Printer_queue_evidence_distinguishes_complete_empty_from_incomplete_empty()
+    {
+        await StaTest.RunAsync(() =>
+        {
+            var complete = SnapshotWithPrinters(Printer("complete", "Complete queue", true));
+            var incomplete = SnapshotWithPrinters(Printer("incomplete", "Incomplete queue", false));
+            var completeWindow = new DeviceCenterWindow(_ => Task.FromResult(complete), new DeviceCenterLocalization("en"));
+            var incompleteWindow = new DeviceCenterWindow(_ => Task.FromResult(incomplete), new DeviceCenterLocalization("en"));
+            completeWindow.Show();
+            incompleteWindow.Show();
+            try
+            {
+                Assert.IsType<Button>(completeWindow.FindName("LoadRefreshButton"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.IsType<Button>(incompleteWindow.FindName("LoadRefreshButton"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+                var completeText = Text(completeWindow, "PrintersQueueText");
+                var incompleteText = Text(incompleteWindow, "PrintersQueueText");
+                Assert.Contains(new DeviceCenterLocalization("en").Text("PrintersNoJobs"), completeText, StringComparison.Ordinal);
+                Assert.DoesNotContain(new DeviceCenterLocalization("en").Text("PrintersJobsIncomplete"), completeText, StringComparison.Ordinal);
+                Assert.Contains(new DeviceCenterLocalization("en").Text("PrintersJobsIncomplete"), incompleteText, StringComparison.Ordinal);
+                Assert.DoesNotContain(new DeviceCenterLocalization("en").Text("PrintersNoJobs"), incompleteText, StringComparison.Ordinal);
+            }
+            finally { completeWindow.Close(); incompleteWindow.Close(); }
+        }, TimeSpan.FromSeconds(10));
+    }
+
+    [Theory]
+    [InlineData("en")]
+    [InlineData("cs-CZ")]
+    [InlineData("de")]
+    public async Task Printer_queue_evidence_does_not_claim_installation_state_when_snapshot_is_empty(string language)
+    {
+        await StaTest.RunAsync(() =>
+        {
+            var snapshot = SnapshotWithPrinters();
+            var localization = new DeviceCenterLocalization(language);
+            var window = new DeviceCenterWindow(_ => Task.FromResult(snapshot), localization);
+            window.Show();
+            try
+            {
+                Assert.IsType<Button>(window.FindName("LoadRefreshButton"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var queue = Text(window, "PrintersQueueText");
+                Assert.Contains(localization.Text("PrintersNoEntries"), queue, StringComparison.Ordinal);
+                Assert.DoesNotContain(localization.Text("PrintersNoPrinters"), queue, StringComparison.Ordinal);
+            }
+            finally { window.Close(); }
+        }, TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task Printer_queue_evidence_marks_previous_snapshot_stale_after_refresh_failure()
+    {
+        await StaTest.RunAsync(() =>
+        {
+            var snapshot = SnapshotWithPrinters(
+                Printer("office", "Office printer", true,
+                    new PrintJobRecord { JobId = 9, State = PrintJobState.Normal, PageCount = 1 }));
+            var reads = 0;
+            var window = new DeviceCenterWindow(_ =>
+            {
+                if (reads++ == 0) return Task.FromResult(snapshot);
+                throw new InvalidOperationException("synthetic printer refresh failure");
+            }, new DeviceCenterLocalization("en"));
+            window.Show();
+            try
+            {
+                var refresh = Assert.IsType<Button>(window.FindName("LoadRefreshButton"));
+                refresh.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.Contains("9", Text(window, "PrintersQueueText"), StringComparison.Ordinal);
+                refresh.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var queue = Text(window, "PrintersQueueText");
+                Assert.Contains(new DeviceCenterLocalization("en").Text("PrintersJobsStale"), queue, StringComparison.Ordinal);
+                Assert.Contains("9", queue, StringComparison.Ordinal);
+            }
+            finally { window.Close(); }
+        }, TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task Printer_queue_evidence_keeps_unknown_fields_unknown_and_bounds_displayed_jobs()
+    {
+        await StaTest.RunAsync(() =>
+        {
+            var jobs = Enumerable.Range(1, 51).Select(id => new PrintJobRecord { JobId = id }).ToArray();
+            var snapshot = SnapshotWithPrinters(Printer("office", "Office printer", true, jobs));
+            var localization = new DeviceCenterLocalization("en");
+            var window = new DeviceCenterWindow(_ => Task.FromResult(snapshot), localization);
+            window.Show();
+            try
+            {
+                Assert.IsType<Button>(window.FindName("LoadRefreshButton"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var queue = Text(window, "PrintersQueueText");
+                Assert.Contains(localization.Text("PrintersJobUnknown"), queue, StringComparison.Ordinal);
+                Assert.Contains(localization.Text("PrintersUnknown"), queue, StringComparison.Ordinal);
+                Assert.Contains(localization.Text("PrintersJobsShowingFirst", 50, 51), queue, StringComparison.Ordinal);
+                Assert.Contains("50", queue, StringComparison.Ordinal);
+                Assert.DoesNotContain("51 —", queue, StringComparison.Ordinal);
+            }
+            finally { window.Close(); }
+        }, TimeSpan.FromSeconds(10));
+    }
+
     [Fact]
     public async Task Bluetooth_radio_enable_requires_complete_fresh_target_and_exact_confirmation_readback()
     {
@@ -914,6 +1055,42 @@ public sealed class DeviceCenterWindowTests
             }
             finally { window.Close(); }
         }, TimeSpan.FromSeconds(10));
+    }
+
+    private static PrinterRecord Printer(
+        string id,
+        string name,
+        bool jobsComplete,
+        params PrintJobRecord[] jobs) => new()
+    {
+        Identity = new DeviceIdentity("printer", id),
+        IdentityFingerprint = $"fp-{id}",
+        DisplayName = name,
+        Status = DeviceStatus.Available,
+        MeasuredAt = DateTimeOffset.UtcNow,
+        Source = "fake-printer",
+        Availability = PrinterAvailability.Available,
+        Jobs = jobs,
+        JobsComplete = jobsComplete,
+    };
+
+    private static DeviceCenterSnapshot SnapshotWithPrinters(params PrinterRecord[] printers)
+    {
+        var baseline = SampleSnapshot();
+        var now = DateTimeOffset.UtcNow;
+        var printerSnapshot = PrinterDiagnostics.Evaluate(new PrinterSnapshot
+        {
+            MeasuredAt = now,
+            Source = "fake-printers",
+            Printers = printers,
+        });
+        return baseline with
+        {
+            MeasuredAt = now,
+            Printers = printerSnapshot,
+            Overview = OverviewBuilder.Build(
+                baseline.Audio, baseline.Bluetooth, printerSnapshot, baseline.Monitors, baseline.Peripherals, now),
+        };
     }
 
     private static BluetoothAdapterRecord BluetoothAdapter(

@@ -48,5 +48,11 @@ internal static partial class DeviceCenterTextCatalog
         Put(map, "PrintersPort", "Port", "Port", "Anschluss");
         Put(map, "PrintersNoJobs", "No jobs in the queue.", "Ve frontě nejsou žádné úlohy.", "Keine Aufträge in der Warteschlange.");
         Put(map, "PrintersJobId", "Job ID", "ID úlohy", "Auftrags-ID");
+        Put(map, "PrintersJobPages", "Pages", "Strany", "Seiten");
+        Put(map, "PrintersJobSubmitted", "Submitted", "Odesláno", "Eingereicht");
+        Put(map, "PrintersJobsIncomplete", "Queue enumeration is incomplete; listed jobs may be partial, and an empty list does not confirm an empty queue.", "Procházení fronty není úplné; uvedené úlohy mohou být jen částí fronty a prázdný seznam nepotvrzuje prázdnou frontu.", "Die Warteschlangenerfassung ist unvollständig; angezeigte Aufträge können nur einen Teil darstellen, und eine leere Liste bestätigt keine leere Warteschlange.");
+        Put(map, "PrintersJobsStale", "Showing the last captured queue snapshot; it may be stale.", "Zobrazuje se poslední zaznamenaný stav fronty; může být zastaralý.", "Es wird der letzte erfasste Warteschlangenstand angezeigt; er kann veraltet sein.");
+        Put(map, "PrintersJobsShowingFirst", "Showing {0} of {1} jobs.", "Zobrazeno {0} z {1} úloh.", "{0} von {1} Aufträgen werden angezeigt.");
+        Put(map, "PrintersNoEntries", "No printer entries are present in this snapshot.", "V tomto snímku nejsou žádné položky tiskáren.", "In dieser Momentaufnahme sind keine Druckereinträge vorhanden.");
     }
 }

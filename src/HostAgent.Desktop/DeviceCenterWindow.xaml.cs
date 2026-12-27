@@ -15,6 +15,7 @@ namespace HostAgent.Desktop;
 public partial class DeviceCenterWindow : Window
 {
     private static readonly TimeSpan AudioActionFreshnessWindow = TimeSpan.FromSeconds(30);
+    private const int PrinterJobDisplayLimit = 50;
     private readonly DeviceCenterLocalization _localization;
     private readonly DeviceCenterRefreshCoordinator _refresh;
     private readonly DeviceCenterWindowActions? _actions;
@@ -49,6 +50,7 @@ public partial class DeviceCenterWindow : Window
         AudioSettingsButton.Content = T("AudioOpenSettings");
         BluetoothSettingsButton.Content = T("BluetoothOpenSettings");
         PrintersSettingsButton.Content = T("PrintersOpenSettings");
+        PrintersQueueText.Text = T("NoSnapshotYet");
         DisplaySettingsButton.Content = T("MonitorsOpenDisplaySettings");
         DisplaySwitchButton.Content = T("MonitorsOpenDisplaySwitch");
         PeripheralsSettingsButton.Content = T("PeripheralsOpenSettings");
@@ -616,11 +618,67 @@ public partial class DeviceCenterWindow : Window
         RenderSection("Printers", SectionCodes.Printers, snapshot.Printers.MeasuredAt, snapshot.Printers.Source,
             snapshot.Printers.LimitationCode,
             snapshot.Printers.Printers.Cast<DeviceRecord>().Concat(snapshot.Printers.Scanners).ToArray(), snapshot);
+        RenderPrinterQueue(snapshot.Printers);
         RenderSection("Monitors", SectionCodes.Monitors, snapshot.Monitors.MeasuredAt, snapshot.Monitors.Source,
             snapshot.Monitors.LimitationCode, snapshot.Monitors.Monitors.Cast<DeviceRecord>().ToArray(), snapshot);
         RenderSection("Peripherals", SectionCodes.Peripherals, snapshot.Peripherals.MeasuredAt, snapshot.Peripherals.Source,
             snapshot.Peripherals.LimitationCode, snapshot.Peripherals.Peripherals.Cast<DeviceRecord>().ToArray(), snapshot);
     }
+
+    private void RenderPrinterQueue(PrinterSnapshot snapshot)
+    {
+        var lines = new List<string> { T("PrintersJobs") };
+        if (_showingStale)
+            lines.Add(T("PrintersJobsStale"));
+
+        if (snapshot.Printers.Count == 0)
+        {
+            lines.Add(T("PrintersNoEntries"));
+            PrintersQueueText.Text = string.Join(Environment.NewLine, lines);
+            return;
+        }
+
+        foreach (var printer in snapshot.Printers)
+        {
+            lines.Add(printer.DisplayName);
+            if (!printer.JobsComplete)
+                lines.Add(T("PrintersJobsIncomplete"));
+
+            if (printer.Jobs.Count == 0)
+            {
+                if (printer.JobsComplete)
+                    lines.Add(T("PrintersNoJobs"));
+                continue;
+            }
+
+            foreach (var job in printer.Jobs.Take(PrinterJobDisplayLimit))
+            {
+                var state = T(PrintJobStateKey(job.State));
+                var pages = job.PageCount is int pageCount ? pageCount.ToString(_localization.Culture) : T("PrintersUnknown");
+                var submitted = job.SubmittedAt is DateTimeOffset submittedAt
+                    ? FormatTime(submittedAt)
+                    : T("PrintersUnknown");
+                lines.Add($"{T("PrintersJobId")}: {job.JobId} — {state}; {T("PrintersJobPages")}: {pages}; {T("PrintersJobSubmitted")}: {submitted}");
+            }
+
+            if (printer.Jobs.Count > PrinterJobDisplayLimit)
+                lines.Add(T("PrintersJobsShowingFirst", PrinterJobDisplayLimit, printer.Jobs.Count));
+        }
+
+        PrintersQueueText.Text = string.Join(Environment.NewLine, lines);
+    }
+
+    private static string PrintJobStateKey(PrintJobState state) => state switch
+    {
+        PrintJobState.Paused => "PrintersJobPaused",
+        PrintJobState.Normal => "PrintersJobNormal",
+        PrintJobState.Error => "PrintersJobError",
+        PrintJobState.Printing => "PrintersJobPrinting",
+        PrintJobState.Spooling => "PrintersJobSpooling",
+        PrintJobState.Deleting => "PrintersJobDeleting",
+        PrintJobState.Completed => "PrintersJobCompleted",
+        _ => "PrintersJobUnknown",
+    };
 
     private void RenderSection(
         string prefix,
