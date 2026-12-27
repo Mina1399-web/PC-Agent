@@ -268,6 +268,65 @@ public sealed class PrinterRegressionTests
         Assert.Equal("ErrIdentityMismatch", cancelRecycled.MessageCode);
     }
 
+    [Theory]
+    [InlineData(PrintJobState.Normal, true)]
+    [InlineData(PrintJobState.Spooling, true)]
+    [InlineData(PrintJobState.Printing, true)]
+    [InlineData(PrintJobState.Paused, false)]
+    [InlineData(PrintJobState.Error, false)]
+    [InlineData(PrintJobState.Deleting, false)]
+    [InlineData(PrintJobState.Completed, false)]
+    [InlineData(PrintJobState.Unknown, false)]
+    public void ResumeReadback_ConfirmsOnlyExplicitActiveSameJobStates(PrintJobState state, bool expected)
+    {
+        var job = Job(jobId: 42, state: state);
+        var result = WindowsPrinterProvider.VerifyJob(
+            PrintSnapshot(Printer(jobs: [job])),
+            "Printer A",
+            42,
+            job.IdentityFingerprint,
+            WindowsPrinterProvider.JobAction.Resume);
+
+        Assert.Equal(expected, result.Matches);
+        Assert.Equal(state.ToString(), result.Summary);
+        if (expected) Assert.Null(result.MessageCode);
+        else Assert.Equal("ErrReadbackMismatch", result.MessageCode);
+    }
+
+    [Fact]
+    public void ResumeTarget_IsAcceptedOnlyWhenSameJobIsPaused()
+    {
+        var paused = Job(jobId: 42, state: PrintJobState.Paused);
+        var ready = WindowsPrinterProvider.LocateJob(
+            PrintSnapshot(Printer(jobs: [paused])),
+            "Printer A",
+            42,
+            WindowsPrinterProvider.JobAction.Resume);
+        var error = WindowsPrinterProvider.LocateJob(
+            PrintSnapshot(Printer(jobs: [paused with { State = PrintJobState.Error }])),
+            "Printer A",
+            42,
+            WindowsPrinterProvider.JobAction.Resume);
+
+        Assert.True(ready.Found);
+        Assert.False(error.Found);
+        Assert.Equal(OperationOutcome.Rejected, error.FailureOutcome);
+        Assert.Equal("ErrJobNotResumable", error.FailureMessageCode);
+    }
+
+    [Fact]
+    public void NetworkQueueOwnership_RequiresExactCurrentAuthority()
+    {
+        const string current = "CORP\\operator";
+
+        Assert.True(WindowsPrinterProvider.IsOwnedByCurrentUser(current, current, PrinterConnectionType.Network));
+        Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser("operator", current, PrinterConnectionType.Network));
+        Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser("OTHER\\operator", current, PrinterConnectionType.Network));
+        Assert.True(WindowsPrinterProvider.IsOwnedByCurrentUser("operator", current, PrinterConnectionType.Local));
+        Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser("OTHER\\operator", current, PrinterConnectionType.Local));
+        Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser(null, current, PrinterConnectionType.Network));
+    }
+
     [Fact]
     public void VerifyDefaultPrinter_RequiresIdentityAndDefaultState()
     {

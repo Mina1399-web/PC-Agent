@@ -81,6 +81,11 @@ internal sealed class WinRtRadioDevice : IWindowsRadioDevice
 
     public RadioKind Kind => radio.Kind;
 
-    public Task<RadioAccessStatus> SetStateAsync(RadioState state, CancellationToken cancellationToken) =>
-        radio.SetStateAsync(state).AsTask().WaitAsync(cancellationToken);
+    public async Task<RadioAccessStatus> SetStateAsync(RadioState state, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        // WinRT radio mutation has no cancellation handle. Once dispatched, keep observing
+        // the native operation so its per-radio reservation survives caller cancellation.
+        return await radio.SetStateAsync(state).AsTask().ConfigureAwait(false);
+    }
 }

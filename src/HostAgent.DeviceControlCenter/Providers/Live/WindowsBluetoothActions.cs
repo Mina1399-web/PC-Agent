@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using HostAgent.DeviceControlCenter.Models;
 using HostAgent.DeviceControlCenter.Services;
@@ -9,16 +10,42 @@ namespace HostAgent.DeviceControlCenter.Providers.Live;
 
 public sealed partial class WindowsBluetoothProvider
 {
-    public Task<OperationResult> SetRadioAsync(string adapterId, string? expectedFingerprint, bool enabled, bool confirmed, CancellationToken cancellationToken)
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> RadioOperationReservations = new(StringComparer.Ordinal);
+
+    public async Task<OperationResult> SetRadioAsync(string adapterId, string? expectedFingerprint, bool enabled, bool confirmed, CancellationToken cancellationToken)
     {
         var guard = new OperationGuard("ActionBluetoothRadio", adapterId, expectedFingerprint, IsSimulated, true, confirmed, timeProvider);
-        return OperationRunner.ExecuteAsync(
-            guard,
-            token => Task.Run(() => readSnapshotCore(token), token),
-            snapshot => LocateAdapter(snapshot, adapterId),
-            (snapshot, lookup, token) => WriteRadioStateAsync(adapterId, lookup.CurrentFingerprint, enabled, token),
-            (snapshot, lookup) => VerifyRadioState(snapshot, adapterId, lookup.CurrentFingerprint, enabled),
-            cancellationToken);
+
+        Task<OperationResult> RunAsync() => OperationRunner.ExecuteAsync(
+                guard,
+                token => Task.Run(() => readSnapshotCore(token), token),
+                snapshot => LocateAdapter(snapshot, adapterId),
+                (snapshot, lookup, token) => WriteRadioStateAsync(adapterId, lookup.CurrentFingerprint, enabled, token),
+                (snapshot, lookup) => VerifyRadioState(snapshot, adapterId, lookup.CurrentFingerprint, enabled),
+                cancellationToken);
+
+        if (guard.IsSimulated) return OperationRunner.Result(guard, OperationOutcome.SimulationBlocked, "ErrSimulationBlocked");
+        if (guard.RequiresConfirmation && !guard.Confirmed)
+            return OperationRunner.Result(guard, OperationOutcome.ConfirmationRequired, "ErrConfirmationRequired");
+        if (cancellationToken.IsCancellationRequested)
+            return OperationRunner.Result(guard, OperationOutcome.Cancelled, "OpCancelled");
+
+        // Invalid targets are rejected by OperationRunner without adding attacker-controlled keys.
+        if (string.IsNullOrWhiteSpace(adapterId)) return await RunAsync().ConfigureAwait(false);
+
+        var reservation = RadioOperationReservations.GetOrAdd(adapterId, static _ => new SemaphoreSlim(1, 1));
+        if (!reservation.Wait(0))
+            return OperationRunner.Result(guard, OperationOutcome.Rejected, "ErrOperationInProgress", "same_radio_operation_in_progress");
+
+        try
+        {
+            // WriteRadioStateAsync and its independent post-write readback complete before release.
+            return await RunAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            reservation.Release();
+        }
     }
 
     public Task<OperationResult> PairAsync(string deviceId, string? expectedFingerprint, bool confirmed, CancellationToken cancellationToken)
@@ -252,8 +279,10 @@ public sealed partial class WindowsBluetoothProvider
             return new OperationWriteAttempt(OperationOutcome.Cancelled, "OpCancelled");
         }
 
+        // After the final pre-dispatch cancellation check, the radio API has no
+        // supported cancellation path. Keep observing the native completion.
         var result = await matchedRadio
-            .SetStateAsync(enabled ? RadioState.On : RadioState.Off, cancellationToken)
+            .SetStateAsync(enabled ? RadioState.On : RadioState.Off, CancellationToken.None)
             .ConfigureAwait(false);
         return MapRadioSetStatus(result);
     }

@@ -146,7 +146,7 @@ public sealed partial class WindowsPrinterProvider : IPrinterProvider
                 ? DetermineAvailability(status, connection, isOffline, isPaused, isInError, isNotAvailable)
                 : PrinterAvailability.Unknown;
             var supplies = ReadSupplies(statusReadOk, status, hasToner, isTonerLow, isOutOfPaper, hasPaperProblem, isPaperJammed);
-            var jobResult = ReadJobs(fullName, queue, jobCount, cancellationToken);
+            var jobResult = ReadJobs(fullName, connection, queue, jobCount, cancellationToken);
             var limitation = detailsPartial ? "queue_details_partial" : jobResult.Limitation;
             var isDefault = defaultFullName is not null &&
                 (string.Equals(fullName, defaultFullName, StringComparison.OrdinalIgnoreCase) ||
@@ -272,6 +272,7 @@ public sealed partial class WindowsPrinterProvider : IPrinterProvider
 
     private static JobReadResult ReadJobs(
         string printerFullName,
+        PrinterConnectionType connection,
         PrintQueue queue,
         int? expectedJobCount,
         CancellationToken cancellationToken)
@@ -313,7 +314,7 @@ public sealed partial class WindowsPrinterProvider : IPrinterProvider
                     {
                         JobId = jobId,
                         IdentityFingerprint = fingerprint,
-                        IsOwnedByCurrentUser = IsOwnedByCurrentUser(submitter),
+                        IsOwnedByCurrentUser = IsOwnedByCurrentUser(submitter, connection),
                         State = state,
                         PageCount = pageCount,
                         SubmittedAt = submittedAt,
@@ -771,19 +772,32 @@ public sealed partial class WindowsPrinterProvider : IPrinterProvider
         return string.IsNullOrWhiteSpace(port) ? PrinterConnectionType.Unknown : PrinterConnectionType.Local;
     }
 
-    private static bool IsOwnedByCurrentUser(string? submitter)
+    private static bool IsOwnedByCurrentUser(string? submitter, PrinterConnectionType queueScope)
     {
         if (string.IsNullOrWhiteSpace(submitter))
         {
             return false;
         }
 
-        var userName = Environment.UserName;
-        var domainUser = string.IsNullOrWhiteSpace(Environment.UserDomainName)
-            ? userName
-            : $"{Environment.UserDomainName}\\{userName}";
-        return string.Equals(submitter, userName, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(submitter, domainUser, StringComparison.OrdinalIgnoreCase);
+        var currentUser = Environment.UserName;
+        var currentQualifiedName = string.IsNullOrWhiteSpace(Environment.UserDomainName)
+            ? currentUser
+            : $"{Environment.UserDomainName}\\{currentUser}";
+        return IsOwnedByCurrentUser(submitter, currentQualifiedName, queueScope);
+    }
+
+    internal static bool IsOwnedByCurrentUser(string? submitter, string? currentQualifiedName, PrinterConnectionType queueScope)
+    {
+        if (string.IsNullOrWhiteSpace(submitter) || string.IsNullOrWhiteSpace(currentQualifiedName)) return false;
+
+        var qualifiedName = currentQualifiedName.Trim();
+        if (string.Equals(submitter.Trim(), qualifiedName, StringComparison.OrdinalIgnoreCase)) return true;
+
+        if (queueScope != PrinterConnectionType.Local) return false;
+        var separator = qualifiedName.LastIndexOf('\\');
+        var shortName = separator < 0 ? qualifiedName : qualifiedName[(separator + 1)..];
+        if (string.IsNullOrWhiteSpace(shortName)) return false;
+        return string.Equals(submitter.Trim(), shortName, StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsAccessDenied(Exception exception) =>
