@@ -14,6 +14,7 @@
   <ItemGroup>
     <ProjectReference Include="..\HostAgent.NotificationCenter\HostAgent.NotificationCenter.csproj" />
     <ProjectReference Include="..\HostAgent.AutomationCenter\HostAgent.AutomationCenter.csproj" />
+    <ProjectReference Include="..\HostAgent.GuidedRecommendations\HostAgent.GuidedRecommendations.csproj" />
     <ProjectReference Include="..\HostAgent.Infrastructure\HostAgent.Infrastructure.csproj" />
     <ProjectReference Include="..\HostAgent.PowerDiagnostics\HostAgent.PowerDiagnostics.csproj" />
     <ProjectReference Include="..\HostAgent.DeviceControlCenter\HostAgent.DeviceControlCenter.csproj" />

@@ -89,6 +89,10 @@
                             </StackPanel>
                         </Border>
                     </Grid>
+                    <Button x:Name="OrbitGuidedRecommendationsAction" Margin="8,4,8,0"
+                            HorizontalAlignment="Left"
+                            Content="{DynamicResource Loc.OrbitOpenGuidedRecommendations}"
+                            Click="OpenGuidedRecommendations"/>
                     <Expander x:Name="OrbitPowerDiagnosticsExpander"
                               Header="{DynamicResource Loc.OrbitPowerDiagnosticsHeading}"
                               IsExpanded="False" Margin="8,8,8,0">

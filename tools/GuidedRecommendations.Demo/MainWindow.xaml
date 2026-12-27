@@ -1,0 +1,131 @@
+<Window x:Class="HostAgent.GuidedRecommendations.Demo.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Guided Recommendations Center"
+        Width="1180" Height="780" MinWidth="980" MinHeight="660"
+        WindowStartupLocation="CenterScreen">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <Grid Margin="20" MinWidth="900">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+      </Grid.RowDefinitions>
+
+      <Grid Grid.Row="0">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <StackPanel Grid.Column="0">
+          <TextBlock x:Name="TitleText" Style="{StaticResource Heading}" FontSize="24" />
+          <TextBlock x:Name="SubtitleText" Style="{StaticResource Caption}" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+          <TextBlock x:Name="LanguageLabel" VerticalAlignment="Center" Margin="0,0,8,0" />
+          <ComboBox x:Name="LanguageSelector" TabIndex="0" Width="140"
+                    SelectionChanged="LanguageSelector_SelectionChanged" />
+        </StackPanel>
+      </Grid>
+
+      <Grid Grid.Row="1" Margin="0,18,0,0">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="250" />
+          <ColumnDefinition Width="310" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <StackPanel Grid.Column="0" Margin="0,0,12,0">
+          <TextBlock x:Name="ScenariosHeading" Style="{StaticResource Subheading}" Margin="0,0,0,6" />
+          <ListBox x:Name="ScenarioList" Height="390" TabIndex="1" DisplayMemberPath="Label"
+                   SelectionChanged="ScenarioList_SelectionChanged"
+                   AutomationProperties.Name="Example scenarios" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="1" Margin="0,0,12,0">
+          <TextBlock x:Name="RecommendationsHeading" Style="{StaticResource Subheading}" Margin="0,0,0,6" />
+          <ListBox x:Name="RecommendationList" Height="390" TabIndex="2" DisplayMemberPath="Label"
+                   SelectionChanged="RecommendationList_SelectionChanged"
+                   AutomationProperties.Name="Recommendations" />
+        </StackPanel>
+
+        <Border Grid.Column="2" Background="{StaticResource PanelBackground}"
+                BorderBrush="{StaticResource PanelBorder}" BorderThickness="1" CornerRadius="6" Padding="16">
+          <StackPanel>
+            <TextBlock x:Name="DetailsHeading" Style="{StaticResource Subheading}" Margin="0,0,0,8" />
+            <TextBlock x:Name="ScenarioDescription" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,12" />
+            <TextBlock x:Name="SelectedTitle" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,12" />
+
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="185" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+              <TextBlock x:Name="CodeLabel" Grid.Row="0" Grid.Column="0" Style="{StaticResource Caption}" />
+              <TextBlock x:Name="CodeValue" Grid.Row="0" Grid.Column="1" Margin="0,0,0,8" />
+              <TextBlock x:Name="ActionLabel" Grid.Row="1" Grid.Column="0" Style="{StaticResource Caption}" />
+              <TextBlock x:Name="ActionValue" Grid.Row="1" Grid.Column="1" Margin="0,0,0,8" />
+              <TextBlock x:Name="TargetLabel" Grid.Row="2" Grid.Column="0" Style="{StaticResource Caption}" />
+              <TextBlock x:Name="TargetValue" Grid.Row="2" Grid.Column="1" Margin="0,0,0,8" />
+              <TextBlock x:Name="BoundRouteLabel" Grid.Row="3" Grid.Column="0" Style="{StaticResource Caption}" />
+              <TextBlock x:Name="BoundRouteValue" Grid.Row="3" Grid.Column="1" Margin="0,0,0,8" />
+              <TextBlock x:Name="StatusText" Grid.Row="4" Grid.ColumnSpan="2" Margin="0,8,0,10"
+                         FontWeight="SemiBold" />
+              <TextBlock x:Name="SeverityLabel" Grid.Row="5" Grid.Column="0" Style="{StaticResource Caption}" />
+              <TextBlock x:Name="SeverityValue" Grid.Row="5" Grid.Column="1" Margin="0,0,0,8" />
+              <TextBlock x:Name="EvidenceLabel" Grid.Row="6" Grid.Column="0" Style="{StaticResource Caption}" />
+              <TextBlock x:Name="EvidenceValue" Grid.Row="6" Grid.Column="1" Margin="0,0,0,8" />
+              <TextBlock x:Name="RouteAvailabilityLabel" Grid.Row="7" Grid.Column="0" Style="{StaticResource Caption}" />
+              <TextBlock x:Name="RouteAvailabilityValue" Grid.Row="7" Grid.Column="1" Margin="0,0,0,8" />
+            </Grid>
+
+            <TextBlock x:Name="ObservedFactsLabel" Style="{StaticResource Subheading}" />
+            <TextBlock x:Name="ObservedFactsValue" Margin="0,0,0,8" />
+            <TextBlock x:Name="InferredCauseLabel" Style="{StaticResource Subheading}" />
+            <TextBlock x:Name="InferredCauseValue" Margin="0,0,0,8" />
+            <TextBlock x:Name="PossibleBenefitLabel" Style="{StaticResource Subheading}" />
+            <TextBlock x:Name="PossibleBenefitValue" Margin="0,0,0,8" />
+            <TextBlock x:Name="ImpactLabel" Style="{StaticResource Subheading}" />
+            <TextBlock x:Name="ImpactValue" Margin="0,0,0,8" />
+            <TextBlock x:Name="RiskLabel" Style="{StaticResource Subheading}" />
+            <TextBlock x:Name="RiskValue" Margin="0,0,0,8" />
+            <TextBlock x:Name="NextStepLabel" Style="{StaticResource Subheading}" />
+            <TextBlock x:Name="NextStepValue" />
+
+            <StackPanel Orientation="Horizontal">
+              <Button x:Name="SimulateButton" TabIndex="3" Click="SimulateButton_Click" />
+              <Button x:Name="ClearButton" TabIndex="4" Click="ClearButton_Click" />
+            </StackPanel>
+            <TextBlock x:Name="SimulateHint" Style="{StaticResource Caption}" Margin="0,8,0,0" />
+
+            <Border x:Name="ReceiptPanel" Background="{StaticResource PanelBackgroundAlt}"
+                    BorderBrush="{StaticResource PanelBorder}" BorderThickness="1" CornerRadius="4"
+                    Padding="12" Margin="0,16,0,0">
+              <StackPanel>
+                <TextBlock x:Name="ReceiptHeading" Style="{StaticResource Subheading}" Margin="0,0,0,6" />
+                <TextBlock x:Name="ReceiptTarget" Style="{StaticResource Caption}" />
+                <TextBlock x:Name="ReceiptStatus" Style="{StaticResource Caption}" />
+                <TextBlock x:Name="ReceiptTime" Style="{StaticResource Caption}" />
+                <TextBlock x:Name="ReceiptRepair" Style="{StaticResource Caption}" />
+                <TextBlock x:Name="ReceiptProductAction" Style="{StaticResource Caption}" />
+                <TextBlock x:Name="ReceiptSafety" Margin="0,8,0,0" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <TextBlock x:Name="FooterText" Grid.Row="2" Style="{StaticResource Caption}" Margin="0,16,0,0" />
+    </Grid>
+  </ScrollViewer>
+</Window>
