@@ -77,7 +77,6 @@
                                 <WrapPanel Margin="0,8,0,0">
                                     <Button x:Name="OrbitCenterIncidentsAction" Content="{DynamicResource Loc.OrbitCenterIncidents}" Click="OpenOrbitCenterIncidents"/>
                                     <Button x:Name="OrbitCenterRecommendationsAction" Content="{DynamicResource Loc.OrbitCenterRecommendations}" Click="OpenOrbitCenterRecommendations"/>
-                                    <Button x:Name="OrbitGuidedRecommendationsAction" Content="{DynamicResource Loc.OrbitOpenGuidedRecommendations}" Click="OpenGuidedRecommendations"/>
                                 </WrapPanel>
                                 <TextBlock Text="{DynamicResource Loc.OrbitRecommendationsSummaryHeading}" FontWeight="SemiBold" Margin="0,8,0,0"/>
                                 <TextBlock x:Name="OrbitRecommendationsSummaryStatusText" TextWrapping="Wrap" Margin="0,4,0,0"
@@ -90,6 +89,10 @@
                             </StackPanel>
                         </Border>
                     </Grid>
+                    <Button x:Name="OrbitGuidedRecommendationsAction" Margin="8,4,8,0"
+                            HorizontalAlignment="Left"
+                            Content="{DynamicResource Loc.OrbitOpenGuidedRecommendations}"
+                            Click="OpenGuidedRecommendations"/>
                     <Expander x:Name="OrbitPowerDiagnosticsExpander"
                               Header="{DynamicResource Loc.OrbitPowerDiagnosticsHeading}"
                               IsExpanded="False" Margin="8,8,8,0">

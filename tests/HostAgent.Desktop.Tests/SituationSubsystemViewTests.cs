@@ -1897,9 +1897,11 @@ public sealed class SituationSubsystemViewTests
                 var map = Find<Grid>(view, "Map");
                 var listToggle = Find<ToggleButton>(view, "UseList");
                 var center = Find<Border>(view, "Center");
+                var guidedRecommendations = Find<Button>(view, "OrbitGuidedRecommendationsAction");
                 var mapChoices = Choices(view, "Map");
                 Assert.Equal(Visibility.Visible, map.Visibility);
                 Assert.Equal(Visibility.Visible, mapChoices[0].Visibility);
+                Assert.True(guidedRecommendations.IsVisible);
                 AssertEightIdentities(mapChoices, Choices(view, "SubsystemList"));
                 Assert.All(mapChoices, choice =>
                 {
@@ -1909,6 +1911,8 @@ public sealed class SituationSubsystemViewTests
                     Assert.False(string.IsNullOrWhiteSpace(System.Windows.Automation.AutomationProperties.GetName(choice)));
                     Assert.False(choiceBounds.IntersectsWith(centerBounds),
                         $"Orbit area {System.Windows.Automation.AutomationProperties.GetAutomationId(choice)} bounds {choiceBounds} overlap center {centerBounds}.");
+                    Assert.False(choiceBounds.IntersectsWith(Bounds(guidedRecommendations, view)),
+                        $"Orbit area {System.Windows.Automation.AutomationProperties.GetAutomationId(choice)} overlaps the guided-recommendations action.");
                 });
                 Assert.True(center.ActualWidth >= 300, $"Center width was only {center.ActualWidth:0}px.");
                 Assert.True(Find<TextBlock>(view, "CenterAgent").ActualWidth >= 280);
