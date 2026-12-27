@@ -14,11 +14,13 @@ internal static partial class DeviceCenterTextCatalog
         Put(map, "AudioRoleMultimedia", "Multimedia", "Multimédia", "Multimedia");
         Put(map, "AudioRoleCommunications", "Communications", "Komunikace", "Kommunikation");
         Put(map, "AudioVolume", "Volume", "Hlasitost", "Lautstärke");
+        Put(map, "AudioVolumePercent", "{0}%", "{0} %", "{0} %");
         Put(map, "AudioMuted", "Muted", "Ztlumeno", "Stummgeschaltet");
         Put(map, "AudioMute", "Mute", "Ztlumit", "Stummschalten");
         Put(map, "AudioUnmute", "Unmute", "Zrušit ztlumení", "Stummschaltung aufheben");
         Put(map, "AudioConfirmMuteTarget", "Mute this output?\n\n{0}\nTarget: {1}", "Ztlumit tento výstup?\n\n{0}\nCíl: {1}", "Diese Ausgabe stummschalten?\n\n{0}\nZiel: {1}");
         Put(map, "AudioConfirmUnmuteTarget", "Unmute this output?\n\n{0}\nTarget: {1}", "Zrušit ztlumení tohoto výstupu?\n\n{0}\nCíl: {1}", "Stummschaltung dieser Ausgabe aufheben?\n\n{0}\nZiel: {1}");
+        Put(map, "AudioConfirmVolumeTarget", "Set this output to {0}%?\n\n{1}\nTarget: {2}", "Nastavit tento výstup na {0} %?\n\n{1}\nCíl: {2}", "Diese Ausgabe auf {0} % setzen?\n\n{1}\nZiel: {2}");
         Put(map, "AudioSessions", "Active sessions", "Aktivní relace", "Aktive Sitzungen");
         Put(map, "AudioNoSessions", "No active application sessions.", "Žádné aktivní relace aplikací.", "Keine aktiven Anwendungssitzungen.");
         Put(map, "AudioServiceStatus", "Audio service", "Zvuková služba", "Audiodienst");

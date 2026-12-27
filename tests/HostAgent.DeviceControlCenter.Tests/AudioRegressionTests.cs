@@ -43,8 +43,12 @@ public sealed class AudioRegressionTests
             TestSnapshots.Audio(endpoint with { Muted = null }), "ep-1", fingerprint, true);
         var partialWithMatchingEndpoint = WindowsAudioProvider.VerifyEndpointMute(
             TestSnapshots.Audio(endpoint) with { PlaybackEndpointsComplete = false }, "ep-1", fingerprint, true);
-        var partialLocate = WindowsAudioProvider.LocateMuteEndpoint(
+        var partialLocate = WindowsAudioProvider.LocateActivePlaybackEndpoint(
             TestSnapshots.Audio(endpoint) with { PlaybackEndpointsComplete = false }, "ep-1");
+        var captureLocate = WindowsAudioProvider.LocateActivePlaybackEndpoint(
+            TestSnapshots.Audio(TestSnapshots.Capture("capture-1")), "capture-1");
+        var stoppedLocate = WindowsAudioProvider.LocateActivePlaybackEndpoint(
+            TestSnapshots.Audio(endpoint) with { ServiceStatus = AudioServiceStatus.Stopped }, "ep-1");
 
         Assert.True(exact.TargetFound);
         Assert.True(exact.Matches);
@@ -57,6 +61,41 @@ public sealed class AudioRegressionTests
         Assert.Equal("ErrEnumerationIncomplete", partialWithMatchingEndpoint.MessageCode);
         Assert.False(partialLocate.Found);
         Assert.Equal("ErrEnumerationIncomplete", partialLocate.FailureMessageCode);
+        Assert.False(captureLocate.Found);
+        Assert.Equal("ErrUnsupportedAction", captureLocate.FailureMessageCode);
+        Assert.False(stoppedLocate.Found);
+        Assert.Equal("ErrProviderUnavailable", stoppedLocate.FailureMessageCode);
+    }
+
+    [Fact]
+    public void VerifyEndpointVolume_RequiresCompleteFreshUniquePlaybackIdentityAndExactValue()
+    {
+        var endpoint = TestSnapshots.Playback("ep-1") with { Volume = 0.73f };
+        var snapshot = TestSnapshots.Audio(endpoint);
+        var now = TestSnapshots.MeasuredAt;
+        var exact = WindowsAudioProvider.VerifyEndpointVolume(snapshot, "ep-1", endpoint.IdentityFingerprint, 0.73f, now);
+        var mismatch = WindowsAudioProvider.VerifyEndpointVolume(snapshot, "ep-1", endpoint.IdentityFingerprint, 0.52f, now);
+        var duplicate = WindowsAudioProvider.VerifyEndpointVolume(
+            TestSnapshots.Audio(endpoint, endpoint with { IdentityFingerprint = "other" }), "ep-1", endpoint.IdentityFingerprint, 0.73f, now);
+        var partial = WindowsAudioProvider.VerifyEndpointVolume(
+            snapshot with { PlaybackEndpointsComplete = false }, "ep-1", endpoint.IdentityFingerprint, 0.73f, now);
+        var stale = WindowsAudioProvider.VerifyEndpointVolume(
+            snapshot, "ep-1", endpoint.IdentityFingerprint, 0.73f, now.AddSeconds(31));
+        var providerUnavailable = WindowsAudioProvider.VerifyEndpointVolume(
+            snapshot with { ServiceStatus = AudioServiceStatus.Stopped }, "ep-1", endpoint.IdentityFingerprint, 0.73f, now);
+
+        Assert.True(exact.TargetFound);
+        Assert.True(exact.Matches);
+        Assert.False(mismatch.Matches);
+        Assert.Equal("ErrReadbackMismatch", mismatch.MessageCode);
+        Assert.False(duplicate.TargetFound);
+        Assert.Equal("ErrAmbiguousIdentity", duplicate.MessageCode);
+        Assert.False(partial.TargetFound);
+        Assert.Equal("ErrEnumerationIncomplete", partial.MessageCode);
+        Assert.False(stale.Matches);
+        Assert.Equal("ErrStaleData", stale.MessageCode);
+        Assert.False(providerUnavailable.TargetFound);
+        Assert.Equal("ErrProviderUnavailable", providerUnavailable.MessageCode);
     }
 
     [Fact]
