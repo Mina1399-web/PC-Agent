@@ -2351,6 +2351,40 @@ Quarantine folder: {1}</value></data>
   <data name="NotificationDeliveryHistoryNoTime" xml:space="preserve"><value>History sample time is unknown.</value></data>
   <data name="NotificationDeliveryHistorySampledAt" xml:space="preserve"><value>Read at {0}.</value></data>
   <data name="NotificationDeliveryHistoryEvent" xml:space="preserve"><value>{0} · {1}</value></data>
+  <data name="OrbitNotificationSettingsHeading" xml:space="preserve"><value>Notification settings · simulation</value></data>
+  <data name="OrbitNotificationSettingsScope" xml:space="preserve"><value>These preferences are saved in this view only. Nothing is sent and delivery history is not changed.</value></data>
+  <data name="OrbitNotificationLocalInApp" xml:space="preserve"><value>Local in-app notifications</value></data>
+  <data name="OrbitNotificationPushoverPush" xml:space="preserve"><value>Pushover push notifications</value></data>
+  <data name="OrbitNotificationHeartbeat" xml:space="preserve"><value>Heartbeat notifications</value></data>
+  <data name="OrbitNotificationPreviewAction" xml:space="preserve"><value>Preview synthetic example</value></data>
+  <data name="OrbitNotificationPreviewNotReady" xml:space="preserve"><value>No preview created. Choose simulated preferences and create a preview.</value></data>
+  <data name="OrbitNotificationPreviewSynthetic" xml:space="preserve"><value>SIMULATION ONLY · Synthetic payload preview. No notification is sent.</value></data>
+  <data name="OrbitNotificationPreviewChannel" xml:space="preserve"><value>Channel: {0}.</value></data>
+  <data name="OrbitNotificationPreviewDetails" xml:space="preserve"><value>Example: {0}; category: {1}; severity: {2}. No free text or credentials are included.</value></data>
+  <data name="OrbitNotificationHeartbeatPayloadDetails" xml:space="preserve"><value>Synthetic Helper state: {0}; sample time: {1}.</value></data>
+  <data name="OrbitNotificationHeartbeatHealthy" xml:space="preserve"><value>healthy</value></data>
+  <data name="OrbitNotificationHeartbeatDegraded" xml:space="preserve"><value>degraded</value></data>
+  <data name="OrbitNotificationHeartbeatUnknown" xml:space="preserve"><value>unknown</value></data>
+  <data name="OrbitNotificationNoSampleTime" xml:space="preserve"><value>sample time unavailable</value></data>
+  <data name="OrbitNotificationPreviewNoEnabledChannels" xml:space="preserve"><value>No channels are enabled in this simulation, so no payload preview was created.</value></data>
+  <data name="OrbitNotificationNoSyntheticEvent" xml:space="preserve"><value>synthetic heartbeat</value></data>
+  <data name="OrbitNotificationNotApplicable" xml:space="preserve"><value>not applicable</value></data>
+  <data name="OrbitNotificationPreviewWouldBeOutbound" xml:space="preserve"><value>Outbound scope in a live product; this remains simulation only.</value></data>
+  <data name="OrbitNotificationPreviewLocalOnly" xml:space="preserve"><value>Local-only scope; this remains simulation only.</value></data>
+  <data name="OrbitNotificationPreviewUnavailable" xml:space="preserve"><value>Synthetic preview could not be created; nothing was sent.</value></data>
+  <data name="OrbitNotificationSimulationSaveFailed" xml:space="preserve"><value>Simulated preferences were not saved. Review the current readback and create a new preview.</value></data>
+  <data name="OrbitNotificationConfirmSimulation" xml:space="preserve"><value>I confirm saving these simulated preferences in this view only.</value></data>
+  <data name="OrbitNotificationSaveSimulation" xml:space="preserve"><value>Confirm and save simulation</value></data>
+  <data name="OrbitNotificationSettingsDefaultOff" xml:space="preserve"><value>All simulated channels are off by default. Revision {0}.</value></data>
+  <data name="OrbitNotificationSettingsDraftChanged" xml:space="preserve"><value>Draft changed. Create a new synthetic preview before confirming.</value></data>
+  <data name="OrbitNotificationPreviewReady" xml:space="preserve"><value>Synthetic preview ready; explicit confirmation is still required.</value></data>
+  <data name="OrbitNotificationConfirmationReady" xml:space="preserve"><value>Confirmation selected. Save to update simulation-only preferences.</value></data>
+  <data name="OrbitNotificationConfirmationRequired" xml:space="preserve"><value>Create a preview and explicitly confirm before saving.</value></data>
+  <data name="OrbitNotificationSimulationSaved" xml:space="preserve"><value>Simulation-only preferences saved and read back at revision {0}. No notification was sent.</value></data>
+  <data name="OrbitNotificationNoPayloadSaved" xml:space="preserve"><value>All simulated channels are off. Preferences were saved and read back at revision {0}; no payload was generated and nothing was sent.</value></data>
+  <data name="OrbitNotificationReadback" xml:space="preserve"><value>Simulation readback · local: {0} · push: {1} · heartbeat: {2} · revision {3}</value></data>
+  <data name="OrbitNotificationEnabled" xml:space="preserve"><value>on</value></data>
+  <data name="OrbitNotificationDisabled" xml:space="preserve"><value>off</value></data>
   <data name="NotificationDeliveryStateLocal" xml:space="preserve"><value>Local only</value></data>
   <data name="NotificationDeliveryStateSent" xml:space="preserve"><value>Sent</value></data>
   <data name="NotificationDeliveryStatePending" xml:space="preserve"><value>Awaiting acknowledgement</value></data>

@@ -115,6 +115,42 @@
                             <StackPanel x:Name="OrbitNotificationHistoryRows" Margin="0,4,0,0"/>
                         </StackPanel>
                     </Expander>
+                    <Expander x:Name="OrbitNotificationSettingsExpander"
+                              Header="{DynamicResource Loc.OrbitNotificationSettingsHeading}"
+                              IsExpanded="False" Margin="8,4,8,0"
+                              AutomationProperties.Name="{DynamicResource Loc.OrbitNotificationSettingsHeading}">
+                        <StackPanel Margin="0,4,0,0">
+                            <TextBlock Text="{DynamicResource Loc.OrbitNotificationSettingsScope}"
+                                       TextWrapping="Wrap" Style="{DynamicResource Caption}"/>
+                            <CheckBox x:Name="OrbitNotificationLocalPreference" Margin="0,6,0,0"
+                                      Content="{DynamicResource Loc.OrbitNotificationLocalInApp}"
+                                      Checked="NotificationPreferenceChanged" Unchecked="NotificationPreferenceChanged"/>
+                            <CheckBox x:Name="OrbitNotificationPushPreference" Margin="0,4,0,0"
+                                      Content="{DynamicResource Loc.OrbitNotificationPushoverPush}"
+                                      Checked="NotificationPreferenceChanged" Unchecked="NotificationPreferenceChanged"/>
+                            <CheckBox x:Name="OrbitNotificationHeartbeatPreference" Margin="0,4,0,0"
+                                      Content="{DynamicResource Loc.OrbitNotificationHeartbeat}"
+                                      Checked="NotificationPreferenceChanged" Unchecked="NotificationPreferenceChanged"/>
+                            <Button x:Name="OrbitNotificationPreviewAction" Margin="0,6,0,0"
+                                    Content="{DynamicResource Loc.OrbitNotificationPreviewAction}"
+                                    Click="PreviewNotificationSettings"/>
+                            <TextBlock x:Name="OrbitNotificationPreviewStatusText" Margin="0,4,0,0"
+                                       Text="{DynamicResource Loc.OrbitNotificationPreviewNotReady}"
+                                       TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                            <StackPanel x:Name="OrbitNotificationPreviewRows" Margin="0,2,0,0"/>
+                            <CheckBox x:Name="OrbitNotificationConfirmSimulation" Margin="0,6,0,0"
+                                      Content="{DynamicResource Loc.OrbitNotificationConfirmSimulation}"
+                                      IsEnabled="False" Checked="NotificationSimulationConfirmationChanged"
+                                      Unchecked="NotificationSimulationConfirmationChanged"/>
+                            <Button x:Name="OrbitNotificationSaveSimulationAction" Margin="0,6,0,0"
+                                    Content="{DynamicResource Loc.OrbitNotificationSaveSimulation}"
+                                    IsEnabled="False" Click="SaveNotificationSimulation"/>
+                            <TextBlock x:Name="OrbitNotificationSettingsStatusText" Margin="0,6,0,0"
+                                       TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                            <TextBlock x:Name="OrbitNotificationReadbackText" Margin="0,4,0,0"
+                                       Style="{DynamicResource Caption}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Expander>
                     <StackPanel Margin="8,8,8,0">
                         <TextBlock x:Name="OrbitProductServiceText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                         <TextBlock x:Name="OrbitProductHelperText" Margin="0,4,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
