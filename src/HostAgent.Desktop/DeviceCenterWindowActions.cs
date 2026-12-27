@@ -1,0 +1,14 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using HostAgent.DeviceControlCenter.Models;
+
+namespace HostAgent.Desktop;
+
+internal sealed record DeviceCenterWindowActions(
+    Func<CancellationToken, Task<OperationResult>> OpenAudioSettings,
+    Func<CancellationToken, Task<OperationResult>> OpenBluetoothSettings,
+    Func<CancellationToken, Task<OperationResult>> OpenPrinterSettings,
+    Func<CancellationToken, Task<OperationResult>> OpenDisplaySettings,
+    Func<CancellationToken, Task<OperationResult>> OpenDisplaySwitch,
+    Func<CancellationToken, Task<OperationResult>> OpenPeripheralSettings);
