@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>HostAgent.NotificationCenter.Persistence</RootNamespace>
+    <AssemblyName>HostAgent.NotificationCenter.Persistence</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\HostAgent.NotificationCenter\HostAgent.NotificationCenter.csproj" />
+  </ItemGroup>
+</Project>
