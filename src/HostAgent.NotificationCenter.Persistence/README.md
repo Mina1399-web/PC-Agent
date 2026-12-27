@@ -16,12 +16,14 @@ Implementations must make missing, corrupt, denied, uncertain, and unavailable s
 distinct.
 
 `NotificationPreferenceCoordinator` requires a fresh read, an explicitly confirmed target,
-revision, and proposed bytes, and verifies an independent readback after CAS. It never
+revision, and proposed bytes, and verifies an independent readback within two seconds
+after CAS. It never
 initializes missing state, dispatches, or silently recovers enabled preferences. Failed,
 unknown, or unsafe loads and commits use `NotificationPreferences.DefaultOff` as the
 effective value. Cancellation before CAS is a no-write failure; cancellation or an
 exception at or after CAS requires independent readback. An uncertain CAS remains
 uncertain even if old or proposed bytes are visible; one read cannot establish ownership or native settlement.
 
-The library references `HostAgent.NotificationCenter` only and is not added to the
-solution or any product project.
+The library references `HostAgent.NotificationCenter` only. It is included in
+`HostAgent.sln` and the standard hosted test workflow, but is not yet wired to
+product settings or notification delivery.
