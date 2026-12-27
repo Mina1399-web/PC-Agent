@@ -7,6 +7,8 @@ namespace HostAgent.Desktop;
 
 internal sealed record DeviceCenterWindowActions(
     Func<CancellationToken, Task<OperationResult>> OpenAudioSettings,
+    Func<string, string?, bool, CancellationToken, Task<OperationResult>> SetEndpointMute,
+    Func<string, bool> ConfirmEndpointMute,
     Func<CancellationToken, Task<OperationResult>> OpenBluetoothSettings,
     Func<CancellationToken, Task<OperationResult>> OpenPrinterSettings,
     Func<CancellationToken, Task<OperationResult>> OpenDisplaySettings,

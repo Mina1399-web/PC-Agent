@@ -268,6 +268,36 @@ public sealed class PeripheralDiagnosticsTests
 public sealed class OverviewBuilderTests
 {
     [Fact]
+    public void IncompleteAudioEnumeration_IsVisibleAsPartial()
+    {
+        var audio = AudioDiagnostics.Evaluate(TestSnapshots.Audio(
+            TestSnapshots.Playback("spk", isDefault: false)) with { PlaybackEndpointsComplete = false });
+        var bluetooth = BluetoothDiagnostics.Evaluate(TestSnapshots.Bluetooth());
+        var printers = PrinterDiagnostics.Evaluate(TestSnapshots.Printers());
+        var monitors = MonitorDiagnostics.Evaluate(TestSnapshots.Monitors());
+        var peripherals = PeripheralDiagnostics.Evaluate(TestSnapshots.Peripherals());
+
+        var overview = OverviewBuilder.Build(audio, bluetooth, printers, monitors, peripherals, TestSnapshots.MeasuredAt);
+        var audioSection = Assert.Single(overview.Sections, section => section.SectionCode == SectionCodes.Audio);
+
+        Assert.Equal(DeviceStatus.Partial, audioSection.Status);
+        Assert.Contains(audioSection.Issues, issue => issue.Code == "IssueAudioEndpointEnumerationIncomplete");
+        Assert.DoesNotContain(audio.Issues, issue => issue.Code == "IssueAudioNoDefaultOutput");
+        Assert.DoesNotContain(audio.Issues, issue => issue.Code == "IssueAudioNoDevices");
+        Assert.NotEqual("no_default_output", audio.LimitationCode);
+
+        var incompleteEmpty = AudioDiagnostics.Evaluate(TestSnapshots.Audio() with
+        {
+            PlaybackEndpointsComplete = false,
+            CaptureEndpointsComplete = false,
+        });
+        Assert.DoesNotContain(incompleteEmpty.Issues, issue => issue.Code == "IssueAudioNoDefaultOutput");
+        Assert.DoesNotContain(incompleteEmpty.Issues, issue => issue.Code == "IssueAudioNoDevices");
+        Assert.NotEqual("no_default_output", incompleteEmpty.LimitationCode);
+        Assert.Null(incompleteEmpty.LimitationCode);
+    }
+
+    [Fact]
     public void EmptyBluetoothEnumeration_IsUnavailableWhenIncomplete_AndNotSupportedWhenComplete()
     {
         var audio = AudioDiagnostics.Evaluate(TestSnapshots.Audio());

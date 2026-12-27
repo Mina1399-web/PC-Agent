@@ -38,6 +38,7 @@ internal static partial class DeviceCenterTextCatalog
         Put(map, "ActionMonitorProjectionDialog", "Projection dialog", "Dialog projekce", "Projektionsdialog");
         Put(map, "ActionMonitorDisplaySwitchDialog", "Display mode dialog", "Dialog režimu zobrazení", "Dialog für Anzeigemodus");
         Put(map, "IssueAudioNoDevices", "No audio devices were found.", "Nebyla nalezena žádná zvuková zařízení.", "Keine Audiogeräte gefunden.");
+        Put(map, "IssueAudioEndpointEnumerationIncomplete", "The audio endpoint list is incomplete; some endpoints may be missing.", "Seznam zvukových zařízení není úplný; některá zařízení mohou chybět.", "Die Audiogeräteliste ist unvollständig; einige Geräte fehlen möglicherweise.");
         Put(map, "IssueAudioNoDefaultOutput", "No default output device is set.", "Není nastaveno výchozí výstupní zařízení.", "Kein Standardausgabegerät festgelegt.");
         Put(map, "IssueAudioDefaultOutputMuted", "The default output device is muted.", "Výchozí výstupní zařízení je ztlumeno.", "Das Standardausgabegerät ist stummgeschaltet.");
         Put(map, "IssueAudioServiceStopped", "The Windows audio service is not running.", "Zvuková služba Windows neběží.", "Der Windows-Audiodienst wird nicht ausgeführt.");

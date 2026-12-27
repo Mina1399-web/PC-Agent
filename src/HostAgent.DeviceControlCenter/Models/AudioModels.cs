@@ -123,6 +123,12 @@ public sealed record AudioSnapshot
 
     public IReadOnlyList<AudioEndpointRecord> Endpoints { get; init; } = [];
 
+    public bool PlaybackEndpointsComplete { get; init; } = true;
+
+    public bool CaptureEndpointsComplete { get; init; } = true;
+
+    public bool EnumerationComplete => PlaybackEndpointsComplete && CaptureEndpointsComplete;
+
     public IReadOnlyList<DeviceIssue> Issues { get; init; } = [];
 
     public string? LimitationCode { get; init; }
