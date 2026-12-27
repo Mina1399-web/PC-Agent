@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>HostAgent.GuidedRecommendations.Dashboard</AssemblyName>
+    <RootNamespace>HostAgent.GuidedRecommendations.Dashboard</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\HostAgent.Core\HostAgent.Core.csproj" />
+    <ProjectReference Include="..\HostAgent.GuidedRecommendations\HostAgent.GuidedRecommendations.csproj" />
+  </ItemGroup>
+</Project>
