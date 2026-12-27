@@ -48,7 +48,7 @@ public static class AudioDiagnostics
         {
             Endpoints = endpoints,
             Issues = globalIssues.ToList(),
-            LimitationCode = string.IsNullOrWhiteSpace(snapshot.LimitationCode) && !hasDefaultPlayback
+            LimitationCode = string.IsNullOrWhiteSpace(snapshot.LimitationCode) && !hasDefaultPlayback && snapshot.PlaybackEndpointsComplete
                 ? "no_default_output"
                 : snapshot.LimitationCode,
         };

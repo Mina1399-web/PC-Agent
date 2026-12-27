@@ -284,6 +284,7 @@ public sealed class OverviewBuilderTests
         Assert.Contains(audioSection.Issues, issue => issue.Code == "IssueAudioEndpointEnumerationIncomplete");
         Assert.DoesNotContain(audio.Issues, issue => issue.Code == "IssueAudioNoDefaultOutput");
         Assert.DoesNotContain(audio.Issues, issue => issue.Code == "IssueAudioNoDevices");
+        Assert.NotEqual("no_default_output", audio.LimitationCode);
 
         var incompleteEmpty = AudioDiagnostics.Evaluate(TestSnapshots.Audio() with
         {
@@ -292,6 +293,8 @@ public sealed class OverviewBuilderTests
         });
         Assert.DoesNotContain(incompleteEmpty.Issues, issue => issue.Code == "IssueAudioNoDefaultOutput");
         Assert.DoesNotContain(incompleteEmpty.Issues, issue => issue.Code == "IssueAudioNoDevices");
+        Assert.NotEqual("no_default_output", incompleteEmpty.LimitationCode);
+        Assert.Null(incompleteEmpty.LimitationCode);
     }
 
     [Fact]
