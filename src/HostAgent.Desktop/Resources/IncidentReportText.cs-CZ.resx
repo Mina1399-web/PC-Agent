@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Heading" xml:space="preserve"><value>Náhled hlášení incidentu</value></data>
+  <data name="Intro" xml:space="preserve"><value>Tento ukázkový náhled chrání soukromí a používá pouze syntetické důkazy. Nenačítají se skutečná data incidentu ani se nezapisuje soubor.</value></data>
+  <data name="BuildPreview" xml:space="preserve"><value>Vytvořit syntetický náhled</value></data>
+  <data name="StatusNotGenerated" xml:space="preserve"><value>Náhled zatím nebyl vytvořen.</value></data>
+  <data name="StatusSyntheticPreviewReady" xml:space="preserve"><value>Syntetický náhled je připraven. Před volbou simulovaného výsledku zkontrolujte zahrnutá a vynechaná pole.</value></data>
+  <data name="WhatHappened" xml:space="preserve"><value>Co se stalo:</value></data>
+  <data name="ObservedFacts" xml:space="preserve"><value>Pozorovaná fakta:</value></data>
+  <data name="PossibleCause" xml:space="preserve"><value>Možná příčina:</value></data>
+  <data name="ConfidenceAndFreshness" xml:space="preserve"><value>Jistota: {0}. Aktuálnost důkazů: {1}.</value></data>
+  <data name="ReportTime" xml:space="preserve"><value>Čas hlášení:</value></data>
+  <data name="Limitations" xml:space="preserve"><value>Omezení:</value></data>
+  <data name="IncludedFields" xml:space="preserve"><value>Zahrnutá pole</value></data>
+  <data name="ExcludedFields" xml:space="preserve"><value>Vynechaná pole</value></data>
+  <data name="Destination" xml:space="preserve"><value>Cíl náhledu:</value></data>
+  <data name="JsonPreviewHeading" xml:space="preserve"><value>Přesný syntetický náhled JSON</value></data>
+  <data name="JsonPreviewHelp" xml:space="preserve"><value>Pouze kontrola. Náhled se neukládá ani neodesílá.</value></data>
+  <data name="ConfirmSimulation" xml:space="preserve"><value>Simulovat potvrzení</value></data>
+  <data name="CancelSimulation" xml:space="preserve"><value>Zrušit náhled</value></data>
+</root>
