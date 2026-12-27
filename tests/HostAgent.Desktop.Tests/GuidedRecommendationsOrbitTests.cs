@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using HostAgent.Desktop;
@@ -14,9 +15,9 @@ public sealed class GuidedRecommendationsOrbitTests
     [InlineData(GuidedLanguage.Czech)]
     [InlineData(GuidedLanguage.English)]
     [InlineData(GuidedLanguage.German)]
-    public void Synthetic_preview_receipt_is_localized_and_never_claims_product_action(GuidedLanguage language)
+    public async Task Synthetic_preview_receipt_is_localized_and_never_claims_product_action(GuidedLanguage language)
     {
-        RunSta(() =>
+        await StaTest.RunAsync(() =>
         {
             var window = new GuidedRecommendationsWindow(language);
             try
@@ -45,13 +46,13 @@ public sealed class GuidedRecommendationsOrbitTests
             {
                 window.Close();
             }
-        });
+        }, TimeSpan.FromSeconds(10));
     }
 
     [Fact]
-    public void Orbit_button_opens_guided_preview_without_replacing_existing_recommendations_route()
+    public async Task Orbit_button_opens_guided_preview_without_replacing_existing_recommendations_route()
     {
-        RunSta(() =>
+        await StaTest.RunAsync(() =>
         {
             var view = new SituationSubsystemView();
             var guidedRequests = 0;
@@ -73,13 +74,13 @@ public sealed class GuidedRecommendationsOrbitTests
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.Equal(DesktopRoute.Recommendations, requestedRoute);
             Assert.Equal(1, guidedRequests);
-        });
+        }, TimeSpan.FromSeconds(10));
     }
 
     [Fact]
-    public void Changing_language_preserves_selected_recommendation_and_updates_its_detail()
+    public async Task Changing_language_preserves_selected_recommendation_and_updates_its_detail()
     {
-        RunSta(() =>
+        await StaTest.RunAsync(() =>
         {
             var window = new GuidedRecommendationsWindow(GuidedLanguage.English);
             try
@@ -99,11 +100,8 @@ public sealed class GuidedRecommendationsOrbitTests
             {
                 window.Close();
             }
-        });
+        }, TimeSpan.FromSeconds(10));
     }
-
-    private static void RunSta(Action action) =>
-        StaTest.RunAsync(action, TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
 
     [Theory]
     [InlineData("cs-CZ")]
