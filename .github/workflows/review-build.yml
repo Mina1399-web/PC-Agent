@@ -47,6 +47,8 @@ jobs:
         run: |
           dotnet test tests/HostAgent.Core.Tests/HostAgent.Core.Tests.csproj --configuration Release --no-build --logger trx --results-directory "$env:RUNNER_TEMP/test-results"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test tests/HostAgent.GuidedRecommendations.Dashboard.Tests/HostAgent.GuidedRecommendations.Dashboard.Tests.csproj --configuration Release --no-build --logger trx --results-directory "$env:RUNNER_TEMP/test-results"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # Keep identity-, elevation-, install-, and OS-image-specific tests in
           # the complete approved Windows 11 DEV VM suite. GitHub's hosted
           # runner is not a substitute for its non-admin operator account or
