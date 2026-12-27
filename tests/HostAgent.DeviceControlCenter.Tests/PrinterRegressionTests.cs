@@ -268,6 +268,129 @@ public sealed class PrinterRegressionTests
         Assert.Equal("ErrIdentityMismatch", cancelRecycled.MessageCode);
     }
 
+    [Theory]
+    [InlineData(PrintJobState.Normal, true)]
+    [InlineData(PrintJobState.Spooling, true)]
+    [InlineData(PrintJobState.Printing, true)]
+    [InlineData(PrintJobState.Paused, false)]
+    [InlineData(PrintJobState.Error, false)]
+    [InlineData(PrintJobState.Deleting, false)]
+    [InlineData(PrintJobState.Completed, false)]
+    [InlineData(PrintJobState.Unknown, false)]
+    public void ResumeReadback_ConfirmsOnlyExplicitActiveSameJobStates(PrintJobState state, bool expected)
+    {
+        var job = Job(jobId: 42, state: state);
+        var result = WindowsPrinterProvider.VerifyJob(
+            PrintSnapshot(Printer(jobs: [job])),
+            "Printer A",
+            42,
+            job.IdentityFingerprint,
+            WindowsPrinterProvider.JobAction.Resume);
+
+        Assert.Equal(expected, result.Matches);
+        Assert.Equal(state.ToString(), result.Summary);
+        if (expected) Assert.Null(result.MessageCode);
+        else Assert.Equal("ErrReadbackMismatch", result.MessageCode);
+    }
+
+    [Fact]
+    public void ResumeTarget_IsAcceptedOnlyWhenSameJobIsPaused()
+    {
+        var paused = Job(jobId: 42, state: PrintJobState.Paused);
+        var ready = WindowsPrinterProvider.LocateJob(
+            PrintSnapshot(Printer(jobs: [paused])),
+            "Printer A",
+            42,
+            WindowsPrinterProvider.JobAction.Resume);
+        var error = WindowsPrinterProvider.LocateJob(
+            PrintSnapshot(Printer(jobs: [paused with { State = PrintJobState.Error }])),
+            "Printer A",
+            42,
+            WindowsPrinterProvider.JobAction.Resume);
+
+        Assert.True(ready.Found);
+        Assert.False(error.Found);
+        Assert.Equal(OperationOutcome.Rejected, error.FailureOutcome);
+        Assert.Equal("ErrJobNotResumable", error.FailureMessageCode);
+    }
+
+    [Fact]
+    public void RemoteQueueJobWrites_FailClosedWithoutVerifiedLocalOwnership()
+    {
+        const string current = "CORP\\operator";
+
+        Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser(current, current, PrinterConnectionType.Network));
+        Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser("operator", current, PrinterConnectionType.Network));
+        Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser("OTHER\\operator", current, PrinterConnectionType.Network));
+        Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser(current, current, PrinterConnectionType.Local));
+        Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser("operator", current, PrinterConnectionType.Local));
+        Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser("OTHER\\operator", current, PrinterConnectionType.Local));
+        Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser(null, current, PrinterConnectionType.Network));
+
+        var exactLookingRemoteJob = Job() with
+        {
+            IsOwnedByCurrentUser = WindowsPrinterProvider.IsOwnedByCurrentUser(current, current, PrinterConnectionType.Network),
+        };
+        var blockedWrite = WindowsPrinterProvider.LocateJob(
+            PrintSnapshot(Printer(jobs: [exactLookingRemoteJob]) with { ConnectionType = PrinterConnectionType.Network }),
+            "Printer A",
+            exactLookingRemoteJob.JobId,
+            WindowsPrinterProvider.JobAction.Pause);
+
+        Assert.False(blockedWrite.Found);
+        Assert.Equal(OperationOutcome.Rejected, blockedWrite.FailureOutcome);
+        Assert.Equal("ErrAccessDenied", blockedWrite.FailureMessageCode);
+    }
+
+    [Theory]
+    [InlineData("192.0.2.10", PrinterConnectionType.Unknown)]
+    [InlineData("CustomTcpMonitor", PrinterConnectionType.Unknown)]
+    [InlineData("USBRemote", PrinterConnectionType.Unknown)]
+    [InlineData("USB 1", PrinterConnectionType.Unknown)]
+    [InlineData("COM 1", PrinterConnectionType.Unknown)]
+    [InlineData("COM+1", PrinterConnectionType.Unknown)]
+    [InlineData("LPT-1", PrinterConnectionType.Unknown)]
+    [InlineData("USB001", PrinterConnectionType.Local)]
+    public void PrinterPortAndSubmitterNames_CannotAuthorizeJobMutation(
+        string port,
+        PrinterConnectionType expectedScope)
+    {
+        const string current = "CORP\\operator";
+        var scope = WindowsPrinterProvider.ClassifyConnection("Printer A", "Printer A", "Driver", port);
+
+        Assert.Equal(expectedScope, scope);
+        Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser(current, current, scope));
+
+        var exactLookingJob = Job() with
+        {
+            IsOwnedByCurrentUser = WindowsPrinterProvider.IsOwnedByCurrentUser(current, current, scope),
+        };
+        foreach (var action in Enum.GetValues<WindowsPrinterProvider.JobAction>())
+        {
+            var blockedWrite = WindowsPrinterProvider.LocateJob(
+                PrintSnapshot(Printer(jobs: [exactLookingJob]) with { ConnectionType = scope }),
+                "Printer A",
+                exactLookingJob.JobId,
+                action);
+
+            Assert.False(blockedWrite.Found);
+            Assert.Equal(OperationOutcome.Rejected, blockedWrite.FailureOutcome);
+            Assert.Equal("ErrAccessDenied", blockedWrite.FailureMessageCode);
+        }
+    }
+
+    [Fact]
+    public void LocalQueueNameAndPortDoNotVerifyJobOwner()
+    {
+        const string current = "CORP\\operator";
+        var scope = WindowsPrinterProvider.ClassifyConnection("Printer A", "Printer A", "Driver", "USB001");
+
+        Assert.Equal(PrinterConnectionType.Local, scope);
+        Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser(current, current, scope));
+        Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser("operator", current, scope));
+        Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser("OTHER\\operator", current, scope));
+    }
+
     [Fact]
     public void VerifyDefaultPrinter_RequiresIdentityAndDefaultState()
     {
