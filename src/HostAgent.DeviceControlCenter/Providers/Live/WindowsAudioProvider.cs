@@ -37,6 +37,8 @@ public sealed partial class WindowsAudioProvider : IAudioProvider
                 enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
                 var defaultRoles = ReadDefaultRoles(enumerator);
                 var endpoints = new List<AudioEndpointRecord>();
+                var playbackEndpointsComplete = true;
+                var captureEndpointsComplete = true;
                 foreach (var (flow, kind) in new[] { (EDataFlow.Render, AudioEndpointKind.Playback), (EDataFlow.Capture, AudioEndpointKind.Capture) })
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -45,6 +47,8 @@ public sealed partial class WindowsAudioProvider : IAudioProvider
                     {
                         if (enumerator.EnumAudioEndpoints(flow, DeviceState.MaskAll, out var openedCollection) < 0)
                         {
+                            if (flow == EDataFlow.Render) playbackEndpointsComplete = false;
+                            else captureEndpointsComplete = false;
                             continue;
                         }
 
@@ -58,6 +62,8 @@ public sealed partial class WindowsAudioProvider : IAudioProvider
                             {
                                 if (collection.Item(index, out var openedDevice) < 0)
                                 {
+                                    if (flow == EDataFlow.Render) playbackEndpointsComplete = false;
+                                    else captureEndpointsComplete = false;
                                     continue;
                                 }
 
@@ -88,6 +94,8 @@ public sealed partial class WindowsAudioProvider : IAudioProvider
                     Source = "windows-wasapi",
                     ServiceStatus = MapServiceStatus(),
                     Endpoints = endpoints,
+                    PlaybackEndpointsComplete = playbackEndpointsComplete,
+                    CaptureEndpointsComplete = captureEndpointsComplete,
                 };
             }
             finally

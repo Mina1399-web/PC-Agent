@@ -30,7 +30,7 @@ public sealed partial class WindowsAudioProvider
         return OperationRunner.ExecuteAsync(
             guard,
             token => Task.Run(() => ReadCore(token, endpointId, includeSessions: false), token),
-            snapshot => LocateEndpoint(snapshot, endpointId),
+            snapshot => LocateMuteEndpoint(snapshot, endpointId),
             (snapshot, lookup, token) => Task.Run(() => WriteEndpointMute(endpointId, lookup.CurrentFingerprint, muted, token), token),
             (snapshot, lookup) => VerifyEndpointMute(snapshot, endpointId, lookup.CurrentFingerprint, muted),
             cancellationToken);
@@ -116,6 +116,16 @@ public sealed partial class WindowsAudioProvider
             > 1 => new OperationTargetLookup(false, FailureOutcome: OperationOutcome.Rejected, FailureMessageCode: "ErrAmbiguousIdentity"),
             _ => new OperationTargetLookup(true, matches[0].IdentityFingerprint),
         };
+    }
+
+    internal static OperationTargetLookup LocateMuteEndpoint(AudioSnapshot snapshot, string endpointId)
+    {
+        if (!snapshot.PlaybackEndpointsComplete)
+        {
+            return new OperationTargetLookup(false, FailureOutcome: OperationOutcome.Rejected, FailureMessageCode: "ErrEnumerationIncomplete");
+        }
+
+        return LocateEndpoint(snapshot, endpointId);
     }
 
     internal static OperationTargetLookup LocateSession(AudioSnapshot snapshot, string endpointId, string sessionInstanceId)
@@ -447,6 +457,11 @@ public sealed partial class WindowsAudioProvider
         string? expectedFingerprint,
         bool expected)
     {
+        if (!snapshot.PlaybackEndpointsComplete)
+        {
+            return new OperationReadback(false, false, Summary: "unverified", MessageCode: "ErrEnumerationIncomplete");
+        }
+
         var matchingEndpoints = snapshot.Endpoints
             .Where(candidate => string.Equals(candidate.Identity.StableId, endpointId, StringComparison.Ordinal))
             .ToArray();

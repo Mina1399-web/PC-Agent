@@ -21,6 +21,7 @@ public partial class DeviceCenterWindow : Window
     private readonly CancellationTokenSource _windowLifetime = new();
     private DeviceCenterSnapshot? _snapshot;
     private long _viewGeneration;
+    private long _audioSelectionGeneration;
     private bool _refreshInProgress;
     private bool _showingStale;
     private bool _operationInProgress;
@@ -83,8 +84,11 @@ public partial class DeviceCenterWindow : Window
     private async void AudioSettingsButton_Click(object sender, RoutedEventArgs e) =>
         await RunSystemActionAsync("AudioOperationStatusText", _actions?.OpenAudioSettings);
 
-    private void AudioOutputSelector_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
+    private void AudioOutputSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        ++_audioSelectionGeneration;
         UpdateAudioMuteActionEnabled();
+    }
 
     private async void AudioMuteButton_Click(object sender, RoutedEventArgs e)
     {
@@ -103,6 +107,7 @@ public partial class DeviceCenterWindow : Window
         }
 
         var generation = _viewGeneration;
+        var selectionGeneration = _audioSelectionGeneration;
         var targetId = selected.Identity.StableId;
         var fingerprint = selected.IdentityFingerprint;
         var desiredMuted = !selected.Muted!.Value;
@@ -118,7 +123,7 @@ public partial class DeviceCenterWindow : Window
                 return;
             }
 
-            if (!IsLoaded || generation != _viewGeneration || _refreshInProgress ||
+            if (!IsLoaded || generation != _viewGeneration || selectionGeneration != _audioSelectionGeneration || _refreshInProgress ||
                 _snapshot is null || AudioOutputSelector.SelectedItem is not AudioEndpointRecord current ||
                 !string.Equals(current.Identity.StableId, targetId, StringComparison.Ordinal) ||
                 !string.Equals(current.IdentityFingerprint, fingerprint, StringComparison.Ordinal) ||

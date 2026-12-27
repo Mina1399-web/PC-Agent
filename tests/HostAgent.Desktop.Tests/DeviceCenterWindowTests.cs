@@ -240,7 +240,9 @@ public sealed class DeviceCenterWindowTests
                 (_, _, _, _) => { writes++; return Task.FromResult(SettingsResult()); },
                 _ =>
                 {
-                    Assert.IsType<ComboBox>(window!.FindName("AudioOutputSelector")).SelectedItem = second;
+                    var selector = Assert.IsType<ComboBox>(window!.FindName("AudioOutputSelector"));
+                    selector.SelectedItem = second;
+                    selector.SelectedItem = first;
                     return true;
                 },
                 _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()),
@@ -258,7 +260,9 @@ public sealed class DeviceCenterWindowTests
                 Assert.IsType<Button>(window.FindName("AudioMuteButton"))
                     .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Assert.Equal(0, writes);
-                Assert.Equal("out-2", ((AudioEndpointRecord)selector.SelectedItem!).Identity.StableId);
+                Assert.Equal("out-1", ((AudioEndpointRecord)selector.SelectedItem!).Identity.StableId);
+                Assert.Contains(new DeviceCenterLocalization("en").Text("OpStaleIdentity"),
+                    Text(window, "AudioOperationStatusText"), StringComparison.Ordinal);
             }
             finally { window.Close(); }
         }, TimeSpan.FromSeconds(10));

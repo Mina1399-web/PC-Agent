@@ -41,6 +41,10 @@ public sealed class AudioRegressionTests
             "ep-1", fingerprint, true);
         var unknownState = WindowsAudioProvider.VerifyEndpointMute(
             TestSnapshots.Audio(endpoint with { Muted = null }), "ep-1", fingerprint, true);
+        var partialWithMatchingEndpoint = WindowsAudioProvider.VerifyEndpointMute(
+            TestSnapshots.Audio(endpoint) with { PlaybackEndpointsComplete = false }, "ep-1", fingerprint, true);
+        var partialLocate = WindowsAudioProvider.LocateMuteEndpoint(
+            TestSnapshots.Audio(endpoint) with { PlaybackEndpointsComplete = false }, "ep-1");
 
         Assert.True(exact.TargetFound);
         Assert.True(exact.Matches);
@@ -48,6 +52,11 @@ public sealed class AudioRegressionTests
         Assert.False(duplicate.Matches);
         Assert.Equal("ErrAmbiguousIdentity", duplicate.MessageCode);
         Assert.False(unknownState.Matches);
+        Assert.False(partialWithMatchingEndpoint.TargetFound);
+        Assert.False(partialWithMatchingEndpoint.Matches);
+        Assert.Equal("ErrEnumerationIncomplete", partialWithMatchingEndpoint.MessageCode);
+        Assert.False(partialLocate.Found);
+        Assert.Equal("ErrEnumerationIncomplete", partialLocate.FailureMessageCode);
     }
 
     [Fact]
