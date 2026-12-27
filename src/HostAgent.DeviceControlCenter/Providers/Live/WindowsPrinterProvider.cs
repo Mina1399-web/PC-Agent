@@ -789,11 +789,13 @@ public sealed partial class WindowsPrinterProvider : IPrinterProvider
     internal static bool IsOwnedByCurrentUser(string? submitter, string? currentQualifiedName, PrinterConnectionType queueScope)
     {
         if (string.IsNullOrWhiteSpace(submitter) || string.IsNullOrWhiteSpace(currentQualifiedName)) return false;
+        // Network queues remain readable, but a display name is not an authoritative
+        // security identity for authorizing remote queue-job mutations.
+        if (queueScope != PrinterConnectionType.Local) return false;
 
         var qualifiedName = currentQualifiedName.Trim();
         if (string.Equals(submitter.Trim(), qualifiedName, StringComparison.OrdinalIgnoreCase)) return true;
 
-        if (queueScope != PrinterConnectionType.Local) return false;
         var separator = qualifiedName.LastIndexOf('\\');
         var shortName = separator < 0 ? qualifiedName : qualifiedName[(separator + 1)..];
         if (string.IsNullOrWhiteSpace(shortName)) return false;

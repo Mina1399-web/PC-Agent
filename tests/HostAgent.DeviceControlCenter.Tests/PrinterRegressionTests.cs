@@ -319,12 +319,26 @@ public sealed class PrinterRegressionTests
     {
         const string current = "CORP\\operator";
 
-        Assert.True(WindowsPrinterProvider.IsOwnedByCurrentUser(current, current, PrinterConnectionType.Network));
+        Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser(current, current, PrinterConnectionType.Network));
         Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser("operator", current, PrinterConnectionType.Network));
         Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser("OTHER\\operator", current, PrinterConnectionType.Network));
         Assert.True(WindowsPrinterProvider.IsOwnedByCurrentUser("operator", current, PrinterConnectionType.Local));
         Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser("OTHER\\operator", current, PrinterConnectionType.Local));
         Assert.False(WindowsPrinterProvider.IsOwnedByCurrentUser(null, current, PrinterConnectionType.Network));
+
+        var exactLookingRemoteJob = Job() with
+        {
+            IsOwnedByCurrentUser = WindowsPrinterProvider.IsOwnedByCurrentUser(current, current, PrinterConnectionType.Network),
+        };
+        var blockedWrite = WindowsPrinterProvider.LocateJob(
+            PrintSnapshot(Printer(jobs: [exactLookingRemoteJob]) with { ConnectionType = PrinterConnectionType.Network }),
+            "Printer A",
+            exactLookingRemoteJob.JobId,
+            WindowsPrinterProvider.JobAction.Pause);
+
+        Assert.False(blockedWrite.Found);
+        Assert.Equal(OperationOutcome.Rejected, blockedWrite.FailureOutcome);
+        Assert.Equal("ErrAccessDenied", blockedWrite.FailureMessageCode);
     }
 
     [Fact]
