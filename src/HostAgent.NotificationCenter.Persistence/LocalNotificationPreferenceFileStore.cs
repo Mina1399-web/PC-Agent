@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -27,6 +28,7 @@ public sealed class LocalNotificationPreferenceFileStore : INotificationPreferen
     private readonly string _mutexName;
     private readonly TimeSpan _lockTimeout;
     private readonly Func<bool>? _trustCheck;
+    private readonly Func<string, FileSecurity, FileStream>? _createReplacementFile;
 
     public LocalNotificationPreferenceFileStore(
         NotificationPreferenceTarget? target,
@@ -34,7 +36,11 @@ public sealed class LocalNotificationPreferenceFileStore : INotificationPreferen
         TimeSpan lockTimeout) : this(target, filePath, lockTimeout, null) { }
 
     internal LocalNotificationPreferenceFileStore(
-        NotificationPreferenceTarget? target, string filePath, TimeSpan lockTimeout, Func<bool>? trustCheck)
+        NotificationPreferenceTarget? target,
+        string filePath,
+        TimeSpan lockTimeout,
+        Func<bool>? trustCheck,
+        Func<string, FileSecurity, FileStream>? createReplacementFile = null)
     {
         if (target is null || !NotificationPreferenceTarget.IsValid(target.TargetId))
         {
@@ -57,6 +63,7 @@ public sealed class LocalNotificationPreferenceFileStore : INotificationPreferen
         _mutexName = CreateMutexName(_filePath);
         _lockTimeout = lockTimeout;
         _trustCheck = trustCheck;
+        _createReplacementFile = createReplacementFile;
     }
 
     public Task<NotificationPreferenceStoreReadResult> ReadAsync(
@@ -234,6 +241,17 @@ public sealed class LocalNotificationPreferenceFileStore : INotificationPreferen
                     PersistenceCodes.RevisionConflict);
             }
 
+            // File.Replace publishes the replacement file object. Preserve the
+            // current file's owner and ACL on the temporary object so the
+            // post-replace trust check sees the same security boundary. The
+            // trusted initializer factory supplies this descriptor to CREATE_NEW
+            // so no preference bytes are written with inherited permissions.
+            if (_createReplacementFile is not null && !OperatingSystem.IsWindows())
+                return DeniedCas();
+            var replacementSecurity = _createReplacementFile is null
+                ? null
+                : CreateReplacementSecurity(_filePath);
+
             if (cancellationToken.IsCancellationRequested)
             {
                 return UnavailableCas(PersistenceCodes.Canceled);
@@ -245,8 +263,10 @@ public sealed class LocalNotificationPreferenceFileStore : INotificationPreferen
             var replacementStarted = false;
             try
             {
-                using (var stream = new FileStream(temporaryPath, FileMode.CreateNew,
-                    FileAccess.Write, FileShare.None))
+                using (var stream = _createReplacementFile is null
+                    ? new FileStream(temporaryPath, FileMode.CreateNew,
+                        FileAccess.Write, FileShare.None)
+                    : _createReplacementFile(temporaryPath, replacementSecurity!))
                 {
                     ownsTemporary = true;
                     cancellationToken.ThrowIfCancellationRequested();
@@ -445,6 +465,18 @@ public sealed class LocalNotificationPreferenceFileStore : INotificationPreferen
         Path.Combine(
             _directoryPath,
             $".{Path.GetFileName(_filePath)}.{Guid.NewGuid():N}.tmp");
+
+    private static FileSecurity CreateReplacementSecurity(string sourcePath)
+    {
+        if (!OperatingSystem.IsWindows()) throw new NotSupportedException();
+        const AccessControlSections sections = AccessControlSections.Owner |
+            AccessControlSections.Group | AccessControlSections.Access;
+        var source = new FileInfo(sourcePath).GetAccessControl(sections);
+        var replacement = new FileSecurity();
+        replacement.SetSecurityDescriptorBinaryForm(
+            source.GetSecurityDescriptorBinaryForm(), sections);
+        return replacement;
+    }
 
     private bool IsLocalRegularNonReparseFile()
     {

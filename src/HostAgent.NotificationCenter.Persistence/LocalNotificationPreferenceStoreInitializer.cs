@@ -193,7 +193,10 @@ public sealed class LocalNotificationPreferenceStoreInitializer
         return new NotificationPreferenceRecord(_target, 1, encoded);
     }
 
-    private FileStream CreateProtectedFileStream(FileSecurity security)
+    private FileStream CreateProtectedFileStream(FileSecurity security) =>
+        CreateProtectedFileStream(_filePath, security);
+
+    internal static FileStream CreateProtectedFileStream(string filePath, FileSecurity security)
     {
         var descriptor = security.GetSecurityDescriptorBinaryForm();
         var securityDescriptor = Marshal.AllocHGlobal(descriptor.Length);
@@ -206,22 +209,134 @@ public sealed class LocalNotificationPreferenceStoreInitializer
                 SecurityDescriptor = securityDescriptor
             };
             var handle = CreateFile(
-                _filePath,
+                filePath,
                 0x80000000u | 0x40000000u,
-                0,
+                1,
                 ref attributes,
                 1,
                 0x80000080u,
                 IntPtr.Zero);
             if (handle.IsInvalid) throw new IOException("The protected file could not be created.", new Win32Exception());
-            try { return new FileStream(handle, FileAccess.ReadWrite, 512); }
-            catch { handle.Dispose(); throw; }
+            FileStream? stream = null;
+            try
+            {
+                stream = new FileStream(handle, FileAccess.ReadWrite, 512);
+                if (!HasExpectedFileSecurity(stream.SafeFileHandle, security, out var securityDiagnostic))
+                    throw new UnauthorizedAccessException(securityDiagnostic);
+                return stream;
+            }
+            catch
+            {
+                if (stream is null) handle.Dispose();
+                else stream.Dispose();
+                try { File.Delete(filePath); }
+                catch { }
+                throw;
+            }
         }
         finally
         {
             Marshal.FreeHGlobal(securityDescriptor);
         }
     }
+
+    private static bool HasExpectedFileSecurity(
+        SafeFileHandle fileHandle,
+        FileSecurity expected,
+        out string diagnostic)
+    {
+        var actual = GetFileSecurity(fileHandle);
+        var expectedGroup = expected.GetGroup(typeof(SecurityIdentifier));
+        if (!Equals(expected.GetOwner(typeof(SecurityIdentifier)),
+                actual.GetOwner(typeof(SecurityIdentifier))) ||
+            (expectedGroup is not null && !Equals(expectedGroup,
+                actual.GetGroup(typeof(SecurityIdentifier)))))
+        {
+            diagnostic = $"Created file owner/group differs: expected {expected.GetOwner(typeof(SecurityIdentifier))}/{expectedGroup}, actual {actual.GetOwner(typeof(SecurityIdentifier))}/{actual.GetGroup(typeof(SecurityIdentifier))}.";
+            return false;
+        }
+        if (expected.AreAccessRulesProtected != actual.AreAccessRulesProtected)
+        {
+            diagnostic = $"Created file DACL protection differs: expected {expected.AreAccessRulesProtected}, actual {actual.AreAccessRulesProtected}.";
+            return false;
+        }
+
+        static string[] AccessRules(FileSystemSecurity security) =>
+            security.GetAccessRules(true, true, typeof(SecurityIdentifier))
+                .Cast<FileSystemAccessRule>()
+                .Select(rule => string.Join("|",
+                    rule.IdentityReference.Value,
+                    rule.AccessControlType,
+                    (int)rule.FileSystemRights,
+                    rule.InheritanceFlags,
+                    rule.PropagationFlags,
+                    rule.IsInherited))
+                .OrderBy(value => value, StringComparer.Ordinal)
+                .ToArray();
+
+        var expectedRules = AccessRules(expected);
+        var actualRules = AccessRules(actual);
+        if (!expectedRules.SequenceEqual(actualRules, StringComparer.Ordinal))
+        {
+            diagnostic = $"Created file DACL differs: expected {string.Join(';', expectedRules)}, actual {string.Join(';', actualRules)}.";
+            return false;
+        }
+
+        diagnostic = string.Empty;
+        return true;
+    }
+
+    private static FileSecurity GetFileSecurity(SafeFileHandle fileHandle)
+    {
+        const int fileObject = 1;
+        const int ownerGroupDacl = 0x1 | 0x2 | 0x4;
+        var status = GetSecurityInfo(
+            fileHandle, fileObject, ownerGroupDacl,
+            out _, out _, out _, out _, out var descriptor);
+        if (status != 0) throw MapSecurityReadError(status);
+        try
+        {
+            var descriptorLength = GetSecurityDescriptorLength(descriptor);
+            if (descriptorLength is 0 or > 1_048_576)
+                throw new IOException("The created file security descriptor has an invalid length.");
+            var descriptorBytes = new byte[checked((int)descriptorLength)];
+            Marshal.Copy(descriptor, descriptorBytes, 0, descriptorBytes.Length);
+            var actual = new FileSecurity();
+            actual.SetSecurityDescriptorBinaryForm(
+                descriptorBytes,
+                AccessControlSections.Owner | AccessControlSections.Group | AccessControlSections.Access);
+            return actual;
+        }
+        finally
+        {
+            if (descriptor != IntPtr.Zero) LocalFree(descriptor);
+        }
+    }
+
+    internal static Exception MapSecurityReadError(int status)
+    {
+        var error = new Win32Exception(status);
+        return status == 5
+            ? new UnauthorizedAccessException("The created file security could not be verified.", error)
+            : new IOException("The created file security could not be verified.", error);
+    }
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern int GetSecurityInfo(
+        SafeFileHandle handle,
+        int objectType,
+        int securityInformation,
+        out IntPtr owner,
+        out IntPtr group,
+        out IntPtr dacl,
+        out IntPtr sacl,
+        out IntPtr securityDescriptor);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern uint GetSecurityDescriptorLength(IntPtr securityDescriptor);
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr LocalFree(IntPtr memory);
 
     private InitializationLock AcquireInitializationLock(CancellationToken cancellationToken)
     {
@@ -384,7 +499,8 @@ public sealed class LocalNotificationPreferenceStoreInitializer
             var parent = Path.GetDirectoryName(directory)!;
             return IsTrustedDirectory(parent, identity) && IsTrustedDirectory(directory, identity) &&
                 IsTrustedFile(_filePath, identity);
-        });
+        },
+        LocalNotificationPreferenceStoreInitializer.CreateProtectedFileStream);
 
     private static LocalNotificationPreferenceStoreInitializationResult Failed(string code) =>
         new(false, null, null, code);

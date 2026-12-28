@@ -131,6 +131,77 @@ public sealed class LocalNotificationPreferenceStoreInitializerTests : IDisposab
         Assert.Equal(PersistenceCodes.Success, result.Code);
         Assert.Equal(NotificationPreferences.DefaultOff,
             NotificationPreferencesCodec.Decode(result.Record!.Bytes).Preferences);
+
+        AllowReadOnlyUsersFile(_filePath);
+        var proposed = NotificationPreferences.DefaultOff
+            .WithEnabled(NotificationChannel.LocalInApp, true);
+        var commit = await CommitAsync(result.Store!, proposed, expectedRevision: 1);
+        Assert.True(commit.Succeeded, $"Commit failed with {commit.Code}.");
+
+        using var identity = WindowsIdentity.GetCurrent();
+        var security = new FileInfo(_filePath).GetAccessControl();
+        Assert.Equal(identity.User, security.GetOwner(typeof(SecurityIdentifier)));
+        Assert.Contains(
+            security.GetAccessRules(true, true, typeof(SecurityIdentifier))
+                .Cast<FileSystemAccessRule>(),
+            rule => rule.AccessControlType == AccessControlType.Allow &&
+                new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null)
+                    .Equals(rule.IdentityReference) &&
+                (rule.FileSystemRights & FileSystemRights.ReadAndExecute) ==
+                    FileSystemRights.ReadAndExecute);
+        var readback = await result.Store!.ReadAsync(Target);
+        Assert.Equal(NotificationPreferenceStoreReadStatus.Available, readback.Status);
+        Assert.Equal(2, readback.Record?.Revision);
+        Assert.Equal(NotificationPreferencesCodec.Serialize(proposed).Bytes.ToArray(),
+            readback.Record?.Bytes.ToArray());
+    }
+
+    [Fact]
+    public void ProtectedReplacementFileIsCreatedWithItsOwnerAclBeforeWriting()
+    {
+        new DirectoryInfo(_directory).Create();
+        ProtectDirectory(_directory, includeReadOnlyUsers: true);
+        using var identity = WindowsIdentity.GetCurrent();
+        var security = new FileSecurity();
+        security.SetOwner(identity.User!);
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        security.AddAccessRule(new(identity.User!, FileSystemRights.FullControl, AccessControlType.Allow));
+        var replacementPath = Path.Combine(_directory, "replacement.tmp");
+
+        using (var stream = LocalNotificationPreferenceStoreInitializer.CreateProtectedFileStream(
+                   replacementPath, security))
+        {
+            Assert.Equal(0, stream.Length);
+        }
+
+        var applied = new FileInfo(replacementPath).GetAccessControl();
+        Assert.Equal(identity.User, applied.GetOwner(typeof(SecurityIdentifier)));
+        var rules = applied.GetAccessRules(true, true, typeof(SecurityIdentifier))
+            .Cast<FileSystemAccessRule>()
+            .ToArray();
+        Assert.Single(rules);
+        Assert.Equal(identity.User, rules[0].IdentityReference);
+        Assert.Equal(FileSystemRights.FullControl, rules[0].FileSystemRights);
+        Assert.Equal(AccessControlType.Allow, rules[0].AccessControlType);
+    }
+
+    [Theory]
+    [InlineData(5, true)]
+    [InlineData(87, false)]
+    public void SecurityReadErrorsMapToDeniedOrUnavailable(int nativeStatus, bool accessDenied)
+    {
+        var exception = LocalNotificationPreferenceStoreInitializer.MapSecurityReadError(nativeStatus);
+
+        if (accessDenied)
+        {
+            var denied = Assert.IsType<UnauthorizedAccessException>(exception);
+            Assert.IsType<System.ComponentModel.Win32Exception>(denied.InnerException);
+        }
+        else
+        {
+            var unavailable = Assert.IsType<IOException>(exception);
+            Assert.IsType<System.ComponentModel.Win32Exception>(unavailable.InnerException);
+        }
     }
 
     [Fact]
@@ -359,6 +430,20 @@ public sealed class LocalNotificationPreferenceStoreInitializerTests : IDisposab
     }
 
     private static void ProtectFile(string path) => SetFileAcl(path, worldWrite: false);
+
+    private static void AllowReadOnlyUsersFile(string path)
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        var security = new FileSecurity();
+        security.SetOwner(identity.User!);
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        security.AddAccessRule(new(identity.User!, FileSystemRights.FullControl, AccessControlType.Allow));
+        security.AddAccessRule(new(
+            new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null),
+            FileSystemRights.ReadAndExecute,
+            AccessControlType.Allow));
+        new FileInfo(path).SetAccessControl(security);
+    }
 
     private static void AllowWorldWriteFile(string path) => SetFileAcl(path, worldWrite: true);
 
