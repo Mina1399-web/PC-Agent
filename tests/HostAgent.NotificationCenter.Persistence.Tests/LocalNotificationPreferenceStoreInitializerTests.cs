@@ -205,6 +205,21 @@ public sealed class LocalNotificationPreferenceStoreInitializerTests : IDisposab
     }
 
     [Fact]
+    public void ReorderedAllowAndDenyAccessRulesDoNotMatch()
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        var deny = new FileSystemAccessRule(
+            identity.User!, FileSystemRights.WriteData, AccessControlType.Deny);
+        var allow = new FileSystemAccessRule(
+            identity.User!, FileSystemRights.ReadData, AccessControlType.Allow);
+
+        Assert.True(LocalNotificationPreferenceStoreInitializer.AreAccessRulesEqualInOrder(
+            [deny, allow], [deny, allow]));
+        Assert.False(LocalNotificationPreferenceStoreInitializer.AreAccessRulesEqualInOrder(
+            [deny, allow], [allow, deny]));
+    }
+
+    [Fact]
     public async Task UnavailableExistingFileIsVisibleAndPreserved()
     {
         var initialization = await InitializeAsync();

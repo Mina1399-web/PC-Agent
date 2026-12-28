@@ -261,29 +261,33 @@ public sealed class LocalNotificationPreferenceStoreInitializer
             return false;
         }
 
-        static string[] AccessRules(FileSystemSecurity security) =>
-            security.GetAccessRules(true, true, typeof(SecurityIdentifier))
-                .Cast<FileSystemAccessRule>()
-                .Select(rule => string.Join("|",
-                    rule.IdentityReference.Value,
-                    rule.AccessControlType,
-                    (int)rule.FileSystemRights,
-                    rule.InheritanceFlags,
-                    rule.PropagationFlags,
-                    rule.IsInherited))
-                .OrderBy(value => value, StringComparer.Ordinal)
-                .ToArray();
-
-        var expectedRules = AccessRules(expected);
-        var actualRules = AccessRules(actual);
-        if (!expectedRules.SequenceEqual(actualRules, StringComparer.Ordinal))
+        var expectedRules = expected.GetAccessRules(true, true, typeof(SecurityIdentifier))
+            .Cast<FileSystemAccessRule>();
+        var actualRules = actual.GetAccessRules(true, true, typeof(SecurityIdentifier))
+            .Cast<FileSystemAccessRule>();
+        if (!AreAccessRulesEqualInOrder(expectedRules, actualRules))
         {
-            diagnostic = $"Created file DACL differs: expected {string.Join(';', expectedRules)}, actual {string.Join(';', actualRules)}.";
+            diagnostic = "The created file DACL does not match the requested ACE sequence.";
             return false;
         }
 
         diagnostic = string.Empty;
         return true;
+    }
+
+    internal static bool AreAccessRulesEqualInOrder(
+        IEnumerable<FileSystemAccessRule> expected,
+        IEnumerable<FileSystemAccessRule> actual)
+    {
+        static string Key(FileSystemAccessRule rule) => string.Join("|",
+            rule.IdentityReference.Value,
+            rule.AccessControlType,
+            (int)rule.FileSystemRights,
+            rule.InheritanceFlags,
+            rule.PropagationFlags,
+            rule.IsInherited);
+
+        return expected.Select(Key).SequenceEqual(actual.Select(Key), StringComparer.Ordinal);
     }
 
     private static FileSecurity GetFileSecurity(SafeFileHandle fileHandle)
