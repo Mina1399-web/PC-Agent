@@ -93,6 +93,10 @@ public partial class MainWindow:Window
         _launchExternalUri=launchExternalUri??LaunchExternalUri;
         _utcNow=utcNow??(()=>DateTimeOffset.UtcNow);
         InitializeComponent();_controller=controller;
+        SubsystemView.LocalNotificationSnapshotSource = () => _controller.Snapshot;
+        SubsystemView.LocalNotificationStateSource = () => _controller.State;
+        SubsystemView.LocalNotificationClock = _utcNow;
+        SubsystemView.LocalNotificationClosing = () => _closing.IsCancellationRequested;
         SubsystemView.LoadRamProcessLoadAsync = async snapshot =>
         {
             if (!ReferenceEquals(snapshot, _controller.Snapshot)) return null;
@@ -302,11 +306,15 @@ public partial class MainWindow:Window
         RenderFirewallPosture();
         try
         {
-            await _controller.RefreshAsync(_closing.Token);
+            var dashboardRefresh = _controller.RefreshAsync(_closing.Token);
+            // RefreshAsync clears the controller cache before awaiting transport.
+            SubsystemView.RequestLocalNotificationControllerRefresh();
+            await dashboardRefresh;
             var view=_controller.Snapshot;
             _renderedView=view;_renderedState=_controller.State;
             _hasRefreshed=true;_refreshFailed=false;
             RenderSnapshot(view,true);
+            SubsystemView.RequestLocalNotificationControllerRefresh();
             if(view is not null)
             {
                 _defenderStatus=await _controller.ReadAsync<ViewDefenderStatus>("defender-status",new{},_closing.Token);
@@ -327,7 +335,7 @@ public partial class MainWindow:Window
             }
         }
         catch(OperationCanceledException) when(_closing.IsCancellationRequested){}
-        catch {_hasRefreshed=true;_refreshFailed=true;_renderedView=null;_renderedState=_controller.State;RenderSnapshot(null,false);}
+        catch {_hasRefreshed=true;_refreshFailed=true;_renderedView=null;_renderedState=_controller.State;RenderSnapshot(null,false);SubsystemView.RequestLocalNotificationControllerRefresh();}
         finally
         {
             RefreshButton.IsEnabled=true;

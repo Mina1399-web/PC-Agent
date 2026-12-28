@@ -120,6 +120,7 @@
                                        Style="{DynamicResource Caption}" Margin="0,2,0,0"/>
                         </StackPanel>
                     </Expander>
+                    <StackPanel x:Name="OrbitLocalIncidentNotificationHost" Margin="8,8,8,0"/>
                     <Expander x:Name="OrbitNotificationHistoryExpander"
                               Header="{DynamicResource Loc.NotificationDeliveryHistoryHeading}"
                               IsExpanded="False" Margin="8,4,8,0"
