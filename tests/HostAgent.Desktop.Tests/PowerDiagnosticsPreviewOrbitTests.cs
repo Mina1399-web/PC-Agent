@@ -39,7 +39,8 @@ public sealed class PowerDiagnosticsPreviewOrbitTests
         Drain();
 
         Assert.Equal(loc.Text("OrbitPowerPreviewReady"), Text(view, "OrbitPowerPreviewStatusText"));
-        Assert.Equal(loc.Text("OrbitPowerPreviewPlan", "Balanced", "High performance"),
+        Assert.Equal(loc.Text("OrbitPowerPreviewPlan", "Balanced",
+                $"High performance [{HighPerformance:D}]"),
             Text(view, "OrbitPowerPreviewDetailText"));
         Assert.Equal(loc.Text("OrbitPowerPreviewExpires", Now.Add(PowerControlPreviewBuilder.PreviewLifetime)
             .ToLocalTime().ToString("G", loc.Culture)), Text(view, "OrbitPowerPreviewExpiryText"));
@@ -56,12 +57,76 @@ public sealed class PowerDiagnosticsPreviewOrbitTests
             Drain();
             Assert.Equal(loc.Text("OrbitPowerPreviewReady"), Text(view, "OrbitPowerPreviewStatusText"));
             Assert.Equal(loc.Text("OrbitPowerPreviewTimeout", loc.Text(key),
-                PowerDiagnosticsText.FormatTimeout(PowerTimeout.Timed(current), loc.LanguageCode),
-                PowerDiagnosticsText.FormatTimeout(PowerTimeout.Timed(TimeSpan.FromMinutes(20)), loc.LanguageCode)),
+                ExactSeconds(current, loc.LanguageCode),
+                ExactSeconds(TimeSpan.FromMinutes(20), loc.LanguageCode)),
                 Text(view, "OrbitPowerPreviewDetailText"));
         }
 
         Assert.Equal(0, provider.PlanWrites);
+        Assert.Equal(0, provider.TimeoutWrites);
+    });
+
+    [Fact]
+    public Task Diagnostics_and_preview_use_the_same_current_time_after_delayed_read() => StaTest.RunTaskAsync(async () =>
+    {
+        var provider = new PreviewProvider(simulated: false);
+        var loc = Language("en");
+        var now = Now.AddMinutes(4);
+        var view = CreateView(provider, loc, () => now);
+
+        await ReadAsync(view);
+        Assert.Equal(loc.Text("OrbitPowerDiagnosticsStale"), Text(view, "OrbitPowerDiagnosticsStatusText"));
+
+        var choice = Find<ComboBox>(view, "OrbitPowerPreviewChoice");
+        choice.SelectedItem = choice.Items.Cast<OrbitPowerPreviewOption>()
+            .First(option => option.Kind == OrbitPowerPreviewKind.Plan);
+        Drain();
+        Assert.Equal(loc.Text("OrbitPowerPreviewDeniedStale"), Text(view, "OrbitPowerPreviewStatusText"));
+        Assert.Empty(Text(view, "OrbitPowerPreviewDetailText"));
+    });
+
+    [Fact]
+    public Task Duplicate_plan_names_show_stable_guid_in_picker_and_preview() => StaTest.RunTaskAsync(async () =>
+    {
+        var provider = new PreviewProvider(simulated: false) { DuplicatePlanNames = true };
+        var loc = Language("en");
+        var view = CreateView(provider, loc, () => Now);
+
+        await ReadAsync(view);
+        var choice = Find<ComboBox>(view, "OrbitPowerPreviewChoice");
+        var duplicates = choice.Items.Cast<OrbitPowerPreviewOption>()
+            .Where(option => option.Kind == OrbitPowerPreviewKind.Plan && option.PlanName == "High performance")
+            .ToArray();
+        Assert.Equal(2, duplicates.Length);
+        Assert.NotEqual(duplicates[0].Text, duplicates[1].Text);
+        Assert.Contains(duplicates[0].PlanGuid!.Value.ToString("D"), duplicates[0].Text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(duplicates[1].PlanGuid!.Value.ToString("D"), duplicates[1].Text, StringComparison.OrdinalIgnoreCase);
+
+        choice.SelectedItem = duplicates[1];
+        Drain();
+        Assert.Contains(duplicates[1].PlanGuid!.Value.ToString("D"), Text(view, "OrbitPowerPreviewDetailText"), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, provider.PlanWrites);
+    });
+
+    [Fact]
+    public Task Timeout_preview_displays_exact_seconds_for_current_and_requested_values() => StaTest.RunTaskAsync(async () =>
+    {
+        var provider = new PreviewProvider(simulated: false) { AcSleepTimeoutSeconds = 90 };
+        var loc = Language("en");
+        var view = CreateView(provider, loc, () => Now);
+
+        await ReadAsync(view);
+        var choice = Find<ComboBox>(view, "OrbitPowerPreviewChoice");
+        var timeout = choice.Items.Cast<OrbitPowerPreviewOption>().Single(option =>
+            option.Target == PowerSettingTarget.AcSleep && option.TimeoutOption?.Minutes == 20);
+        choice.SelectedItem = timeout;
+        Drain();
+
+        Assert.Equal(loc.Text("OrbitPowerPreviewTimeout", loc.Text("OrbitPowerTargetAcSleep"),
+            ExactSeconds(TimeSpan.FromSeconds(90), loc.LanguageCode),
+            ExactSeconds(TimeSpan.FromMinutes(20), loc.LanguageCode)), Text(view, "OrbitPowerPreviewDetailText"));
+        Assert.Contains("90", Text(view, "OrbitPowerPreviewDetailText"), StringComparison.Ordinal);
+        Assert.Contains("1200", Text(view, "OrbitPowerPreviewDetailText"), StringComparison.Ordinal);
         Assert.Equal(0, provider.TimeoutWrites);
     });
 
@@ -211,10 +276,15 @@ public sealed class PowerDiagnosticsPreviewOrbitTests
     private static T Find<T>(SituationSubsystemView view, string name) => Assert.IsAssignableFrom<T>(view.FindName(name));
     private static string Text(SituationSubsystemView view, string name) => Find<TextBlock>(view, name).Text;
 
+    private static string ExactSeconds(TimeSpan timeout, string languageCode) =>
+        $"{timeout.TotalSeconds.ToString("0.###", CultureInfo.GetCultureInfo(languageCode))} {PowerDiagnosticsText.Get(languageCode, "UnitSecond")}";
+
     private sealed class PreviewProvider(bool simulated) : IPowerDataProvider
     {
         public int PlanWrites { get; private set; }
         public int TimeoutWrites { get; private set; }
+        public uint AcSleepTimeoutSeconds { get; init; } = 1800;
+        public bool DuplicatePlanNames { get; init; }
         public string SourceDescription => "Deterministic preview evidence";
         public bool IsSimulated => simulated;
 
@@ -222,7 +292,7 @@ public sealed class PowerDiagnosticsPreviewOrbitTests
             Task.FromResult(new PowerRawData(
                 new SystemPowerStatusRaw(true, 0, 0, 74, 0, 5400, 21600),
                 new ActiveSchemeRaw(true, Balanced, "Balanced"),
-                new IdleTimeoutsRaw(true, 1800, 900, 600, 300),
+                new IdleTimeoutsRaw(true, AcSleepTimeoutSeconds, 900, 600, 300),
                 new SleepCapabilitiesRaw(true, false, false, true, true, true, true, false, true, true, true, true, true, false),
                 new BatteryHealthRaw(true, 1, true, "Test battery", "BAT0", 56000, 49000, 214, false),
                 null, []));
@@ -232,7 +302,7 @@ public sealed class PowerDiagnosticsPreviewOrbitTests
             [
                 new PowerPlanOption(Balanced, "Balanced", true, PowerPlanKind.Balanced),
                 new PowerPlanOption(HighPerformance, "High performance", false, PowerPlanKind.HighPerformance),
-                new PowerPlanOption(PowerSaver, "Power saver", false, PowerPlanKind.PowerSaver)
+                new PowerPlanOption(PowerSaver, DuplicatePlanNames ? "High performance" : "Power saver", false, PowerPlanKind.PowerSaver)
             ], Balanced, null, SourceDescription));
 
         public Task<PowerPlanSwitchResult> SetActivePlanAsync(Guid schemeGuid,

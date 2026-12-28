@@ -379,7 +379,7 @@ public partial class SituationSubsystemView : UserControl
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             if (version != _powerDiagnosticsLoadVersion) return;
-            _powerDiagnostics = PowerDiagnosticsEvaluator.Failed(_now, DiagnosticsRunState.Error,
+            _powerDiagnostics = PowerDiagnosticsEvaluator.Failed(OrbitPowerPreviewClock(), DiagnosticsRunState.Error,
                 "provider_error", error.GetType().Name, "Windows power APIs", false);
             _powerPlanCatalog = null;
         }
@@ -395,6 +395,7 @@ public partial class SituationSubsystemView : UserControl
 
     private void RenderOrbitPowerDiagnostics(DesktopLocalization loc)
     {
+        var now = OrbitPowerPreviewClock();
         OrbitPowerDiagnosticsReadAction.Content = loc.Text("OrbitPowerDiagnosticsRead");
         OrbitPowerDiagnosticsReadAction.IsEnabled = !_powerDiagnosticsLoading
             && (LoadOrbitPowerDiagnosticsAsync is not null || LoadPowerDiagnosticsAsync is not null);
@@ -408,7 +409,7 @@ public partial class SituationSubsystemView : UserControl
             RenderOrbitPowerPreview(loc);
             return;
         }
-        var state = PowerDiagnosticsState(sample, _now);
+        var state = PowerDiagnosticsState(sample, now);
         OrbitPowerDiagnosticsStatusText.Text = loc.Text(state switch
         {
             "available" => "OrbitPowerDiagnosticsAvailable",
@@ -417,14 +418,14 @@ public partial class SituationSubsystemView : UserControl
             "unknown" => "OrbitPowerDiagnosticsUnknown",
             _ => "OrbitPowerDiagnosticsUnavailable"
         });
-        var age = _now - sample.MeasuredAtUtc;
+        var age = now - sample.MeasuredAtUtc;
         OrbitPowerDiagnosticsAgeText.Text = loc.Text("OrbitPowerDiagnosticsMeasuredAge",
             age < TimeSpan.Zero ? "—" : loc.Text(age.TotalMinutes < 1 ? "OrbitPowerAgeUnderMinute"
                 : "OrbitPowerAgeMinutes", Math.Max(1, (int)age.TotalMinutes)));
         if (state is "unknown" or "unavailable")
         {
             OrbitPowerDiagnosticsSummaryText.Text = loc.Text("OrbitPowerDiagnosticsNoDetails");
-            RenderOrbitPowerPreview(loc);
+            RenderOrbitPowerPreview(loc, now);
             return;
         }
         var details = new List<string>();
@@ -444,10 +445,10 @@ public partial class SituationSubsystemView : UserControl
             details.Add(loc.Text("OrbitPowerPlan", sample.PowerPlan.FriendlyName));
         OrbitPowerDiagnosticsSummaryText.Text = details.Count == 0
             ? loc.Text("OrbitPowerDiagnosticsNoDetails") : string.Join(" · ", details);
-        RenderOrbitPowerPreview(loc);
+        RenderOrbitPowerPreview(loc, now);
     }
 
-    private void RenderOrbitPowerPreview(DesktopLocalization loc)
+    private void RenderOrbitPowerPreview(DesktopLocalization loc, DateTimeOffset? evaluatedAtUtc = null)
     {
         OrbitPowerPreviewHeadingText.Text = loc.Text("OrbitPowerPreviewHeading");
         OrbitPowerPreviewChoiceText.Text = loc.Text("OrbitPowerPreviewChoice");
@@ -473,7 +474,7 @@ public partial class SituationSubsystemView : UserControl
         foreach (var option in options)
         {
             option.Text = option.Kind == OrbitPowerPreviewKind.Plan
-                ? loc.Text("OrbitPowerPreviewPlanChoice", option.PlanName ?? string.Empty)
+                ? loc.Text("OrbitPowerPreviewPlanChoice", FormatPlanName(option.PlanName, option.PlanGuid))
                 : loc.Text("OrbitPowerPreviewTimeoutChoice", loc.Text(option.TargetKey!),
                     PowerDiagnosticsText.FormatTimeoutOption(option.TimeoutOption!, loc.LanguageCode));
         }
@@ -494,12 +495,13 @@ public partial class SituationSubsystemView : UserControl
         }
 
         OrbitPowerPreviewClearAction.IsEnabled = _powerPlanPreview is not null || _powerTimeoutPreview is not null;
-        var now = OrbitPowerPreviewClock();
+        var now = evaluatedAtUtc ?? OrbitPowerPreviewClock();
         if (_powerPlanPreview is { } planPreview && now >= planPreview.Evidence.PreparedAtUtc && now < planPreview.Evidence.ExpiresAtUtc)
         {
             OrbitPowerPreviewStatusText.Text = loc.Text("OrbitPowerPreviewReady");
             OrbitPowerPreviewDetailText.Text = loc.Text("OrbitPowerPreviewPlan",
-                planPreview.Evidence.ActivePlanName, planPreview.SelectedPlanName);
+                planPreview.Evidence.ActivePlanName,
+                FormatPlanName(planPreview.SelectedPlanName, (OrbitPowerPreviewChoice.SelectedItem as OrbitPowerPreviewOption)?.PlanGuid));
             OrbitPowerPreviewExpiryText.Text = loc.Text("OrbitPowerPreviewExpires",
                 planPreview.Evidence.ExpiresAtUtc.ToLocalTime().ToString("G", loc.Culture));
             return;
@@ -509,8 +511,8 @@ public partial class SituationSubsystemView : UserControl
             OrbitPowerPreviewStatusText.Text = loc.Text("OrbitPowerPreviewReady");
             OrbitPowerPreviewDetailText.Text = loc.Text("OrbitPowerPreviewTimeout",
                 loc.Text(TimeoutTargetKey(timeoutPreview.Target)),
-                PowerDiagnosticsText.FormatTimeout(timeoutPreview.CurrentTimeout, loc.LanguageCode),
-                PowerDiagnosticsText.FormatTimeout(timeoutPreview.RequestedTimeout, loc.LanguageCode));
+                FormatExactTimeout(timeoutPreview.CurrentTimeout, loc.LanguageCode),
+                FormatExactTimeout(timeoutPreview.RequestedTimeout, loc.LanguageCode));
             OrbitPowerPreviewExpiryText.Text = loc.Text("OrbitPowerPreviewExpires",
                 timeoutPreview.Evidence.ExpiresAtUtc.ToLocalTime().ToString("G", loc.Culture));
             return;
@@ -555,6 +557,18 @@ public partial class SituationSubsystemView : UserControl
         }
     }
 
+    private static string FormatPlanName(string? name, Guid? planGuid) =>
+        planGuid is { } id ? $"{name} [{id:D}]" : name ?? string.Empty;
+
+    private static string FormatExactTimeout(PowerTimeout timeout, string languageCode)
+    {
+        if (timeout.Kind != PowerTimeoutKind.Timed || timeout.Duration is not { } duration)
+            return PowerDiagnosticsText.FormatTimeout(timeout, languageCode);
+
+        var seconds = duration.TotalSeconds.ToString("0.###", System.Globalization.CultureInfo.GetCultureInfo(languageCode));
+        return $"{seconds} {PowerDiagnosticsText.Get(languageCode, "UnitSecond")}";
+    }
+
     private void OrbitPowerPreviewChoiceChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_updatingPowerPreviewChoices) return;
@@ -589,7 +603,7 @@ public partial class SituationSubsystemView : UserControl
                 OrbitPowerPreviewClearAction.IsEnabled = true;
                 OrbitPowerPreviewStatusText.Text = loc.Text("OrbitPowerPreviewReady");
                 OrbitPowerPreviewDetailText.Text = loc.Text("OrbitPowerPreviewPlan",
-                    preview.Evidence.ActivePlanName, preview.SelectedPlanName);
+                preview.Evidence.ActivePlanName, FormatPlanName(preview.SelectedPlanName, choice.PlanGuid));
                 OrbitPowerPreviewExpiryText.Text = loc.Text("OrbitPowerPreviewExpires",
                     preview.Evidence.ExpiresAtUtc.ToLocalTime().ToString("G", loc.Culture));
                 StartOrbitPowerPreviewExpiry();
@@ -621,8 +635,8 @@ public partial class SituationSubsystemView : UserControl
             OrbitPowerPreviewStatusText.Text = loc.Text("OrbitPowerPreviewReady");
             OrbitPowerPreviewDetailText.Text = loc.Text("OrbitPowerPreviewTimeout",
                 loc.Text(TimeoutTargetKey(target)),
-                PowerDiagnosticsText.FormatTimeout(timeoutPreview.CurrentTimeout, loc.LanguageCode),
-                PowerDiagnosticsText.FormatTimeout(timeoutPreview.RequestedTimeout, loc.LanguageCode));
+                FormatExactTimeout(timeoutPreview.CurrentTimeout, loc.LanguageCode),
+                FormatExactTimeout(timeoutPreview.RequestedTimeout, loc.LanguageCode));
             OrbitPowerPreviewExpiryText.Text = loc.Text("OrbitPowerPreviewExpires",
                 timeoutPreview.Evidence.ExpiresAtUtc.ToLocalTime().ToString("G", loc.Culture));
             StartOrbitPowerPreviewExpiry();
