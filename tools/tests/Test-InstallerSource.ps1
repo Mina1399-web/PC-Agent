@@ -32,11 +32,11 @@ function Get-Source([string]$Root,[string]$Version,[string]$Action,[string]$Chan
         return $xml
     } $template $Root $Version $Action $Channel $Guid
 }
-function Read-Source([string]$Channel){
-    [xml]$xml=Get-Source $fixture '1.2.8' $action $Channel $devGuid
+function Read-Source([string]$Channel,[string]$Version='1.2.8'){
+    [xml]$xml=Get-Source $fixture $Version $action $Channel $devGuid
     $ns=[Xml.XmlNamespaceManager]::new($xml.NameTable)
     $ns.AddNamespace('w','http://wixtoolset.org/schemas/v4/wxs')
-    return @{Xml=$xml;Ns=$ns;Channel=$Channel;Conditions=@($xml.SelectNodes('//w:Launch',$ns)|ForEach-Object {$_.GetAttribute('Condition')})}
+    return @{Xml=$xml;Ns=$ns;Channel=$Channel;Version=$Version;Conditions=@($xml.SelectNodes('//w:Launch',$ns)|ForEach-Object {$_.GetAttribute('Condition')})}
 }
 function Assert-Common($Source){
     $xml=$Source.Xml;$ns=$Source.Ns
@@ -51,9 +51,10 @@ function Assert-Common($Source){
         Assert-Source ($service.Start -ceq 'auto' -and $service.Type -ceq 'ownProcess' -and $service.ErrorControl -ceq 'normal') 'service_lifecycle'
     }
     $package=$xml.SelectSingleNode('/w:Wix/w:Package',$ns)
-    $expectedPackageName=if($Source.Channel -ceq 'UnsignedBeta'){'Host Agent V1 1.2.20 Beta (Unsigned)'}else{'Host Agent V1'}
-    if($Source.Channel -ceq 'UnsignedBeta'){$expectedPackageName='Host Agent V1 1.2.8 Beta (Unsigned)'}
-    Assert-Source ($package.Scope -ceq 'perMachine' -and $package.Version -ceq '1.2.8' -and $package.GetAttribute('Name') -ceq $expectedPackageName -and $package.UpgradeCode -ceq 'E839C131-FD8D-45AA-927E-A2364BD39AE2') 'package_identity'
+    $expectedPackageName=if($Source.Channel -ceq 'UnsignedBeta'){
+        if($Source.Version -ceq '1.2.8'){'Host Agent V1 1.2.8 Beta (Unsigned)'}elseif($Source.Version -ceq '1.2.20'){'Host Agent V1 1.2.20 Beta (Unsigned)'}else{throw 'installer_source_test_unexpected_beta_version'}
+    }else{'Host Agent V1'}
+    Assert-Source ($package.Scope -ceq 'perMachine' -and $package.Version -ceq $Source.Version -and $package.GetAttribute('Name') -ceq $expectedPackageName -and $package.UpgradeCode -ceq 'E839C131-FD8D-45AA-927E-A2364BD39AE2') 'package_identity'
     $initialModeProperty=@($xml.SelectNodes('//w:Property[@Id="HOSTAGENT_INITIAL_MODE"]',$ns))
     Assert-Source ($initialModeProperty.Count -eq 1 -and $initialModeProperty[0].Value -ceq 'Shadow' -and $initialModeProperty[0].Secure -ceq 'yes') 'initial_mode_secure_shadow_default'
     foreach($propertyName in @('BOOTSTRAP_PRODUCT_CODE','BOOTSTRAP_OPERATION_ID','BOOTSTRAP_INITIAL_MODE')){
@@ -170,7 +171,7 @@ try{
     }
     Pass 'SubmissionPreview explicit acknowledgement and bounded disclosure'
 
-    $beta=Read-Source 'UnsignedBeta';Assert-Common $beta
+    $beta=Read-Source 'UnsignedBeta' '1.2.8';Assert-Common $beta
     Assert-Source ('REMOVE~="ALL" OR HOSTAGENT_INSTALL_ACK="YES"' -cin $beta.Conditions) 'beta_requires_explicit_ack'
     Assert-Source (@($beta.Conditions|Where-Object {$_ -like '*DEV_MACHINE_GUID*'}).Count -eq 0) 'beta_no_dev_identity'
     $betaDisclosure=@($beta.Xml.SelectNodes('//w:Launch[contains(@Condition,"HOSTAGENT_INSTALL_ACK")]',$beta.Ns))[0].Message
@@ -182,6 +183,11 @@ try{
     $betaAck=@($beta.Xml.SelectNodes('//w:Property[@Id="HOSTAGENT_INSTALL_ACK"]',$beta.Ns))
     Assert-Source ($betaAck.Count -eq 1 -and $betaAck[0].Secure -ceq 'yes' -and -not $betaAck[0].HasAttribute('Value')) 'beta_ack_not_implicit'
     Pass 'UnsignedBeta uses normal UAC path, explicit privacy acknowledgement and no dev-identity bypass'
+
+    $beta120=Read-Source 'UnsignedBeta' '1.2.20';Assert-Common $beta120
+    $beta120Package=$beta120.Xml.SelectSingleNode('/w:Wix/w:Package',$beta120.Ns)
+    Assert-Source ($beta120Package.Version -ceq '1.2.20' -and $beta120Package.GetAttribute('Name') -ceq 'Host Agent V1 1.2.20 Beta (Unsigned)' -and $beta120Package.UpgradeCode -ceq 'E839C131-FD8D-45AA-927E-A2364BD39AE2') 'beta_1_2_20_package_identity'
+    Pass 'UnsignedBeta 1.2.20 preserves exact version, product label and UpgradeCode'
 
     Expect-Failure {Get-Source $fixture '1.2' $action 'SignedRelease'} 'release_version_invalid'
     Expect-Failure {Get-Source 'relative/package' '1.2.8' $action 'SignedRelease'} 'release_path_invalid'
