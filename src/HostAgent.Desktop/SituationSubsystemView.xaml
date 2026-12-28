@@ -105,6 +105,19 @@
                             <Button x:Name="OrbitPowerDiagnosticsReadAction" Margin="0,6,0,0"
                                     Content="{DynamicResource Loc.OrbitPowerDiagnosticsRead}"
                                     Click="ReadOrbitPowerDiagnostics"/>
+                            <TextBlock x:Name="OrbitPowerPreviewHeadingText" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,8,0,0"/>
+                            <TextBlock x:Name="OrbitPowerPreviewChoiceText" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            <ComboBox x:Name="OrbitPowerPreviewChoice" Margin="0,2,0,0" MinWidth="220"
+                                      DisplayMemberPath="Text"
+                                      SelectionChanged="OrbitPowerPreviewChoiceChanged"/>
+                            <Button x:Name="OrbitPowerPreviewClearAction" Margin="0,6,0,0"
+                                    Content="{DynamicResource Loc.OrbitPowerPreviewClear}"
+                                    Click="ClearOrbitPowerPreviewAction"/>
+                            <TextBlock x:Name="OrbitPowerPreviewStatusText" TextWrapping="Wrap" Margin="0,4,0,0"
+                                       AutomationProperties.LiveSetting="Polite"/>
+                            <TextBlock x:Name="OrbitPowerPreviewDetailText" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            <TextBlock x:Name="OrbitPowerPreviewExpiryText" TextWrapping="Wrap"
+                                       Style="{DynamicResource Caption}" Margin="0,2,0,0"/>
                         </StackPanel>
                     </Expander>
                     <Expander x:Name="OrbitNotificationHistoryExpander"

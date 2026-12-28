@@ -16,6 +16,7 @@ using HostAgent.NotificationCenter.Models;
 using HostAgent.NotificationCenter.Persistence;
 using HostAgent.NotificationCenter.Simulation;
 using HostAgent.PowerDiagnostics;
+using HostAgent.PowerDiagnostics.Localization;
 using HostAgent.PowerDiagnostics.Models;
 
 namespace HostAgent.Desktop;
@@ -60,6 +61,41 @@ internal sealed record OrbitRecommendationSummaryItem
         : value[..(maximumLength - 1)] + "…";
 }
 
+internal sealed record OrbitPowerDiagnosticsLoad(PowerDiagnosticsSnapshot Snapshot, PowerPlanCatalogRead? PlanCatalog);
+
+internal enum OrbitPowerPreviewKind
+{
+    Plan,
+    AcSleep,
+    DcSleep,
+    AcDisplay,
+    DcDisplay
+}
+
+internal sealed record OrbitPowerPreviewOption(
+    OrbitPowerPreviewKind Kind,
+    Guid? PlanGuid,
+    string? TargetKey = null,
+    PowerTimeoutOption? TimeoutOption = null,
+    string? PlanName = null)
+{
+    public string Text { get; set; } = string.Empty;
+
+    public PowerSettingTarget? Target => Kind switch
+    {
+        OrbitPowerPreviewKind.AcSleep => PowerSettingTarget.AcSleep,
+        OrbitPowerPreviewKind.DcSleep => PowerSettingTarget.DcSleep,
+        OrbitPowerPreviewKind.AcDisplay => PowerSettingTarget.AcDisplay,
+        OrbitPowerPreviewKind.DcDisplay => PowerSettingTarget.DcDisplay,
+        _ => null
+    };
+
+    public bool Matches(OrbitPowerPreviewOption other) => Kind == other.Kind
+        && PlanGuid == other.PlanGuid
+        && TargetKey == other.TargetKey
+        && TimeoutOption == other.TimeoutOption;
+}
+
 internal static class OrbitRecommendationEvidenceAvailability
 {
     internal static bool HasCurrentEvidence(DashboardSnapshot view, DateTimeOffset now)
@@ -101,7 +137,15 @@ public partial class SituationSubsystemView : UserControl
     private FrameworkElement? _opener;
     private DashboardSnapshot? _snapshot;
     private PowerDiagnosticsSnapshot? _powerDiagnostics;
+    private PowerPlanCatalogRead? _powerPlanCatalog;
+    private PowerPlanChangePreview? _powerPlanPreview;
+    private PowerTimeoutChangePreview? _powerTimeoutPreview;
+    private PowerControlPreviewDenialReason? _powerPreviewDenial;
+    private bool _powerPreviewExpired;
     private bool _powerDiagnosticsLoading;
+    private bool _updatingPowerPreviewChoices;
+    private long _powerDiagnosticsLoadVersion;
+    private System.Windows.Threading.DispatcherTimer? _powerPreviewExpiryTimer;
     private OrbitRecommendationSummary? _recommendationSummary;
     private ViewDefenderStatus? _defenderStatus;
     private ViewFirewallPosture? _firewallPosture;
@@ -147,6 +191,8 @@ public partial class SituationSubsystemView : UserControl
     internal Func<DashboardSnapshot, Task<ViewProcessLoad?>>? LoadRamProcessLoadAsync { get; set; }
     internal Func<DashboardSnapshot, Task<ViewNetworkDiagnostics?>>? LoadNetworkDiagnosticsAsync { get; set; }
     internal Func<Task<PowerDiagnosticsSnapshot>>? LoadPowerDiagnosticsAsync { get; set; }
+    internal Func<Task<OrbitPowerDiagnosticsLoad>>? LoadOrbitPowerDiagnosticsAsync { get; set; }
+    internal Func<DateTimeOffset> OrbitPowerPreviewClock { get; set; } = static () => DateTimeOffset.UtcNow;
     internal Func<DateTimeOffset> NetworkRateClock { get; set; } = static () => DateTimeOffset.UtcNow;
     internal Func<Task<ViewDiskHistory?>>? LoadDiskHistoryAsync { get; set; }
     internal NotificationPreferenceCoordinator? NotificationPreferencePersistence
@@ -209,6 +255,7 @@ public partial class SituationSubsystemView : UserControl
     {
         InitializeComponent();
         OrbitHardwareInventoryView.ReadRequested += (_, _) => HardwareInventoryReadRequested?.Invoke();
+        Unloaded += (_, _) => InvalidateOrbitPowerPreview();
         RamHistoryChart.SizeChanged += (_, _) => RenderRamHistoryChart();
         _mapButtons = CreateChoices(Map, map: true);
         _listButtons = CreateChoices(SubsystemList, map: false);
@@ -301,26 +348,57 @@ public partial class SituationSubsystemView : UserControl
 
     private async void ReadOrbitPowerDiagnostics(object sender, RoutedEventArgs e)
     {
-        if (LoadPowerDiagnosticsAsync is not { } load || _powerDiagnosticsLoading) return;
+        if (_powerDiagnosticsLoading) return;
+        if (LoadOrbitPowerDiagnosticsAsync is null && LoadPowerDiagnosticsAsync is null) return;
+        var version = ++_powerDiagnosticsLoadVersion;
         _powerDiagnosticsLoading = true;
+        _powerDiagnostics = null;
+        _powerPreviewDenial = null;
+        _powerPreviewExpired = false;
+        _powerPlanCatalog = null;
+        _powerPlanPreview = null;
+        _powerTimeoutPreview = null;
+        ClearOrbitPowerPreviewChoices();
         RenderOrbitPowerDiagnostics(_localization ?? DesktopLocalization.ForCurrentUser());
-        try { _powerDiagnostics = await load(); }
+        try
+        {
+            if (LoadOrbitPowerDiagnosticsAsync is { } load)
+            {
+                var result = await load();
+                if (version != _powerDiagnosticsLoadVersion) return;
+                _powerDiagnostics = result.Snapshot;
+                _powerPlanCatalog = result.PlanCatalog;
+            }
+            else
+            {
+                var snapshot = await LoadPowerDiagnosticsAsync!();
+                if (version != _powerDiagnosticsLoadVersion) return;
+                _powerDiagnostics = snapshot;
+            }
+        }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            _powerDiagnostics = PowerDiagnosticsEvaluator.Failed(_now, DiagnosticsRunState.Error,
+            if (version != _powerDiagnosticsLoadVersion) return;
+            _powerDiagnostics = PowerDiagnosticsEvaluator.Failed(OrbitPowerPreviewClock(), DiagnosticsRunState.Error,
                 "provider_error", error.GetType().Name, "Windows power APIs", false);
+            _powerPlanCatalog = null;
         }
         finally
         {
-            _powerDiagnosticsLoading = false;
-            RenderOrbitPowerDiagnostics(_localization ?? DesktopLocalization.ForCurrentUser());
+            if (version == _powerDiagnosticsLoadVersion)
+            {
+                _powerDiagnosticsLoading = false;
+                RenderOrbitPowerDiagnostics(_localization ?? DesktopLocalization.ForCurrentUser());
+            }
         }
     }
 
     private void RenderOrbitPowerDiagnostics(DesktopLocalization loc)
     {
+        var now = OrbitPowerPreviewClock();
         OrbitPowerDiagnosticsReadAction.Content = loc.Text("OrbitPowerDiagnosticsRead");
-        OrbitPowerDiagnosticsReadAction.IsEnabled = !_powerDiagnosticsLoading && LoadPowerDiagnosticsAsync is not null;
+        OrbitPowerDiagnosticsReadAction.IsEnabled = !_powerDiagnosticsLoading
+            && (LoadOrbitPowerDiagnosticsAsync is not null || LoadPowerDiagnosticsAsync is not null);
         var sample = _powerDiagnostics;
         if (sample is null)
         {
@@ -328,9 +406,10 @@ public partial class SituationSubsystemView : UserControl
                 ? "OrbitPowerDiagnosticsLoading" : "OrbitPowerDiagnosticsNotRead");
             OrbitPowerDiagnosticsAgeText.Text = string.Empty;
             OrbitPowerDiagnosticsSummaryText.Text = string.Empty;
+            RenderOrbitPowerPreview(loc);
             return;
         }
-        var state = PowerDiagnosticsState(sample, _now);
+        var state = PowerDiagnosticsState(sample, now);
         OrbitPowerDiagnosticsStatusText.Text = loc.Text(state switch
         {
             "available" => "OrbitPowerDiagnosticsAvailable",
@@ -339,13 +418,14 @@ public partial class SituationSubsystemView : UserControl
             "unknown" => "OrbitPowerDiagnosticsUnknown",
             _ => "OrbitPowerDiagnosticsUnavailable"
         });
-        var age = _now - sample.MeasuredAtUtc;
+        var age = now - sample.MeasuredAtUtc;
         OrbitPowerDiagnosticsAgeText.Text = loc.Text("OrbitPowerDiagnosticsMeasuredAge",
             age < TimeSpan.Zero ? "—" : loc.Text(age.TotalMinutes < 1 ? "OrbitPowerAgeUnderMinute"
                 : "OrbitPowerAgeMinutes", Math.Max(1, (int)age.TotalMinutes)));
         if (state is "unknown" or "unavailable")
         {
             OrbitPowerDiagnosticsSummaryText.Text = loc.Text("OrbitPowerDiagnosticsNoDetails");
+            RenderOrbitPowerPreview(loc, now);
             return;
         }
         var details = new List<string>();
@@ -365,8 +445,320 @@ public partial class SituationSubsystemView : UserControl
             details.Add(loc.Text("OrbitPowerPlan", sample.PowerPlan.FriendlyName));
         OrbitPowerDiagnosticsSummaryText.Text = details.Count == 0
             ? loc.Text("OrbitPowerDiagnosticsNoDetails") : string.Join(" · ", details);
+        RenderOrbitPowerPreview(loc, now);
     }
 
+    private void RenderOrbitPowerPreview(DesktopLocalization loc, DateTimeOffset? evaluatedAtUtc = null)
+    {
+        OrbitPowerPreviewHeadingText.Text = loc.Text("OrbitPowerPreviewHeading");
+        OrbitPowerPreviewChoiceText.Text = loc.Text("OrbitPowerPreviewChoice");
+        OrbitPowerPreviewClearAction.Content = loc.Text("OrbitPowerPreviewClear");
+
+        var catalog = _powerPlanCatalog?.Catalog;
+        var options = new List<OrbitPowerPreviewOption>();
+        if (catalog is not null && _powerDiagnostics is { PowerPlan: not null } diagnostics)
+        {
+            foreach (var plan in catalog.Plans.Where(plan => plan is not null && !plan.IsActive
+                && plan.Guid != Guid.Empty && !string.IsNullOrWhiteSpace(plan.Name) && plan.Name.Length <= 256))
+                options.Add(new OrbitPowerPreviewOption(OrbitPowerPreviewKind.Plan, plan.Guid, PlanName: plan.Name));
+            AddTimeoutChoice(options, PowerSettingTarget.AcSleep, "OrbitPowerTargetAcSleep",
+                diagnostics.PowerPlan.AcSleepTimeout);
+            AddTimeoutChoice(options, PowerSettingTarget.DcSleep, "OrbitPowerTargetDcSleep",
+                diagnostics.PowerPlan.DcSleepTimeout);
+            AddTimeoutChoice(options, PowerSettingTarget.AcDisplay, "OrbitPowerTargetAcDisplay",
+                diagnostics.PowerPlan.AcDisplayTimeout);
+            AddTimeoutChoice(options, PowerSettingTarget.DcDisplay, "OrbitPowerTargetDcDisplay",
+                diagnostics.PowerPlan.DcDisplayTimeout);
+        }
+
+        foreach (var option in options)
+        {
+            option.Text = option.Kind == OrbitPowerPreviewKind.Plan
+                ? loc.Text("OrbitPowerPreviewPlanChoice", FormatPlanName(option.PlanName, option.PlanGuid))
+                : loc.Text("OrbitPowerPreviewTimeoutChoice", loc.Text(option.TargetKey!),
+                    PowerDiagnosticsText.FormatTimeoutOption(option.TimeoutOption!, loc.LanguageCode));
+        }
+
+        var selected = OrbitPowerPreviewChoice.SelectedItem as OrbitPowerPreviewOption;
+        _updatingPowerPreviewChoices = true;
+        try
+        {
+            OrbitPowerPreviewChoice.ItemsSource = options;
+            OrbitPowerPreviewChoice.SelectedItem = selected is not null
+                ? options.FirstOrDefault(option => option.Matches(selected))
+                : null;
+            OrbitPowerPreviewChoice.IsEnabled = options.Count > 0 && !_powerDiagnosticsLoading;
+        }
+        finally
+        {
+            _updatingPowerPreviewChoices = false;
+        }
+
+        OrbitPowerPreviewClearAction.IsEnabled = _powerPlanPreview is not null || _powerTimeoutPreview is not null;
+        var now = evaluatedAtUtc ?? OrbitPowerPreviewClock();
+        if (_powerPlanPreview is { } planPreview && now >= planPreview.Evidence.PreparedAtUtc && now < planPreview.Evidence.ExpiresAtUtc)
+        {
+            OrbitPowerPreviewStatusText.Text = loc.Text("OrbitPowerPreviewReady");
+            OrbitPowerPreviewDetailText.Text = FormatPlanPreviewForTesting(loc, planPreview);
+            OrbitPowerPreviewExpiryText.Text = loc.Text("OrbitPowerPreviewExpires",
+                planPreview.Evidence.ExpiresAtUtc.ToLocalTime().ToString("G", loc.Culture));
+            return;
+        }
+        if (_powerTimeoutPreview is { } timeoutPreview && now >= timeoutPreview.Evidence.PreparedAtUtc && now < timeoutPreview.Evidence.ExpiresAtUtc)
+        {
+            OrbitPowerPreviewStatusText.Text = loc.Text("OrbitPowerPreviewReady");
+            OrbitPowerPreviewDetailText.Text = loc.Text("OrbitPowerPreviewTimeout",
+                loc.Text(TimeoutTargetKey(timeoutPreview.Target)),
+                FormatExactTimeout(timeoutPreview.CurrentTimeout, loc.LanguageCode),
+                FormatExactTimeout(timeoutPreview.RequestedTimeout, loc.LanguageCode));
+            OrbitPowerPreviewExpiryText.Text = loc.Text("OrbitPowerPreviewExpires",
+                timeoutPreview.Evidence.ExpiresAtUtc.ToLocalTime().ToString("G", loc.Culture));
+            return;
+        }
+
+        if (_powerPlanPreview is not null || _powerTimeoutPreview is not null)
+        {
+            _powerPlanPreview = null;
+            _powerTimeoutPreview = null;
+            OrbitPowerPreviewClearAction.IsEnabled = false;
+            ResetOrbitPowerPreviewSelection();
+            _powerPreviewExpired = true;
+            _powerPreviewExpiryTimer?.Stop();
+            OrbitPowerPreviewStatusText.Text = loc.Text("OrbitPowerPreviewExpired");
+        }
+        else
+        {
+            OrbitPowerPreviewStatusText.Text = _powerPreviewExpired ? loc.Text("OrbitPowerPreviewExpired")
+                : _powerPreviewDenial is { } denial ? DenialText(loc, denial)
+                : loc.Text(catalog is null ? "OrbitPowerPreviewUnavailable" : "OrbitPowerPreviewChoose");
+        }
+        OrbitPowerPreviewDetailText.Text = string.Empty;
+        OrbitPowerPreviewExpiryText.Text = string.Empty;
+    }
+
+    private static void AddTimeoutChoice(List<OrbitPowerPreviewOption> options, PowerSettingTarget target,
+        string targetKey, PowerTimeout current)
+    {
+        foreach (var choice in PowerControlOptions.TimeoutChoices)
+        {
+            var requested = choice.IsNever ? PowerTimeout.Never : PowerTimeout.Timed(TimeSpan.FromMinutes(choice.Minutes));
+            if (requested == current) continue;
+            options.Add(new OrbitPowerPreviewOption(
+                target switch
+                {
+                    PowerSettingTarget.AcSleep => OrbitPowerPreviewKind.AcSleep,
+                    PowerSettingTarget.DcSleep => OrbitPowerPreviewKind.DcSleep,
+                    PowerSettingTarget.AcDisplay => OrbitPowerPreviewKind.AcDisplay,
+                    _ => OrbitPowerPreviewKind.DcDisplay
+                },
+                null, targetKey, choice));
+        }
+    }
+
+    private static string FormatPlanName(string? name, Guid? planGuid) =>
+        planGuid is { } id ? $"{name} [{id:D}]" : name ?? string.Empty;
+
+    internal static string FormatPlanPreviewForTesting(DesktopLocalization loc, PowerPlanChangePreview preview) =>
+        loc.Text("OrbitPowerPreviewPlan",
+            FormatPlanName(preview.Evidence.ActivePlanName, preview.Evidence.ActiveSchemeGuid),
+            FormatPlanName(preview.SelectedPlanName, preview.SelectedSchemeGuid));
+
+    private static string FormatExactTimeout(PowerTimeout timeout, string languageCode)
+    {
+        if (timeout.Kind != PowerTimeoutKind.Timed || timeout.Duration is not { } duration)
+            return PowerDiagnosticsText.FormatTimeout(timeout, languageCode);
+
+        var seconds = duration.TotalSeconds.ToString("0.###", System.Globalization.CultureInfo.GetCultureInfo(languageCode));
+        return $"{seconds} {PowerDiagnosticsText.Get(languageCode, "UnitSecond")}";
+    }
+
+    private void OrbitPowerPreviewChoiceChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updatingPowerPreviewChoices) return;
+        _powerPreviewDenial = null;
+        _powerPreviewExpired = false;
+        _powerPreviewExpiryTimer?.Stop();
+        _powerPlanPreview = null;
+        _powerTimeoutPreview = null;
+        var loc = _localization ?? DesktopLocalization.ForCurrentUser();
+        if (OrbitPowerPreviewChoice.SelectedItem is not OrbitPowerPreviewOption choice
+            || _powerDiagnostics is not { } diagnostics)
+        {
+            RenderOrbitPowerPreview(loc);
+            return;
+        }
+        if (_powerPlanCatalog is not { } catalogRead)
+        {
+            OrbitPowerPreviewClearAction.IsEnabled = false;
+            OrbitPowerPreviewStatusText.Text = loc.Text("OrbitPowerPreviewUnavailable");
+            OrbitPowerPreviewDetailText.Text = string.Empty;
+            OrbitPowerPreviewExpiryText.Text = string.Empty;
+            return;
+        }
+
+        var now = OrbitPowerPreviewClock();
+        if (choice.Kind == OrbitPowerPreviewKind.Plan && choice.PlanGuid is { } planGuid)
+        {
+            var result = PowerControlPreviewBuilder.PreparePlanChange(diagnostics, catalogRead, planGuid, now);
+            if (result.Preview is { } preview)
+            {
+                _powerPlanPreview = preview;
+                OrbitPowerPreviewClearAction.IsEnabled = true;
+                OrbitPowerPreviewStatusText.Text = loc.Text("OrbitPowerPreviewReady");
+            OrbitPowerPreviewDetailText.Text = FormatPlanPreviewForTesting(loc, preview);
+                OrbitPowerPreviewExpiryText.Text = loc.Text("OrbitPowerPreviewExpires",
+                    preview.Evidence.ExpiresAtUtc.ToLocalTime().ToString("G", loc.Culture));
+                StartOrbitPowerPreviewExpiry();
+                return;
+            }
+            OrbitPowerPreviewClearAction.IsEnabled = false;
+            _powerPreviewDenial = result.DenialReason ?? PowerControlPreviewDenialReason.MissingEvidence;
+            OrbitPowerPreviewStatusText.Text = DenialText(loc, _powerPreviewDenial);
+            OrbitPowerPreviewDetailText.Text = string.Empty;
+            OrbitPowerPreviewExpiryText.Text = string.Empty;
+            return;
+        }
+
+        if (choice.Target is not { } target || choice.TimeoutOption is null)
+        {
+            _powerPreviewDenial = PowerControlPreviewDenialReason.InvalidTimeoutTarget;
+            RenderOrbitPowerPreview(loc);
+            return;
+        }
+        var requested = choice.TimeoutOption.IsNever
+            ? PowerTimeout.Never
+            : PowerTimeout.Timed(TimeSpan.FromMinutes(choice.TimeoutOption.Minutes));
+        var timeoutResult = PowerControlPreviewBuilder.PrepareTimeoutChange(
+            diagnostics, catalogRead, target, requested, now);
+        if (timeoutResult.Preview is { } timeoutPreview)
+        {
+            _powerTimeoutPreview = timeoutPreview;
+            OrbitPowerPreviewClearAction.IsEnabled = true;
+            OrbitPowerPreviewStatusText.Text = loc.Text("OrbitPowerPreviewReady");
+            OrbitPowerPreviewDetailText.Text = loc.Text("OrbitPowerPreviewTimeout",
+                loc.Text(TimeoutTargetKey(target)),
+                FormatExactTimeout(timeoutPreview.CurrentTimeout, loc.LanguageCode),
+                FormatExactTimeout(timeoutPreview.RequestedTimeout, loc.LanguageCode));
+            OrbitPowerPreviewExpiryText.Text = loc.Text("OrbitPowerPreviewExpires",
+                timeoutPreview.Evidence.ExpiresAtUtc.ToLocalTime().ToString("G", loc.Culture));
+            StartOrbitPowerPreviewExpiry();
+            return;
+        }
+        OrbitPowerPreviewClearAction.IsEnabled = false;
+        _powerPreviewDenial = timeoutResult.DenialReason ?? PowerControlPreviewDenialReason.MissingEvidence;
+        OrbitPowerPreviewStatusText.Text = DenialText(loc, _powerPreviewDenial);
+        OrbitPowerPreviewDetailText.Text = string.Empty;
+        OrbitPowerPreviewExpiryText.Text = string.Empty;
+    }
+
+    private void InvalidateOrbitPowerPreview()
+    {
+        _powerDiagnosticsLoadVersion++;
+        _powerDiagnosticsLoading = false;
+        _powerDiagnostics = null;
+        _powerPlanCatalog = null;
+        _powerPreviewDenial = null;
+        _powerPreviewExpired = false;
+        _powerPlanPreview = null;
+        _powerTimeoutPreview = null;
+        ClearOrbitPowerPreviewChoices();
+        RenderOrbitPowerDiagnostics(_localization ?? DesktopLocalization.ForCurrentUser());
+    }
+
+    private void ClearOrbitPowerPreviewAction(object sender, RoutedEventArgs e)
+    {
+        _powerPreviewDenial = null;
+        _powerPreviewExpired = false;
+        _powerPreviewExpiryTimer?.Stop();
+        _powerPlanPreview = null;
+        _powerTimeoutPreview = null;
+        ResetOrbitPowerPreviewSelection();
+        RenderOrbitPowerPreview(_localization ?? DesktopLocalization.ForCurrentUser());
+    }
+
+    private void ResetOrbitPowerPreviewSelection()
+    {
+        _updatingPowerPreviewChoices = true;
+        try { OrbitPowerPreviewChoice.SelectedItem = null; }
+        finally { _updatingPowerPreviewChoices = false; }
+    }
+
+    private void StartOrbitPowerPreviewExpiry()
+    {
+        _powerPreviewExpiryTimer ??= new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(1)
+        };
+        _powerPreviewExpiryTimer.Tick -= OrbitPowerPreviewExpiryTick;
+        _powerPreviewExpiryTimer.Tick += OrbitPowerPreviewExpiryTick;
+        _powerPreviewExpiryTimer.Start();
+    }
+
+    private void OrbitPowerPreviewExpiryTick(object? sender, EventArgs e)
+    {
+        var now = OrbitPowerPreviewClock();
+        var active = _powerPlanPreview is { } plan && now >= plan.Evidence.PreparedAtUtc && now < plan.Evidence.ExpiresAtUtc
+            || _powerTimeoutPreview is { } timeout && now >= timeout.Evidence.PreparedAtUtc && now < timeout.Evidence.ExpiresAtUtc;
+        if (!active)
+        {
+            _powerPreviewExpiryTimer?.Stop();
+            if (_powerPlanPreview is not null || _powerTimeoutPreview is not null)
+            {
+                _powerPlanPreview = null;
+                _powerTimeoutPreview = null;
+                _powerPreviewExpired = true;
+                ResetOrbitPowerPreviewSelection();
+                RenderOrbitPowerPreview(_localization ?? DesktopLocalization.ForCurrentUser());
+            }
+        }
+    }
+
+    private void ClearOrbitPowerPreviewChoices()
+    {
+        _powerPreviewExpiryTimer?.Stop();
+        _updatingPowerPreviewChoices = true;
+        try
+        {
+            OrbitPowerPreviewChoice.ItemsSource = null;
+            OrbitPowerPreviewChoice.IsEnabled = false;
+        }
+        finally
+        {
+            _updatingPowerPreviewChoices = false;
+        }
+    }
+
+    private static string TimeoutTargetKey(PowerSettingTarget target) => target switch
+    {
+        PowerSettingTarget.AcSleep => "OrbitPowerTargetAcSleep",
+        PowerSettingTarget.DcSleep => "OrbitPowerTargetDcSleep",
+        PowerSettingTarget.AcDisplay => "OrbitPowerTargetAcDisplay",
+        _ => "OrbitPowerTargetDcDisplay"
+    };
+
+    private static string DenialText(DesktopLocalization loc, PowerControlPreviewDenialReason? reason) =>
+        loc.Text(reason switch
+        {
+            PowerControlPreviewDenialReason.MissingEvidence => "OrbitPowerPreviewDeniedMissingEvidence",
+            PowerControlPreviewDenialReason.MissingProvenance => "OrbitPowerPreviewDeniedMissingProvenance",
+            PowerControlPreviewDenialReason.SimulatedEvidence => "OrbitPowerPreviewDeniedSimulated",
+            PowerControlPreviewDenialReason.UnsuccessfulDiagnostics => "OrbitPowerPreviewDeniedUnsuccessful",
+            PowerControlPreviewDenialReason.IncompletePlanEvidence => "OrbitPowerPreviewDeniedIncompletePlan",
+            PowerControlPreviewDenialReason.UnsupportedPlanCatalog => "OrbitPowerPreviewDeniedCatalog",
+            PowerControlPreviewDenialReason.InvalidPlanCatalog => "OrbitPowerPreviewDeniedCatalog",
+            PowerControlPreviewDenialReason.ConflictingActivePlan => "OrbitPowerPreviewDeniedConflictingPlan",
+            PowerControlPreviewDenialReason.ConflictingProvenance => "OrbitPowerPreviewDeniedConflictingProvenance",
+            PowerControlPreviewDenialReason.ConflictingDataSource => "OrbitPowerPreviewDeniedConflictingSource",
+            PowerControlPreviewDenialReason.EvidenceTimestampInvalid => "OrbitPowerPreviewDeniedTimestamp",
+            PowerControlPreviewDenialReason.EvidenceStale => "OrbitPowerPreviewDeniedStale",
+            PowerControlPreviewDenialReason.SelectedPlanUnavailable => "OrbitPowerPreviewDeniedPlanUnavailable",
+            PowerControlPreviewDenialReason.NoChangeRequested => "OrbitPowerPreviewDeniedNoChange",
+            PowerControlPreviewDenialReason.InvalidTimeoutTarget => "OrbitPowerPreviewDeniedTimeoutTarget",
+            PowerControlPreviewDenialReason.BatteryEvidenceUnavailable => "OrbitPowerPreviewDeniedBattery",
+            PowerControlPreviewDenialReason.TimeoutCurrentValueUnknown => "OrbitPowerPreviewDeniedTimeoutUnknown",
+            PowerControlPreviewDenialReason.TimeoutChoiceUnsupported => "OrbitPowerPreviewDeniedTimeoutUnsupported",
+            _ => "OrbitPowerPreviewDeniedUnavailable"
+        });
     internal static string PowerDiagnosticsState(PowerDiagnosticsSnapshot sample, DateTimeOffset now)
     {
         if (sample.IsSimulated || sample.MeasuredAtUtc > now || string.IsNullOrWhiteSpace(sample.DataSource)) return "unknown";

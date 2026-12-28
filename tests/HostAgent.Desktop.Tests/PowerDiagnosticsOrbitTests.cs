@@ -45,7 +45,21 @@ public sealed class PowerDiagnosticsOrbitTests
             "OrbitPowerDiagnosticsHeading", "OrbitPowerDiagnosticsRead", "OrbitPowerDiagnosticsAvailable",
             "OrbitPowerDiagnosticsPartial", "OrbitPowerDiagnosticsStale", "OrbitPowerDiagnosticsUnavailable",
             "OrbitPowerDiagnosticsUnknown", "OrbitPowerDiagnosticsMeasuredAge", "OrbitPowerSource",
-            "OrbitBatteryCharge", "OrbitPowerPlan"
+            "OrbitBatteryCharge", "OrbitPowerPlan", "OrbitPowerPreviewHeading", "OrbitPowerPreviewChoice",
+            "OrbitPowerPreviewClear", "OrbitPowerPreviewReady", "OrbitPowerPreviewPlan",
+            "OrbitPowerPreviewTimeout", "OrbitPowerPreviewExpires", "OrbitPowerPreviewExpired",
+            "OrbitPowerPreviewUnavailable", "OrbitPowerPreviewChoose", "OrbitPowerPreviewPlanChoice",
+            "OrbitPowerPreviewTimeoutChoice", "OrbitPowerTargetAcSleep", "OrbitPowerTargetDcSleep",
+            "OrbitPowerTargetAcDisplay", "OrbitPowerTargetDcDisplay", "OrbitPowerPreviewDeniedMissingEvidence",
+            "OrbitPowerPreviewDeniedMissingProvenance", "OrbitPowerPreviewDeniedSimulated",
+            "OrbitPowerPreviewDeniedUnsuccessful", "OrbitPowerPreviewDeniedIncompletePlan",
+            "OrbitPowerPreviewDeniedCatalog", "OrbitPowerPreviewDeniedConflictingPlan",
+            "OrbitPowerPreviewDeniedConflictingProvenance", "OrbitPowerPreviewDeniedConflictingSource",
+            "OrbitPowerPreviewDeniedTimestamp", "OrbitPowerPreviewDeniedStale",
+            "OrbitPowerPreviewDeniedPlanUnavailable", "OrbitPowerPreviewDeniedNoChange",
+            "OrbitPowerPreviewDeniedTimeoutTarget", "OrbitPowerPreviewDeniedBattery",
+            "OrbitPowerPreviewDeniedTimeoutUnknown", "OrbitPowerPreviewDeniedTimeoutUnsupported",
+            "OrbitPowerPreviewDeniedUnavailable"
         })
             Assert.NotEqual(key, localization.Text(key));
     }

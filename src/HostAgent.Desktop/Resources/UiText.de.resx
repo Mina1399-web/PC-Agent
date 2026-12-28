@@ -2435,6 +2435,40 @@ Quarantäneordner: {1}</value></data>
   <data name="OrbitPowerSourceAc" xml:space="preserve"><value>Netzbetrieb</value></data>
   <data name="OrbitPowerSourceBattery" xml:space="preserve"><value>Akku</value></data>
   <data name="OrbitPowerSourceUnknown" xml:space="preserve"><value>unbekannt</value></data>
+  <data name="OrbitPowerPreviewHeading" xml:space="preserve"><value>Schreibgeschützte Vorschau der Energieänderung</value></data>
+  <data name="OrbitPowerPreviewChoice" xml:space="preserve"><value>Wählen Sie einen Plan oder ein AC/DC-Zeitlimit für die Vorschau. Es wird keine Änderung angewendet.</value></data>
+  <data name="OrbitPowerPreviewClear" xml:space="preserve"><value>Vorschau löschen</value></data>
+  <data name="OrbitPowerPreviewReady" xml:space="preserve"><value>Vorschau bereit. Schreibgeschützt; es wurden keine Einstellungen geändert.</value></data>
+  <data name="OrbitPowerPreviewPlan" xml:space="preserve"><value>Plan: aktuell {0}; angefordert {1}</value></data>
+  <data name="OrbitPowerPreviewTimeout" xml:space="preserve"><value>{0}: aktuell {1}; angefordert {2}</value></data>
+  <data name="OrbitPowerPreviewExpires" xml:space="preserve"><value>Vorschau läuft ab {0}</value></data>
+  <data name="OrbitPowerPreviewExpired" xml:space="preserve"><value>Vorschau abgelaufen. Wählen Sie eine Option für eine neue Vorschau.</value></data>
+  <data name="OrbitPowerPreviewUnavailable" xml:space="preserve"><value>Die Vorschau ist erst verfügbar, wenn der aktuelle Energiestatus gelesen wurde.</value></data>
+  <data name="OrbitPowerPreviewChoose" xml:space="preserve"><value>Wählen Sie eine Option für eine schreibgeschützte Vorschau.</value></data>
+  <data name="OrbitPowerPreviewPlanChoice" xml:space="preserve"><value>Plan: {0}</value></data>
+  <data name="OrbitPowerPreviewTimeoutChoice" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="OrbitPowerTargetAcSleep" xml:space="preserve"><value>Standby im Netzbetrieb</value></data>
+  <data name="OrbitPowerTargetDcSleep" xml:space="preserve"><value>Standby im Akkubetrieb</value></data>
+  <data name="OrbitPowerTargetAcDisplay" xml:space="preserve"><value>Display aus im Netzbetrieb</value></data>
+  <data name="OrbitPowerTargetDcDisplay" xml:space="preserve"><value>Display aus im Akkubetrieb</value></data>
+  <data name="OrbitPowerPreviewDeniedMissingEvidence" xml:space="preserve"><value>Energieinformationen sind nicht verfügbar.</value></data>
+  <data name="OrbitPowerPreviewDeniedMissingProvenance" xml:space="preserve"><value>Die Herkunft der Energieinformationen fehlt.</value></data>
+  <data name="OrbitPowerPreviewDeniedSimulated" xml:space="preserve"><value>Simulierte Energieinformationen können nicht in der Vorschau verwendet werden.</value></data>
+  <data name="OrbitPowerPreviewDeniedUnsuccessful" xml:space="preserve"><value>Die Energiediagnose wurde nicht erfolgreich abgeschlossen.</value></data>
+  <data name="OrbitPowerPreviewDeniedIncompletePlan" xml:space="preserve"><value>Die Energieplaninformationen sind unvollständig.</value></data>
+  <data name="OrbitPowerPreviewDeniedCatalog" xml:space="preserve"><value>Der Energieplankatalog kann nicht für die Vorschau verwendet werden.</value></data>
+  <data name="OrbitPowerPreviewDeniedConflictingPlan" xml:space="preserve"><value>Die Informationen zum aktiven Energieplan widersprechen sich.</value></data>
+  <data name="OrbitPowerPreviewDeniedConflictingProvenance" xml:space="preserve"><value>Die Quellen der Energieinformationen stimmen nicht überein.</value></data>
+  <data name="OrbitPowerPreviewDeniedConflictingSource" xml:space="preserve"><value>Die Datenquellen der Energieinformationen stimmen nicht überein.</value></data>
+  <data name="OrbitPowerPreviewDeniedTimestamp" xml:space="preserve"><value>Der Zeitstempel der Energieinformationen ist ungültig.</value></data>
+  <data name="OrbitPowerPreviewDeniedStale" xml:space="preserve"><value>Die Energieinformationen sind veraltet. Energiestatus erneut lesen.</value></data>
+  <data name="OrbitPowerPreviewDeniedPlanUnavailable" xml:space="preserve"><value>Der ausgewählte Energieplan ist nicht verfügbar.</value></data>
+  <data name="OrbitPowerPreviewDeniedNoChange" xml:space="preserve"><value>Der angeforderte Wert ist bereits aktuell.</value></data>
+  <data name="OrbitPowerPreviewDeniedTimeoutTarget" xml:space="preserve"><value>Das ausgewählte Zeitlimit-Ziel ist ungültig.</value></data>
+  <data name="OrbitPowerPreviewDeniedBattery" xml:space="preserve"><value>Für dieses Zeitlimit sind keine Akkuinformationen verfügbar.</value></data>
+  <data name="OrbitPowerPreviewDeniedTimeoutUnknown" xml:space="preserve"><value>Das aktuelle Zeitlimit kann nicht bestätigt werden.</value></data>
+  <data name="OrbitPowerPreviewDeniedTimeoutUnsupported" xml:space="preserve"><value>Das angeforderte Zeitlimit wird nicht unterstützt.</value></data>
+  <data name="OrbitPowerPreviewDeniedUnavailable" xml:space="preserve"><value>Für die aktuellen Informationen ist keine Vorschau verfügbar.</value></data>
   <data name="OrbitOpenDeviceCenter" xml:space="preserve"><value>Geräte- und Konnektivitätszentrum öffnen</value></data>
   <data name="OrbitOpenAutomationSimulation" xml:space="preserve"><value>Automatisierungs- und Reparatur-Simulation öffnen</value></data>
   <data name="OrbitOpenGuidedRecommendations" xml:space="preserve"><value>Geführte Empfehlungsvorschau öffnen</value></data>

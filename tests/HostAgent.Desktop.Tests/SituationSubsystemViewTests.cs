@@ -38,7 +38,7 @@ public sealed class SituationSubsystemViewTests
     public Task Orbit_power_diagnostics_button_reads_and_displays_only_read_status(string language) => StaTest.RunAsync(() =>
     {
         var loc = new DesktopLocalization(new TranslationPreferences(language), CultureInfo.GetCultureInfo(language));
-        var view = new SituationSubsystemView();
+        var view = new SituationSubsystemView { OrbitPowerPreviewClock = () => Now };
         var calls = 0;
         view.LoadPowerDiagnosticsAsync = () =>
         {
