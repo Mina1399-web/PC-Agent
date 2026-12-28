@@ -245,25 +245,26 @@ public sealed class LocalNotificationPreferenceStoreInitializer
         FileSecurity expected,
         out string diagnostic)
     {
-        var actual = GetFileSecurity(fileHandle);
-        var expectedGroup = expected.GetGroup(typeof(SecurityIdentifier));
-        if (!Equals(expected.GetOwner(typeof(SecurityIdentifier)),
-                actual.GetOwner(typeof(SecurityIdentifier))) ||
-            (expectedGroup is not null && !Equals(expectedGroup,
-                actual.GetGroup(typeof(SecurityIdentifier)))))
+        var expectedDescriptorBytes = expected.GetSecurityDescriptorBinaryForm();
+        var actualDescriptorBytes = GetFileSecurityDescriptor(fileHandle);
+        var expectedDescriptor = new RawSecurityDescriptor(expectedDescriptorBytes, 0);
+        var actualDescriptor = new RawSecurityDescriptor(actualDescriptorBytes, 0);
+        var expectedGroup = expectedDescriptor.Group;
+        if (!Equals(expectedDescriptor.Owner, actualDescriptor.Owner) ||
+            (expectedGroup is not null && !Equals(expectedGroup, actualDescriptor.Group)))
         {
-            diagnostic = $"Created file owner/group differs: expected {expected.GetOwner(typeof(SecurityIdentifier))}/{expectedGroup}, actual {actual.GetOwner(typeof(SecurityIdentifier))}/{actual.GetGroup(typeof(SecurityIdentifier))}.";
+            diagnostic = $"Created file owner/group differs: expected {expectedDescriptor.Owner}/{expectedGroup}, actual {actualDescriptor.Owner}/{actualDescriptor.Group}.";
             return false;
         }
-        if (expected.AreAccessRulesProtected != actual.AreAccessRulesProtected)
+        var expectedProtected = (expectedDescriptor.ControlFlags & ControlFlags.DiscretionaryAclProtected) != 0;
+        var actualProtected = (actualDescriptor.ControlFlags & ControlFlags.DiscretionaryAclProtected) != 0;
+        if (expectedProtected != actualProtected)
         {
-            diagnostic = $"Created file DACL protection differs: expected {expected.AreAccessRulesProtected}, actual {actual.AreAccessRulesProtected}.";
+            diagnostic = $"Created file DACL protection differs: expected {expectedProtected}, actual {actualProtected}.";
             return false;
         }
 
-        if (!AreDaclBinaryFormsEqual(
-                expected.GetSecurityDescriptorBinaryForm(),
-                actual.GetSecurityDescriptorBinaryForm()))
+        if (!AreDaclBinaryFormsEqual(expectedDescriptorBytes, actualDescriptorBytes))
         {
             diagnostic = "The created file DACL does not match the requested binary ACL.";
             return false;
@@ -291,7 +292,7 @@ public sealed class LocalNotificationPreferenceStoreInitializer
             : actualDacl is not null && expectedDacl.AsSpan().SequenceEqual(actualDacl);
     }
 
-    private static FileSecurity GetFileSecurity(SafeFileHandle fileHandle)
+    private static byte[] GetFileSecurityDescriptor(SafeFileHandle fileHandle)
     {
         const int fileObject = 1;
         const int ownerGroupDacl = 0x1 | 0x2 | 0x4;
@@ -306,11 +307,7 @@ public sealed class LocalNotificationPreferenceStoreInitializer
                 throw new IOException("The created file security descriptor has an invalid length.");
             var descriptorBytes = new byte[checked((int)descriptorLength)];
             Marshal.Copy(descriptor, descriptorBytes, 0, descriptorBytes.Length);
-            var actual = new FileSecurity();
-            actual.SetSecurityDescriptorBinaryForm(
-                descriptorBytes,
-                AccessControlSections.Owner | AccessControlSections.Group | AccessControlSections.Access);
-            return actual;
+            return descriptorBytes;
         }
         finally
         {
