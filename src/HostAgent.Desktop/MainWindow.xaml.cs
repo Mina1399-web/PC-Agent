@@ -306,10 +306,11 @@ public partial class MainWindow:Window
         RenderFirewallPosture();
         try
         {
-            var dashboardRefresh = _controller.RefreshAsync(_closing.Token);
-            // RefreshAsync clears the controller cache before awaiting transport.
-            SubsystemView.RequestLocalNotificationControllerRefresh();
-            await dashboardRefresh;
+            // Mark only the controller-owned temporary cache gap. Its final state must distinguish
+            // a successful ordinary refresh from a genuine lost/stale connection.
+            SubsystemView.BeginLocalNotificationDashboardRefresh();
+            try { await _controller.RefreshAsync(_closing.Token); }
+            finally { SubsystemView.EndLocalNotificationDashboardRefresh(); }
             var view=_controller.Snapshot;
             _renderedView=view;_renderedState=_controller.State;
             _hasRefreshed=true;_refreshFailed=false;

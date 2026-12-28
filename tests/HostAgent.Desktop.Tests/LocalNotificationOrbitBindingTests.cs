@@ -76,32 +76,147 @@ public sealed class LocalNotificationOrbitBindingTests
         AssertUnavailable(view);
         Assert.Equal(1, store.Reads);
         source.State = "connected";
-        // The invalidated snapshot cannot reappear until actual newer evidence arrives.
+        // Reconnecting requires a new preference read even before the previous refresh deadline,
+        // but the invalidated snapshot cannot reappear until genuine newer evidence arrives.
         view.RequestLocalNotificationControllerRefresh();
+        await PumpUntil(() => store.Reads == 2 && Child(view).RowCount == 0);
         AssertUnavailable(view);
         source.Advance(31);
         store.FailRead = true;
         view.RequestLocalNotificationControllerRefresh();
-        await PumpUntil(() => store.Reads == 2 && Child(view).RowCount == 0);
+        await PumpUntil(() => store.Reads == 3 && Child(view).RowCount == 0);
         for (var i = 0; i < 10; i++) view.RequestLocalNotificationControllerRefresh();
-        Assert.Equal(2, store.Reads); // Failed reads cannot form a busy retry loop.
+        Assert.Equal(3, store.Reads); // Failed reads cannot form a busy retry loop.
         store.FailRead = false;
         store.CurrentRecord = Record(Enabled(), 0);
         source.Advance(62);
         view.RequestLocalNotificationControllerRefresh();
-        await PumpUntil(() => store.Reads == 3 && Child(view).RowCount == 0);
+        await PumpUntil(() => store.Reads == 4 && Child(view).RowCount == 0);
         AssertUnavailable(view);
         view.NotificationPreferenceTarget = new NotificationPreferenceTarget("foreign/current-user");
-        Assert.Equal(3, store.Reads);
+        Assert.Equal(4, store.Reads);
         AssertUnavailable(view);
         store.CurrentRecord = Record(Enabled(), 4);
         source.Advance(63);
         view.NotificationPreferenceTarget = LocalNotificationPreferenceStoreInitializer.CurrentUserTarget;
-        await PumpUntil(() => store.Reads == 4 && Child(view).RowCount == 1);
+        await PumpUntil(() => store.Reads == 5 && Child(view).RowCount == 1);
         // A stale actual snapshot is never replaced with the Render input.
         source.Clock = source.Snapshot!.GeneratedAtUtc.AddMinutes(4);
         view.Render(Snapshot(source.Clock), Localization("en"), source.Clock);
         AssertUnavailable(view);
+    });
+
+    [Fact]
+    public Task Completed_disconnect_then_quick_reconnect_requires_fresh_disabled_readback_before_any_rows() => StaTest.RunTaskAsync(async () =>
+    {
+        var source = new FakeDashboard();
+        var store = new FakeStore(Record(Enabled(), 2));
+        var view = CreateBoundView(store, source);
+        using var host = Show(view);
+        await PumpUntil(() => Child(view).RowCount == 1);
+        // The controller briefly clears its cache during transport. This refresh actually fails.
+        view.BeginLocalNotificationDashboardRefresh();
+        source.State = "disconnected";
+        source.Snapshot = null;
+        view.RequestLocalNotificationControllerRefresh();
+        AssertUnavailable(view);
+        view.EndLocalNotificationDashboardRefresh();
+        AssertUnavailable(view);
+        Assert.Equal(1, store.Reads);
+        store.CurrentRecord = Record(NotificationPreferences.DefaultOff, 3);
+        using var pending = store.BlockNextRead();
+        view.BeginLocalNotificationDashboardRefresh();
+        source.Advance(1); // well within the original 30-second preference refresh deadline
+        source.State = "connected";
+        view.EndLocalNotificationDashboardRefresh();
+        await pending.Entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Equal(2, store.Reads);
+        AssertUnavailable(view);
+        view.RequestLocalNotificationControllerRefresh();
+        AssertUnavailable(view);
+        pending.Release.TrySetResult();
+        await PumpUntil(() => Child(view).StatusText == "Local notifications are disabled.");
+        Assert.Empty(Child(view).RowTexts);
+        Assert.Equal(1, store.MaxConcurrentReads);
+    });
+
+    [Fact]
+    public Task Actual_disconnect_cancels_pending_enabled_read_and_late_completion_cannot_resurrect() => StaTest.RunTaskAsync(async () =>
+    {
+        var source = new FakeDashboard();
+        var store = new FakeStore(Record(Enabled(), 2));
+        var view = CreateBoundView(store, source);
+        using var host = Show(view);
+        await PumpUntil(() => Child(view).RowCount == 1);
+        using var oldRead = store.BlockNextRead();
+        source.Advance(31);
+        view.RequestLocalNotificationControllerRefresh();
+        await oldRead.Entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        view.BeginLocalNotificationDashboardRefresh();
+        source.State = "disconnected";
+        source.Snapshot = null;
+        view.EndLocalNotificationDashboardRefresh();
+        // Cancellation is immediate, but the in-flight slot stays occupied until the actual
+        // old store operation returns, even if it ignores cancellation.
+        await oldRead.Canceled.Task.WaitAsync(TimeSpan.FromSeconds(1));
+        AssertUnavailable(view);
+        store.CurrentRecord = Record(NotificationPreferences.DefaultOff, 3);
+        using var newRead = store.BlockNextRead();
+        view.BeginLocalNotificationDashboardRefresh();
+        source.Advance(32);
+        source.State = "connected";
+        view.EndLocalNotificationDashboardRefresh();
+        Assert.Equal(2, store.Reads);
+        AssertUnavailable(view);
+        oldRead.Release.TrySetResult(); // captured enabled revision 2 returned after reconnect
+        await newRead.Entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Equal(3, store.Reads);
+        AssertUnavailable(view);
+        newRead.Release.TrySetResult();
+        await PumpUntil(() => Child(view).StatusText == "Local notifications are disabled.");
+        Assert.Empty(Child(view).RowTexts);
+        Assert.Equal(1, store.MaxConcurrentReads);
+    });
+
+    [Fact]
+    public Task Ordinary_successful_controller_refresh_is_only_a_temporary_gap_and_does_not_reread_preferences() => StaTest.RunTaskAsync(async () =>
+    {
+        var source = new FakeDashboard();
+        var store = new FakeStore(Record(Enabled(), 2));
+        var view = CreateBoundView(store, source);
+        using var host = Show(view);
+        await PumpUntil(() => Child(view).RowCount == 1);
+        view.BeginLocalNotificationDashboardRefresh();
+        source.State = "disconnected";
+        source.Snapshot = null;
+        view.RequestLocalNotificationControllerRefresh();
+        AssertUnavailable(view);
+        Assert.Equal(1, store.Reads);
+        source.Advance(1);
+        source.State = "connected";
+        view.EndLocalNotificationDashboardRefresh();
+        await PumpUntil(() => Child(view).RowCount == 1);
+        Assert.Equal(1, store.Reads);
+        // A preference read already in flight may also complete through a normal transport gap;
+        // unlike a real disconnect the completion is not cancelled or needlessly repeated.
+        using var pending = store.BlockNextRead();
+        source.Advance(31);
+        view.RequestLocalNotificationControllerRefresh();
+        await pending.Entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        view.BeginLocalNotificationDashboardRefresh();
+        source.State = "disconnected";
+        source.Snapshot = null;
+        view.RequestLocalNotificationControllerRefresh();
+        Assert.False(pending.Canceled.Task.IsCompleted);
+        pending.Release.TrySetResult();
+        await PumpUntil(() => store.ActiveReads == 0);
+        AssertUnavailable(view);
+        source.Advance(32);
+        source.State = "connected";
+        view.EndLocalNotificationDashboardRefresh();
+        await PumpUntil(() => Child(view).RowCount == 1);
+        Assert.Equal(2, store.Reads);
+        Assert.Equal(1, store.MaxConcurrentReads);
     });
 
     [Fact]

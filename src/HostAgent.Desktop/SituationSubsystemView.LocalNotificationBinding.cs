@@ -30,6 +30,8 @@ public partial class SituationSubsystemView
     private bool _localNotificationReadInFlight;
     private bool _localNotificationUpdating;
     private bool _localNotificationVisibilityRecheckPending;
+    private bool _localNotificationDashboardRefreshInProgress;
+    private bool _localNotificationConnectionInvalidated;
     private long _localNotificationGeneration;
     private DateTimeOffset? _localNotificationNextReadAtUtc;
     private DateTimeOffset? _localNotificationLastClockUtc;
@@ -240,6 +242,34 @@ public partial class SituationSubsystemView
         ReferenceEquals(coordinator, _notificationPersistence) && Equals(target, _notificationTarget) &&
         Equals(target, LocalNotificationPreferenceStoreInitializer.CurrentUserTarget);
 
+    // DashboardController.RefreshAsync deliberately clears its cache and reports disconnected while
+    // awaiting transport. Only the MainWindow-owned refresh boundary may mark that gap as temporary.
+    // The completed controller state is authoritative: a real failed/disconnected/stale refresh
+    // invalidates both stored readback and the generation of any outstanding preference read.
+    internal void BeginLocalNotificationDashboardRefresh()
+    {
+        if (_localNotificationDashboardRefreshInProgress) return;
+        if (!TryGetLocalNotificationSnapshot(out _)) InvalidateLocalNotificationForConnectionLoss();
+        _localNotificationDashboardRefreshInProgress = true;
+        RequestLocalNotificationControllerRefresh();
+    }
+
+    internal void EndLocalNotificationDashboardRefresh()
+    {
+        _localNotificationDashboardRefreshInProgress = false;
+        RequestLocalNotificationControllerRefresh();
+    }
+
+    private void InvalidateLocalNotificationForConnectionLoss()
+    {
+        if (!_localNotificationConnectionInvalidated)
+        {
+            _localNotificationConnectionInvalidated = true;
+            InvalidateLocalNotificationPreference(disconnect: true);
+        }
+        else PresentLocalNotification(null, disconnect: true);
+    }
+
     internal void RequestLocalNotificationControllerRefresh()
     {
         if (_localIncidentNotificationView is null || _localNotificationUpdating) return;
@@ -259,13 +289,19 @@ public partial class SituationSubsystemView
                 InvalidateLocalNotificationPreference(disconnect: true);
                 return;
             }
-            if (!TryGetLocalNotificationSnapshot(out _))
+            if (_localNotificationDashboardRefreshInProgress)
             {
-                // The controller can be transiently disconnected during its normal refresh.
-                // Clear rows immediately, but do not perform an extra store read for every snapshot tick.
+                // A known temporary cache gap hides rows, but must not trigger a new preference
+                // read or discard an otherwise valid preference on every successful snapshot tick.
                 PresentLocalNotification(null, disconnect: true);
                 return;
             }
+            if (!TryGetLocalNotificationSnapshot(out _))
+            {
+                InvalidateLocalNotificationForConnectionLoss();
+                return;
+            }
+            _localNotificationConnectionInvalidated = false;
             var target = _notificationTarget;
             var coordinator = _notificationPersistence;
             if (!LocalNotificationPreferenceAvailable(target, coordinator))
@@ -302,10 +338,15 @@ public partial class SituationSubsystemView
             var completedAt = ReadLocalNotificationClock();
             if (generation != _localNotificationGeneration || cancellation.IsCancellationRequested ||
                 !IsLocalNotificationHostEligible() || !LocalNotificationPreferenceAvailable(target, coordinator) ||
-                !TryGetLocalNotificationSnapshot(out _) || !AcceptLocalNotificationClock(completedAt) ||
+                !AcceptLocalNotificationClock(completedAt) ||
                 completedAt - acquiredAt > LocalNotificationReadTimeout ||
                 !IsLocalNotificationLoadValid(result, acquiredAt, completedAt))
                 return;
+            if (!_localNotificationDashboardRefreshInProgress && !TryGetLocalNotificationSnapshot(out _))
+            {
+                InvalidateLocalNotificationForConnectionLoss();
+                return;
+            }
             var revision = result.Revision!.Value;
             if (revision < _localNotificationRevisionFloor) return;
             SetLocalNotificationRevisionFloor(revision, result.EffectivePreferences);
@@ -340,7 +381,8 @@ public partial class SituationSubsystemView
     {
         if (_localIncidentNotificationView is null || _localization is not { } localization) return;
         DashboardSnapshot? snapshot = null;
-        var connected = !disconnect && IsLocalNotificationHostEligible() && TryGetLocalNotificationSnapshot(out snapshot);
+        var connected = !disconnect && !_localNotificationDashboardRefreshInProgress &&
+            IsLocalNotificationHostEligible() && TryGetLocalNotificationSnapshot(out snapshot);
         // Keep the genuine snapshot identity during a preference refresh; only actual disconnection or
         // lifecycle invalidation clears snapshot provenance. Passing null on every read would permanently
         // invalidate the still-current dashboard snapshot in the child view.
