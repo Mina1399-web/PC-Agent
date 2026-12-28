@@ -1,4 +1,47 @@
+using System.Runtime.CompilerServices;
+
 namespace HostAgent.PowerDiagnostics.Models;
+
+internal sealed record PowerControlPreviewOrigin(
+    PowerDiagnosticsSnapshot Diagnostics,
+    PowerPlanCatalogRead CatalogRead)
+{
+    internal PowerEvidenceProvenance Provenance => Diagnostics.Provenance!;
+}
+
+internal static class PowerControlPreviewIssuance
+{
+    private static readonly ConditionalWeakTable<PowerPlanChangePreview, PowerControlPreviewOrigin> IssuedPlans = new();
+    private static readonly ConditionalWeakTable<PowerTimeoutChangePreview, PowerControlPreviewOrigin> IssuedTimeouts = new();
+
+    internal static PowerPlanChangePreview Register(
+        PowerPlanChangePreview preview,
+        PowerDiagnosticsSnapshot diagnostics,
+        PowerPlanCatalogRead catalogRead)
+    {
+        IssuedPlans.Add(preview, new PowerControlPreviewOrigin(diagnostics, catalogRead));
+        return preview;
+    }
+
+    internal static PowerTimeoutChangePreview Register(
+        PowerTimeoutChangePreview preview,
+        PowerDiagnosticsSnapshot diagnostics,
+        PowerPlanCatalogRead catalogRead)
+    {
+        IssuedTimeouts.Add(preview, new PowerControlPreviewOrigin(diagnostics, catalogRead));
+        return preview;
+    }
+
+    internal static PowerControlPreviewOrigin? GetOrigin(PowerPlanChangePreview? preview) =>
+        preview is not null && IssuedPlans.TryGetValue(preview, out var origin)
+            ? origin
+            : null;
+
+    internal static PowerControlPreviewOrigin? GetOrigin(PowerTimeoutChangePreview? preview) =>
+        preview is not null && IssuedTimeouts.TryGetValue(preview, out var origin)
+            ? origin
+            : null;
+}
 
 public sealed class PowerPlanCatalogRead
 {
@@ -120,9 +163,10 @@ public static class PowerControlPreviewBuilder
             return PowerControlPreviewResult<PowerPlanChangePreview>.Denied(
                 PowerControlPreviewDenialReason.NoChangeRequested);
 
+        var preview = new PowerPlanChangePreview(
+            validation.Evidence!, selected.Guid, selected.Name, selected.Kind);
         return PowerControlPreviewResult<PowerPlanChangePreview>.Ready(
-            new PowerPlanChangePreview(
-                validation.Evidence!, selected.Guid, selected.Name, selected.Kind));
+            PowerControlPreviewIssuance.Register(preview, diagnostics!, catalogRead!));
     }
 
     public static PowerControlPreviewResult<PowerTimeoutChangePreview> PrepareTimeoutChange(
@@ -159,9 +203,10 @@ public static class PowerControlPreviewBuilder
             return PowerControlPreviewResult<PowerTimeoutChangePreview>.Denied(
                 PowerControlPreviewDenialReason.NoChangeRequested);
 
+        var preview = new PowerTimeoutChangePreview(
+            validation.Evidence!, target, current, requestedTimeout, choice);
         return PowerControlPreviewResult<PowerTimeoutChangePreview>.Ready(
-            new PowerTimeoutChangePreview(
-                validation.Evidence!, target, current, requestedTimeout, choice));
+            PowerControlPreviewIssuance.Register(preview, diagnostics!, catalogRead!));
     }
 
     private static ValidationResult ValidateEvidence(
