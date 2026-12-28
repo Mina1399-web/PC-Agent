@@ -21,6 +21,7 @@
             </StackPanel>
             <Button x:Name="ChooseDestinationButton" HorizontalAlignment="Left" Margin="0,12,0,0"
                     Click="ChooseExportDestinationClick" IsEnabled="False"/>
+            <TextBlock x:Name="ExportConsentBoundaryText" Style="{DynamicResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0"/>
             <TextBlock x:Name="ExportStatusText" TextWrapping="Wrap" Margin="0,8,0,0"/>
             <StackPanel x:Name="ExportPanel" Visibility="Collapsed" Margin="0,4,0,0">
                 <TextBlock x:Name="ExportDestinationText" TextWrapping="Wrap"/>

@@ -71,6 +71,7 @@ public partial class MainWindow
         if (reconnecting && SelectedEventIncident is not null && _selectedDetail is null && !_detailLoading)
             _ = LoadSelectedIncidentAsync();
         if (replaceRows) _ = LoadInitialIncidentHistoryAsync();
+        UpdateIncidentReportPreview();
     }
 
     private void InvalidateHistoryRequest()
@@ -146,6 +147,7 @@ public partial class MainWindow
         if (SelectedEventIncident is { } current &&
             (current.UpdatedAtUtc != selected?.UpdatedAtUtc || _selectedDetail is null && !_detailLoading))
             _ = LoadSelectedIncidentAsync();
+        UpdateIncidentReportPreview();
     }
 
     private void SelectIncidentFromTriage(string? id) => SelectIncidentForEvidence(id);

@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Linq;
 using System.Resources;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -38,15 +39,23 @@ public partial class IncidentReportCenterView : UserControl
 
     internal IncidentReportPreview? CurrentPreview => _preview;
 
+    internal static bool SameExportData(ViewIncidentDetail? left, ViewIncidentDetail? right)
+    {
+        if (ReferenceEquals(left, right)) return true;
+        if (left is null || right is null) return false;
+        try { return string.Equals(JsonSerializer.Serialize(left), JsonSerializer.Serialize(right), StringComparison.Ordinal); }
+        catch { return false; }
+    }
+
     internal void SetSelectedIncident(string? incidentId, ViewIncidentDetail? detail)
     {
         var changed = !string.Equals(_selectedIncidentId, incidentId, StringComparison.Ordinal)
-            || !ReferenceEquals(_selectedDetail, detail);
+            || !SameExportData(_selectedDetail, detail);
         if (changed) InvalidatePendingExport();
         _selectedIncidentId = incidentId;
-        _selectedDetail = detail;
         if (changed)
         {
+            _selectedDetail = detail;
             _preview = null;
             _previewEvaluatedAtUtc = null;
             _selectionChanged = true;
@@ -155,6 +164,7 @@ public partial class IncidentReportCenterView : UserControl
         AutomationProperties.SetName(this, Text("Heading"));
         AutomationProperties.SetHelpText(BuildPreviewButton, Text("Intro"));
         ChooseDestinationButton.Content = Text("ChooseExportDestination");
+        ExportConsentBoundaryText.Text = Text("ExportConsentBoundary");
         ConfirmExportButton.Content = Text("ConfirmExport");
         CancelExportButton.Content = Text("CancelExport");
         ExportJsonPreviewHeader.Text = Text("ExportJsonPreview");

@@ -41,7 +41,8 @@
   <data name="StatusExportNotPending" xml:space="preserve"><value>Není čekající export.</value></data>
   <data name="ExportJsonFilter" xml:space="preserve"><value>Soubor JSON (*.json)|*.json</value></data>
   <data name="StatusExportWriting" xml:space="preserve"><value>Probíhá ověření exportu. Zrušení může zanechat neověřený soubor.</value></data>
-  <data name="ChooseExportDirectory" xml:space="preserve"><value>Vyberte existující složku pro export</value></data>
-  <data name="EnterExportFileName" xml:space="preserve"><value>Zadejte nový název souboru .json. Výběrem se soubor nevytvoří.</value></data>
+  <data name="ChooseExportDirectory" xml:space="preserve"><value>Vyberte nebo vytvořte složku pro export</value></data>
+  <data name="EnterExportFileName" xml:space="preserve"><value>Cílovou složku můžete vytvořit přímo zde. HostAgent nevytvoří ani nezapíše soubor .json před kontrolou a potvrzením přesného náhledu.</value></data>
+  <data name="ExportConsentBoundary" xml:space="preserve"><value>Cílovou složku můžete vytvořit ve výběru. HostAgent vytvoří nový soubor .json až po vašem konečném potvrzení.</value></data>
   <data name="SelectExportFileName" xml:space="preserve"><value>Vybrat název</value></data>
 </root>

@@ -41,7 +41,8 @@
   <data name="StatusExportNotPending" xml:space="preserve"><value>Es steht kein Export aus.</value></data>
   <data name="ExportJsonFilter" xml:space="preserve"><value>JSON-Datei (*.json)|*.json</value></data>
   <data name="StatusExportWriting" xml:space="preserve"><value>Der Export wird geprüft. Ein Abbruch kann eine ungeprüfte Datei hinterlassen.</value></data>
-  <data name="ChooseExportDirectory" xml:space="preserve"><value>Vorhandenen Exportordner auswählen</value></data>
-  <data name="EnterExportFileName" xml:space="preserve"><value>Neuen .json-Dateinamen eingeben. Die Auswahl erstellt keine Datei.</value></data>
+  <data name="ChooseExportDirectory" xml:space="preserve"><value>Exportordner auswählen oder erstellen</value></data>
+  <data name="EnterExportFileName" xml:space="preserve"><value>Sie können den Zielordner hier erstellen. HostAgent erstellt oder schreibt den .json-Bericht erst, nachdem Sie die genaue Vorschau geprüft und bestätigt haben.</value></data>
+  <data name="ExportConsentBoundary" xml:space="preserve"><value>Sie können den Zielordner im Auswahlfenster erstellen. HostAgent erstellt die neue .json-Datei erst nach Ihrer abschließenden Bestätigung.</value></data>
   <data name="SelectExportFileName" xml:space="preserve"><value>Dateinamen auswählen</value></data>
 </root>

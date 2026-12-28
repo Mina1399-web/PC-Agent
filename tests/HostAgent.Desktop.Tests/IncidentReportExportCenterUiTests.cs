@@ -60,6 +60,50 @@ public sealed class IncidentReportExportCenterUiTests
     });
 
     [Theory]
+    [InlineData("en", "You may create the destination folder in the picker. HostAgent creates the new .json only after your final confirmation.")]
+    [InlineData("cs-CZ", "Cílovou složku můžete vytvořit ve výběru. HostAgent vytvoří nový soubor .json až po vašem konečném potvrzení.")]
+    [InlineData("de", "Sie können den Zielordner im Auswahlfenster erstellen. HostAgent erstellt die neue .json-Datei erst nach Ihrer abschließenden Bestätigung.")]
+    public Task Localized_folder_creation_contract_keeps_json_unwritten_until_confirmation(string language, string expectedGuidance) =>
+        StaTest.RunTaskAsync(async () =>
+        {
+            var f = new Fixture(language); f.SelectAndBuild();
+            Assert.Equal(expectedGuidance, Find<TextBlock>(f.View, "ExportConsentBoundaryText").Text);
+            Assert.True(await f.Choose());
+            Assert.Equal(0, f.Controller.WriteCalls);
+            Assert.False(f.Controller.TargetJsonCreated);
+            Assert.True(Find<Button>(f.View, "ConfirmExportButton").IsEnabled);
+            f.View.CancelExport();
+            Assert.False(f.Controller.TargetJsonCreated);
+        });
+
+    [Fact]
+    public Task Same_incident_and_export_content_refresh_preserves_destination_and_consent() => StaTest.RunTaskAsync(async () =>
+    {
+        var f = new Fixture(); f.SelectAndBuild();
+        Assert.True(await f.Choose());
+        var refreshDetail = f.SelectedDetail! with { Evidence = f.SelectedDetail!.Evidence.ToArray() };
+        f.View.SetSelectedIncident(IncidentId, refreshDetail);
+        Assert.True(Find<Button>(f.View, "ConfirmExportButton").IsEnabled);
+        Assert.Equal(DirectoryPath + "\\" + FileName, Find<TextBlock>(f.View, "ExportDestinationText").Text);
+        Assert.True(await f.Confirm());
+        Assert.Equal(1, f.Controller.WriteCalls);
+    });
+
+    [Fact]
+    public Task Same_incident_changed_export_content_invalidates_before_writer_dispatch() => StaTest.RunTaskAsync(async () =>
+    {
+        var f = new Fixture(); f.SelectAndBuild();
+        Assert.True(await f.Choose());
+        var changedDetail = f.SelectedDetail! with { ConfidenceScope = "direct_observation" };
+        f.View.SetSelectedIncident(IncidentId, changedDetail);
+        Assert.False(Find<Button>(f.View, "ConfirmExportButton").IsEnabled);
+        Assert.Equal(string.Empty, Find<TextBlock>(f.View, "ExportDestinationText").Text);
+        Assert.False(await f.Confirm());
+        Assert.Equal(0, f.Controller.WriteCalls);
+        Assert.False(f.Controller.TargetJsonCreated);
+    });
+
+    [Theory]
     [InlineData("destination")]
     [InlineData("payload")]
     [InlineData("reservation")]
@@ -271,6 +315,7 @@ public sealed class IncidentReportExportCenterUiTests
         internal bool Connected = true, HostActive = true;
         internal long ConnectionEpoch = 1;
         internal IncidentReportCenterView View { get; } = new();
+        internal ViewIncidentDetail? SelectedDetail;
         internal DesktopLocalization Localization { get; }
         internal FakeController Controller { get; }
         internal RecordingDialog Dialog { get; } = new();
@@ -289,12 +334,13 @@ public sealed class IncidentReportExportCenterUiTests
         }
         internal void SelectAndBuild()
         {
-            View.SetSelectedIncident(IncidentId, new ViewIncidentDetail(
+            SelectedDetail = new ViewIncidentDetail(
                 new ViewIncident(IncidentId, "Active", "disk_capacity", 72, "Warning", Now.AddMinutes(-5), 2)
                 {
                     AffectedDisk = "C:\\SENTINEL_DISK.vhdx",
                     OccurrenceStartedAtUtc = Now.AddMinutes(-20), CreatedAtUtc = Now.AddMinutes(-25)
-                }, "probable_cause_estimate", [new ViewEvidence("SENTINEL_SOURCE", 42.5, Now.AddMinutes(-4))], false));
+                }, "probable_cause_estimate", [new ViewEvidence("SENTINEL_SOURCE", 42.5, Now.AddMinutes(-4))], false);
+            View.SetSelectedIncident(IncidentId, SelectedDetail);
             View.BuildPreview(Clock);
         }
         internal Task<bool> Choose() => View.ChooseExportDestinationAsync(DirectoryPath, FileName, Clock);
@@ -315,6 +361,7 @@ public sealed class IncidentReportExportCenterUiTests
         internal TaskCompletionSource? ResolveGate, WriteGate;
         internal Func<IncidentExportUiReceipt, IncidentExportUiReceipt?>? MutateReceipt;
         internal IncidentExportUiWriteResult? FixedOutcome;
+        internal bool TargetJsonCreated;
         internal IncidentExportPreparation? LastPreparation;
         internal IncidentExportApprovedPayload? LastPayload;
         internal IncidentExportDestination? LastWrittenDestination;
@@ -340,6 +387,7 @@ public sealed class IncidentReportExportCenterUiTests
         {
             LastAuthorityCurrent = contextCurrent;
             WriteCalls++; LastPayload = payload; LastWrittenDestination = destination; LastWriteToken = token;
+            TargetJsonCreated = true;
             if (WriteGate is { } gate) await gate.Task; // Simulates late underlying completion even after cancellation.
             var receipt = new IncidentExportUiReceipt(Guid.NewGuid(), payload.PreparationId, destination.DestinationSha256,
                 payload.PayloadSha256, payload.Utf8Bytes.Length, clock());
