@@ -261,13 +261,11 @@ public sealed class LocalNotificationPreferenceStoreInitializer
             return false;
         }
 
-        var expectedRules = expected.GetAccessRules(true, true, typeof(SecurityIdentifier))
-            .Cast<FileSystemAccessRule>();
-        var actualRules = actual.GetAccessRules(true, true, typeof(SecurityIdentifier))
-            .Cast<FileSystemAccessRule>();
-        if (!AreAccessRulesEqualInOrder(expectedRules, actualRules))
+        if (!AreDaclBinaryFormsEqual(
+                expected.GetSecurityDescriptorBinaryForm(),
+                actual.GetSecurityDescriptorBinaryForm()))
         {
-            diagnostic = "The created file DACL does not match the requested ACE sequence.";
+            diagnostic = "The created file DACL does not match the requested binary ACL.";
             return false;
         }
 
@@ -275,19 +273,22 @@ public sealed class LocalNotificationPreferenceStoreInitializer
         return true;
     }
 
-    internal static bool AreAccessRulesEqualInOrder(
-        IEnumerable<FileSystemAccessRule> expected,
-        IEnumerable<FileSystemAccessRule> actual)
+    internal static bool AreDaclBinaryFormsEqual(byte[] expectedDescriptor, byte[] actualDescriptor)
     {
-        static string Key(FileSystemAccessRule rule) => string.Join("|",
-            rule.IdentityReference.Value,
-            rule.AccessControlType,
-            (int)rule.FileSystemRights,
-            rule.InheritanceFlags,
-            rule.PropagationFlags,
-            rule.IsInherited);
+        static byte[]? GetDacl(byte[] descriptorBytes)
+        {
+            var descriptor = new RawSecurityDescriptor(descriptorBytes, 0);
+            if (descriptor.DiscretionaryAcl is null) return null;
+            var daclBytes = new byte[descriptor.DiscretionaryAcl.BinaryLength];
+            descriptor.DiscretionaryAcl.GetBinaryForm(daclBytes, 0);
+            return daclBytes;
+        }
 
-        return expected.Select(Key).SequenceEqual(actual.Select(Key), StringComparer.Ordinal);
+        var expectedDacl = GetDacl(expectedDescriptor);
+        var actualDacl = GetDacl(actualDescriptor);
+        return expectedDacl is null
+            ? actualDacl is null
+            : actualDacl is not null && expectedDacl.AsSpan().SequenceEqual(actualDacl);
     }
 
     private static FileSecurity GetFileSecurity(SafeFileHandle fileHandle)

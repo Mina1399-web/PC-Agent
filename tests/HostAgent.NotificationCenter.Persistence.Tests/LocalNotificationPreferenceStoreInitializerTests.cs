@@ -208,15 +208,36 @@ public sealed class LocalNotificationPreferenceStoreInitializerTests : IDisposab
     public void ReorderedAllowAndDenyAccessRulesDoNotMatch()
     {
         using var identity = WindowsIdentity.GetCurrent();
-        var deny = new FileSystemAccessRule(
-            identity.User!, FileSystemRights.WriteData, AccessControlType.Deny);
-        var allow = new FileSystemAccessRule(
-            identity.User!, FileSystemRights.ReadData, AccessControlType.Allow);
+        var denyThenAllow = CreateSecurityDescriptor(identity.User!,
+            AceQualifier.AccessDenied, AceQualifier.AccessAllowed);
+        var allowThenDeny = CreateSecurityDescriptor(identity.User!,
+            AceQualifier.AccessAllowed, AceQualifier.AccessDenied);
 
-        Assert.True(LocalNotificationPreferenceStoreInitializer.AreAccessRulesEqualInOrder(
-            [deny, allow], [deny, allow]));
-        Assert.False(LocalNotificationPreferenceStoreInitializer.AreAccessRulesEqualInOrder(
-            [deny, allow], [allow, deny]));
+        Assert.True(LocalNotificationPreferenceStoreInitializer.AreDaclBinaryFormsEqual(
+            denyThenAllow, denyThenAllow));
+        Assert.False(LocalNotificationPreferenceStoreInitializer.AreDaclBinaryFormsEqual(
+            denyThenAllow, allowThenDeny));
+    }
+
+    private static byte[] CreateSecurityDescriptor(
+        SecurityIdentifier identity,
+        AceQualifier first,
+        AceQualifier second)
+    {
+        var dacl = new RawAcl(GenericAcl.AclRevision, 2);
+        dacl.InsertAce(0, new CommonAce(
+            AceFlags.None, first, (int)FileSystemRights.WriteData, identity, false, null));
+        dacl.InsertAce(1, new CommonAce(
+            AceFlags.None, second, (int)FileSystemRights.ReadData, identity, false, null));
+        var descriptor = new RawSecurityDescriptor(
+            ControlFlags.DiscretionaryAclPresent,
+            identity,
+            identity,
+            null,
+            dacl);
+        var bytes = new byte[descriptor.BinaryLength];
+        descriptor.GetBinaryForm(bytes, 0);
+        return bytes;
     }
 
     [Fact]
