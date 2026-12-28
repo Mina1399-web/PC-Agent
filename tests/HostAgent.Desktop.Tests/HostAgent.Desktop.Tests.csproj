@@ -4,6 +4,7 @@
  <ItemGroup><PackageReference Include="Microsoft.NET.Test.Sdk"/><PackageReference Include="xunit"/><PackageReference Include="xunit.runner.visualstudio"/></ItemGroup>
  <ItemGroup>
     <ProjectReference Include="../../src/HostAgent.AutomationCenter/HostAgent.AutomationCenter.csproj"/>
+  <ProjectReference Include="../../src/HostAgent.NotificationCenter.Persistence/HostAgent.NotificationCenter.Persistence.csproj"/>
   <ProjectReference Include="../../src/HostAgent.GuidedRecommendations/HostAgent.GuidedRecommendations.csproj"/>
   <ProjectReference Include="../../src/HostAgent.Desktop/HostAgent.Desktop.csproj"/>
   <ProjectReference Include="../../src/HostAgent.DeviceControlCenter/HostAgent.DeviceControlCenter.csproj"/>

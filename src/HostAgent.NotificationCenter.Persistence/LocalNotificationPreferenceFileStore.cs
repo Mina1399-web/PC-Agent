@@ -26,11 +26,15 @@ public sealed class LocalNotificationPreferenceFileStore : INotificationPreferen
     private readonly string _directoryPath;
     private readonly string _mutexName;
     private readonly TimeSpan _lockTimeout;
+    private readonly Func<bool>? _trustCheck;
 
     public LocalNotificationPreferenceFileStore(
         NotificationPreferenceTarget? target,
         string filePath,
-        TimeSpan lockTimeout)
+        TimeSpan lockTimeout) : this(target, filePath, lockTimeout, null) { }
+
+    internal LocalNotificationPreferenceFileStore(
+        NotificationPreferenceTarget? target, string filePath, TimeSpan lockTimeout, Func<bool>? trustCheck)
     {
         if (target is null || !NotificationPreferenceTarget.IsValid(target.TargetId))
         {
@@ -52,6 +56,7 @@ public sealed class LocalNotificationPreferenceFileStore : INotificationPreferen
         _directoryPath = Path.GetDirectoryName(_filePath) ?? throw new ArgumentException("A file path with a directory is required.", nameof(filePath));
         _mutexName = CreateMutexName(_filePath);
         _lockTimeout = lockTimeout;
+        _trustCheck = trustCheck;
     }
 
     public Task<NotificationPreferenceStoreReadResult> ReadAsync(
@@ -431,6 +436,11 @@ public sealed class LocalNotificationPreferenceFileStore : INotificationPreferen
         return envelope;
     }
 
+    internal static byte[] EncodeEnvelopeForInitialization(
+        NotificationPreferenceTarget target,
+        long revision,
+        ReadOnlyMemory<byte> proposedBytes) => EncodeEnvelope(target, revision, proposedBytes);
+
     private string CreateTemporaryPath() =>
         Path.Combine(
             _directoryPath,
@@ -452,7 +462,7 @@ public sealed class LocalNotificationPreferenceFileStore : INotificationPreferen
             return false;
         }
 
-        return true;
+        return _trustCheck?.Invoke() ?? true;
     }
 
     private static bool HasNoReparsePointParent(string fullPath)
@@ -477,6 +487,45 @@ public sealed class LocalNotificationPreferenceFileStore : INotificationPreferen
         return true;
     }
 
+    private static void ValidateLocalFixedPath(string fullPath)
+    {
+        if (!OperatingSystem.IsWindows())
+            throw new NotSupportedException("The store supports Windows fixed drives only.");
+
+        var root = Path.GetPathRoot(fullPath)!;
+        if (root.Length != 3 || root[1] != ':' ||
+            new DriveInfo(root).DriveType != DriveType.Fixed ||
+            fullPath[root.Length..].Contains(':') ||
+            fullPath[root.Length..].Split(Path.DirectorySeparatorChar)
+                .Any(part => part.EndsWith('.') || part.EndsWith(' ')))
+            throw new NotSupportedException("Only regular fixed-drive paths are supported.");
+    }
+
+    internal static string ValidateDirectoryPath(string directoryPath)
+    {
+        if (string.IsNullOrWhiteSpace(directoryPath) || !Path.IsPathFullyQualified(directoryPath))
+            throw new ArgumentException("An absolute local directory path is required.", nameof(directoryPath));
+
+        var fullPath = Path.GetFullPath(directoryPath);
+        ValidateLocalFixedPath(fullPath);
+        var parent = Path.GetDirectoryName(fullPath);
+        if (parent is null || !HasNoReparsePointParent(parent))
+            throw new NotSupportedException("The path must not traverse a reparse-point parent.");
+        if (Directory.Exists(fullPath))
+        {
+            var attributes = File.GetAttributes(fullPath);
+            if ((attributes & FileAttributes.Directory) == 0 ||
+                (attributes & FileAttributes.ReparsePoint) != 0)
+                throw new NotSupportedException("A regular local directory is required.");
+        }
+        else if (File.Exists(fullPath))
+        {
+            throw new NotSupportedException("A regular local directory is required.");
+        }
+
+        return fullPath;
+    }
+
     private static string ValidateFilePath(string filePath)
     {
         if (!Path.IsPathFullyQualified(filePath))
@@ -490,20 +539,7 @@ public sealed class LocalNotificationPreferenceFileStore : INotificationPreferen
             throw new NotSupportedException("UNC and device paths are not local file paths.");
         }
 
-        if (OperatingSystem.IsWindows())
-        {
-            var root = Path.GetPathRoot(fullPath)!;
-            if (root.Length != 3 || root[1] != ':' ||
-                new DriveInfo(root).DriveType != DriveType.Fixed ||
-                fullPath[root.Length..].Contains(':') ||
-                fullPath[root.Length..].Split(Path.DirectorySeparatorChar)
-                    .Any(part => part.EndsWith('.') || part.EndsWith(' ')))
-                throw new NotSupportedException("Only regular fixed-drive paths are supported.");
-        }
-        else
-        {
-            throw new NotSupportedException("The file store currently supports Windows fixed drives only.");
-        }
+        ValidateLocalFixedPath(fullPath);
 
         if (!HasNoReparsePointParent(fullPath))
             throw new NotSupportedException("The path must not traverse a reparse-point parent.");
@@ -526,6 +562,9 @@ public sealed class LocalNotificationPreferenceFileStore : INotificationPreferen
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(canonicalPath));
         return $"Local\\HostAgent.NotificationCenter.Persistence.{Convert.ToHexString(hash)}";
     }
+
+    internal static string CreateInitializationMutexName(string fullPath) =>
+        CreateMutexName(fullPath) + ".initialize";
 
     private static void TryDeleteFile(string path)
     {
