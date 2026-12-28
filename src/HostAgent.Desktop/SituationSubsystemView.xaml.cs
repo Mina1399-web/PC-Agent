@@ -202,6 +202,8 @@ public partial class SituationSubsystemView : UserControl
         {
             _notificationPersistence = value;
             UpdateNotificationSaveAvailability();
+            InvalidateLocalNotificationForCoordinatorChange();
+            RequestLocalNotificationControllerRefresh();
         }
     }
 
@@ -212,6 +214,8 @@ public partial class SituationSubsystemView : UserControl
         {
             _notificationTarget = value;
             UpdateNotificationSaveAvailability();
+            InvalidateLocalNotificationForTargetChange();
+            RequestLocalNotificationControllerRefresh();
         }
     }
     internal Action<string?>? IncidentEvidenceRequested { get; set; }
@@ -254,6 +258,7 @@ public partial class SituationSubsystemView : UserControl
     public SituationSubsystemView()
     {
         InitializeComponent();
+        InitializeLocalNotificationBinding();
         OrbitHardwareInventoryView.ReadRequested += (_, _) => HardwareInventoryReadRequested?.Invoke();
         Unloaded += (_, _) => InvalidateOrbitPowerPreview();
         RamHistoryChart.SizeChanged += (_, _) => RenderRamHistoryChart();
@@ -817,6 +822,7 @@ public partial class SituationSubsystemView : UserControl
         _snapshot = snapshot;
         _localization = localization;
         _now = now;
+        RequestLocalNotificationControllerRefresh();
         foreach (var id in Enum.GetValues<Subsystem>())
         {
             var label = Label(id, localization);
@@ -920,6 +926,7 @@ public partial class SituationSubsystemView : UserControl
         CancellationToken cancellationToken = default)
     {
         if (_notificationLoading || _notificationSaving) return;
+        OnLocalNotificationPreferencesLoading();
         var target = _notificationTarget;
         var coordinator = _notificationPersistence;
         if (target is null || coordinator is null)
@@ -960,6 +967,11 @@ public partial class SituationSubsystemView : UserControl
             : StatusKeyForPersistenceCode(result.Code);
         RenderNotificationSettings();
         UpdateNotificationSaveAvailability();
+        var localReadVerified = result.Succeeded && ReferenceEquals(coordinator, _notificationPersistence) &&
+            Equals(target, _notificationTarget) && Equals(target, LocalNotificationPreferenceStoreInitializer.CurrentUserTarget) &&
+            result.Revision is > 0 && result.Code == PersistenceCodes.Success && Equals(result.Target, target);
+        if (localReadVerified) SetLocalNotificationRevisionFloor(result.Revision!.Value, result.EffectivePreferences);
+        OnLocalNotificationPreferencesLoaded(localReadVerified);
     }
 
     private async void ReloadNotificationPreferences(object sender, RoutedEventArgs e) =>
@@ -1111,6 +1123,7 @@ public partial class SituationSubsystemView : UserControl
             encoded.Bytes,
             Confirmed: true);
         _notificationSaving = true;
+        InvalidateLocalNotificationOnCommitStart();
         UpdateNotificationSaveAvailability();
         _notificationSettingsStatusKey = "OrbitNotificationPersistenceSaving";
         OrbitNotificationSettingsStatusText.Text = loc.Text(_notificationSettingsStatusKey, expectedRevision);
@@ -1135,6 +1148,7 @@ public partial class SituationSubsystemView : UserControl
 
         if (stateVersion != _notificationStateVersion)
         {
+            OnLocalNotificationSaveFailedOrUncertain();
             // No earlier confirmation can authorize another save after a stale completion.
             _notificationNeedsReload = true;
             if (_notificationReadbackState == NotificationReadbackState.Current)
@@ -1158,9 +1172,17 @@ public partial class SituationSubsystemView : UserControl
                 LocalInApp.Enabled: false, PushoverPush.Enabled: false, Heartbeat.Enabled: false
             } ? "OrbitNotificationPersistenceNoPayloadSaved" : "OrbitNotificationPersistenceSaved";
             RenderNotificationSettings();
+            if (ReferenceEquals(coordinator, _notificationPersistence) && Equals(target, _notificationTarget) &&
+                Equals(target, LocalNotificationPreferenceStoreInitializer.CurrentUserTarget))
+            {
+                SetLocalNotificationRevisionFloor(revision, result.EffectivePreferences);
+                OnLocalNotificationSaveSucceeded();
+            }
+            else OnLocalNotificationSaveFailedOrUncertain();
             return;
         }
 
+        OnLocalNotificationSaveFailedOrUncertain();
         _notificationNeedsReload = true;
         if (_notificationReadbackState == NotificationReadbackState.Current)
             _notificationReadbackState = NotificationReadbackState.Stale;
@@ -1215,6 +1237,7 @@ public partial class SituationSubsystemView : UserControl
 
     internal void ShowNotificationPreferenceInitializationFailure(string code)
     {
+        OnLocalNotificationSaveFailedOrUncertain();
         _notificationNeedsReload = true;
         ApplyNotificationPreferences(NotificationPreferences.DefaultOff, 0);
         _notificationSettingsStatusKey = StatusKeyForPersistenceCode(code);
