@@ -45,7 +45,13 @@ public sealed class LocalNotificationPreferenceStoreInitializerTests : IDisposab
         var proposed = NotificationPreferences.DefaultOff
             .WithEnabled(NotificationChannel.LocalInApp, true);
         var commit = await CommitAsync(first.Store!, proposed, expectedRevision: 1);
-        Assert.True(commit.Succeeded);
+        if (!commit.Succeeded)
+        {
+            var failureReadback = await first.Store!.ReadAsync(Target);
+            Assert.True(commit.Succeeded,
+                $"Commit code {commit.Code}; readback {failureReadback.Status}/{failureReadback.Code}, " +
+                $"revision {(failureReadback.Record is null ? "none" : failureReadback.Record.Revision.ToString())}.");
+        }
         Assert.Equal(PersistenceCodes.Success, commit.Code);
 
         var second = await InitializeAsync();

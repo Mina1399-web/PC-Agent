@@ -266,7 +266,7 @@ public sealed class LocalNotificationPreferenceFileStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task ContendedMutexTimesOutOrCancelsWithoutWriting()
+    public async Task ContendedMutexTimesOutWithoutWriting()
     {
         var bytes = NotificationPreferencesCodec.Serialize(NotificationPreferences.DefaultOff).Bytes;
         Seed(Target, 1, bytes);
@@ -288,8 +288,38 @@ public sealed class LocalNotificationPreferenceFileStoreTests : IDisposable
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
             var timedOut = await store.CompareExchangeAsync(Target, 1, bytes);
             Assert.Equal(NotificationPreferenceStoreCasStatus.Unavailable, timedOut.Status);
-            using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(25));
-            var canceled = await store.CompareExchangeAsync(Target, 1, bytes, cts.Token);
+            Assert.Equal(CreateEnvelope(Target, 1, bytes), await File.ReadAllBytesAsync(_filePath));
+        }
+        finally { release.Set(); await holder; }
+    }
+
+    [Fact]
+    public async Task ContendedMutexCancellationReturnsCanceledWithoutWriting()
+    {
+        var bytes = NotificationPreferencesCodec.Serialize(NotificationPreferences.DefaultOff).Bytes;
+        Seed(Target, 1, bytes);
+        var store = new LocalNotificationPreferenceFileStore(Target, _filePath, TimeSpan.FromSeconds(2));
+        var canonical = Path.GetFullPath(_filePath).ToUpperInvariant();
+        var name = "Local\\HostAgent.NotificationCenter.Persistence." +
+            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim(false);
+        var holder = Task.Run(() =>
+        {
+            using var mutex = new Mutex(false, name);
+            if (!mutex.WaitOne(TimeSpan.FromSeconds(2))) throw new TimeoutException();
+            try { entered.SetResult(); release.Wait(TimeSpan.FromSeconds(8)); }
+            finally { mutex.ReleaseMutex(); }
+        });
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            using var cancellation = new CancellationTokenSource();
+            var pending = store.CompareExchangeAsync(Target, 1, bytes, cancellation.Token);
+            await Task.Delay(TimeSpan.FromMilliseconds(50));
+            Assert.False(pending.IsCompleted, "The operation should remain blocked while the mutex is held.");
+            cancellation.Cancel();
+            var canceled = await pending.WaitAsync(TimeSpan.FromSeconds(2));
             Assert.Equal(PersistenceCodes.Canceled, canceled.Code);
             Assert.Equal(CreateEnvelope(Target, 1, bytes), await File.ReadAllBytesAsync(_filePath));
         }
