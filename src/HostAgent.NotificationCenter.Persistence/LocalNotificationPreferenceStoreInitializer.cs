@@ -25,7 +25,7 @@ public sealed class LocalNotificationPreferenceStoreInitializer
         FileSystemRights.CreateFiles | FileSystemRights.CreateDirectories |
         FileSystemRights.WriteAttributes | FileSystemRights.WriteExtendedAttributes |
         FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles |
-        FileSystemRights.Modify | FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership;
+        FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership;
     private static readonly SecurityIdentifier LocalSystemSid =
         new(WellKnownSidType.LocalSystemSid, null);
     private static readonly SecurityIdentifier AdministratorsSid =

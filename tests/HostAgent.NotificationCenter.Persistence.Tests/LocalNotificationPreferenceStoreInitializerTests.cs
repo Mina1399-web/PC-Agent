@@ -114,6 +114,20 @@ public sealed class LocalNotificationPreferenceStoreInitializerTests : IDisposab
     }
 
     [Fact]
+    public async Task ReadOnlyStandardUsersAccessIsAccepted()
+    {
+        new DirectoryInfo(_directory).Create();
+        ProtectDirectory(_directory, includeReadOnlyUsers: true);
+
+        var result = await InitializeAsync();
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(PersistenceCodes.Success, result.Code);
+        Assert.Equal(NotificationPreferences.DefaultOff,
+            NotificationPreferencesCodec.Decode(result.Record!.Bytes).Preferences);
+    }
+
+    [Fact]
     public async Task UnavailableExistingFileIsVisibleAndPreserved()
     {
         var initialization = await InitializeAsync();
@@ -279,7 +293,8 @@ public sealed class LocalNotificationPreferenceStoreInitializerTests : IDisposab
 
     private static void ProtectDirectory(
         string path,
-        bool includeStandardWindowsPrincipals = false)
+        bool includeStandardWindowsPrincipals = false,
+        bool includeReadOnlyUsers = false)
     {
         using var identity = WindowsIdentity.GetCurrent();
         var security = new DirectorySecurity();
@@ -306,6 +321,13 @@ public sealed class LocalNotificationPreferenceStoreInitializerTests : IDisposab
                 PropagationFlags.None,
                 AccessControlType.Allow));
         }
+        if (includeReadOnlyUsers)
+            security.AddAccessRule(new(
+                new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null),
+                FileSystemRights.ReadAndExecute,
+                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+                PropagationFlags.None,
+                AccessControlType.Allow));
         new DirectoryInfo(path).SetAccessControl(security);
     }
 

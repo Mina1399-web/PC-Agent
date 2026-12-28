@@ -2397,6 +2397,8 @@ Quarantine folder: {1}</value></data>
   <data name="OrbitNotificationPersistenceSaved" xml:space="preserve"><value>Local preferences saved and read back at revision {0}. No notification was sent.</value></data>
   <data name="OrbitNotificationPersistenceNoPayloadSaved" xml:space="preserve"><value>All local channels are off. Preferences were saved and read back at revision {0}; no payload was generated and nothing was sent.</value></data>
   <data name="OrbitNotificationPersistenceReadback" xml:space="preserve"><value>Local preference readback: local {0}; push {1}; heartbeat {2}; revision {3}</value></data>
+  <data name="OrbitNotificationPersistenceReadbackUnverified" xml:space="preserve"><value>Stored preferences have not been verified yet.</value></data>
+  <data name="OrbitNotificationPersistenceReadbackStale" xml:space="preserve"><value>Last verified preferences (may be stale): local {0}; push {1}; heartbeat {2}; revision {3}</value></data>
   <data name="OrbitNotificationPersistenceMissing" xml:space="preserve"><value>The local preference store is missing. Preferences remain off and nothing was overwritten.</value></data>
   <data name="OrbitNotificationPersistenceCorrupt" xml:space="preserve"><value>The local preference file is corrupt. Preferences remain off and the file was preserved.</value></data>
   <data name="OrbitNotificationPersistenceVersionUnknown" xml:space="preserve"><value>The local preference file uses an unknown version. Preferences remain off and the file was preserved.</value></data>

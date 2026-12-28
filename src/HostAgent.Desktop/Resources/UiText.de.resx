@@ -2394,6 +2394,8 @@ Quarantäneordner: {1}</value></data>
   <data name="OrbitNotificationPersistenceSaved" xml:space="preserve"><value>Lokale Einstellungen wurden gespeichert und in Version {0} zurückgelesen. Es wurde keine Benachrichtigung gesendet.</value></data>
   <data name="OrbitNotificationPersistenceNoPayloadSaved" xml:space="preserve"><value>Alle lokalen Kanäle sind aus. Einstellungen wurden gespeichert und in Version {0} zurückgelesen; es wurden keine Nutzdaten erzeugt und nichts gesendet.</value></data>
   <data name="OrbitNotificationPersistenceReadback" xml:space="preserve"><value>Rückmeldung lokaler Einstellungen: lokal {0}; Push {1}; Heartbeat {2}; Version {3}</value></data>
+  <data name="OrbitNotificationPersistenceReadbackUnverified" xml:space="preserve"><value>Gespeicherte Einstellungen wurden noch nicht überprüft.</value></data>
+  <data name="OrbitNotificationPersistenceReadbackStale" xml:space="preserve"><value>Zuletzt überprüfte Einstellungen (möglicherweise veraltet): lokal {0}; Push {1}; Heartbeat {2}; Version {3}</value></data>
   <data name="OrbitNotificationPersistenceMissing" xml:space="preserve"><value>Der lokale Einstellungsspeicher fehlt. Einstellungen bleiben aus, und nichts wurde überschrieben.</value></data>
   <data name="OrbitNotificationPersistenceCorrupt" xml:space="preserve"><value>Die Datei mit lokalen Einstellungen ist beschädigt. Einstellungen bleiben aus, und die Datei wurde erhalten.</value></data>
   <data name="OrbitNotificationPersistenceVersionUnknown" xml:space="preserve"><value>Die Datei mit lokalen Einstellungen verwendet eine unbekannte Version. Einstellungen bleiben aus, und die Datei wurde erhalten.</value></data>

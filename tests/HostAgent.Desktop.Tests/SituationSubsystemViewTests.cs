@@ -127,6 +127,35 @@ public sealed class SituationSubsystemViewTests
     [InlineData("en")]
     [InlineData("cs-CZ")]
     [InlineData("de")]
+    public Task Orbit_notification_readback_is_unverified_until_load_then_stale_after_failed_reload(string language)
+        => StaTest.RunTaskAsync(async () =>
+        {
+            var loc = new DesktopLocalization(new TranslationPreferences(language), CultureInfo.GetCultureInfo(language));
+            var saved = NotificationPreferences.DefaultOff.WithEnabled(NotificationChannel.LocalInApp, true);
+            var store = CreatePreferenceStore(saved, 4);
+            var view = CreatePreferenceView(store, loc, Snapshot());
+
+            Assert.Equal(loc.Text("OrbitNotificationPersistenceReadbackUnverified"),
+                Text(view, "OrbitNotificationReadbackText"));
+            store.ReadStatus = NotificationPreferenceStoreReadStatus.Unavailable;
+            await view.LoadNotificationPreferencesAsync();
+            Assert.Equal(loc.Text("OrbitNotificationPersistenceReadbackUnverified"),
+                Text(view, "OrbitNotificationReadbackText"));
+
+            store.ReadStatus = NotificationPreferenceStoreReadStatus.Available;
+            await view.LoadNotificationPreferencesAsync();
+            AssertPreferenceUi(view, loc, saved, 4, "OrbitNotificationPersistenceLoaded");
+
+            store.ReadStatus = NotificationPreferenceStoreReadStatus.Unavailable;
+            await view.LoadNotificationPreferencesAsync();
+            AssertPreferenceUi(view, loc, saved, 4, "OrbitNotificationPersistenceUnavailable",
+                readbackStale: true);
+        });
+
+    [Theory]
+    [InlineData("en")]
+    [InlineData("cs-CZ")]
+    [InlineData("de")]
     public Task Orbit_notification_preferences_load_default_off_and_save_only_after_explicit_confirmation(string language)
         => StaTest.RunTaskAsync(async () =>
         {
@@ -224,7 +253,8 @@ public sealed class SituationSubsystemViewTests
             Assert.True(Find<CheckBox>(view, "OrbitNotificationPushPreference").IsChecked);
             var draft = NotificationPreferences.DefaultOff
                 .WithEnabled(NotificationChannel.PushoverPush, true);
-            AssertPreferenceUi(view, loc, NotificationPreferences.DefaultOff, 1, statusKey, draft);
+            AssertPreferenceUi(view, loc, NotificationPreferences.DefaultOff, 1, statusKey, draft,
+                readbackStale: true);
             Assert.Equal(code == "revision_conflict" ? 2 : 1, store.CurrentRecord?.Revision);
             Assert.False(Find<CheckBox>(view, "OrbitNotificationConfirmSimulation").IsChecked);
             Preview(view);
@@ -2689,7 +2719,8 @@ public sealed class SituationSubsystemViewTests
         NotificationPreferences preferences,
         long revision,
         string statusKey,
-        NotificationPreferences? displayedPreferences = null)
+        NotificationPreferences? displayedPreferences = null,
+        bool readbackStale = false)
     {
         var displayed = displayedPreferences ?? preferences;
         Assert.Equal(displayed.LocalInApp.Enabled, Find<CheckBox>(view, "OrbitNotificationLocalPreference").IsChecked);
@@ -2697,7 +2728,9 @@ public sealed class SituationSubsystemViewTests
         Assert.Equal(displayed.Heartbeat.Enabled, Find<CheckBox>(view, "OrbitNotificationHeartbeatPreference").IsChecked);
         Assert.Equal(localization.Text(statusKey, revision), Text(view, "OrbitNotificationSettingsStatusText"));
         Assert.Equal(
-            localization.Text("OrbitNotificationPersistenceReadback",
+            localization.Text(readbackStale
+                    ? "OrbitNotificationPersistenceReadbackStale"
+                    : "OrbitNotificationPersistenceReadback",
                 localization.Text(preferences.LocalInApp.Enabled ? "OrbitNotificationEnabled" : "OrbitNotificationDisabled"),
                 localization.Text(preferences.PushoverPush.Enabled ? "OrbitNotificationEnabled" : "OrbitNotificationDisabled"),
                 localization.Text(preferences.Heartbeat.Enabled ? "OrbitNotificationEnabled" : "OrbitNotificationDisabled"),

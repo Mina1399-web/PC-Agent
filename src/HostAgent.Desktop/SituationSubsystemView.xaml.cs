@@ -86,6 +86,7 @@ internal static class OrbitRecommendationEvidenceAvailability
 public partial class SituationSubsystemView : UserControl
 {
     private enum Subsystem { Cpu, Memory, Gpu, Disks, Network, Processes, Hardware, Security }
+    private enum NotificationReadbackState { Unverified, Current, Stale }
 
     private const double WideWidth = 760;
     private const double WideHeight = 450;
@@ -116,6 +117,7 @@ public partial class SituationSubsystemView : UserControl
     private NotificationPreferenceTarget? _notificationTarget;
     private long _notificationRevision;
     private NotificationPreferenceCoordinator? _notificationPersistence;
+    private NotificationReadbackState _notificationReadbackState;
     private long _notificationStateVersion;
     private bool _notificationSaving;
     private bool _notificationLoading;
@@ -504,11 +506,20 @@ public partial class SituationSubsystemView : UserControl
         var preferences = _notificationPreferences;
         OrbitNotificationSettingsStatusText.Text = loc.Text(_notificationSettingsStatusKey,
             _notificationRevision);
-        OrbitNotificationReadbackText.Text = loc.Text("OrbitNotificationPersistenceReadback",
-            loc.Text(preferences.LocalInApp.Enabled ? "OrbitNotificationEnabled" : "OrbitNotificationDisabled"),
-            loc.Text(preferences.PushoverPush.Enabled ? "OrbitNotificationEnabled" : "OrbitNotificationDisabled"),
-            loc.Text(preferences.Heartbeat.Enabled ? "OrbitNotificationEnabled" : "OrbitNotificationDisabled"),
-            _notificationRevision);
+        OrbitNotificationReadbackText.Text = _notificationReadbackState switch
+        {
+            NotificationReadbackState.Current => loc.Text("OrbitNotificationPersistenceReadback",
+                loc.Text(preferences.LocalInApp.Enabled ? "OrbitNotificationEnabled" : "OrbitNotificationDisabled"),
+                loc.Text(preferences.PushoverPush.Enabled ? "OrbitNotificationEnabled" : "OrbitNotificationDisabled"),
+                loc.Text(preferences.Heartbeat.Enabled ? "OrbitNotificationEnabled" : "OrbitNotificationDisabled"),
+                _notificationRevision),
+            NotificationReadbackState.Stale => loc.Text("OrbitNotificationPersistenceReadbackStale",
+                loc.Text(preferences.LocalInApp.Enabled ? "OrbitNotificationEnabled" : "OrbitNotificationDisabled"),
+                loc.Text(preferences.PushoverPush.Enabled ? "OrbitNotificationEnabled" : "OrbitNotificationDisabled"),
+                loc.Text(preferences.Heartbeat.Enabled ? "OrbitNotificationEnabled" : "OrbitNotificationDisabled"),
+                _notificationRevision),
+            _ => loc.Text("OrbitNotificationPersistenceReadbackUnverified")
+        };
         if (_notificationPreviews is null)
             OrbitNotificationPreviewStatusText.Text = loc.Text("OrbitNotificationPreviewNotReady");
     }
@@ -521,7 +532,8 @@ public partial class SituationSubsystemView : UserControl
         var coordinator = _notificationPersistence;
         if (target is null || coordinator is null)
         {
-            ApplyNotificationPreferences(NotificationPreferences.DefaultOff, 0);
+            if (_notificationReadbackState == NotificationReadbackState.Current)
+                _notificationReadbackState = NotificationReadbackState.Stale;
             _notificationSettingsStatusKey = "OrbitNotificationPersistenceDefaultOff";
             RenderNotificationSettings();
             return;
@@ -542,7 +554,15 @@ public partial class SituationSubsystemView : UserControl
 
         _notificationLoading = false;
         _notificationNeedsReload = !result.Succeeded;
-        ApplyNotificationPreferences(result.EffectivePreferences, result.Revision ?? 0);
+        if (result.Succeeded)
+        {
+            ApplyNotificationPreferences(result.EffectivePreferences, result.Revision ?? 0);
+            _notificationReadbackState = NotificationReadbackState.Current;
+        }
+        else if (_notificationReadbackState == NotificationReadbackState.Current)
+        {
+            _notificationReadbackState = NotificationReadbackState.Stale;
+        }
         _notificationSettingsStatusKey = result.Succeeded
             ? "OrbitNotificationPersistenceLoaded"
             : StatusKeyForPersistenceCode(result.Code);
@@ -724,9 +744,11 @@ public partial class SituationSubsystemView : UserControl
         {
             // No earlier confirmation can authorize another save after a stale completion.
             _notificationNeedsReload = true;
+            if (_notificationReadbackState == NotificationReadbackState.Current)
+                _notificationReadbackState = NotificationReadbackState.Stale;
             InvalidateNotificationPreview();
             _notificationSettingsStatusKey = "OrbitNotificationPersistenceStale";
-            OrbitNotificationSettingsStatusText.Text = loc.Text(_notificationSettingsStatusKey);
+            RenderNotificationSettings();
             UpdateNotificationSaveAvailability();
             return;
         }
@@ -737,6 +759,7 @@ public partial class SituationSubsystemView : UserControl
                 ? expectedRevision
                 : expectedRevision + 1;
             ApplyNotificationPreferences(result.EffectivePreferences, revision);
+            _notificationReadbackState = NotificationReadbackState.Current;
             _notificationSettingsStatusKey = result.EffectivePreferences is
             {
                 LocalInApp.Enabled: false, PushoverPush.Enabled: false, Heartbeat.Enabled: false
@@ -746,9 +769,11 @@ public partial class SituationSubsystemView : UserControl
         }
 
         _notificationNeedsReload = true;
+        if (_notificationReadbackState == NotificationReadbackState.Current)
+            _notificationReadbackState = NotificationReadbackState.Stale;
         InvalidateNotificationPreview();
         _notificationSettingsStatusKey = StatusKeyForPersistenceCode(result.Code);
-        OrbitNotificationSettingsStatusText.Text = loc.Text(_notificationSettingsStatusKey);
+        RenderNotificationSettings();
         UpdateNotificationSaveAvailability();
     }
 

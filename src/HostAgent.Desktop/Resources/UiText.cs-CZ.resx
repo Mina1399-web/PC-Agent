@@ -2394,6 +2394,8 @@ Složka karantény: {1}</value></data>
   <data name="OrbitNotificationPersistenceSaved" xml:space="preserve"><value>Místní předvolby byly uloženy a přečteny v revizi {0}. Nebylo odesláno žádné oznámení.</value></data>
   <data name="OrbitNotificationPersistenceNoPayloadSaved" xml:space="preserve"><value>Všechny místní kanály jsou vypnuté. Předvolby byly uloženy a přečteny v revizi {0}; nebyla vytvořena žádná data a nic nebylo odesláno.</value></data>
   <data name="OrbitNotificationPersistenceReadback" xml:space="preserve"><value>Čtení místních předvoleb: místní {0}; push {1}; heartbeat {2}; revize {3}</value></data>
+  <data name="OrbitNotificationPersistenceReadbackUnverified" xml:space="preserve"><value>Uložené předvolby zatím nebyly ověřeny.</value></data>
+  <data name="OrbitNotificationPersistenceReadbackStale" xml:space="preserve"><value>Poslední ověřené předvolby (mohou být zastaralé): místní {0}; push {1}; heartbeat {2}; revize {3}</value></data>
   <data name="OrbitNotificationPersistenceMissing" xml:space="preserve"><value>Úložiště místních předvoleb chybí. Předvolby zůstávají vypnuté a nic nebylo přepsáno.</value></data>
   <data name="OrbitNotificationPersistenceCorrupt" xml:space="preserve"><value>Soubor místních předvoleb je poškozený. Předvolby zůstávají vypnuté a soubor byl zachován.</value></data>
   <data name="OrbitNotificationPersistenceVersionUnknown" xml:space="preserve"><value>Soubor místních předvoleb používá neznámou verzi. Předvolby zůstávají vypnuté a soubor byl zachován.</value></data>
