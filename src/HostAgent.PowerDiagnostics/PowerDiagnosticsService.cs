@@ -131,6 +131,18 @@ public sealed class PowerDiagnosticsService
         }
     }
 
+    /// <summary>
+    /// Reads the plan catalog through the existing provider path and binds the returned catalog
+    /// to the time at which that read completed. This is read-only evidence for preview flows;
+    /// it does not make a later control operation safe without a fresh read and confirmation.
+    /// </summary>
+    public async Task<PowerPlanCatalogRead> ReadPlanCatalogSnapshotAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var catalog = await ReadPlanCatalogAsync(cancellationToken).ConfigureAwait(false);
+        return new PowerPlanCatalogRead(catalog, _utcNow().ToUniversalTime());
+    }
+
     public async Task<PowerPlanSwitchResult> SetActivePlanAsync(
         Guid schemeGuid,
         CancellationToken cancellationToken = default)
