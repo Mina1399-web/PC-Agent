@@ -109,10 +109,8 @@ public partial class MainWindow:Window
             IsOrbitPowerExecutionContextValid);
         SubsystemView.PowerDiagnosticsService = powerDiagnosticsService;
         SubsystemView.OrbitPowerPreviewClock = _utcNow;
-        SubsystemView.OrbitPowerControlConnected = () =>
-            !_closing.IsCancellationRequested && _controller.State == "connected" &&
-            _controller.Snapshot is { } powerContext && ViewFreshness.IsFresh(powerContext.GeneratedAtUtc, _utcNow());
-        SubsystemView.OrbitPowerKillSwitchActive = () => _controller.Snapshot?.KillSwitch != false;
+        SubsystemView.OrbitPowerControlConnected = () => HasCurrentOrbitPowerDashboard(_controller.CurrentContext, _utcNow(), _closing.IsCancellationRequested);
+        SubsystemView.OrbitPowerKillSwitchActive = () => _controller.CurrentContext.Snapshot?.KillSwitch != false;
         SubsystemView.LoadOrbitPowerDiagnosticsAsync = async () =>
         {
             var snapshot = await powerDiagnosticsService.RefreshAsync(_closing.Token);
@@ -168,12 +166,17 @@ public partial class MainWindow:Window
     {
         try
         {
-            var snapshot = _controller.Snapshot;
-            return !_closing.IsCancellationRequested && _controller.State == "connected" &&
-                snapshot is not null && !snapshot.KillSwitch && ViewFreshness.IsFresh(snapshot.GeneratedAtUtc, _utcNow());
+            var context = _controller.CurrentContext;
+            return HasCurrentOrbitPowerDashboard(context, _utcNow(), _closing.IsCancellationRequested) &&
+                context.Snapshot?.KillSwitch == false;
         }
         catch (Exception error) when (error is not OutOfMemoryException) { return false; }
     }
+
+    internal static bool HasCurrentOrbitPowerDashboard(DashboardControllerContext context, DateTimeOffset now, bool closing) =>
+        !closing && context.SnapshotGeneration == context.StateGeneration && context.State == "connected" &&
+        context.Snapshot is { } snapshot &&
+        ViewFreshness.IsFresh(snapshot.GeneratedAtUtc, now);
 
     internal async Task InitializeNotificationPreferencesAsync()
     {

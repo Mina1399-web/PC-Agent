@@ -5,24 +5,34 @@ using System.Threading;
 using HostAgent.Infrastructure.Pipes;
 namespace HostAgent.Infrastructure.Dashboard;
 
+public sealed record DashboardControllerContext(
+    DashboardSnapshot? Snapshot, string State, long SnapshotGeneration, long StateGeneration);
+
 public sealed class DashboardController(Func<byte[],CancellationToken,ValueTask<byte[]>> send)
 {
     private long _processLoadRequestVersion;
-    private DashboardSnapshot? _snapshot;
-    private string _state="disconnected";
+    private long _contextGeneration;
+    private DashboardControllerContext _currentContext = new(null, "disconnected", 0, 0);
     public ViewProcessLoad? ProcessLoad {get;private set;}
-    public DashboardSnapshot? Snapshot {get=>Volatile.Read(ref _snapshot);private set=>Volatile.Write(ref _snapshot,value);}
-    public string State {get=>Volatile.Read(ref _state);private set=>Volatile.Write(ref _state,value);}
+    public DashboardControllerContext CurrentContext => Volatile.Read(ref _currentContext);
+    public DashboardSnapshot? Snapshot => CurrentContext.Snapshot;
+    public string State => CurrentContext.State;
     public async ValueTask RefreshAsync(CancellationToken token)
     {
         _processLoadRequestVersion++;
-        Snapshot=null;State="disconnected";
+        PublishContext(null, "disconnected");
         var value=await ReadAsync<DashboardSnapshot>("overview",new{},token);
         if(value is null){ProcessLoad=null;return;}
-        if(!ViewFreshness.IsFresh(value.GeneratedAtUtc,DateTimeOffset.UtcNow)){ProcessLoad=null;State="stale";return;}
+        if(!ViewFreshness.IsFresh(value.GeneratedAtUtc,DateTimeOffset.UtcNow)){ProcessLoad=null;PublishContext(null, "stale");return;}
         if(value.Mode is not ("Shadow" or "Confirmation") || value.Disks is null || value.Incidents is null || value.Health is null
             || value.RecentCpu is null || value.RecentMemory is null || value.Processes is null || value.Services is null){ProcessLoad=null;return;}
-        Snapshot=value;State="connected";
+        PublishContext(value, "connected");
+    }
+
+    private void PublishContext(DashboardSnapshot? snapshot, string state)
+    {
+        var generation = Interlocked.Increment(ref _contextGeneration);
+        Volatile.Write(ref _currentContext, new DashboardControllerContext(snapshot, state, generation, generation));
     }
     public async ValueTask<bool> RefreshProcessLoadAsync(CancellationToken token)
     {

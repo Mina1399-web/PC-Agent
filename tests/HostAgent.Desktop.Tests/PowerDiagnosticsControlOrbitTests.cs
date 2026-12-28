@@ -8,7 +8,10 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
+using HostAgent.Core.Dashboard;
 using HostAgent.Desktop;
+using HostAgent.Infrastructure.Administration;
+using HostAgent.Infrastructure.Dashboard;
 using HostAgent.PowerDiagnostics;
 using HostAgent.PowerDiagnostics.Models;
 using HostAgent.PowerDiagnostics.Native;
@@ -293,6 +296,68 @@ public sealed class PowerDiagnosticsControlOrbitTests
         Assert.Equal(0, provider.Native.SetActiveCalls);
     });
 
+    [Fact]
+    public Task Atomic_dashboard_refresh_context_blocks_write_after_kill_switch_changes_without_render() => StaTest.RunTaskAsync(async () =>
+    {
+        var currentSnapshot = DashboardSnapshot(DateTimeOffset.UtcNow, killSwitch: false);
+        var controller = new DashboardController((_, _) =>
+            ValueTask.FromResult(AdminProtocol.Reply(true, "overview", currentSnapshot)));
+        await controller.RefreshAsync(CancellationToken.None);
+        var previousContext = controller.CurrentContext;
+        Assert.True(MainWindow.HasCurrentOrbitPowerDashboard(previousContext, DateTimeOffset.UtcNow, closing: false));
+        Assert.False(previousContext.Snapshot!.KillSwitch);
+
+        var provider = new GuardedPowerProvider(Native());
+        using var fixture = new Harness(provider, () =>
+        {
+            var context = controller.CurrentContext;
+            return MainWindow.HasCurrentOrbitPowerDashboard(context, DateTimeOffset.UtcNow, closing: false) &&
+                context.Snapshot?.KillSwitch == false;
+        });
+        await ReadAsync(fixture.View);
+        SelectPlan(fixture.View);
+        Harness.AdvanceStatic(TimeSpan.FromSeconds(1));
+
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.View.PowerDiagnosticsService!.BeforeNativeMutationCheckForTesting = () =>
+        {
+            reached.TrySetResult();
+            if (!release.Task.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException("prewrite_barrier_timeout");
+        };
+        var execution = fixture.View.ConfirmOrbitPowerPreviewAsync();
+        try
+        {
+            var first = await Task.WhenAny(reached.Task, execution, Task.Delay(TimeSpan.FromSeconds(5)));
+            if (first == execution)
+            {
+                await execution;
+                Assert.Fail("Power execution completed before the native pre-write barrier: " +
+                    Text(fixture.View, "OrbitPowerPreviewOutcomeText"));
+            }
+            Assert.Same(reached.Task, first);
+            currentSnapshot = DashboardSnapshot(DateTimeOffset.UtcNow, killSwitch: true);
+            await controller.RefreshAsync(CancellationToken.None);
+            Assert.NotSame(previousContext, controller.CurrentContext);
+            Assert.Equal("connected", controller.CurrentContext.State);
+            Assert.True(controller.CurrentContext.Snapshot!.KillSwitch);
+            // A stale local snapshot paired with the newer connected string would be
+            // rejected by the context-generation binding, and the actual immutable
+            // current context is rejected by its active kill switch.
+            var currentContext = controller.CurrentContext;
+            var mixed = new DashboardControllerContext(previousContext.Snapshot, currentContext.State,
+                previousContext.SnapshotGeneration, currentContext.StateGeneration);
+            Assert.False(MainWindow.HasCurrentOrbitPowerDashboard(mixed, DateTimeOffset.UtcNow, closing: false));
+            Assert.False(MainWindow.HasCurrentOrbitPowerDashboard(currentContext, DateTimeOffset.UtcNow, closing: false) &&
+                currentContext.Snapshot?.KillSwitch == false);
+        }
+        finally { release.TrySetResult(); }
+
+        await execution;
+        Assert.Contains(fixture.Loc.Text("OrbitPowerControlDeniedChangedEvidence"), Text(fixture.View, "OrbitPowerPreviewOutcomeText"));
+        Assert.Equal(0, provider.Native.SetActiveCalls);
+    });
+
     [Theory]
     [InlineData("cancel")]
     [InlineData("selection")]
@@ -427,6 +492,10 @@ public sealed class PowerDiagnosticsControlOrbitTests
         return native;
     }
 
+    private static DashboardSnapshot DashboardSnapshot(DateTimeOffset generatedAtUtc, bool killSwitch) =>
+        new(generatedAtUtc, "Confirmation", false, false, null, null, null, [], [], [], 0, [], [], [], [])
+        { KillSwitch = killSwitch };
+
     private static string PlanId(Guid guid) => $"{Name(guid)} [{guid:D}]";
     private static string Name(Guid guid) => guid == Balanced ? "Balanced" : guid == HighPerformance ? "High performance" : "Power saver";
     private static string Exact(double seconds, string languageCode) =>
@@ -441,7 +510,7 @@ public sealed class PowerDiagnosticsControlOrbitTests
         public bool Connected { get; set; } = true;
         public bool KillSwitchActive { get; set; }
 
-        public Harness(GuardedPowerProvider provider)
+        public Harness(GuardedPowerProvider provider, Func<bool>? executionContextValid = null)
         {
             Clock = Now;
             Loc = TestLocalization.Czech();
@@ -452,7 +521,7 @@ public sealed class PowerDiagnosticsControlOrbitTests
                 OrbitPowerKillSwitchActive = () => KillSwitchActive
             };
             View.PowerDiagnosticsService = new PowerDiagnosticsService(provider, () => Clock,
-                () => Connected && !KillSwitchActive);
+                executionContextValid ?? (() => Connected && !KillSwitchActive));
             View.LoadOrbitPowerDiagnosticsAsync = async () =>
             {
                 var snapshot = await View.PowerDiagnosticsService!.RefreshAsync();
