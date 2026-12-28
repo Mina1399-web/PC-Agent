@@ -53,6 +53,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet test tests/HostAgent.IncidentReportCenter.Dashboard.Tests/HostAgent.IncidentReportCenter.Dashboard.Tests.csproj --configuration Release --no-build --logger trx --results-directory "$env:RUNNER_TEMP/test-results"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test tests/HostAgent.DeviceControlCenter.Tests/HostAgent.DeviceControlCenter.Tests.csproj --configuration Release --no-build --logger trx --results-directory "$env:RUNNER_TEMP/test-results"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test tests/HostAgent.GuidedRecommendations.Tests/HostAgent.GuidedRecommendations.Tests.csproj --configuration Release --no-build --logger trx --results-directory "$env:RUNNER_TEMP/test-results"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test tests/HostAgent.IncidentReportCenter.Tests/HostAgent.IncidentReportCenter.Tests.csproj --configuration Release --no-build --logger trx --results-directory "$env:RUNNER_TEMP/test-results"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test tests/HostAgent.PowerDiagnostics.Tests/HostAgent.PowerDiagnostics.Tests.csproj --configuration Release --no-build --logger trx --results-directory "$env:RUNNER_TEMP/test-results"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # Keep identity-, elevation-, install-, and OS-image-specific tests in
           # the complete approved Windows 11 DEV VM suite. GitHub's hosted
           # runner is not a substitute for its non-admin operator account or
