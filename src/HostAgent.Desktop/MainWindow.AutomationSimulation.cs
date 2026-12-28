@@ -1,3 +1,4 @@
+using System;
 using HostAgent.AutomationCenter;
 
 namespace HostAgent.Desktop;
@@ -15,7 +16,10 @@ public partial class MainWindow
         }
 
         var localization = new AutomationLocalization(Localization.Culture);
-        var window = new AutomationSimulationWindow(localization) { Owner = this };
+        var window = new AutomationSimulationWindow(
+            localization,
+            () => new LocalCpuGuidanceSource(_controller.Snapshot, _controller.State),
+            _utcNow) { Owner = this };
         _automationSimulationWindow = window;
         window.Closed += (_, _) =>
         {
