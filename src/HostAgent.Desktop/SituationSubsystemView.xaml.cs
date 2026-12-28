@@ -499,9 +499,7 @@ public partial class SituationSubsystemView : UserControl
         if (_powerPlanPreview is { } planPreview && now >= planPreview.Evidence.PreparedAtUtc && now < planPreview.Evidence.ExpiresAtUtc)
         {
             OrbitPowerPreviewStatusText.Text = loc.Text("OrbitPowerPreviewReady");
-            OrbitPowerPreviewDetailText.Text = loc.Text("OrbitPowerPreviewPlan",
-                planPreview.Evidence.ActivePlanName,
-                FormatPlanName(planPreview.SelectedPlanName, (OrbitPowerPreviewChoice.SelectedItem as OrbitPowerPreviewOption)?.PlanGuid));
+            OrbitPowerPreviewDetailText.Text = FormatPlanPreviewForTesting(loc, planPreview);
             OrbitPowerPreviewExpiryText.Text = loc.Text("OrbitPowerPreviewExpires",
                 planPreview.Evidence.ExpiresAtUtc.ToLocalTime().ToString("G", loc.Culture));
             return;
@@ -560,6 +558,11 @@ public partial class SituationSubsystemView : UserControl
     private static string FormatPlanName(string? name, Guid? planGuid) =>
         planGuid is { } id ? $"{name} [{id:D}]" : name ?? string.Empty;
 
+    internal static string FormatPlanPreviewForTesting(DesktopLocalization loc, PowerPlanChangePreview preview) =>
+        loc.Text("OrbitPowerPreviewPlan",
+            FormatPlanName(preview.Evidence.ActivePlanName, preview.Evidence.ActiveSchemeGuid),
+            FormatPlanName(preview.SelectedPlanName, preview.SelectedSchemeGuid));
+
     private static string FormatExactTimeout(PowerTimeout timeout, string languageCode)
     {
         if (timeout.Kind != PowerTimeoutKind.Timed || timeout.Duration is not { } duration)
@@ -602,8 +605,7 @@ public partial class SituationSubsystemView : UserControl
                 _powerPlanPreview = preview;
                 OrbitPowerPreviewClearAction.IsEnabled = true;
                 OrbitPowerPreviewStatusText.Text = loc.Text("OrbitPowerPreviewReady");
-                OrbitPowerPreviewDetailText.Text = loc.Text("OrbitPowerPreviewPlan",
-                preview.Evidence.ActivePlanName, FormatPlanName(preview.SelectedPlanName, choice.PlanGuid));
+            OrbitPowerPreviewDetailText.Text = FormatPlanPreviewForTesting(loc, preview);
                 OrbitPowerPreviewExpiryText.Text = loc.Text("OrbitPowerPreviewExpires",
                     preview.Evidence.ExpiresAtUtc.ToLocalTime().ToString("G", loc.Culture));
                 StartOrbitPowerPreviewExpiry();

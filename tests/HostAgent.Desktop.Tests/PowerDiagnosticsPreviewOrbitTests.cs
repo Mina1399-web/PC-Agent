@@ -39,7 +39,7 @@ public sealed class PowerDiagnosticsPreviewOrbitTests
         Drain();
 
         Assert.Equal(loc.Text("OrbitPowerPreviewReady"), Text(view, "OrbitPowerPreviewStatusText"));
-        Assert.Equal(loc.Text("OrbitPowerPreviewPlan", "Balanced",
+        Assert.Equal(loc.Text("OrbitPowerPreviewPlan", $"Balanced [{Balanced:D}]",
                 $"High performance [{HighPerformance:D}]"),
             Text(view, "OrbitPowerPreviewDetailText"));
         Assert.Equal(loc.Text("OrbitPowerPreviewExpires", Now.Add(PowerControlPreviewBuilder.PreviewLifetime)
@@ -104,7 +104,17 @@ public sealed class PowerDiagnosticsPreviewOrbitTests
 
         choice.SelectedItem = duplicates[1];
         Drain();
-        Assert.Contains(duplicates[1].PlanGuid!.Value.ToString("D"), Text(view, "OrbitPowerPreviewDetailText"), StringComparison.OrdinalIgnoreCase);
+        var targetId = duplicates[1].PlanGuid!.Value.ToString("D");
+        var currentId = Balanced.ToString("D");
+        Assert.Contains(targetId, Text(view, "OrbitPowerPreviewDetailText"), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(currentId, Text(view, "OrbitPowerPreviewDetailText"), StringComparison.OrdinalIgnoreCase);
+        var typedPreview = new PowerPlanChangePreview(
+            new PowerControlEvidence(Balanced, "High performance", "test", Now, Now, Now, Now.AddMinutes(1)),
+            duplicates[1].PlanGuid!.Value, "High performance", PowerPlanKind.PowerSaver);
+        choice.SelectedItem = duplicates[0];
+        var renderedCapturedPreview = SituationSubsystemView.FormatPlanPreviewForTesting(loc, typedPreview);
+        Assert.Contains(targetId, renderedCapturedPreview, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(currentId, renderedCapturedPreview, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(0, provider.PlanWrites);
     });
 
