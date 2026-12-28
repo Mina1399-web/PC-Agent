@@ -2435,6 +2435,40 @@ Složka karantény: {1}</value></data>
   <data name="OrbitPowerSourceAc" xml:space="preserve"><value>napájení ze sítě</value></data>
   <data name="OrbitPowerSourceBattery" xml:space="preserve"><value>baterie</value></data>
   <data name="OrbitPowerSourceUnknown" xml:space="preserve"><value>neznámý</value></data>
+  <data name="OrbitPowerPreviewHeading" xml:space="preserve"><value>Náhled změny napájení (pouze pro čtení)</value></data>
+  <data name="OrbitPowerPreviewChoice" xml:space="preserve"><value>Vyberte plán nebo časový limit AC/DC pro náhled. Žádná změna se neprovede.</value></data>
+  <data name="OrbitPowerPreviewClear" xml:space="preserve"><value>Vymazat náhled</value></data>
+  <data name="OrbitPowerPreviewReady" xml:space="preserve"><value>Náhled je připraven. Jen pro čtení; žádné nastavení nebylo změněno.</value></data>
+  <data name="OrbitPowerPreviewPlan" xml:space="preserve"><value>Plán: aktuální {0}; požadovaný {1}</value></data>
+  <data name="OrbitPowerPreviewTimeout" xml:space="preserve"><value>{0}: aktuální {1}; požadovaný {2}</value></data>
+  <data name="OrbitPowerPreviewExpires" xml:space="preserve"><value>Náhled vyprší {0}</value></data>
+  <data name="OrbitPowerPreviewExpired" xml:space="preserve"><value>Náhled vypršel. Vyberte možnost a vytvořte nový náhled.</value></data>
+  <data name="OrbitPowerPreviewUnavailable" xml:space="preserve"><value>Náhled není dostupný, dokud se nenačte aktuální stav napájení.</value></data>
+  <data name="OrbitPowerPreviewChoose" xml:space="preserve"><value>Vyberte možnost pro vytvoření náhledu jen pro čtení.</value></data>
+  <data name="OrbitPowerPreviewPlanChoice" xml:space="preserve"><value>Plán: {0}</value></data>
+  <data name="OrbitPowerPreviewTimeoutChoice" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="OrbitPowerTargetAcSleep" xml:space="preserve"><value>Spánek na síti</value></data>
+  <data name="OrbitPowerTargetDcSleep" xml:space="preserve"><value>Spánek na baterii</value></data>
+  <data name="OrbitPowerTargetAcDisplay" xml:space="preserve"><value>Vypnutí displeje na síti</value></data>
+  <data name="OrbitPowerTargetDcDisplay" xml:space="preserve"><value>Vypnutí displeje na baterii</value></data>
+  <data name="OrbitPowerPreviewDeniedMissingEvidence" xml:space="preserve"><value>Údaje o napájení nejsou dostupné.</value></data>
+  <data name="OrbitPowerPreviewDeniedMissingProvenance" xml:space="preserve"><value>Původ údajů o napájení chybí.</value></data>
+  <data name="OrbitPowerPreviewDeniedSimulated" xml:space="preserve"><value>Simulované údaje nelze zobrazit v náhledu.</value></data>
+  <data name="OrbitPowerPreviewDeniedUnsuccessful" xml:space="preserve"><value>Diagnostika napájení nebyla úspěšně dokončena.</value></data>
+  <data name="OrbitPowerPreviewDeniedIncompletePlan" xml:space="preserve"><value>Údaje o plánu napájení jsou neúplné.</value></data>
+  <data name="OrbitPowerPreviewDeniedCatalog" xml:space="preserve"><value>Katalog plánů napájení nelze použít pro náhled.</value></data>
+  <data name="OrbitPowerPreviewDeniedConflictingPlan" xml:space="preserve"><value>Údaje o aktivním plánu napájení si odporují.</value></data>
+  <data name="OrbitPowerPreviewDeniedConflictingProvenance" xml:space="preserve"><value>Zdroje údajů o napájení se neshodují.</value></data>
+  <data name="OrbitPowerPreviewDeniedConflictingSource" xml:space="preserve"><value>Datové zdroje údajů o napájení se neshodují.</value></data>
+  <data name="OrbitPowerPreviewDeniedTimestamp" xml:space="preserve"><value>Časové razítko údajů o napájení není platné.</value></data>
+  <data name="OrbitPowerPreviewDeniedStale" xml:space="preserve"><value>Údaje o napájení jsou zastaralé. Načtěte stav napájení znovu.</value></data>
+  <data name="OrbitPowerPreviewDeniedPlanUnavailable" xml:space="preserve"><value>Vybraný plán napájení není dostupný.</value></data>
+  <data name="OrbitPowerPreviewDeniedNoChange" xml:space="preserve"><value>Požadovaná hodnota je již aktuální.</value></data>
+  <data name="OrbitPowerPreviewDeniedTimeoutTarget" xml:space="preserve"><value>Vybraný cíl časového limitu není platný.</value></data>
+  <data name="OrbitPowerPreviewDeniedBattery" xml:space="preserve"><value>Pro tento časový limit nejsou dostupné údaje o baterii.</value></data>
+  <data name="OrbitPowerPreviewDeniedTimeoutUnknown" xml:space="preserve"><value>Aktuální časový limit nelze ověřit.</value></data>
+  <data name="OrbitPowerPreviewDeniedTimeoutUnsupported" xml:space="preserve"><value>Požadovaný časový limit není podporován.</value></data>
+  <data name="OrbitPowerPreviewDeniedUnavailable" xml:space="preserve"><value>Pro aktuální údaje není dostupný žádný náhled.</value></data>
   <data name="OrbitOpenDeviceCenter" xml:space="preserve"><value>Otevřít Centrum zařízení a konektivity</value></data>
   <data name="OrbitOpenAutomationSimulation" xml:space="preserve"><value>Otevřít simulaci Automatizace a oprav</value></data>
   <data name="OrbitOpenGuidedRecommendations" xml:space="preserve"><value>Otevřít náhled průvodce doporučením</value></data>

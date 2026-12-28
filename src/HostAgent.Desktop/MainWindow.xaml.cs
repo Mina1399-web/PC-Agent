@@ -101,7 +101,13 @@ public partial class MainWindow:Window
                 && load is { TopRam.Count: <= 10, RamState: not null } ? load : null;
         };
         SubsystemView.LoadNetworkDiagnosticsAsync = ReadNetworkDiagnosticsForSnapshot;
-        SubsystemView.LoadPowerDiagnosticsAsync = () => new PowerDiagnosticsService(new WindowsPowerDataProvider()).RefreshAsync();
+        var powerDiagnosticsService = new PowerDiagnosticsService(new WindowsPowerDataProvider(), _utcNow);
+        SubsystemView.LoadOrbitPowerDiagnosticsAsync = async () =>
+        {
+            var snapshot = await powerDiagnosticsService.RefreshAsync(_closing.Token);
+            var catalog = await powerDiagnosticsService.ReadPlanCatalogSnapshotAsync(_closing.Token);
+            return new OrbitPowerDiagnosticsLoad(snapshot, catalog);
+        };
         SubsystemView.LoadDiskHistoryAsync = ReadOrbitDiskHistory;
         SubsystemView.IncidentEvidenceRequested = OpenRamIncidentEvidence;
         SubsystemView.GuidedActionRequested = OpenManagementArea;
