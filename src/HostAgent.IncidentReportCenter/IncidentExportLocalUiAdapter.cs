@@ -49,21 +49,24 @@ public sealed class IncidentExportLocalUiAdapter
         IncidentExportDestinationIdentity? destinationIdentity) =>
         _consentCoordinator.Confirm(preparation, consent, destinationIdentity);
 
+    public bool IsWriteInFlight => IncidentExportProductionWriteCoordinator.IsWriteInFlight;
+
     public bool CancelPending() => _consentCoordinator.CancelPending();
 
     public async Task<IncidentExportLocalWriteResult> WriteAsync(
         IncidentExportApprovedPayload? payload,
         IncidentExportLocalDestinationHandle? destination,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Func<bool>? contextCurrent = null)
     {
         if (destination is not { Ticket: { } ticket })
             return IncidentExportLocalWriteResult.Rejected(IncidentExportLocalWriteDenialReason.MalformedRequest);
 
-        if (payload is null ||
+        if (payload is null || contextCurrent is null ||
             !ReferenceEquals(destination.Resolver, _destinationResolver))
             return IncidentExportLocalWriteResult.Rejected(IncidentExportLocalWriteDenialReason.MalformedRequest);
 
-        var result = await _writeCoordinator.WriteAsync(payload, ticket, cancellationToken).ConfigureAwait(false);
+        var result = await _writeCoordinator.WriteAsync(payload, ticket, cancellationToken, contextCurrent).ConfigureAwait(false);
         var receipt = result.Receipt;
         if (result.IsSuccess && (receipt is null || receipt.ReservationId == Guid.Empty ||
             !string.Equals(receipt.DestinationSha256, destination.DestinationSha256, StringComparison.Ordinal) ||
@@ -192,7 +195,8 @@ public enum IncidentExportLocalWriteDenialReason
     ReadbackMissing,
     ReadbackMalformed,
     ReadbackMismatch,
-    ExpiredBeforeVerification
+    ExpiredBeforeVerification,
+    WriteInFlight
 }
 
 public sealed class IncidentExportLocalWriteResult

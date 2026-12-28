@@ -15,7 +15,7 @@ namespace HostAgent.Desktop;
 public partial class IncidentReportCenterView
 {
     private sealed record ExportContext(long Generation, string IncidentId, ViewIncidentDetail Detail,
-        IncidentReportPreview Preview, ReportLanguage Language);
+        IncidentReportPreview Preview, ReportLanguage Language, Func<bool> AuthorityCurrent);
     private sealed record PendingExport(ExportContext Context, IncidentExportPreparation Preparation,
         IncidentExportDestination Destination, DateTimeOffset ExpiresAtUtc);
 
@@ -23,6 +23,7 @@ public partial class IncidentReportCenterView
     private IIncidentExportDestinationDialog? _destinationDialog;
     private Func<string?, ViewIncidentDetail?, bool>? _exportSourceCurrent;
     private Func<bool>? _exportHostActive;
+    private Func<string, ViewIncidentDetail, Func<bool>?>? _captureExportAuthority;
     private Func<DateTimeOffset> _exportClock = static () => DateTimeOffset.UtcNow;
     private DateTimeOffset? _lastExportClock;
     private long _exportGeneration;
@@ -38,7 +39,8 @@ public partial class IncidentReportCenterView
     internal void BindExportController(IIncidentExportController controller,
         IIncidentExportDestinationDialog destinationDialog,
         Func<string?, ViewIncidentDetail?, bool> sourceCurrent,
-        Func<bool> hostActive, Func<DateTimeOffset> clock)
+        Func<bool> hostActive, Func<DateTimeOffset> clock,
+        Func<string, ViewIncidentDetail, Func<bool>?> captureAuthority)
     {
         InvalidatePendingExport();
         _exportController = controller;
@@ -46,6 +48,7 @@ public partial class IncidentReportCenterView
         _exportSourceCurrent = sourceCurrent;
         _exportHostActive = hostActive;
         _exportClock = clock;
+        _captureExportAuthority = captureAuthority;
         _lastExportClock = null;
         RenderExport();
     }
@@ -62,12 +65,15 @@ public partial class IncidentReportCenterView
     }
 
     private ExportContext? CaptureExportContext() => ExportContextAvailable() && _preview is { } preview &&
-        _selectedDetail is { } detail && _selectedIncidentId is { } incidentId
-        ? new(_exportGeneration, incidentId, detail, preview, ReportLanguage) : null;
+        _selectedDetail is { } detail && _selectedIncidentId is { } incidentId &&
+        _captureExportAuthority?.Invoke(incidentId, detail) is { } authority && authority()
+        ? new(_exportGeneration, incidentId, detail, preview, ReportLanguage, authority) : null;
 
-    private bool ContextUnchanged(ExportContext context) => ExportContextAvailable() &&
+    private bool ContextUnchanged(ExportContext context) => ExportContextAvailable() && context.AuthorityCurrent() &&
         context.Generation == _exportGeneration && string.Equals(context.IncidentId, _selectedIncidentId, StringComparison.Ordinal) &&
         ReferenceEquals(context.Detail, _selectedDetail) && ReferenceEquals(context.Preview, _preview) && context.Language == ReportLanguage;
+
+    private bool ExportWriteBusy => _exportWriteInFlight || _exportController?.IsWriteInFlight == true;
 
     private bool TryExportClock(DateTimeOffset nowUtc, out DateTimeOffset now)
     {
@@ -85,7 +91,7 @@ public partial class IncidentReportCenterView
 
     internal async Task<bool> ChooseExportDestinationAsync(string directoryPath, string fileName, DateTimeOffset nowUtc)
     {
-        if (_exportWriteInFlight || _exportResolveInFlight || _exportDialogInFlight) return false;
+        if (ExportWriteBusy || _exportResolveInFlight || _exportDialogInFlight) return false;
         if (!TryExportClock(nowUtc, out _))
         {
             InvalidatePendingExport();
@@ -162,7 +168,7 @@ public partial class IncidentReportCenterView
 
     internal async Task<bool> ConfirmExportAsync(DateTimeOffset nowUtc)
     {
-        if (_exportWriteInFlight || _exportResolveInFlight || _exportDialogInFlight ||
+        if (ExportWriteBusy || _exportResolveInFlight || _exportDialogInFlight ||
             _pendingConfirmation is not { } pending || _exportController is not { } controller) return false;
         if (!TryExportClock(nowUtc, out var now) || !IsPendingCurrent(pending, now))
         {
@@ -205,7 +211,12 @@ public partial class IncidentReportCenterView
                 _lastExportStatusKey = "StatusExportCanceled";
                 return false;
             }
-            var result = await controller.WriteAsync(payload, pending.Destination, cts.Token);
+            var operationToken = cts.Token;
+            var authorityCurrent = pending.Context.AuthorityCurrent;
+            // Captures only immutable connection authority and the cancellation
+            // token. Never touch WPF objects from the native writer callback.
+            var result = await controller.WriteAsync(payload, pending.Destination, operationToken,
+                () => !operationToken.IsCancellationRequested && authorityCurrent());
             if (!ContextUnchanged(pending.Context) || cts.IsCancellationRequested || !TryExportClock(out now))
             {
                 // The worker may have progressed before invalidation; never show a success
@@ -252,6 +263,7 @@ public partial class IncidentReportCenterView
         {
             IncidentExportLocalWriteDenialReason.DestinationMismatch or IncidentExportLocalWriteDenialReason.WriteNotExclusive
                 => "StatusExportDestinationInvalid",
+            IncidentExportLocalWriteDenialReason.WriteInFlight => "StatusExportUncertain",
             IncidentExportLocalWriteDenialReason.Expired or IncidentExportLocalWriteDenialReason.ClockInvalid
                 => "StatusExportExpired",
             _ => "StatusExportDenied"
@@ -260,7 +272,7 @@ public partial class IncidentReportCenterView
 
     internal void CancelExport()
     {
-        bool possibleWrite = _exportWriteInFlight;
+        bool possibleWrite = ExportWriteBusy;
         InvalidatePendingExport();
         _lastExportStatusKey = possibleWrite ? "StatusExportUncertain" : "StatusExportCanceled";
         RenderExport();
@@ -274,7 +286,7 @@ public partial class IncidentReportCenterView
         _exportResolveCancellation?.Cancel();
         _exportWriteCancellation?.Cancel();
         _exportController?.CancelPending();
-        _lastExportStatusKey = _exportWriteInFlight ? "StatusExportUncertain" : "StatusExportNotPending";
+        _lastExportStatusKey = ExportWriteBusy ? "StatusExportUncertain" : "StatusExportNotPending";
         RenderExport();
     }
 
@@ -285,10 +297,10 @@ public partial class IncidentReportCenterView
     internal void CheckExportContext()
     {
         var pending = _pendingConfirmation ?? _visibleWrite;
-        if (pending is null) { _exportTimer?.Stop(); return; }
+        if (pending is null) { RenderExport(); return; }
         if (!TryExportClock(out var now) || !IsPendingCurrent(pending, now))
         {
-            bool write = _exportWriteInFlight;
+            bool write = ExportWriteBusy;
             InvalidatePendingExport();
             _lastExportStatusKey = write ? "StatusExportUncertain" : "StatusExportExpired";
             RenderExport();
@@ -299,12 +311,12 @@ public partial class IncidentReportCenterView
     {
         if (ChooseDestinationButton is null) return;
         var available = ExportContextAvailable();
-        var busy = _exportDialogInFlight || _exportResolveInFlight || _exportWriteInFlight;
+        var busy = _exportDialogInFlight || _exportResolveInFlight || ExportWriteBusy;
         ChooseDestinationButton.IsEnabled = available && !busy;
         ConfirmExportButton.IsEnabled = available && _pendingConfirmation is not null && !busy;
         CancelExportButton.IsEnabled = _pendingConfirmation is not null || _exportResolveInFlight || _exportWriteInFlight;
         var pending = _pendingConfirmation ?? _visibleWrite;
-        ExportPanel.Visibility = pending is not null || _exportWriteInFlight || _exportResolveInFlight
+        ExportPanel.Visibility = pending is not null || ExportWriteBusy || _exportResolveInFlight
             ? Visibility.Visible : Visibility.Collapsed;
         ExportDestinationText.Text = pending?.Destination.Display ?? string.Empty;
         ExportPayloadSha256Text.Text = pending is null ? string.Empty : Text("ExportPayloadSha256") + " " + pending.Preparation.PayloadSha256;
@@ -317,7 +329,7 @@ public partial class IncidentReportCenterView
         ExportOmittedFieldsText.Text = pending is null ? string.Empty : Text("ExcludedFields") + " " + string.Join(Environment.NewLine,
             pending.Preparation.Display.ExcludedFields.Select(field => field.Name + ": " + field.Reason));
         ExportStatusText.Text = _lastExportStatusKey is { } status ? Text(status) : string.Empty;
-        if (pending is null) _exportTimer?.Stop();
+        if (pending is null && !ExportWriteBusy) _exportTimer?.Stop();
         else
         {
             if (_exportTimer is null)
@@ -331,7 +343,7 @@ public partial class IncidentReportCenterView
 
     private async void ChooseExportDestinationClick(object sender, RoutedEventArgs e)
     {
-        if (_exportDialogInFlight || _exportResolveInFlight || _exportWriteInFlight || _destinationDialog is not { } dialog) return;
+        if (_exportDialogInFlight || _exportResolveInFlight || ExportWriteBusy || _destinationDialog is not { } dialog) return;
         InvalidatePendingExport();
         if (CaptureExportContext() is not { } context) return;
         _exportDialogInFlight = true;

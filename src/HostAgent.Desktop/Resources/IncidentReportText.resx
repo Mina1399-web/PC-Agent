@@ -41,4 +41,7 @@
   <data name="StatusExportNotPending" xml:space="preserve"><value>No export is pending.</value></data>
   <data name="ExportJsonFilter" xml:space="preserve"><value>JSON file (*.json)|*.json</value></data>
   <data name="StatusExportWriting" xml:space="preserve"><value>Export is being verified. Canceling may leave an unverified file.</value></data>
+  <data name="ChooseExportDirectory" xml:space="preserve"><value>Select an existing export folder</value></data>
+  <data name="EnterExportFileName" xml:space="preserve"><value>Enter a new .json filename. Selection does not create a file.</value></data>
+  <data name="SelectExportFileName" xml:space="preserve"><value>Select filename</value></data>
 </root>

@@ -197,6 +197,60 @@ public sealed class IncidentReportExportCenterUiTests
     });
 
     [Fact]
+    public Task Selection_only_never_calls_writer_until_separate_confirmation() => StaTest.RunTaskAsync(() =>
+    {
+        var f = new Fixture(); f.SelectAndBuild();
+        f.Dialog.Choose = () => new(DirectoryPath, FileName);
+        Find<Button>(f.View, "ChooseDestinationButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal(1, f.Dialog.Calls);
+        Assert.Equal(1, f.Controller.ResolveCalls);
+        Assert.Equal(0, f.Controller.WriteCalls);
+        Assert.True(Find<Button>(f.View, "ConfirmExportButton").IsEnabled);
+        f.View.CancelExport();
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Underlying_worker_busy_after_uncertain_result_blocks_new_consent_even_after_reopen() => StaTest.RunTaskAsync(async () =>
+    {
+        var f = new Fixture(); f.SelectAndBuild(); Assert.True(await f.Choose());
+        f.Controller.WriteGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.Controller.FixedOutcome = new(IncidentExportLocalWriteStatus.Uncertain, IncidentExportLocalWriteDenialReason.WriteTimedOut, null, true);
+        var writing = f.Confirm();
+        f.Controller.IsWriteInFlight = true;
+        f.Controller.WriteGate.TrySetResult();
+        Assert.False(await writing);
+        f.View.Visibility = Visibility.Collapsed;
+        f.View.Visibility = Visibility.Visible;
+        f.SelectAndBuild();
+        Assert.False(await f.Choose());
+        Assert.False(await f.Confirm());
+        Assert.False(Find<Button>(f.View, "ChooseDestinationButton").IsEnabled);
+        Assert.Equal(1, f.Controller.WriteCalls);
+        f.Controller.IsWriteInFlight = false;
+        f.Controller.FixedOutcome = null;
+        f.View.CheckExportContext();
+        Assert.True(await f.Choose());
+        Assert.True(await f.Confirm());
+        Assert.Equal(2, f.Controller.WriteCalls);
+    });
+
+    [Fact]
+    public Task Native_authority_rejects_changed_epoch_before_ui_timer_or_disconnect_render() => StaTest.RunTaskAsync(async () =>
+    {
+        var f = new Fixture(); f.SelectAndBuild(); Assert.True(await f.Choose());
+        f.Controller.WriteGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var writing = f.Confirm();
+        Assert.True(f.Controller.LastAuthorityCurrent!());
+        Interlocked.Add(ref f.ConnectionEpoch, 2);
+        Assert.False(await Task.Run(f.Controller.LastAuthorityCurrent!));
+        Assert.False(f.Controller.LastWriteToken.IsCancellationRequested); // no UI timer yet
+        f.Controller.WriteGate.TrySetResult();
+        Assert.False(await writing);
+        Assert.Contains("Do not retry", f.Status, StringComparison.Ordinal);
+    });
+
+    [Fact]
     public async Task Production_facade_rejects_malformed_requests_without_native_dispatch()
     {
         var adapter = new IncidentExportLocalUiAdapter(() => Now);
@@ -215,6 +269,7 @@ public sealed class IncidentReportExportCenterUiTests
     {
         internal DateTimeOffset Clock = Now;
         internal bool Connected = true, HostActive = true;
+        internal long ConnectionEpoch = 1;
         internal IncidentReportCenterView View { get; } = new();
         internal DesktopLocalization Localization { get; }
         internal FakeController Controller { get; }
@@ -225,7 +280,12 @@ public sealed class IncidentReportExportCenterUiTests
             Localization = new(new TranslationPreferences(language), CultureInfo.GetCultureInfo(language));
             View.BindLocalization(Localization);
             Controller = new(() => Clock);
-            View.BindExportController(Controller, Dialog, (_, _) => Connected, () => HostActive, () => Clock);
+            View.BindExportController(Controller, Dialog, (_, _) => Connected, () => HostActive, () => Clock,
+                (_, _) =>
+                {
+                    var captured = Interlocked.Read(ref ConnectionEpoch);
+                    return () => Interlocked.Read(ref ConnectionEpoch) == captured;
+                });
         }
         internal void SelectAndBuild()
         {
@@ -259,6 +319,8 @@ public sealed class IncidentReportExportCenterUiTests
         internal IncidentExportApprovedPayload? LastPayload;
         internal IncidentExportDestination? LastWrittenDestination;
         internal CancellationToken LastWriteToken;
+        internal Func<bool>? LastAuthorityCurrent;
+        public bool IsWriteInFlight { get; set; }
         public async Task<IncidentExportDestination?> ResolveAsync(string directoryPath, string fileName, CancellationToken token)
         {
             ResolveCalls++;
@@ -274,8 +336,9 @@ public sealed class IncidentReportExportCenterUiTests
         public IncidentExportConfirmationResult Confirm(IncidentExportPreparation preparation, IncidentExportConsentGrant consent, IncidentExportDestination destination)
             => _consent.Confirm(preparation, consent, destination.Identity);
         public bool CancelPending() => _consent.CancelPending();
-        public async Task<IncidentExportUiWriteResult> WriteAsync(IncidentExportApprovedPayload payload, IncidentExportDestination destination, CancellationToken token)
+        public async Task<IncidentExportUiWriteResult> WriteAsync(IncidentExportApprovedPayload payload, IncidentExportDestination destination, CancellationToken token, Func<bool> contextCurrent)
         {
+            LastAuthorityCurrent = contextCurrent;
             WriteCalls++; LastPayload = payload; LastWrittenDestination = destination; LastWriteToken = token;
             if (WriteGate is { } gate) await gate.Task; // Simulates late underlying completion even after cancellation.
             var receipt = new IncidentExportUiReceipt(Guid.NewGuid(), payload.PreparationId, destination.DestinationSha256,

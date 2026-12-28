@@ -41,4 +41,7 @@
   <data name="StatusExportNotPending" xml:space="preserve"><value>Není čekající export.</value></data>
   <data name="ExportJsonFilter" xml:space="preserve"><value>Soubor JSON (*.json)|*.json</value></data>
   <data name="StatusExportWriting" xml:space="preserve"><value>Probíhá ověření exportu. Zrušení může zanechat neověřený soubor.</value></data>
+  <data name="ChooseExportDirectory" xml:space="preserve"><value>Vyberte existující složku pro export</value></data>
+  <data name="EnterExportFileName" xml:space="preserve"><value>Zadejte nový název souboru .json. Výběrem se soubor nevytvoří.</value></data>
+  <data name="SelectExportFileName" xml:space="preserve"><value>Vybrat název</value></data>
 </root>

@@ -42,6 +42,7 @@ public partial class IncidentReportCenterView : UserControl
     {
         var changed = !string.Equals(_selectedIncidentId, incidentId, StringComparison.Ordinal)
             || !ReferenceEquals(_selectedDetail, detail);
+        if (changed) InvalidatePendingExport();
         _selectedIncidentId = incidentId;
         _selectedDetail = detail;
         if (changed)
@@ -50,7 +51,6 @@ public partial class IncidentReportCenterView : UserControl
             _previewEvaluatedAtUtc = null;
             _selectionChanged = true;
             _previewUnavailable = false;
-            InvalidatePendingExport();
         }
         RenderPreview();
         RenderExport();
@@ -114,7 +114,7 @@ public partial class IncidentReportCenterView : UserControl
             BindExportController(new IncidentExportController(new IncidentExportLocalUiAdapter(mainWindow.IncidentExportClock)),
                 new IncidentExportDestinationDialog(this, key => Text(key)), mainWindow.IsCurrentIncidentExportContext,
                 () => IsLoaded && IsVisible && !_exportOwnerClosing && _ownerWindow is { IsVisible: true, WindowState: not WindowState.Minimized },
-                mainWindow.IncidentExportClock);
+                mainWindow.IncidentExportClock, mainWindow.CaptureIncidentExportAuthority);
         }
         RenderExport();
     }
@@ -188,6 +188,7 @@ public partial class IncidentReportCenterView : UserControl
 
     internal void BuildPreview(DateTimeOffset nowUtc)
     {
+        InvalidatePendingExport();
         IncidentReportPreview? preview = null;
         try
         {
@@ -202,8 +203,7 @@ public partial class IncidentReportCenterView : UserControl
         _previewEvaluatedAtUtc = preview is null ? null : nowUtc;
         _selectionChanged = false;
         _previewUnavailable = preview is null;
-        InvalidatePendingExport();
-        if (!_exportWriteInFlight) _lastExportStatusKey = preview is null
+        if (!ExportWriteBusy) _lastExportStatusKey = preview is null
             ? "StatusExportIncidentInvalid"
             : "StatusExportSelectDestination";
         RenderPreview();

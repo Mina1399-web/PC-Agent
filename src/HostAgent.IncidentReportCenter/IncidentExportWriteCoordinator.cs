@@ -549,7 +549,8 @@ internal enum IncidentExportWriteReason
     ReadbackMissing,
     ReadbackMalformed,
     ReadbackMismatch,
-    ExpiredBeforeVerification
+    ExpiredBeforeVerification,
+    WriteInFlight
 }
 
 internal sealed class IncidentExportWriteResult

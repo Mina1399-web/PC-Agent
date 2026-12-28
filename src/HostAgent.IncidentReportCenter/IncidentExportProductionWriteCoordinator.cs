@@ -45,6 +45,8 @@ internal sealed class IncidentExportProductionWriteCoordinator
     private readonly IIncidentLocalWriteBackend _backend;
     private readonly Func<DateTimeOffset> _utcNow;
     private readonly TimeSpan _operationTimeout;
+    private static int _nativeWriteInFlight;
+    internal static bool IsWriteInFlight => Volatile.Read(ref _nativeWriteInFlight) != 0;
 
     internal IncidentExportProductionWriteCoordinator(
         IncidentExportLocalDestinationResolver destinationResolver,
@@ -78,37 +80,80 @@ internal sealed class IncidentExportProductionWriteCoordinator
     internal async Task<IncidentExportProductionWriteResult> WriteAsync(
         IncidentExportApprovedPayload? payload,
         IncidentExportLocalDestinationTicket? ticket,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Func<bool>? contextCurrent = null)
     {
         if (cancellationToken.IsCancellationRequested)
             return IncidentExportProductionWriteResult.CanceledBeforeWrite();
-        using var timeout = new CancellationTokenSource(_operationTimeout);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+        if (Interlocked.CompareExchange(ref _nativeWriteInFlight, 1, 0) != 0)
+        {
+            BurnAuthenticApproval(payload, ticket);
+            return IncidentExportProductionWriteResult.Rejected(IncidentExportWriteReason.WriteInFlight);
+        }
+        // Own the lease and both cancellation sources until the actual native worker
+        // settles, NOT merely until the bounded caller wait returns.
+        var timeout = new CancellationTokenSource(_operationTimeout);
+        var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
         var workerToken = linked.Token;
-        var worker = Task.Run(() => Write(payload, ticket, workerToken));
+        var worker = Task.Run(() =>
+        {
+            try { return WriteCore(payload, ticket, workerToken, contextCurrent); }
+            finally
+            {
+                Volatile.Write(ref _nativeWriteInFlight, 0);
+            }
+        });
         try
         {
             return await worker.WaitAsync(workerToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (workerToken.IsCancellationRequested)
         {
-            // No certainty about whether dispatch was already in flight; never report
-            // a successful or cleanly canceled outcome for an unobserved native operation.
-            // Burn an authentic, matching approval even if the worker has not yet reached
-            // its reservation. An unobserved attempt must never permit a blind replay.
-            if (payload is not null && ticket is not null &&
-                IncidentExportConsentCoordinator.IsIssuedPayload(payload) &&
-                !payload.DestinationDigest.IsDefaultOrEmpty && !ticket.DestinationIdentity.Digest.IsDefaultOrEmpty &&
-                CryptographicOperations.FixedTimeEquals(payload.DestinationDigest.AsSpan(), ticket.DestinationIdentity.Digest.AsSpan()))
-                IncidentExportApprovedPayloadReservation.TryReserve(payload);
+            BurnAuthenticApproval(payload, ticket);
             return IncidentExportProductionWriteResult.Uncertain(
-                timeout.IsCancellationRequested ? IncidentExportWriteReason.WriteTimedOut : IncidentExportWriteReason.WriteCanceled);
+                cancellationToken.IsCancellationRequested ? IncidentExportWriteReason.WriteCanceled : IncidentExportWriteReason.WriteTimedOut);
+        }
+        finally
+        {
+            // Cleanup only when both the caller has stopped waiting and the worker
+            // has settled; never dispose cancellation sources under an active wait.
+            _ = worker.ContinueWith(_ =>
+            {
+                linked.Dispose();
+                timeout.Dispose();
+            }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }
     }
+
+    private static void BurnAuthenticApproval(IncidentExportApprovedPayload? payload, IncidentExportLocalDestinationTicket? ticket)
+    {
+        if (payload is not null && ticket is not null &&
+            IncidentExportConsentCoordinator.IsIssuedPayload(payload) &&
+            !payload.DestinationDigest.IsDefaultOrEmpty && !ticket.DestinationIdentity.Digest.IsDefaultOrEmpty &&
+            CryptographicOperations.FixedTimeEquals(payload.DestinationDigest.AsSpan(), ticket.DestinationIdentity.Digest.AsSpan()))
+            IncidentExportApprovedPayloadReservation.TryReserve(payload);
+    }
+
     internal IncidentExportProductionWriteResult Write(
         IncidentExportApprovedPayload? payload,
         IncidentExportLocalDestinationTicket? ticket,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Func<bool>? contextCurrent = null)
+    {
+        if (Interlocked.CompareExchange(ref _nativeWriteInFlight, 1, 0) != 0)
+        {
+            BurnAuthenticApproval(payload, ticket);
+            return IncidentExportProductionWriteResult.Rejected(IncidentExportWriteReason.WriteInFlight);
+        }
+        try { return WriteCore(payload, ticket, cancellationToken, contextCurrent); }
+        finally { Volatile.Write(ref _nativeWriteInFlight, 0); }
+    }
+
+    private IncidentExportProductionWriteResult WriteCore(
+        IncidentExportApprovedPayload? payload,
+        IncidentExportLocalDestinationTicket? ticket,
+        CancellationToken cancellationToken,
+        Func<bool>? contextCurrent)
     {
         if (payload is null || ticket is null)
             return IncidentExportProductionWriteResult.Rejected(IncidentExportWriteReason.MalformedRequest);
@@ -137,6 +182,12 @@ internal sealed class IncidentExportProductionWriteCoordinator
                 return Failure(dispatched ? IncidentExportWriteReason.ExpiredBeforeVerification : IncidentExportWriteReason.Expired);
             if (!_destinationResolver.IsIssuedTicket(ticket))
                 return Failure(IncidentExportWriteReason.DestinationMismatch);
+            // The final authorization check reads the authoritative, immutable connection
+            // generation and cancellation state on this native worker, never a UI timer.
+            if (contextCurrent is not null && !contextCurrent())
+                return dispatched ? Failure(IncidentExportWriteReason.WriteCanceled) : IncidentExportProductionWriteResult.CanceledBeforeWrite();
+            if (cancellationToken.IsCancellationRequested)
+                return dispatched ? Failure(IncidentExportWriteReason.WriteCanceled) : IncidentExportProductionWriteResult.CanceledBeforeWrite();
             return null;
         }
 

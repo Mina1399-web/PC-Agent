@@ -41,4 +41,7 @@
   <data name="StatusExportNotPending" xml:space="preserve"><value>Es steht kein Export aus.</value></data>
   <data name="ExportJsonFilter" xml:space="preserve"><value>JSON-Datei (*.json)|*.json</value></data>
   <data name="StatusExportWriting" xml:space="preserve"><value>Der Export wird geprüft. Ein Abbruch kann eine ungeprüfte Datei hinterlassen.</value></data>
+  <data name="ChooseExportDirectory" xml:space="preserve"><value>Vorhandenen Exportordner auswählen</value></data>
+  <data name="EnterExportFileName" xml:space="preserve"><value>Neuen .json-Dateinamen eingeben. Die Auswahl erstellt keine Datei.</value></data>
+  <data name="SelectExportFileName" xml:space="preserve"><value>Dateinamen auswählen</value></data>
 </root>

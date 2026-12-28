@@ -31,7 +31,8 @@ internal interface IIncidentExportController
     IncidentExportPreparation Prepare(IncidentReportSource source, ReportLanguage language, IncidentExportDestination destination);
     IncidentExportConsentGrant GrantConsent(IncidentExportPreparation preparation, IncidentExportDestination destination);
     IncidentExportConfirmationResult Confirm(IncidentExportPreparation preparation, IncidentExportConsentGrant consent, IncidentExportDestination destination);
-    Task<IncidentExportUiWriteResult> WriteAsync(IncidentExportApprovedPayload payload, IncidentExportDestination destination, CancellationToken token);
+    Task<IncidentExportUiWriteResult> WriteAsync(IncidentExportApprovedPayload payload, IncidentExportDestination destination, CancellationToken token, Func<bool> contextCurrent);
+    bool IsWriteInFlight { get; }
     bool CancelPending();
 }
 
@@ -57,14 +58,15 @@ internal sealed class IncidentExportController(IncidentExportLocalUiAdapter adap
     public IncidentExportConfirmationResult Confirm(IncidentExportPreparation preparation, IncidentExportConsentGrant consent, IncidentExportDestination destination)
         => adapter.Confirm(preparation, consent, destination.Identity);
 
-    public async Task<IncidentExportUiWriteResult> WriteAsync(IncidentExportApprovedPayload payload, IncidentExportDestination destination, CancellationToken token)
+    public async Task<IncidentExportUiWriteResult> WriteAsync(IncidentExportApprovedPayload payload, IncidentExportDestination destination, CancellationToken token, Func<bool> contextCurrent)
     {
-        var r = await adapter.WriteAsync(payload, destination.NativeHandle, token).ConfigureAwait(false);
+        var r = await adapter.WriteAsync(payload, destination.NativeHandle, token, contextCurrent).ConfigureAwait(false);
         return new(r.Status, r.Reason, r.Receipt is { } receipt
             ? new(receipt.ReservationId, receipt.PreparationId, receipt.DestinationSha256, receipt.ContentSha256,
                 receipt.ContentByteLength, receipt.VerifiedAtUtc)
             : null, r.UnderlyingOutcomeUnknown);
     }
 
+    public bool IsWriteInFlight => adapter.IsWriteInFlight;
     public bool CancelPending() => adapter.CancelPending();
 }
