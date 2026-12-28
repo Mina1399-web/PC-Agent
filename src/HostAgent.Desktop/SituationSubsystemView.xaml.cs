@@ -567,6 +567,7 @@ public partial class SituationSubsystemView : UserControl
             ? "OrbitNotificationPersistenceLoaded"
             : StatusKeyForPersistenceCode(result.Code);
         RenderNotificationSettings();
+        UpdateNotificationSaveAvailability();
     }
 
     private async void ReloadNotificationPreferences(object sender, RoutedEventArgs e) =>

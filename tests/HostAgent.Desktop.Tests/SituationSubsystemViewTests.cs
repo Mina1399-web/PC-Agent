@@ -141,6 +141,8 @@ public sealed class SituationSubsystemViewTests
             await view.LoadNotificationPreferencesAsync();
             Assert.Equal(loc.Text("OrbitNotificationPersistenceReadbackUnverified"),
                 Text(view, "OrbitNotificationReadbackText"));
+            Assert.True(Find<Button>(view, "OrbitNotificationReloadAction").IsEnabled);
+            Assert.False(Find<Button>(view, "OrbitNotificationSaveSimulationAction").IsEnabled);
 
             store.ReadStatus = NotificationPreferenceStoreReadStatus.Available;
             await view.LoadNotificationPreferencesAsync();
@@ -150,6 +152,8 @@ public sealed class SituationSubsystemViewTests
             await view.LoadNotificationPreferencesAsync();
             AssertPreferenceUi(view, loc, saved, 4, "OrbitNotificationPersistenceUnavailable",
                 readbackStale: true);
+            Assert.True(Find<Button>(view, "OrbitNotificationReloadAction").IsEnabled);
+            Assert.False(Find<Button>(view, "OrbitNotificationSaveSimulationAction").IsEnabled);
         });
 
     [Theory]
