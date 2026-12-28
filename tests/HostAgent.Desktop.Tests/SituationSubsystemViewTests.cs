@@ -301,7 +301,8 @@ public sealed class SituationSubsystemViewTests
                 1,
                 "OrbitNotificationPersistenceStale",
                 initial.WithEnabled(NotificationChannel.PushoverPush, true)
-                    .WithEnabled(NotificationChannel.Heartbeat, true));
+                    .WithEnabled(NotificationChannel.Heartbeat, true),
+                readbackStale: true);
             Assert.True(store.Preferences?.PushoverPush.Enabled);
             Assert.False(store.Preferences?.Heartbeat.Enabled);
         });
