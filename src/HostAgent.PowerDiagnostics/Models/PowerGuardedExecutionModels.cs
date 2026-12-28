@@ -51,6 +51,8 @@ public sealed class PowerGuardedExecutionContext
     private readonly PowerControlConfirmedPayload _payload;
     private readonly CancellationToken _token;
     private readonly Func<DateTimeOffset> _utcNow;
+    private readonly Func<bool> _executionContextValid;
+    private readonly Action? _beforeNativeMutationCheckForTesting;
     private DateTimeOffset _highWaterUtc;
     private int _claimed;
     private int _closed;
@@ -60,7 +62,8 @@ public sealed class PowerGuardedExecutionContext
     // confirmation payload alone, even an authentic one, cannot authorize a write.
     internal PowerGuardedExecutionContext(Guid serviceId, string dataSource, bool isSimulated,
         object provider, PowerControlConfirmedPayload payload, CancellationToken token,
-        Func<DateTimeOffset> utcNow, DateTimeOffset dispatchedAtUtc)
+        Func<DateTimeOffset> utcNow, Func<bool> executionContextValid,
+        Action? beforeNativeMutationCheckForTesting, DateTimeOffset dispatchedAtUtc)
     {
         ServiceId = serviceId;
         DataSource = dataSource ?? string.Empty;
@@ -69,6 +72,8 @@ public sealed class PowerGuardedExecutionContext
         _payload = payload;
         _token = token;
         _utcNow = utcNow;
+        _executionContextValid = executionContextValid;
+        _beforeNativeMutationCheckForTesting = beforeNativeMutationCheckForTesting;
         _highWaterUtc = dispatchedAtUtc.ToUniversalTime();
     }
 
@@ -87,6 +92,8 @@ public sealed class PowerGuardedExecutionContext
 
     // The single claimed provider uses this before every mutation, after its last
     // native read. A clock rollback is latched for the lifetime of the dispatch.
+    internal void BeforeNativeMutationCheck() => _beforeNativeMutationCheckForTesting?.Invoke();
+
     internal PowerGuardedExecutionDenialReason CheckBeforeMutation()
     {
         if (Volatile.Read(ref _closed) != 0 || !Claimed)
@@ -105,6 +112,14 @@ public sealed class PowerGuardedExecutionContext
         }
         _highWaterUtc = now;
         if (now >= _payload.ExpiresAtUtc) return PowerGuardedExecutionDenialReason.Expired;
+        try
+        {
+            if (!_executionContextValid()) return PowerGuardedExecutionDenialReason.EvidenceChanged;
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            return PowerGuardedExecutionDenialReason.EvidenceChanged;
+        }
         return _token.IsCancellationRequested ? PowerGuardedExecutionDenialReason.Canceled : PowerGuardedExecutionDenialReason.None;
     }
 

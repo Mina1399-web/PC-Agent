@@ -105,7 +105,12 @@ public partial class MainWindow:Window
                 && load is { TopRam.Count: <= 10, RamState: not null } ? load : null;
         };
         SubsystemView.LoadNetworkDiagnosticsAsync = ReadNetworkDiagnosticsForSnapshot;
-        var powerDiagnosticsService = new PowerDiagnosticsService(new WindowsPowerDataProvider(), _utcNow);
+        var powerDiagnosticsService = new PowerDiagnosticsService(new WindowsPowerDataProvider(), _utcNow,
+            IsOrbitPowerExecutionContextValid);
+        SubsystemView.PowerDiagnosticsService = powerDiagnosticsService;
+        SubsystemView.OrbitPowerPreviewClock = _utcNow;
+        SubsystemView.OrbitPowerControlConnected = () => HasCurrentOrbitPowerDashboard(_controller.CurrentContext, _utcNow(), _closing.IsCancellationRequested);
+        SubsystemView.OrbitPowerKillSwitchActive = () => _controller.CurrentContext.Snapshot?.KillSwitch != false;
         SubsystemView.LoadOrbitPowerDiagnosticsAsync = async () =>
         {
             var snapshot = await powerDiagnosticsService.RefreshAsync(_closing.Token);
@@ -156,6 +161,22 @@ public partial class MainWindow:Window
             TicksInput.Text=process?.StartTimeUtcTicks?.ToString(CultureInfo.InvariantCulture)??"";
         };
     }
+
+    private bool IsOrbitPowerExecutionContextValid()
+    {
+        try
+        {
+            var context = _controller.CurrentContext;
+            return HasCurrentOrbitPowerDashboard(context, _utcNow(), _closing.IsCancellationRequested) &&
+                context.Snapshot?.KillSwitch == false;
+        }
+        catch (Exception error) when (error is not OutOfMemoryException) { return false; }
+    }
+
+    internal static bool HasCurrentOrbitPowerDashboard(DashboardControllerContext context, DateTimeOffset now, bool closing) =>
+        !closing && context.SnapshotGeneration == context.StateGeneration && context.State == "connected" &&
+        context.Snapshot is { } snapshot &&
+        ViewFreshness.IsFresh(snapshot.GeneratedAtUtc, now);
 
     internal async Task InitializeNotificationPreferencesAsync()
     {

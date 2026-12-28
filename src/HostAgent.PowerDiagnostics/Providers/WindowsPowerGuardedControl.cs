@@ -37,6 +37,7 @@ internal static class WindowsPowerGuardedControl
 
         // These checks must follow the final native read: scheduling/reading can
         // cross the expiry deadline, cancellation, or a wall-clock rollback.
+        context.BeforeNativeMutationCheck();
         problem = Check(context, PlanOperation);
         if (problem is not null) return problem;
         context.MarkMutationStarted();
@@ -86,6 +87,7 @@ internal static class WindowsPowerGuardedControl
             return Denied(TimeoutOperation, PowerGuardedExecutionDenialReason.EvidenceChanged, "control_timeout_changed", active, PowerTimeout.FromRawSeconds(raw));
         if (!TryActive(native, out active) || active != scheme)
             return Denied(TimeoutOperation, PowerGuardedExecutionDenialReason.EvidenceChanged, "control_plan_changed", active);
+        context.BeforeNativeMutationCheck();
         problem = Check(context, TimeoutOperation);
         if (problem is not null) return problem;
         context.MarkMutationStarted();
@@ -105,6 +107,7 @@ internal static class WindowsPowerGuardedControl
             return Outcome(context, TimeoutOperation, PowerGuardedExecutionOutcome.Uncertain, "control_activation_state_unknown", null, readback);
         if (active != scheme)
             return Outcome(context, TimeoutOperation, PowerGuardedExecutionOutcome.Partial, "control_plan_changed", active, readback);
+        context.BeforeNativeMutationCheck();
         problem = Check(context, TimeoutOperation);
         if (problem is not null)
             return Outcome(context, TimeoutOperation, PowerGuardedExecutionOutcome.Partial,

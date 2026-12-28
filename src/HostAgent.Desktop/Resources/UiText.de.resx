@@ -2472,4 +2472,42 @@ Quarantäneordner: {1}</value></data>
   <data name="OrbitOpenDeviceCenter" xml:space="preserve"><value>Geräte- und Konnektivitätszentrum öffnen</value></data>
   <data name="OrbitOpenAutomationSimulation" xml:space="preserve"><value>Automatisierungs- und Reparatur-Simulation öffnen</value></data>
   <data name="OrbitOpenGuidedRecommendations" xml:space="preserve"><value>Geführte Empfehlungsvorschau öffnen</value></data>
+  <data name="OrbitPowerPreviewConfirm" xml:space="preserve"><value>Genau diese Änderung bestätigen und anwenden</value></data>
+  <data name="OrbitPowerPreviewCancel" xml:space="preserve"><value>Vorschau der Energieänderung abbrechen</value></data>
+  <data name="OrbitPowerPreviewConfirmTarget" xml:space="preserve"><value>Bestätigen wendet genau an: {0}.</value></data>
+  <data name="OrbitPowerPreviewPlanName" xml:space="preserve"><value>Angeforderter Plan: {0}</value></data>
+  <data name="OrbitPowerPreviewPlanGuid" xml:space="preserve"><value>Plan-ID: {0}</value></data>
+  <data name="OrbitPowerPreviewTargetValue" xml:space="preserve"><value>Einstellung: {0}</value></data>
+  <data name="OrbitPowerPreviewCurrentRequested" xml:space="preserve"><value>aktuell {0}; angefordert {1}</value></data>
+  <data name="OrbitPowerPreviewUnavailableDuringOperation" xml:space="preserve"><value>Wählen Sie nach Abschluss des laufenden Vorgangs erneut.</value></data>
+  <data name="OrbitPowerControlInFlight" xml:space="preserve"><value>Die bestätigte Änderung wird angewendet. Bis zum Abschluss sind weder Wiederholung noch eine zweite Operation erlaubt.</value></data>
+  <data name="OrbitPowerControlDenied" xml:space="preserve"><value>Die bestätigte Änderung wurde nicht angewendet.</value></data>
+  <data name="OrbitPowerControlDeniedInvalidSelection" xml:space="preserve"><value>Die ausgewählte Vorschau ist nicht mehr gültig. Wählen Sie erneut eine Option.</value></data>
+  <data name="OrbitPowerControlDeniedStale" xml:space="preserve"><value>Die Vorschau ist veraltet. Energiestatus erneut lesen und erneut in der Vorschau anzeigen.</value></data>
+  <data name="OrbitPowerControlDeniedUnavailable" xml:space="preserve"><value>Der aktuelle Energiestatus ist nicht verfügbar. Energiestatus erneut lesen.</value></data>
+  <data name="OrbitPowerControlDeniedExpired" xml:space="preserve"><value>Die Vorschau ist vor der Bestätigung abgelaufen. Erneut in der Vorschau anzeigen.</value></data>
+  <data name="OrbitPowerControlDeniedCancelled" xml:space="preserve"><value>Diese Vorschau wurde abgebrochen und kann nicht bestätigt werden. Erneut in der Vorschau anzeigen.</value></data>
+  <data name="OrbitPowerControlDeniedSuperseded" xml:space="preserve"><value>Diese Vorschau wurde durch eine neuere ersetzt. Erneut in der Vorschau anzeigen.</value></data>
+  <data name="OrbitPowerControlDeniedChangedEvidence" xml:space="preserve"><value>Die Energieeinstellungen haben sich seit der Vorschau geändert. Vor dem Anwenden erneut in der Vorschau anzeigen.</value></data>
+  <data name="OrbitPowerControlDeniedDisconnected" xml:space="preserve"><value>Die Energiequelle ist nicht verfügbar oder getrennt. Energiestatus erneut lesen.</value></data>
+  <data name="OrbitPowerControlDeniedKillSwitch" xml:space="preserve"><value>Der Not-Aus-Schalter ist aktiv. Änderungen an der Energieversorgung sind gesperrt.</value></data>
+  <data name="OrbitPowerControlCanceled" xml:space="preserve"><value>Vor der Änderung abgebrochen. Die Bestätigung wurde ungültig gemacht.</value></data>
+  <data name="OrbitPowerControlSucceeded" xml:space="preserve"><value>Bestätigt: Die Änderung wurde angewendet und die Rücklesung stimmt exakt überein. Vor einer weiteren Änderung den Energiestatus erneut lesen.</value></data>
+  <data name="OrbitPowerControlPartial" xml:space="preserve"><value>Teilweise: Die Änderung wurde möglicherweise angewendet, aber die Rücklesung stimmt nicht vollständig überein. Energiestatus erneut lesen.</value></data>
+  <data name="OrbitPowerControlUncertain" xml:space="preserve"><value>Unsicher: Die Änderung wurde möglicherweise angewendet oder nicht. Nicht wiederholen; Energiestatus erneut lesen.</value></data>
+  <data name="OrbitPowerControlFailed" xml:space="preserve"><value>Die Änderung wurde nicht erfolgreich angewendet. Aktuellen Wert durch erneutes Lesen des Energiestatus prüfen.</value></data>
+  <data name="OrbitPowerControlUnsupported" xml:space="preserve"><value>Diese Änderung wird auf dem aktuellen System nicht unterstützt.</value></data>
+  <data name="OrbitPowerControlStaleReadback" xml:space="preserve"><value>Der bestätigte Vorgang ist abgeschlossen, aber die angeforderte Aktion ist nicht mehr gültig. Energiestatus erneut lesen.</value></data>
+  <data name="OrbitPowerControlUnverifiedReadback" xml:space="preserve"><value>Der Vorgang endete ohne Übereinstimmung der Rücklesung, und der Energiestatus ist nicht mehr aktuell. Vor dem Melden eines Ergebnisses erneut lesen.</value></data>
+  <data name="OrbitPowerControlCanceledNoChange" xml:space="preserve"><value>Vor dem Senden abgebrochen. Es wurde keine Änderung angewendet; die einmalige Berechtigung wurde widerrufen.</value></data>
+  <data name="OrbitPowerControlDeniedSimulated" xml:space="preserve"><value>Simulierte Daten können nicht bestätigt werden.</value></data>
+  <data name="OrbitPowerControlDeniedGrant" xml:space="preserve"><value>Die einmalige Bestätigungsberechtigung ist für diese Vorschau ungültig. Erneut in der Vorschau anzeigen.</value></data>
+  <data name="OrbitPowerControlDeniedClock" xml:space="preserve"><value>Die Systemuhr hat sich unerwartet geändert. Energiestatus erneut lesen und neu anzeigen.</value></data>
+  <data name="OrbitPowerControlDeniedProvenance" xml:space="preserve"><value>Die Herkunft der Energiedaten stimmt nicht überein. Energiestatus erneut lesen.</value></data>
+  <data name="OrbitPowerControlDeniedTimestamp" xml:space="preserve"><value>Die Zeitstempel der Energiedaten sind ungültig. Energiestatus erneut lesen.</value></data>
+  <data name="OrbitPowerControlDeniedWrongOperation" xml:space="preserve"><value>Die bestätigte Vorschau passt nicht zur angeforderten Operation. Erneut in der Vorschau anzeigen.</value></data>
+  <data name="OrbitPowerPreviewReadbackPlan" xml:space="preserve"><value>Rücklesung: Aktiver Plan ist jetzt {0}.</value></data>
+  <data name="OrbitPowerPreviewReadbackTimeout" xml:space="preserve"><value>Rücklesung: {0} ist jetzt {1}.</value></data>
+  <data name="OrbitPowerControlCancelPending" xml:space="preserve"><value>Abbruch anfordern</value></data>
+  <data name="OrbitPowerPreviewActivePlan" xml:space="preserve"><value>Aktiver Plan für diese Einstellung: {0}</value></data>
 </root>

@@ -7,6 +7,7 @@
   <ProjectReference Include="../../src/HostAgent.NotificationCenter.Persistence/HostAgent.NotificationCenter.Persistence.csproj"/>
   <ProjectReference Include="../../src/HostAgent.GuidedRecommendations/HostAgent.GuidedRecommendations.csproj"/>
   <ProjectReference Include="../../src/HostAgent.Desktop/HostAgent.Desktop.csproj"/>
+  <ProjectReference Include="../../src/HostAgent.PowerDiagnostics/HostAgent.PowerDiagnostics.csproj"/>
   <ProjectReference Include="../../src/HostAgent.DeviceControlCenter/HostAgent.DeviceControlCenter.csproj"/>
     <ProjectReference Include="../../src/HostAgent.IncidentReportCenter.Dashboard/HostAgent.IncidentReportCenter.Dashboard.csproj"/>
  </ItemGroup>

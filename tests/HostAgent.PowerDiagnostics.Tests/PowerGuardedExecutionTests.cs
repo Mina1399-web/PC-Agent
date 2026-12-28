@@ -329,6 +329,60 @@ public sealed class PowerGuardedExecutionTests
     }
 
     [Fact]
+    public async Task Authoritative_connection_invalidation_at_prewrite_barrier_blocks_native_write()
+    {
+        var fixture = await GuardedFixture.CreateAsync();
+        var prepared = fixture.Coordinator.PreparePlanChange(fixture.Sample.Diagnostics, fixture.Sample.Catalog, HighPerformance);
+        fixture.Advance(1);
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        fixture.Service.BeforeNativeMutationCheckForTesting = () =>
+        {
+            reached.TrySetResult();
+            if (!release.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException("prewrite_barrier_timeout");
+        };
+
+        var execution = Task.Run(() => fixture.ExecutePlanAsync(prepared));
+        try
+        {
+            await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            fixture.ExecutionConnectedAndFresh = false; // authoritative state changes without a UI render
+        }
+        finally { release.Set(); }
+
+        var result = await execution;
+        AssertDenied(PowerGuardedExecutionDenialReason.EvidenceChanged, result);
+        Assert.Equal(0, fixture.Native.SetActiveCalls);
+    }
+
+    [Fact]
+    public async Task Active_kill_switch_at_prewrite_barrier_blocks_native_write()
+    {
+        var fixture = await GuardedFixture.CreateAsync();
+        var prepared = fixture.Coordinator.PreparePlanChange(fixture.Sample.Diagnostics, fixture.Sample.Catalog, HighPerformance);
+        fixture.Advance(1);
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        fixture.Service.BeforeNativeMutationCheckForTesting = () =>
+        {
+            reached.TrySetResult();
+            if (!release.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException("prewrite_barrier_timeout");
+        };
+
+        var execution = Task.Run(() => fixture.ExecutePlanAsync(prepared));
+        try
+        {
+            await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            fixture.KillSwitchActive = true; // authoritative policy changes without a UI render
+        }
+        finally { release.Set(); }
+
+        var result = await execution;
+        AssertDenied(PowerGuardedExecutionDenialReason.EvidenceChanged, result);
+        Assert.Equal(0, fixture.Native.SetActiveCalls);
+    }
+
+    [Fact]
     public async Task Same_coordinator_cannot_execute_through_another_service()
     {
         var first = await GuardedFixture.CreateAsync();
@@ -464,6 +518,8 @@ public sealed class PowerGuardedExecutionTests
     private sealed class GuardedFixture
     {
         public DateTimeOffset Now { get; private set; } = TestData.Now;
+        public bool ExecutionConnectedAndFresh { get; set; } = true;
+        public bool KillSwitchActive { get; set; }
         public IPowerDataProvider Provider { get; private set; } = null!;
         public PowerDiagnosticsService Service { get; private set; } = null!;
         public PowerControlConfirmationCoordinator Coordinator { get; private set; } = null!;
@@ -491,7 +547,8 @@ public sealed class PowerGuardedExecutionTests
                 ? new FakeGuardedProvider(native, simulated, () => fixture.Now)
                 : new UnguardedProvider(native, simulated);
             fixture.Provider = provider;
-            fixture.Service = new PowerDiagnosticsService(provider, () => fixture.Now);
+            fixture.Service = new PowerDiagnosticsService(provider, () => fixture.Now,
+                () => fixture.ExecutionConnectedAndFresh && !fixture.KillSwitchActive);
             fixture.Coordinator = new PowerControlConfirmationCoordinator(() => fixture.Now);
             fixture.Sample = (await fixture.Service.RefreshAsync(), await fixture.Service.ReadPlanCatalogSnapshotAsync());
             return fixture;

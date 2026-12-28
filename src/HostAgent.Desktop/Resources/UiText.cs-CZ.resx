@@ -2472,4 +2472,42 @@ Složka karantény: {1}</value></data>
   <data name="OrbitOpenDeviceCenter" xml:space="preserve"><value>Otevřít Centrum zařízení a konektivity</value></data>
   <data name="OrbitOpenAutomationSimulation" xml:space="preserve"><value>Otevřít simulaci Automatizace a oprav</value></data>
   <data name="OrbitOpenGuidedRecommendations" xml:space="preserve"><value>Otevřít náhled průvodce doporučením</value></data>
+  <data name="OrbitPowerPreviewConfirm" xml:space="preserve"><value>Potvrdit a použít tuto přesnou změnu</value></data>
+  <data name="OrbitPowerPreviewCancel" xml:space="preserve"><value>Zrušit náhled změny napájení</value></data>
+  <data name="OrbitPowerPreviewConfirmTarget" xml:space="preserve"><value>Potvrzením použijete přesně: {0}.</value></data>
+  <data name="OrbitPowerPreviewPlanName" xml:space="preserve"><value>Požadovaný plán: {0}</value></data>
+  <data name="OrbitPowerPreviewPlanGuid" xml:space="preserve"><value>ID plánu: {0}</value></data>
+  <data name="OrbitPowerPreviewTargetValue" xml:space="preserve"><value>Nastavení: {0}</value></data>
+  <data name="OrbitPowerPreviewCurrentRequested" xml:space="preserve"><value>aktuálně {0}; požadováno {1}</value></data>
+  <data name="OrbitPowerPreviewUnavailableDuringOperation" xml:space="preserve"><value>Vyberte znovu po dokončení aktuální operace.</value></data>
+  <data name="OrbitPowerControlInFlight" xml:space="preserve"><value>Používá se potvrzená změna. Do jejího dokončení není povolen opakovaný pokus ani druhá operace.</value></data>
+  <data name="OrbitPowerControlDenied" xml:space="preserve"><value>Potvrzená změna nebyla použita.</value></data>
+  <data name="OrbitPowerControlDeniedInvalidSelection" xml:space="preserve"><value>Vybraný náhled již není platný. Vyberte možnost pro nový náhled.</value></data>
+  <data name="OrbitPowerControlDeniedStale" xml:space="preserve"><value>Náhled je zastaralý. Načtěte stav napájení a vytvořte náhled znovu.</value></data>
+  <data name="OrbitPowerControlDeniedUnavailable" xml:space="preserve"><value>Aktuální stav napájení není dostupný. Načtěte stav napájení znovu.</value></data>
+  <data name="OrbitPowerControlDeniedExpired" xml:space="preserve"><value>Náhled vypršel před potvrzením. Vytvořte náhled znovu.</value></data>
+  <data name="OrbitPowerControlDeniedCancelled" xml:space="preserve"><value>Tento náhled byl zrušen a nelze jej potvrdit. Vytvořte náhled znovu.</value></data>
+  <data name="OrbitPowerControlDeniedSuperseded" xml:space="preserve"><value>Tento náhled byl nahrazen novějším náhledem. Vytvořte náhled znovu.</value></data>
+  <data name="OrbitPowerControlDeniedChangedEvidence" xml:space="preserve"><value>Nastavení napájení se od náhledu změnila. Před použitím vytvořte náhled znovu.</value></data>
+  <data name="OrbitPowerControlDeniedDisconnected" xml:space="preserve"><value>Zdroj napájení není dostupný nebo je odpojený. Načtěte stav napájení znovu.</value></data>
+  <data name="OrbitPowerControlDeniedKillSwitch" xml:space="preserve"><value>Nouzový vypínač je aktivní. Změny napájení jsou zablokované.</value></data>
+  <data name="OrbitPowerControlCanceled" xml:space="preserve"><value>Zrušeno před provedením změny. Potvrzení bylo zneplatněno.</value></data>
+  <data name="OrbitPowerControlSucceeded" xml:space="preserve"><value>Ověřeno: změna byla provedena a zpětné čtení přesně odpovídá. Před další změnou znovu načtěte stav napájení.</value></data>
+  <data name="OrbitPowerControlPartial" xml:space="preserve"><value>Částečné: změna mohla být použita, ale čtení zpět plně neodpovídá. Ověřte opětovným načtením stavu napájení.</value></data>
+  <data name="OrbitPowerControlUncertain" xml:space="preserve"><value>Nejisté: změna mohla nebo nemusela být použita. Neopakujte pokus; ověřte opětovným načtením stavu napájení.</value></data>
+  <data name="OrbitPowerControlFailed" xml:space="preserve"><value>Změna nebyla úspěšně použita. Ověřte aktuální hodnotu opětovným načtením stavu napájení.</value></data>
+  <data name="OrbitPowerControlUnsupported" xml:space="preserve"><value>Tato změna není v aktuálním systému podporována.</value></data>
+  <data name="OrbitPowerControlStaleReadback" xml:space="preserve"><value>Potvrzená operace skončila, ale požadovaná akce již není platná. Načtěte stav napájení znovu.</value></data>
+  <data name="OrbitPowerControlUnverifiedReadback" xml:space="preserve"><value>Operace skončila bez shody čtení zpět a stav napájení již není aktuální. Před uvedením výsledku načtěte stav napájení znovu.</value></data>
+  <data name="OrbitPowerControlCanceledNoChange" xml:space="preserve"><value>Zrušeno před odesláním. Nebyla použita žádná změna; jednorázové oprávnění bylo odvoláno.</value></data>
+  <data name="OrbitPowerControlDeniedSimulated" xml:space="preserve"><value>Simulované podklady nelze potvrdit.</value></data>
+  <data name="OrbitPowerControlDeniedGrant" xml:space="preserve"><value>Jednorázové potvrzovací oprávnění pro tento náhled není platné. Vytvořte náhled znovu.</value></data>
+  <data name="OrbitPowerControlDeniedClock" xml:space="preserve"><value>Systémové hodiny se neočekávaně změnily. Načtěte stav napájení a vytvořte náhled znovu.</value></data>
+  <data name="OrbitPowerControlDeniedProvenance" xml:space="preserve"><value>Původ podkladů napájení nesouhlasí. Načtěte stav napájení znovu.</value></data>
+  <data name="OrbitPowerControlDeniedTimestamp" xml:space="preserve"><value>Časová razítka podkladů napájení jsou neplatná. Načtěte stav napájení znovu.</value></data>
+  <data name="OrbitPowerControlDeniedWrongOperation" xml:space="preserve"><value>Potvrzený náhled neodpovídá požadované operaci. Vytvořte náhled znovu.</value></data>
+  <data name="OrbitPowerPreviewReadbackPlan" xml:space="preserve"><value>Ověřeno: aktivní plán je nyní {0}.</value></data>
+  <data name="OrbitPowerPreviewReadbackTimeout" xml:space="preserve"><value>Ověřeno: {0} je nyní {1}.</value></data>
+  <data name="OrbitPowerControlCancelPending" xml:space="preserve"><value>Požádat o zrušení</value></data>
+  <data name="OrbitPowerPreviewActivePlan" xml:space="preserve"><value>Aktivní plán pro toto nastavení: {0}</value></data>
 </root>

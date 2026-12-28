@@ -7,14 +7,20 @@ public sealed class PowerDiagnosticsService
 {
     private readonly IPowerDataProvider _provider;
     private readonly Func<DateTimeOffset> _utcNow;
+    private readonly Func<bool> _executionContextValid;
+    internal Action? BeforeNativeMutationCheckForTesting { get; set; }
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
     private readonly Guid _serviceId = Guid.NewGuid();
 
-    public PowerDiagnosticsService(IPowerDataProvider provider, Func<DateTimeOffset>? utcNow = null)
+    public PowerDiagnosticsService(IPowerDataProvider provider, Func<DateTimeOffset>? utcNow = null,
+        Func<bool>? executionContextValid = null)
     {
         ArgumentNullException.ThrowIfNull(provider);
         _provider = provider;
         _utcNow = utcNow ?? (static () => DateTimeOffset.UtcNow);
+        // Guarded mutations fail closed unless the owning application supplies its
+        // current authoritative connection, freshness, and emergency-stop state.
+        _executionContextValid = executionContextValid ?? (static () => false);
     }
 
     public string SourceDescription => _provider.SourceDescription;
@@ -277,7 +283,8 @@ public sealed class PowerDiagnosticsService
                 return PowerGuardedExecutionResult.Denied(PowerGuardedExecutionDenialReason.EvidenceChanged);
 
             context = new PowerGuardedExecutionContext(_serviceId, freshDiagnostics.DataSource,
-                freshDiagnostics.IsSimulated, provider, payload, cancellationToken, _utcNow, now);
+                freshDiagnostics.IsSimulated, provider, payload, cancellationToken, _utcNow, _executionContextValid,
+                BeforeNativeMutationCheckForTesting, now);
             var result = await dispatch(payload, context, cancellationToken).ConfigureAwait(false);
             // Do not accept an unchecked or inconsistent success.
             if (result is null || (result.Succeeded &&
