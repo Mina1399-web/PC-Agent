@@ -146,6 +146,7 @@ public partial class SituationSubsystemView : UserControl
     private bool _updatingPowerPreviewChoices;
     private long _powerDiagnosticsLoadVersion;
     private System.Windows.Threading.DispatcherTimer? _powerPreviewExpiryTimer;
+    private PowerDiagnosticsService? _powerDiagnosticsService;
     private OrbitRecommendationSummary? _recommendationSummary;
     private ViewDefenderStatus? _defenderStatus;
     private ViewFirewallPosture? _firewallPosture;
@@ -192,6 +193,20 @@ public partial class SituationSubsystemView : UserControl
     internal Func<DashboardSnapshot, Task<ViewNetworkDiagnostics?>>? LoadNetworkDiagnosticsAsync { get; set; }
     internal Func<Task<PowerDiagnosticsSnapshot>>? LoadPowerDiagnosticsAsync { get; set; }
     internal Func<Task<OrbitPowerDiagnosticsLoad>>? LoadOrbitPowerDiagnosticsAsync { get; set; }
+    internal PowerDiagnosticsService? PowerDiagnosticsService
+    {
+        get => _powerDiagnosticsService;
+        set
+        {
+            if (ReferenceEquals(_powerDiagnosticsService, value)) return;
+            if (_powerDiagnosticsService is not null)
+            {
+                InvalidateOrbitPowerControlForPresentation();
+                InvalidateOrbitPowerPreview();
+            }
+            _powerDiagnosticsService = value;
+        }
+    }
     internal Func<DateTimeOffset> OrbitPowerPreviewClock { get; set; } = static () => DateTimeOffset.UtcNow;
     internal Func<DateTimeOffset> NetworkRateClock { get; set; } = static () => DateTimeOffset.UtcNow;
     internal Func<Task<ViewDiskHistory?>>? LoadDiskHistoryAsync { get; set; }
@@ -260,7 +275,15 @@ public partial class SituationSubsystemView : UserControl
         InitializeComponent();
         InitializeLocalNotificationBinding();
         OrbitHardwareInventoryView.ReadRequested += (_, _) => HardwareInventoryReadRequested?.Invoke();
-        Unloaded += (_, _) => InvalidateOrbitPowerPreview();
+        Loaded += (_, _) => AttachOrbitPowerWindow();
+        IsVisibleChanged += (_, _) => ObserveOrbitPowerControlContext();
+        OrbitPowerDiagnosticsExpander.IsVisibleChanged += (_, _) => ObserveOrbitPowerControlContext();
+        Unloaded += (_, _) =>
+        {
+            DetachOrbitPowerWindow();
+            InvalidateOrbitPowerControlForPresentation();
+            InvalidateOrbitPowerPreview();
+        };
         RamHistoryChart.SizeChanged += (_, _) => RenderRamHistoryChart();
         _mapButtons = CreateChoices(Map, map: true);
         _listButtons = CreateChoices(SubsystemList, map: false);
@@ -353,9 +376,25 @@ public partial class SituationSubsystemView : UserControl
 
     private async void ReadOrbitPowerDiagnostics(object sender, RoutedEventArgs e)
     {
+        if (_powerConfirmationInFlight)
+        {
+            InvalidateOrbitPowerControlForPresentation();
+            DiscardOrbitPowerEvidence();
+            RenderOrbitPowerDiagnostics(_localization ?? DesktopLocalization.ForCurrentUser());
+            return;
+        }
         if (_powerDiagnosticsLoading) return;
+        if (PowerDiagnosticsService is not null && !IsPowerControlPresentationAvailable()) return;
+        if (PowerDiagnosticsService is not null && !IsPowerControlConnected())
+        {
+            DenyOrbitPowerControl(OrbitPowerControlAvailability.Disconnected);
+            DiscardOrbitPowerEvidence();
+            RenderOrbitPowerDiagnostics(_localization ?? DesktopLocalization.ForCurrentUser());
+            return;
+        }
         if (LoadOrbitPowerDiagnosticsAsync is null && LoadPowerDiagnosticsAsync is null) return;
         var version = ++_powerDiagnosticsLoadVersion;
+        InvalidateOrbitPowerControlForSelection();
         _powerDiagnosticsLoading = true;
         _powerDiagnostics = null;
         _powerPreviewDenial = null;
@@ -402,7 +441,7 @@ public partial class SituationSubsystemView : UserControl
     {
         var now = OrbitPowerPreviewClock();
         OrbitPowerDiagnosticsReadAction.Content = loc.Text("OrbitPowerDiagnosticsRead");
-        OrbitPowerDiagnosticsReadAction.IsEnabled = !_powerDiagnosticsLoading
+        OrbitPowerDiagnosticsReadAction.IsEnabled = !_powerDiagnosticsLoading && !_powerConfirmationInFlight
             && (LoadOrbitPowerDiagnosticsAsync is not null || LoadPowerDiagnosticsAsync is not null);
         var sample = _powerDiagnostics;
         if (sample is null)
@@ -461,7 +500,7 @@ public partial class SituationSubsystemView : UserControl
 
         var catalog = _powerPlanCatalog?.Catalog;
         var options = new List<OrbitPowerPreviewOption>();
-        if (catalog is not null && _powerDiagnostics is { PowerPlan: not null } diagnostics)
+        if (catalog is { Plans: not null } && _powerDiagnostics is { PowerPlan: not null } diagnostics)
         {
             foreach (var plan in catalog.Plans.Where(plan => plan is not null && !plan.IsActive
                 && plan.Guid != Guid.Empty && !string.IsNullOrWhiteSpace(plan.Name) && plan.Name.Length <= 256))
@@ -492,14 +531,15 @@ public partial class SituationSubsystemView : UserControl
             OrbitPowerPreviewChoice.SelectedItem = selected is not null
                 ? options.FirstOrDefault(option => option.Matches(selected))
                 : null;
-            OrbitPowerPreviewChoice.IsEnabled = options.Count > 0 && !_powerDiagnosticsLoading;
+            OrbitPowerPreviewChoice.IsEnabled = options.Count > 0 && !_powerDiagnosticsLoading && !_powerConfirmationInFlight;
         }
         finally
         {
             _updatingPowerPreviewChoices = false;
         }
 
-        OrbitPowerPreviewClearAction.IsEnabled = _powerPlanPreview is not null || _powerTimeoutPreview is not null;
+        RenderOrbitPowerControlTargets(loc);
+        OrbitPowerPreviewClearAction.IsEnabled = !_powerConfirmationInFlight && (_powerPlanPreview is not null || _powerTimeoutPreview is not null);
         var now = evaluatedAtUtc ?? OrbitPowerPreviewClock();
         if (_powerPlanPreview is { } planPreview && now >= planPreview.Evidence.PreparedAtUtc && now < planPreview.Evidence.ExpiresAtUtc)
         {
@@ -523,6 +563,7 @@ public partial class SituationSubsystemView : UserControl
 
         if (_powerPlanPreview is not null || _powerTimeoutPreview is not null)
         {
+            if (_powerConfirmationInFlight) InvalidateOrbitPowerControlForPresentation();
             _powerPlanPreview = null;
             _powerTimeoutPreview = null;
             OrbitPowerPreviewClearAction.IsEnabled = false;
@@ -539,6 +580,7 @@ public partial class SituationSubsystemView : UserControl
         }
         OrbitPowerPreviewDetailText.Text = string.Empty;
         OrbitPowerPreviewExpiryText.Text = string.Empty;
+        RenderOrbitPowerControlTargets(loc);
     }
 
     private static void AddTimeoutChoice(List<OrbitPowerPreviewOption> options, PowerSettingTarget target,
@@ -580,12 +622,18 @@ public partial class SituationSubsystemView : UserControl
     private void OrbitPowerPreviewChoiceChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_updatingPowerPreviewChoices) return;
+        InvalidateOrbitPowerControlForSelection();
         _powerPreviewDenial = null;
         _powerPreviewExpired = false;
         _powerPreviewExpiryTimer?.Stop();
         _powerPlanPreview = null;
         _powerTimeoutPreview = null;
         var loc = _localization ?? DesktopLocalization.ForCurrentUser();
+        if (_powerConfirmationInFlight)
+        {
+            RenderOrbitPowerDiagnostics(loc);
+            return;
+        }
         if (OrbitPowerPreviewChoice.SelectedItem is not OrbitPowerPreviewOption choice
             || _powerDiagnostics is not { } diagnostics)
         {
@@ -594,10 +642,7 @@ public partial class SituationSubsystemView : UserControl
         }
         if (_powerPlanCatalog is not { } catalogRead)
         {
-            OrbitPowerPreviewClearAction.IsEnabled = false;
-            OrbitPowerPreviewStatusText.Text = loc.Text("OrbitPowerPreviewUnavailable");
-            OrbitPowerPreviewDetailText.Text = string.Empty;
-            OrbitPowerPreviewExpiryText.Text = string.Empty;
+            RenderOrbitPowerPreview(loc);
             return;
         }
 
@@ -605,57 +650,21 @@ public partial class SituationSubsystemView : UserControl
         if (choice.Kind == OrbitPowerPreviewKind.Plan && choice.PlanGuid is { } planGuid)
         {
             var result = PowerControlPreviewBuilder.PreparePlanChange(diagnostics, catalogRead, planGuid, now);
-            if (result.Preview is { } preview)
-            {
-                _powerPlanPreview = preview;
-                OrbitPowerPreviewClearAction.IsEnabled = true;
-                OrbitPowerPreviewStatusText.Text = loc.Text("OrbitPowerPreviewReady");
-            OrbitPowerPreviewDetailText.Text = FormatPlanPreviewForTesting(loc, preview);
-                OrbitPowerPreviewExpiryText.Text = loc.Text("OrbitPowerPreviewExpires",
-                    preview.Evidence.ExpiresAtUtc.ToLocalTime().ToString("G", loc.Culture));
-                StartOrbitPowerPreviewExpiry();
-                return;
-            }
-            OrbitPowerPreviewClearAction.IsEnabled = false;
-            _powerPreviewDenial = result.DenialReason ?? PowerControlPreviewDenialReason.MissingEvidence;
-            OrbitPowerPreviewStatusText.Text = DenialText(loc, _powerPreviewDenial);
-            OrbitPowerPreviewDetailText.Text = string.Empty;
-            OrbitPowerPreviewExpiryText.Text = string.Empty;
-            return;
+            _powerPlanPreview = result.Preview;
+            _powerPreviewDenial = result.DenialReason;
         }
+        else if (choice.Target is { } target && choice.TimeoutOption is { } option)
+        {
+            var requested = option.IsNever ? PowerTimeout.Never : PowerTimeout.Timed(TimeSpan.FromMinutes(option.Minutes));
+            var result = PowerControlPreviewBuilder.PrepareTimeoutChange(diagnostics, catalogRead, target, requested, now);
+            _powerTimeoutPreview = result.Preview;
+            _powerPreviewDenial = result.DenialReason;
+        }
+        else _powerPreviewDenial = PowerControlPreviewDenialReason.InvalidTimeoutTarget;
 
-        if (choice.Target is not { } target || choice.TimeoutOption is null)
-        {
-            _powerPreviewDenial = PowerControlPreviewDenialReason.InvalidTimeoutTarget;
-            RenderOrbitPowerPreview(loc);
-            return;
-        }
-        var requested = choice.TimeoutOption.IsNever
-            ? PowerTimeout.Never
-            : PowerTimeout.Timed(TimeSpan.FromMinutes(choice.TimeoutOption.Minutes));
-        var timeoutResult = PowerControlPreviewBuilder.PrepareTimeoutChange(
-            diagnostics, catalogRead, target, requested, now);
-        if (timeoutResult.Preview is { } timeoutPreview)
-        {
-            _powerTimeoutPreview = timeoutPreview;
-            OrbitPowerPreviewClearAction.IsEnabled = true;
-            OrbitPowerPreviewStatusText.Text = loc.Text("OrbitPowerPreviewReady");
-            OrbitPowerPreviewDetailText.Text = loc.Text("OrbitPowerPreviewTimeout",
-                loc.Text(TimeoutTargetKey(target)),
-                FormatExactTimeout(timeoutPreview.CurrentTimeout, loc.LanguageCode),
-                FormatExactTimeout(timeoutPreview.RequestedTimeout, loc.LanguageCode));
-            OrbitPowerPreviewExpiryText.Text = loc.Text("OrbitPowerPreviewExpires",
-                timeoutPreview.Evidence.ExpiresAtUtc.ToLocalTime().ToString("G", loc.Culture));
-            StartOrbitPowerPreviewExpiry();
-            return;
-        }
-        OrbitPowerPreviewClearAction.IsEnabled = false;
-        _powerPreviewDenial = timeoutResult.DenialReason ?? PowerControlPreviewDenialReason.MissingEvidence;
-        OrbitPowerPreviewStatusText.Text = DenialText(loc, _powerPreviewDenial);
-        OrbitPowerPreviewDetailText.Text = string.Empty;
-        OrbitPowerPreviewExpiryText.Text = string.Empty;
+        RenderOrbitPowerPreview(loc);
+        if (_powerPlanPreview is not null || _powerTimeoutPreview is not null) StartOrbitPowerPreviewExpiry();
     }
-
     private void InvalidateOrbitPowerPreview()
     {
         _powerDiagnosticsLoadVersion++;
@@ -672,6 +681,7 @@ public partial class SituationSubsystemView : UserControl
 
     private void ClearOrbitPowerPreviewAction(object sender, RoutedEventArgs e)
     {
+        InvalidateOrbitPowerControlForSelection();
         _powerPreviewDenial = null;
         _powerPreviewExpired = false;
         _powerPreviewExpiryTimer?.Stop();
@@ -701,6 +711,7 @@ public partial class SituationSubsystemView : UserControl
 
     private void OrbitPowerPreviewExpiryTick(object? sender, EventArgs e)
     {
+        ObserveOrbitPowerControlContext();
         var now = OrbitPowerPreviewClock();
         var active = _powerPlanPreview is { } plan && now >= plan.Evidence.PreparedAtUtc && now < plan.Evidence.ExpiresAtUtc
             || _powerTimeoutPreview is { } timeout && now >= timeout.Evidence.PreparedAtUtc && now < timeout.Evidence.ExpiresAtUtc;
@@ -709,6 +720,7 @@ public partial class SituationSubsystemView : UserControl
             _powerPreviewExpiryTimer?.Stop();
             if (_powerPlanPreview is not null || _powerTimeoutPreview is not null)
             {
+                if (_powerConfirmationInFlight) InvalidateOrbitPowerControlForPresentation();
                 _powerPlanPreview = null;
                 _powerTimeoutPreview = null;
                 _powerPreviewExpired = true;
@@ -822,6 +834,7 @@ public partial class SituationSubsystemView : UserControl
         _snapshot = snapshot;
         _localization = localization;
         _now = now;
+        ObserveOrbitPowerControlContext();
         RequestLocalNotificationControllerRefresh();
         foreach (var id in Enum.GetValues<Subsystem>())
         {

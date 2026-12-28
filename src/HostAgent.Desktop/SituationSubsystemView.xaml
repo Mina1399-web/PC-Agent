@@ -95,7 +95,7 @@
                             Click="OpenGuidedRecommendations"/>
                     <Expander x:Name="OrbitPowerDiagnosticsExpander"
                               Header="{DynamicResource Loc.OrbitPowerDiagnosticsHeading}"
-                              IsExpanded="False" Margin="8,8,8,0">
+                              IsExpanded="False" Margin="8,8,8,0" Collapsed="OrbitPowerPanelCollapsed">
                         <StackPanel Margin="0,4,0,0">
                             <TextBlock x:Name="OrbitPowerDiagnosticsStatusText" TextWrapping="Wrap"
                                        AutomationProperties.LiveSetting="Polite"/>
@@ -118,6 +118,20 @@
                             <TextBlock x:Name="OrbitPowerPreviewDetailText" TextWrapping="Wrap" Margin="0,2,0,0"/>
                             <TextBlock x:Name="OrbitPowerPreviewExpiryText" TextWrapping="Wrap"
                                        Style="{DynamicResource Caption}" Margin="0,2,0,0"/>
+                            <TextBlock x:Name="OrbitPowerPreviewPlanNameText" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            <TextBlock x:Name="OrbitPowerPreviewPlanGuidText" TextWrapping="Wrap"
+                                       Style="{DynamicResource Caption}" Margin="0,2,0,0"/>
+                            <TextBlock x:Name="OrbitPowerPreviewTimeoutText" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            <TextBlock x:Name="OrbitPowerPreviewTargetText" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            <Button x:Name="OrbitPowerPreviewConfirmAction" Margin="0,6,0,0"
+                                    Content="{DynamicResource Loc.OrbitPowerPreviewConfirm}"
+                                    Click="ConfirmOrbitPowerPreviewAction" Visibility="Collapsed" IsEnabled="False"/>
+                            <Button x:Name="OrbitPowerPreviewCancelAction" Margin="0,6,0,0"
+                                    Content="{DynamicResource Loc.OrbitPowerPreviewCancel}"
+                                    Click="CancelOrbitPowerPreviewAction" Visibility="Collapsed" IsEnabled="False"/>
+                            <TextBlock x:Name="OrbitPowerPreviewOutcomeText" TextWrapping="Wrap" Margin="0,4,0,0"
+                                       AutomationProperties.LiveSetting="Assertive"/>
+                            <TextBlock x:Name="OrbitPowerPreviewReadbackText" TextWrapping="Wrap" Margin="0,2,0,0"/>
                         </StackPanel>
                     </Expander>
                     <StackPanel x:Name="OrbitLocalIncidentNotificationHost" Margin="8,8,8,0"/>

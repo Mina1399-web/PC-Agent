@@ -106,6 +106,11 @@ public partial class MainWindow:Window
         };
         SubsystemView.LoadNetworkDiagnosticsAsync = ReadNetworkDiagnosticsForSnapshot;
         var powerDiagnosticsService = new PowerDiagnosticsService(new WindowsPowerDataProvider(), _utcNow);
+        SubsystemView.PowerDiagnosticsService = powerDiagnosticsService;
+        SubsystemView.OrbitPowerPreviewClock = _utcNow;
+        SubsystemView.OrbitPowerControlConnected = () =>
+            !_closing.IsCancellationRequested && _controller.State == "connected" &&
+            _controller.Snapshot is { } powerContext && ViewFreshness.IsFresh(powerContext.GeneratedAtUtc, _utcNow());
         SubsystemView.LoadOrbitPowerDiagnosticsAsync = async () =>
         {
             var snapshot = await powerDiagnosticsService.RefreshAsync(_closing.Token);
