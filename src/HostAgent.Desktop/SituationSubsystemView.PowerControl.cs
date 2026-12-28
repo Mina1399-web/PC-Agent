@@ -9,7 +9,7 @@ using HostAgent.PowerDiagnostics.Models;
 namespace HostAgent.Desktop;
 
 internal enum OrbitPowerPreviewConfirmationKind { Plan, Timeout }
-internal enum OrbitPowerControlAvailability { Ready, Expired, Stale, Unavailable, InvalidSelection, Disconnected }
+internal enum OrbitPowerControlAvailability { Ready, Expired, Stale, Unavailable, InvalidSelection, Disconnected, KillSwitchActive }
 internal enum OrbitPowerControlState { Idle, InFlight, Denied, Canceled, Succeeded, Partial, Uncertain, Failed, Unsupported }
 
 internal sealed class OrbitPowerControlOutcome
@@ -36,6 +36,7 @@ public partial class SituationSubsystemView
     private DateTimeOffset? _powerControlHighWater;
 
     internal Func<bool>? OrbitPowerControlConnected { get; set; }
+    internal Func<bool>? OrbitPowerKillSwitchActive { get; set; }
     internal bool IsOrbitPowerControlInFlight => _powerConfirmationInFlight;
     private PowerControlConfirmationCoordinator PowerConfirmationCoordinator =>
         _powerConfirmationCoordinator ??= new PowerControlConfirmationCoordinator(() => OrbitPowerPreviewClock());
@@ -48,6 +49,12 @@ public partial class SituationSubsystemView
     {
         try { return OrbitPowerControlConnected?.Invoke() == true; }
         catch (Exception error) when (error is not OutOfMemoryException) { return false; }
+    }
+
+    private bool IsPowerKillSwitchActive()
+    {
+        try { return OrbitPowerKillSwitchActive?.Invoke() == true; }
+        catch (Exception error) when (error is not OutOfMemoryException) { return true; }
     }
 
     private void AttachOrbitPowerWindow()
@@ -74,12 +81,15 @@ public partial class SituationSubsystemView
         if (PowerDiagnosticsService is null || (_powerDiagnostics is null && !_powerDiagnosticsLoading &&
             _powerPlanPreview is null && _powerTimeoutPreview is null && !_powerConfirmationInFlight)) return;
         var connected = IsPowerControlConnected();
+        var killSwitchActive = IsPowerKillSwitchActive();
         var presented = IsPowerControlPresentationAvailable();
-        if (presented && connected) return;
+        if (presented && connected && !killSwitchActive) return;
         var hadPreview = _powerPlanPreview is not null || _powerTimeoutPreview is not null;
         InvalidateOrbitPowerControlForPresentation();
         if (presented && !connected && hadPreview && !_powerConfirmationInFlight)
             DenyOrbitPowerControl(OrbitPowerControlAvailability.Disconnected);
+        else if (presented && connected && killSwitchActive && hadPreview && !_powerConfirmationInFlight)
+            DenyOrbitPowerControl(OrbitPowerControlAvailability.KillSwitchActive);
         InvalidateOrbitPowerPreview();
     }
 
@@ -370,6 +380,7 @@ public partial class SituationSubsystemView
         {
             OrbitPowerControlAvailability.Expired or OrbitPowerControlAvailability.Stale => "stale",
             OrbitPowerControlAvailability.Disconnected => "disconnected",
+            OrbitPowerControlAvailability.KillSwitchActive => "kill_switch",
             OrbitPowerControlAvailability.Unavailable => "unavailable",
             _ => "invalid"
         };
@@ -423,6 +434,7 @@ public partial class SituationSubsystemView
         if (PowerDiagnosticsService is null || PowerDiagnosticsService.IsSimulated || !IsPowerControlPresentationAvailable())
             return OrbitPowerControlAvailability.Unavailable;
         if (!IsPowerControlConnected()) return OrbitPowerControlAvailability.Disconnected;
+        if (IsPowerKillSwitchActive()) return OrbitPowerControlAvailability.KillSwitchActive;
         if (_powerControlHighWater is { } high && now.ToUniversalTime() < high)
             return OrbitPowerControlAvailability.Stale;
         if (!SelectionMatches(plan, timeout)) return OrbitPowerControlAvailability.InvalidSelection;
@@ -467,6 +479,7 @@ public partial class SituationSubsystemView
                 "timestamp" => "OrbitPowerControlDeniedTimestamp",
                 "wrong" => "OrbitPowerControlDeniedWrongOperation",
                 "disconnected" => "OrbitPowerControlDeniedDisconnected",
+                "kill_switch" => "OrbitPowerControlDeniedKillSwitch",
                 "unavailable" => "OrbitPowerControlDeniedUnavailable",
                 "invalid" => "OrbitPowerControlDeniedInvalidSelection",
                 _ => "OrbitPowerControlDenied"

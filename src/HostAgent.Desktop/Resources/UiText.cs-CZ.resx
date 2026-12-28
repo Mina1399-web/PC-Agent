@@ -2490,6 +2490,7 @@ Složka karantény: {1}</value></data>
   <data name="OrbitPowerControlDeniedSuperseded" xml:space="preserve"><value>Tento náhled byl nahrazen novějším náhledem. Vytvořte náhled znovu.</value></data>
   <data name="OrbitPowerControlDeniedChangedEvidence" xml:space="preserve"><value>Nastavení napájení se od náhledu změnila. Před použitím vytvořte náhled znovu.</value></data>
   <data name="OrbitPowerControlDeniedDisconnected" xml:space="preserve"><value>Zdroj napájení není dostupný nebo je odpojený. Načtěte stav napájení znovu.</value></data>
+  <data name="OrbitPowerControlDeniedKillSwitch" xml:space="preserve"><value>Nouzový vypínač je aktivní. Změny napájení jsou zablokované.</value></data>
   <data name="OrbitPowerControlCanceled" xml:space="preserve"><value>Zrušeno před provedením změny. Potvrzení bylo zneplatněno.</value></data>
   <data name="OrbitPowerControlSucceeded" xml:space="preserve"><value>Ověřeno: změna byla provedena a zpětné čtení přesně odpovídá. Před další změnou znovu načtěte stav napájení.</value></data>
   <data name="OrbitPowerControlPartial" xml:space="preserve"><value>Částečné: změna mohla být použita, ale čtení zpět plně neodpovídá. Ověřte opětovným načtením stavu napájení.</value></data>

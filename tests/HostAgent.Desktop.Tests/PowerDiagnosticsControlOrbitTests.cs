@@ -278,6 +278,21 @@ public sealed class PowerDiagnosticsControlOrbitTests
         Assert.Empty(Find<ComboBox>(fixture.View, "OrbitPowerPreviewChoice").Items.Cast<object>());
     });
 
+    [Fact]
+    public Task Active_kill_switch_blocks_preview_confirmation_without_native_write() => StaTest.RunTaskAsync(async () =>
+    {
+        var provider = new GuardedPowerProvider(Native());
+        using var fixture = new Harness(provider);
+        await ReadAsync(fixture.View);
+        SelectPlan(fixture.View);
+        fixture.KillSwitchActive = true;
+
+        await fixture.View.ConfirmOrbitPowerPreviewAsync();
+
+        Assert.Contains(fixture.Loc.Text("OrbitPowerControlDeniedKillSwitch"), Text(fixture.View, "OrbitPowerPreviewOutcomeText"));
+        Assert.Equal(0, provider.Native.SetActiveCalls);
+    });
+
     [Theory]
     [InlineData("cancel")]
     [InlineData("selection")]
@@ -345,6 +360,7 @@ public sealed class PowerDiagnosticsControlOrbitTests
             "OrbitPowerControlDeniedUnavailable", "OrbitPowerControlDeniedExpired", "OrbitPowerControlDeniedCancelled",
             "OrbitPowerControlDeniedSuperseded", "OrbitPowerControlDeniedChangedEvidence",
             "OrbitPowerControlDeniedDisconnected", "OrbitPowerControlCanceled", "OrbitPowerControlSucceeded",
+            "OrbitPowerControlDeniedKillSwitch",
             "OrbitPowerControlPartial", "OrbitPowerControlUncertain", "OrbitPowerControlFailed",
             "OrbitPowerControlUnsupported", "OrbitPowerControlDeniedSimulated", "OrbitPowerControlDeniedGrant",
             "OrbitPowerControlDeniedClock", "OrbitPowerControlDeniedProvenance", "OrbitPowerControlDeniedTimestamp",
@@ -423,13 +439,20 @@ public sealed class PowerDiagnosticsControlOrbitTests
         public SituationSubsystemView View { get; }
         public Window Host { get; }
         public bool Connected { get; set; } = true;
+        public bool KillSwitchActive { get; set; }
 
         public Harness(GuardedPowerProvider provider)
         {
             Clock = Now;
             Loc = TestLocalization.Czech();
-            View = new SituationSubsystemView { OrbitPowerPreviewClock = () => Clock, OrbitPowerControlConnected = () => Connected };
-            View.PowerDiagnosticsService = provider.BuildService(() => Clock);
+            View = new SituationSubsystemView
+            {
+                OrbitPowerPreviewClock = () => Clock,
+                OrbitPowerControlConnected = () => Connected,
+                OrbitPowerKillSwitchActive = () => KillSwitchActive
+            };
+            View.PowerDiagnosticsService = new PowerDiagnosticsService(provider, () => Clock,
+                () => Connected && !KillSwitchActive);
             View.LoadOrbitPowerDiagnosticsAsync = async () =>
             {
                 var snapshot = await View.PowerDiagnosticsService!.RefreshAsync();

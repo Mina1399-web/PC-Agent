@@ -1,15 +1,18 @@
 using HostAgent.Core.Dashboard;
 using HostAgent.Core.Models.Incidents;
 using System.Text.Json;
+using System.Threading;
 using HostAgent.Infrastructure.Pipes;
 namespace HostAgent.Infrastructure.Dashboard;
 
 public sealed class DashboardController(Func<byte[],CancellationToken,ValueTask<byte[]>> send)
 {
     private long _processLoadRequestVersion;
+    private DashboardSnapshot? _snapshot;
+    private string _state="disconnected";
     public ViewProcessLoad? ProcessLoad {get;private set;}
-    public DashboardSnapshot? Snapshot {get;private set;}
-    public string State {get;private set;}="disconnected";
+    public DashboardSnapshot? Snapshot {get=>Volatile.Read(ref _snapshot);private set=>Volatile.Write(ref _snapshot,value);}
+    public string State {get=>Volatile.Read(ref _state);private set=>Volatile.Write(ref _state,value);}
     public async ValueTask RefreshAsync(CancellationToken token)
     {
         _processLoadRequestVersion++;

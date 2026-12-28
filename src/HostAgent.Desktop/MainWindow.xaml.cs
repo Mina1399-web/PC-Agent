@@ -105,12 +105,14 @@ public partial class MainWindow:Window
                 && load is { TopRam.Count: <= 10, RamState: not null } ? load : null;
         };
         SubsystemView.LoadNetworkDiagnosticsAsync = ReadNetworkDiagnosticsForSnapshot;
-        var powerDiagnosticsService = new PowerDiagnosticsService(new WindowsPowerDataProvider(), _utcNow);
+        var powerDiagnosticsService = new PowerDiagnosticsService(new WindowsPowerDataProvider(), _utcNow,
+            IsOrbitPowerExecutionContextValid);
         SubsystemView.PowerDiagnosticsService = powerDiagnosticsService;
         SubsystemView.OrbitPowerPreviewClock = _utcNow;
         SubsystemView.OrbitPowerControlConnected = () =>
             !_closing.IsCancellationRequested && _controller.State == "connected" &&
             _controller.Snapshot is { } powerContext && ViewFreshness.IsFresh(powerContext.GeneratedAtUtc, _utcNow());
+        SubsystemView.OrbitPowerKillSwitchActive = () => _controller.Snapshot?.KillSwitch != false;
         SubsystemView.LoadOrbitPowerDiagnosticsAsync = async () =>
         {
             var snapshot = await powerDiagnosticsService.RefreshAsync(_closing.Token);
@@ -160,6 +162,17 @@ public partial class MainWindow:Window
             PidInput.Text=process?.Pid.ToString(CultureInfo.InvariantCulture)??"";
             TicksInput.Text=process?.StartTimeUtcTicks?.ToString(CultureInfo.InvariantCulture)??"";
         };
+    }
+
+    private bool IsOrbitPowerExecutionContextValid()
+    {
+        try
+        {
+            var snapshot = _controller.Snapshot;
+            return !_closing.IsCancellationRequested && _controller.State == "connected" &&
+                snapshot is not null && !snapshot.KillSwitch && ViewFreshness.IsFresh(snapshot.GeneratedAtUtc, _utcNow());
+        }
+        catch (Exception error) when (error is not OutOfMemoryException) { return false; }
     }
 
     internal async Task InitializeNotificationPreferencesAsync()

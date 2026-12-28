@@ -2493,6 +2493,7 @@ Quarantine folder: {1}</value></data>
   <data name="OrbitPowerControlDeniedSuperseded" xml:space="preserve"><value>This preview was replaced by a newer preview. Preview again.</value></data>
   <data name="OrbitPowerControlDeniedChangedEvidence" xml:space="preserve"><value>Power settings changed since the preview. Preview again before applying.</value></data>
   <data name="OrbitPowerControlDeniedDisconnected" xml:space="preserve"><value>The power source is unavailable or disconnected. Read power status again.</value></data>
+  <data name="OrbitPowerControlDeniedKillSwitch" xml:space="preserve"><value>The emergency kill switch is active. Power changes are blocked.</value></data>
   <data name="OrbitPowerControlCanceled" xml:space="preserve"><value>Canceled before any change was applied. The confirmation was invalidated.</value></data>
   <data name="OrbitPowerControlSucceeded" xml:space="preserve"><value>Verified: the change was applied and the readback matches exactly. Read power status again before another change.</value></data>
   <data name="OrbitPowerControlPartial" xml:space="preserve"><value>Partial: the change may have been applied, but the readback did not fully match. Re-read power status to verify.</value></data>

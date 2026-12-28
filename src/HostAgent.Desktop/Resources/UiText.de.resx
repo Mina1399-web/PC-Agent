@@ -2490,6 +2490,7 @@ Quarantäneordner: {1}</value></data>
   <data name="OrbitPowerControlDeniedSuperseded" xml:space="preserve"><value>Diese Vorschau wurde durch eine neuere ersetzt. Erneut in der Vorschau anzeigen.</value></data>
   <data name="OrbitPowerControlDeniedChangedEvidence" xml:space="preserve"><value>Die Energieeinstellungen haben sich seit der Vorschau geändert. Vor dem Anwenden erneut in der Vorschau anzeigen.</value></data>
   <data name="OrbitPowerControlDeniedDisconnected" xml:space="preserve"><value>Die Energiequelle ist nicht verfügbar oder getrennt. Energiestatus erneut lesen.</value></data>
+  <data name="OrbitPowerControlDeniedKillSwitch" xml:space="preserve"><value>Der Not-Aus-Schalter ist aktiv. Änderungen an der Energieversorgung sind gesperrt.</value></data>
   <data name="OrbitPowerControlCanceled" xml:space="preserve"><value>Vor der Änderung abgebrochen. Die Bestätigung wurde ungültig gemacht.</value></data>
   <data name="OrbitPowerControlSucceeded" xml:space="preserve"><value>Bestätigt: Die Änderung wurde angewendet und die Rücklesung stimmt exakt überein. Vor einer weiteren Änderung den Energiestatus erneut lesen.</value></data>
   <data name="OrbitPowerControlPartial" xml:space="preserve"><value>Teilweise: Die Änderung wurde möglicherweise angewendet, aber die Rücklesung stimmt nicht vollständig überein. Energiestatus erneut lesen.</value></data>
