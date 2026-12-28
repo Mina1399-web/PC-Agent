@@ -105,8 +105,8 @@ internal static class LocalIncidentNotificationAdapter
             reasons.Add(SnapshotDisconnected);
         }
 
-        if (snapshot.Degraded ||
-            (snapshot.Health is { } health && health.Any(item => item is null || item.Degraded)))
+        if (snapshot.Degraded || snapshot.Health is null ||
+            snapshot.Health.Any(item => item is null || item.Degraded))
         {
             reasons.Add(SnapshotDegraded);
         }

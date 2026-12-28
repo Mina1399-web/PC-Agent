@@ -140,6 +140,26 @@ public sealed class LocalIncidentNotificationAdapterTests
     }
 
     [Fact]
+    public void Missing_health_snapshot_fails_closed_even_when_other_evidence_is_current()
+    {
+        var snapshot = Snapshot(
+            Incident(IncidentA, "Active", "disk_capacity", "High", Now.AddSeconds(-20)))
+            with { Health = null! };
+
+        var result = LocalIncidentNotificationAdapter.Evaluate(
+            snapshot, true, EnabledPreferences(), Now, Now);
+
+        Assert.Empty(result.Candidates);
+        Assert.Contains(LocalIncidentNotificationAdapter.SnapshotDegraded, result.DenialReasons);
+
+        // An explicitly empty health collection means no health component reported degradation.
+        var emptyHealth = LocalIncidentNotificationAdapter.Evaluate(
+            Snapshot(Incident(IncidentA, "Active", "disk_capacity", "High", Now.AddSeconds(-20))),
+            true, EnabledPreferences(), Now, Now);
+        Assert.Single(emptyHealth.Candidates);
+    }
+
+    [Fact]
     public void Missing_and_malformed_preferences_fail_closed()
     {
         var snapshot = Snapshot(
