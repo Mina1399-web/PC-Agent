@@ -149,6 +149,118 @@ internal sealed class IncidentExportLocalDestinationResolver
                now >= ticket.IssuedAtUtc && now < ticket.ExpiresAtUtc;
     }
 
+    /// <summary>
+    /// Revalidates the exact, unexpired, resolver-issued ticket against fresh, complete
+    /// evidence for its canonical directory and new leaf name. This is a read-only check;
+    /// it does not issue a new ticket, reserve a destination, or authorize a write.
+    /// </summary>
+    internal IncidentExportLocalDestinationEvidence? Revalidate(
+        IncidentExportLocalDestinationTicket? ticket,
+        out IncidentExportLocalDestinationDenialReason reason)
+    {
+        reason = IncidentExportLocalDestinationDenialReason.None;
+        if (ticket is null || !IsIssuedTicket(ticket))
+        {
+            reason = IncidentExportLocalDestinationDenialReason.EvidenceIncomplete;
+            return null;
+        }
+
+        var pathReason = IncidentExportLocalDestinationDenialReason.None;
+        var nameReason = IncidentExportLocalDestinationDenialReason.None;
+        if (!TryValidateCanonicalDirectoryPath(ticket.CanonicalDirectoryPath, out var canonicalDirectory, out pathReason) ||
+            !TryValidateCanonicalFileName(ticket.FileName, out nameReason))
+        {
+            reason = pathReason != IncidentExportLocalDestinationDenialReason.None ? pathReason : nameReason;
+            return null;
+        }
+
+        var startedAtUtc = _utcNow();
+        IncidentExportLocalDestinationEvidence? evidence;
+        try
+        {
+            evidence = _evidenceSource.ReadEvidence(canonicalDirectory, ticket.FileName);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            reason = IncidentExportLocalDestinationDenialReason.EvidenceMissing;
+            return null;
+        }
+        catch (IOException)
+        {
+            reason = IncidentExportLocalDestinationDenialReason.EvidenceMissing;
+            return null;
+        }
+        catch (NotSupportedException)
+        {
+            reason = IncidentExportLocalDestinationDenialReason.EvidenceMissing;
+            return null;
+        }
+        catch (System.Security.SecurityException)
+        {
+            reason = IncidentExportLocalDestinationDenialReason.EvidenceMissing;
+            return null;
+        }
+
+        var nowUtc = _utcNow();
+        if (nowUtc < startedAtUtc || nowUtc - startedAtUtc > MaximumObservationAge || nowUtc >= ticket.ExpiresAtUtc)
+        {
+            reason = IncidentExportLocalDestinationDenialReason.EvidenceStale;
+            return null;
+        }
+
+        if (evidence is null || !evidence.Complete)
+        {
+            reason = IncidentExportLocalDestinationDenialReason.EvidenceIncomplete;
+            return null;
+        }
+        if (!evidence.DirectoryExists || !evidence.IsDirectory || !evidence.DirectoryTrusted)
+        {
+            reason = IncidentExportLocalDestinationDenialReason.DirectoryNotTrusted;
+            return null;
+        }
+        if (evidence.IsReparsePoint)
+        {
+            reason = IncidentExportLocalDestinationDenialReason.ReparsePointLeaf;
+            return null;
+        }
+        if (evidence.AncestorReparsePoint)
+        {
+            reason = IncidentExportLocalDestinationDenialReason.ReparsePointAncestor;
+            return null;
+        }
+        if (!evidence.IsFixedLocalVolume)
+        {
+            reason = IncidentExportLocalDestinationDenialReason.DirectoryPathNotLocalFixed;
+            return null;
+        }
+        if (evidence.LeafExists)
+        {
+            reason = IncidentExportLocalDestinationDenialReason.LeafAlreadyExists;
+            return null;
+        }
+        if (!string.Equals(evidence.FinalDirectoryPath, ticket.CanonicalDirectoryPath, StringComparison.Ordinal) ||
+            !string.Equals(evidence.RequestedFileName, ticket.FileName, StringComparison.Ordinal))
+        {
+            reason = IncidentExportLocalDestinationDenialReason.EvidenceChanged;
+            return null;
+        }
+        if (evidence.VolumeSerialNumber != ticket.DirectoryVolumeSerialNumber ||
+            evidence.DirectoryFileId != ticket.DirectoryFileId)
+        {
+            reason = IncidentExportLocalDestinationDenialReason.EvidenceChanged;
+            return null;
+        }
+        if (evidence.ObservedAtUtc < ticket.IssuedAtUtc || evidence.ObservedAtUtc < startedAtUtc ||
+            evidence.ObservedAtUtc > nowUtc ||
+            nowUtc - evidence.ObservedAtUtc > MaximumObservationAge)
+        {
+            reason = IncidentExportLocalDestinationDenialReason.EvidenceStale;
+            return null;
+        }
+
+        return evidence;
+    }
+
     private static IncidentExportLocalDestinationResolution Denied(
         IncidentExportLocalDestinationDenialReason reason) =>
         IncidentExportLocalDestinationResolution.Denied(reason);

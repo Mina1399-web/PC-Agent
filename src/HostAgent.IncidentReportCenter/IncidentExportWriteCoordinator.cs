@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 
 namespace HostAgent.IncidentReportCenter;
@@ -24,9 +23,6 @@ internal sealed class IncidentExportWriteCoordinator
 {
     internal static TimeSpan DefaultOperationTimeout => TimeSpan.FromSeconds(5);
     internal static TimeSpan MaximumOperationTimeout => TimeSpan.FromMinutes(1);
-
-    private static readonly object ReservationGate = new();
-    private static readonly ConditionalWeakTable<IncidentExportApprovedPayload, object> Reservations = new();
 
     private readonly IIncidentExportFakeDestinationAdapter _writeAdapter;
     private readonly IIncidentExportFakeDestinationAdapter _readbackAdapter;
@@ -70,7 +66,7 @@ internal sealed class IncidentExportWriteCoordinator
         if (!IncidentExportConsentCoordinator.IsIssuedPayload(payload))
             return IncidentExportWriteResult.Rejected(IncidentExportWriteReason.MalformedApprovedPayload);
 
-        if (!TryReserve(payload))
+        if (!IncidentExportApprovedPayloadReservation.TryReserve(payload))
             return IncidentExportWriteResult.Rejected(IncidentExportWriteReason.PayloadAlreadyConsumed);
 
         var writeRequest = new IncidentExportFakeWriteRequest(
@@ -170,16 +166,16 @@ internal sealed class IncidentExportWriteCoordinator
                 writeRequest.ContentDigest, writeRequest.ContentByteLength, nowUtc));
     }
 
-    private static bool TryReserve(IncidentExportApprovedPayload payload)
-    {
-        lock (ReservationGate)
-        {
-            if (Reservations.TryGetValue(payload, out _))
-                return false;
-            Reservations.Add(payload, new object());
-            return true;
-        }
-    }
+    internal static IncidentExportWriteReason ValidateApprovedPayload(
+        IncidentExportApprovedPayload payload,
+        IncidentExportDestinationIdentity destinationIdentity,
+        DateTimeOffset nowUtc,
+        out ImmutableArray<byte> contentBytes,
+        out ImmutableArray<byte> contentDigest)
+        => TryValidateApprovedPayload(
+            payload, destinationIdentity, nowUtc, out contentBytes, out contentDigest, out var reason)
+            ? IncidentExportWriteReason.None
+            : reason;
     private static bool TryValidateApprovedPayload(
         IncidentExportApprovedPayload payload,
         IncidentExportDestinationIdentity destinationIdentity,
