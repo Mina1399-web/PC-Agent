@@ -851,6 +851,80 @@ public sealed class IncidentHistoryUiTests
     });
 
     [Fact]
+    public Task Successful_older_page_appends_distinct_rows_in_order_and_retains_the_loaded_count() => StaTest.RunAsync(() =>
+    {
+        var now = DateTimeOffset.UtcNow.AddMinutes(-1);
+        // Same CreatedAtUtc tick forces the store's IncidentId tie-break; distinct N GUIDs keep the cursor valid.
+        ViewIncident Row(int i) => new(Guid.Parse($"00000000-0000-0000-0000-{i:x12}").ToString("N"),
+            "Resolved", "memory_pressure", 80, "Warning", now, 1)
+            { CreatedAtUtc = now, UpdatedAtUtc = now };
+        var first = Enumerable.Range(5, 20).Reverse().Select(Row).ToArray();
+        var older = Enumerable.Range(1, 4).Reverse().Select(Row).ToArray();
+        var firstPageIds = first.Select(row => row.Id).ToArray();
+        var olderPageIds = older.Select(row => row.Id).ToArray();
+        var expectedCursor = new IncidentHistoryCursor(now.UtcTicks, firstPageIds[^1]);
+        var olderCursorSeen = false;
+        var olderPagesRead = 0;
+        var firstPageReads = 0;
+        var loc = TestLocalization.CzechStandard();
+        var view = new DashboardSnapshot(now, "Shadow", true, false, null, null, null, [], [], [], null,
+            [], [], [], []) { SupportsIncidentHistory = true };
+        var controller = new DashboardController((payload, _) =>
+        {
+            var request = ViewProtocol.Parse(payload);
+            if (request.Command == "overview") return ValueTask.FromResult(AdminProtocol.Reply(true, "overview", view));
+            if (request.Command == "history") return ValueTask.FromResult(AdminProtocol.Reply(true, "history", Array.Empty<ViewMetric>()));
+            if (request.Command != "incident-page") return ValueTask.FromResult(AdminProtocol.Reply(false, "view_request_rejected", null));
+            var requested = ViewProtocol.ReadIncidentCursor(request.Body);
+            if (requested is null)
+            {
+                firstPageReads++;
+                return ValueTask.FromResult(AdminProtocol.Reply(true, "incident-page", new ViewIncidentPage(first, expectedCursor)));
+            }
+            // Oldest first row is exactly the cursor advertised by the first page.
+            olderCursorSeen |= requested == expectedCursor;
+            olderPagesRead++;
+            return ValueTask.FromResult(AdminProtocol.Reply(true, "incident-page", new ViewIncidentPage(older, null)));
+        });
+        var window = new MainWindow(controller, loc);
+        try
+        {
+            window.Show();
+            Drain();
+            var tabs = Assert.IsAssignableFrom<TabControl>(window.FindName("DashboardTabs"));
+            tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(tab => Equals(tab.Tag, DesktopRoute.Events));
+            var grid = Assert.IsAssignableFrom<DataGrid>(window.FindName("IncidentsGrid"));
+            var olderButton = Assert.IsAssignableFrom<Button>(window.FindName("OlderIncidentsButton"));
+            var status = Assert.IsAssignableFrom<TextBlock>(window.FindName("IncidentsEmptyText"));
+
+            PumpUntil(() => grid.Items.Count == 20, () => $"first={firstPageReads}, older={olderPagesRead}, items={grid.Items.Count}");
+            Assert.Equal(firstPageIds, grid.Items.Cast<ViewIncident>().Select(row => row.Id));
+            Assert.Equal(loc.Text("IncidentHistoryCount", 20), status.Text);
+            Assert.True(olderButton.IsEnabled);
+            Assert.Equal(Visibility.Visible, olderButton.Visibility);
+
+            olderButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            PumpUntil(() => grid.Items.Count == 24, () => $"first={firstPageReads}, older={olderPagesRead}, items={grid.Items.Count}");
+
+            Assert.Equal(1, olderPagesRead);
+            Assert.True(olderCursorSeen, "The older request must send the cursor from the first page before it.");
+            Assert.Equal(olderPageIds, grid.Items.Cast<ViewIncident>().Skip(20).Select(row => row.Id));
+            Assert.Equal(firstPageIds.Concat(olderPageIds).ToArray(), grid.Items.Cast<ViewIncident>().Select(row => row.Id));
+            Assert.Equal(24, grid.Items.Cast<ViewIncident>().Select(row => row.Id).Distinct(StringComparer.Ordinal).Count());
+            Assert.Equal(loc.Text("IncidentHistoryCount", 24), status.Text);
+            Assert.False(olderButton.IsEnabled);
+
+            // Exhausted: further clicks do not read another page.
+            olderButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Drain();
+            Assert.Equal(1, olderPagesRead);
+            Assert.Equal(24, grid.Items.Count);
+            Assert.Equal(loc.Text("IncidentHistoryCount", 24), status.Text);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
     public Task Older_service_keeps_the_recent_list_and_does_not_probe_paging() => StaTest.RunAsync(() =>
     {
         var now = DateTimeOffset.UtcNow;
