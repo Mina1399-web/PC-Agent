@@ -657,7 +657,15 @@ public sealed class PowerControlConfirmationCoordinator
             || measuredAt <= binding.Evidence.DiagnosticsMeasuredAtUtc
             || catalogAt <= binding.Evidence.CatalogCapturedAtUtc
             || measuredAt < binding.GrantedAtUtc
-            || catalogAt < binding.GrantedAtUtc)
+            || catalogAt < binding.GrantedAtUtc
+            || diagnosticsProvenance.ReadStartedAtUtc is not { } diagnosticsStartedAt
+            || catalogProvenance.ReadStartedAtUtc is not { } catalogStartedAt
+            || diagnosticsStartedAt == default || catalogStartedAt == default
+            || diagnosticsStartedAt < binding.GrantedAtUtc
+            || catalogStartedAt < binding.GrantedAtUtc
+            || diagnosticsStartedAt > measuredAt
+            || catalogStartedAt > catalogAt
+            || catalogStartedAt < measuredAt)
             return PowerControlConfirmationResult.Denied(PowerControlConfirmationDenialReason.EvidenceTimestampInvalid);
 
         if (!string.Equals(freshDiagnostics.DataSource, binding.Origin.Diagnostics.DataSource, StringComparison.Ordinal)

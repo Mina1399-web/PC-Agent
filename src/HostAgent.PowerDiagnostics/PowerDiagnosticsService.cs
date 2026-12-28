@@ -38,6 +38,7 @@ public sealed class PowerDiagnosticsService
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var readStartedAt = _utcNow().ToUniversalTime();
             var raw = await _provider.ReadAsync(cancellationToken).ConfigureAwait(false);
             if (raw is null)
                 return Bind(PowerDiagnosticsEvaluator.Failed(
@@ -47,7 +48,7 @@ public sealed class PowerDiagnosticsService
                     "empty_provider_result",
                     _provider.SourceDescription,
                     _provider.IsSimulated));
-            return Bind(PowerDiagnosticsEvaluator.Evaluate(raw, _utcNow(), _provider.SourceDescription, _provider.IsSimulated));
+            return Bind(PowerDiagnosticsEvaluator.Evaluate(raw, _utcNow(), _provider.SourceDescription, _provider.IsSimulated), readStartedAt);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -78,19 +79,23 @@ public sealed class PowerDiagnosticsService
             _provider.SourceDescription,
             _provider.IsSimulated));
 
-    private PowerDiagnosticsSnapshot Bind(PowerDiagnosticsSnapshot snapshot) =>
-        PowerEvidenceProvenance.Bind(snapshot, new PowerEvidenceProvenance(_serviceId, _provider.IsSimulated));
+    private PowerDiagnosticsSnapshot Bind(PowerDiagnosticsSnapshot snapshot, DateTimeOffset? readStartedAt = null) =>
+        PowerEvidenceProvenance.Bind(snapshot, new PowerEvidenceProvenance(_serviceId, _provider.IsSimulated, readStartedAt));
 
-    public async Task<PowerPlanCatalog> ReadPlanCatalogAsync(CancellationToken cancellationToken = default)
+    public async Task<PowerPlanCatalog> ReadPlanCatalogAsync(CancellationToken cancellationToken = default) =>
+        (await ReadPlanCatalogCoreAsync(cancellationToken).ConfigureAwait(false)).Catalog;
+
+    private async Task<(PowerPlanCatalog Catalog, DateTimeOffset? StartedAt, DateTimeOffset CompletedAt)> ReadPlanCatalogCoreAsync(
+        CancellationToken cancellationToken)
     {
         if (cancellationToken.IsCancellationRequested)
         {
-            return new PowerPlanCatalog(
+            return (new PowerPlanCatalog(
                 DataAvailability.Unavailable,
                 [],
                 null,
                 "canceled",
-                _provider.SourceDescription);
+                _provider.SourceDescription), null, _utcNow().ToUniversalTime());
         }
 
         try
@@ -99,35 +104,38 @@ public sealed class PowerDiagnosticsService
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            return new PowerPlanCatalog(
+            return (new PowerPlanCatalog(
                 DataAvailability.Unavailable,
                 [],
                 null,
                 "canceled",
-                _provider.SourceDescription);
+                _provider.SourceDescription), null, _utcNow().ToUniversalTime());
         }
 
         try
         {
-            return await _provider.ReadPlanCatalogAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            var startedAt = _utcNow().ToUniversalTime();
+            var catalog = await _provider.ReadPlanCatalogAsync(cancellationToken).ConfigureAwait(false);
+            return (catalog, startedAt, _utcNow().ToUniversalTime());
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            return new PowerPlanCatalog(
+            return (new PowerPlanCatalog(
                 DataAvailability.Unavailable,
                 [],
                 null,
                 "canceled",
-                _provider.SourceDescription);
+                _provider.SourceDescription), null, _utcNow().ToUniversalTime());
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            return new PowerPlanCatalog(
+            return (new PowerPlanCatalog(
                 DataAvailability.Unavailable,
                 [],
                 null,
                 "provider_error: " + error.GetType().Name,
-                _provider.SourceDescription);
+                _provider.SourceDescription), null, _utcNow().ToUniversalTime());
         }
         finally
         {
@@ -143,11 +151,11 @@ public sealed class PowerDiagnosticsService
     public async Task<PowerPlanCatalogRead> ReadPlanCatalogSnapshotAsync(
         CancellationToken cancellationToken = default)
     {
-        var catalog = await ReadPlanCatalogAsync(cancellationToken).ConfigureAwait(false);
+        var read = await ReadPlanCatalogCoreAsync(cancellationToken).ConfigureAwait(false);
         return new PowerPlanCatalogRead(
-            catalog,
-            _utcNow().ToUniversalTime(),
-            new PowerEvidenceProvenance(_serviceId, _provider.IsSimulated));
+            read.Catalog,
+            read.CompletedAt,
+            new PowerEvidenceProvenance(_serviceId, _provider.IsSimulated, read.StartedAt));
     }
 
     public async Task<PowerPlanSwitchResult> SetActivePlanAsync(

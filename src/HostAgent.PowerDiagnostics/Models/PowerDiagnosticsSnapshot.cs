@@ -1,6 +1,6 @@
 namespace HostAgent.PowerDiagnostics.Models;
 
-internal sealed record PowerEvidenceProvenance(Guid ServiceId, bool IsSimulated)
+internal sealed record PowerEvidenceProvenance(Guid ServiceId, bool IsSimulated, DateTimeOffset? ReadStartedAtUtc)
 {
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PowerDiagnosticsSnapshot, PowerEvidenceProvenance> OriginalSnapshots = new();
 

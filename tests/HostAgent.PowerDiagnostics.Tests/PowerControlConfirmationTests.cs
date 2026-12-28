@@ -425,6 +425,82 @@ public sealed class PowerControlConfirmationTests
         Assert.Equal(0, fixture.Provider.Writes);
     }
 
+    [Fact]
+    public async Task Diagnostic_read_started_before_grant_and_completed_after_grant_is_denied()
+    {
+        var fixture = new Fixture();
+        var original = await fixture.ReadAsync();
+        fixture.Advance(1);
+        var delayed = new TaskCompletionSource<PowerRawData>(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.Provider.PendingDiagnostics = delayed;
+        var pending = fixture.Service.RefreshAsync();
+        Assert.Equal(2, fixture.Provider.DiagnosticsReads);
+        Assert.False(pending.IsCompleted);
+
+        fixture.Advance(1);
+        var prepared = fixture.Coordinator.PreparePlanChange(original.Diagnostics, original.Catalog, HighPerformance);
+        Assert.True(prepared.IsReady);
+        fixture.Advance(1);
+        delayed.SetResult(fixture.Provider.Raw);
+        var freshDiagnostics = await pending;
+        var freshCatalog = await fixture.Service.ReadPlanCatalogSnapshotAsync();
+        Assert.True(freshDiagnostics.MeasuredAtUtc > prepared.Grant!.GrantedAtUtc);
+        AssertDenied(PowerControlConfirmationDenialReason.EvidenceTimestampInvalid,
+            fixture.Coordinator.ConfirmPlanChange(prepared, freshDiagnostics, freshCatalog, HighPerformance));
+        Assert.Equal(0, fixture.Provider.Writes);
+    }
+
+    [Fact]
+    public async Task Catalog_read_started_before_grant_and_completed_after_grant_is_denied()
+    {
+        var fixture = new Fixture();
+        var original = await fixture.ReadAsync();
+        fixture.Advance(1);
+        var delayed = new TaskCompletionSource<PowerPlanCatalog>(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.Provider.PendingCatalog = delayed;
+        var pending = fixture.Service.ReadPlanCatalogSnapshotAsync();
+        Assert.Equal(2, fixture.Provider.CatalogReads);
+        Assert.False(pending.IsCompleted);
+
+        fixture.Advance(1);
+        var prepared = fixture.Coordinator.PreparePlanChange(original.Diagnostics, original.Catalog, HighPerformance);
+        Assert.True(prepared.IsReady);
+        fixture.Advance(1);
+        delayed.SetResult(fixture.Provider.Catalog);
+        var freshCatalog = await pending;
+        fixture.Advance(1);
+        var freshDiagnostics = await fixture.Service.RefreshAsync();
+        Assert.True(freshCatalog.CapturedAtUtc > prepared.Grant!.GrantedAtUtc);
+        AssertDenied(PowerControlConfirmationDenialReason.EvidenceTimestampInvalid,
+            fixture.Coordinator.ConfirmPlanChange(prepared, freshDiagnostics, freshCatalog, HighPerformance));
+        Assert.Equal(0, fixture.Provider.Writes);
+    }
+
+    [Fact]
+    public async Task Queued_diagnostic_call_only_counts_when_provider_read_actually_starts_under_gate()
+    {
+        var fixture = new Fixture();
+        var original = await fixture.ReadAsync();
+        fixture.Advance(1);
+        var delayed = new TaskCompletionSource<PowerPlanCatalog>(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.Provider.PendingCatalog = delayed;
+        var holding = fixture.Service.ReadPlanCatalogSnapshotAsync();
+        var pending = fixture.Service.RefreshAsync();
+        Assert.Equal(1, fixture.Provider.DiagnosticsReads);
+        Assert.False(pending.IsCompleted);
+        fixture.Advance(1);
+        var prepared = fixture.Coordinator.PreparePlanChange(original.Diagnostics, original.Catalog, HighPerformance);
+        Assert.True(prepared.IsReady);
+        fixture.Advance(1);
+        fixture.Provider.PendingCatalog = null;
+        delayed.SetResult(fixture.Provider.Catalog);
+        await holding;
+        var freshDiagnostics = await pending;
+        var freshCatalog = await fixture.Service.ReadPlanCatalogSnapshotAsync();
+        Assert.True(fixture.Coordinator.ConfirmPlanChange(prepared, freshDiagnostics, freshCatalog, HighPerformance).IsConfirmed);
+        Assert.Equal(0, fixture.Provider.Writes);
+    }
+
     private static void AssertDenied(PowerControlConfirmationDenialReason reason, PowerControlConfirmationResult result)
     {
         Assert.False(result.IsConfirmed);
@@ -470,19 +546,21 @@ public sealed class PowerControlConfirmationTests
         public int DiagnosticsReads { get; private set; }
         public int CatalogReads { get; private set; }
         public int Writes { get; private set; }
+        public TaskCompletionSource<PowerRawData>? PendingDiagnostics { get; set; }
+        public TaskCompletionSource<PowerPlanCatalog>? PendingCatalog { get; set; }
 
         public Task<PowerRawData> ReadAsync(CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
             DiagnosticsReads++;
-            return Task.FromResult(Raw);
+            return PendingDiagnostics?.Task ?? Task.FromResult(Raw);
         }
 
         public Task<PowerPlanCatalog> ReadPlanCatalogAsync(CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
             CatalogReads++;
-            return Task.FromResult(Catalog);
+            return PendingCatalog?.Task ?? Task.FromResult(Catalog);
         }
 
         public Task<PowerPlanSwitchResult> SetActivePlanAsync(Guid schemeGuid, CancellationToken cancellationToken = default)
