@@ -297,11 +297,37 @@ public sealed class PowerDiagnosticsControlOrbitTests
     });
 
     [Fact]
-    public Task Atomic_dashboard_refresh_context_blocks_write_after_kill_switch_changes_without_render() => StaTest.RunTaskAsync(async () =>
+    public Task Latest_dashboard_refresh_wins_when_older_kill_switch_off_response_arrives_last() => StaTest.RunTaskAsync(async () =>
     {
         var currentSnapshot = DashboardSnapshot(DateTimeOffset.UtcNow, killSwitch: false);
+        var call = 0;
+        var olderRefreshStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var newerRefreshStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var olderResponse = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
         var controller = new DashboardController((_, _) =>
-            ValueTask.FromResult(AdminProtocol.Reply(true, "overview", currentSnapshot)));
+        {
+            var request = Interlocked.Increment(ref call);
+            return request switch
+            {
+                1 => ValueTask.FromResult(AdminProtocol.Reply(true, "overview", currentSnapshot)),
+                2 => BeginOlderRefresh(),
+                3 => BeginNewerRefresh(),
+                _ => throw new InvalidOperationException("unexpected_overview_request")
+            };
+
+            ValueTask<byte[]> BeginOlderRefresh()
+            {
+                olderRefreshStarted.TrySetResult();
+                return new ValueTask<byte[]>(olderResponse.Task);
+            }
+
+            ValueTask<byte[]> BeginNewerRefresh()
+            {
+                newerRefreshStarted.TrySetResult();
+                return ValueTask.FromResult(AdminProtocol.Reply(true, "overview",
+                    DashboardSnapshot(DateTimeOffset.UtcNow, killSwitch: true)));
+            }
+        });
         await controller.RefreshAsync(CancellationToken.None);
         var previousContext = controller.CurrentContext;
         Assert.True(MainWindow.HasCurrentOrbitPowerDashboard(previousContext, DateTimeOffset.UtcNow, closing: false));
@@ -336,9 +362,18 @@ public sealed class PowerDiagnosticsControlOrbitTests
                     Text(fixture.View, "OrbitPowerPreviewOutcomeText"));
             }
             Assert.Same(reached.Task, first);
-            currentSnapshot = DashboardSnapshot(DateTimeOffset.UtcNow, killSwitch: true);
-            await controller.RefreshAsync(CancellationToken.None);
+            var delayedOlderRefresh = controller.RefreshAsync(CancellationToken.None).AsTask();
+            await olderRefreshStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var latestRefresh = controller.RefreshAsync(CancellationToken.None).AsTask();
+            await newerRefreshStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await latestRefresh;
             Assert.NotSame(previousContext, controller.CurrentContext);
+            Assert.Equal("connected", controller.CurrentContext.State);
+            Assert.True(controller.CurrentContext.Snapshot!.KillSwitch);
+
+            olderResponse.SetResult(AdminProtocol.Reply(true, "overview",
+                DashboardSnapshot(DateTimeOffset.UtcNow, killSwitch: false)));
+            await delayedOlderRefresh;
             Assert.Equal("connected", controller.CurrentContext.State);
             Assert.True(controller.CurrentContext.Snapshot!.KillSwitch);
             // A stale local snapshot paired with the newer connected string would be

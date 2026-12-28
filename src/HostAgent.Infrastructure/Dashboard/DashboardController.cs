@@ -10,6 +10,8 @@ public sealed record DashboardControllerContext(
 
 public sealed class DashboardController(Func<byte[],CancellationToken,ValueTask<byte[]>> send)
 {
+    private readonly object _refreshGate = new();
+    private long _refreshRequestVersion;
     private long _processLoadRequestVersion;
     private long _contextGeneration;
     private DashboardControllerContext _currentContext = new(null, "disconnected", 0, 0);
@@ -19,14 +21,23 @@ public sealed class DashboardController(Func<byte[],CancellationToken,ValueTask<
     public string State => CurrentContext.State;
     public async ValueTask RefreshAsync(CancellationToken token)
     {
-        _processLoadRequestVersion++;
-        PublishContext(null, "disconnected");
+        long requestVersion;
+        lock (_refreshGate)
+        {
+            requestVersion = ++_refreshRequestVersion;
+            _processLoadRequestVersion++;
+            PublishContext(null, "disconnected");
+        }
         var value=await ReadAsync<DashboardSnapshot>("overview",new{},token);
-        if(value is null){ProcessLoad=null;return;}
-        if(!ViewFreshness.IsFresh(value.GeneratedAtUtc,DateTimeOffset.UtcNow)){ProcessLoad=null;PublishContext(null, "stale");return;}
-        if(value.Mode is not ("Shadow" or "Confirmation") || value.Disks is null || value.Incidents is null || value.Health is null
-            || value.RecentCpu is null || value.RecentMemory is null || value.Processes is null || value.Services is null){ProcessLoad=null;return;}
-        PublishContext(value, "connected");
+        lock (_refreshGate)
+        {
+            if (requestVersion != _refreshRequestVersion) return;
+            if(value is null){ProcessLoad=null;return;}
+            if(!ViewFreshness.IsFresh(value.GeneratedAtUtc,DateTimeOffset.UtcNow)){ProcessLoad=null;PublishContext(null, "stale");return;}
+            if(value.Mode is not ("Shadow" or "Confirmation") || value.Disks is null || value.Incidents is null || value.Health is null
+                || value.RecentCpu is null || value.RecentMemory is null || value.Processes is null || value.Services is null){ProcessLoad=null;return;}
+            PublishContext(value, "connected");
+        }
     }
 
     private void PublishContext(DashboardSnapshot? snapshot, string state)
