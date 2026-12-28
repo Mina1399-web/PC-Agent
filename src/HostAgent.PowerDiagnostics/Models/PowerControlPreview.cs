@@ -6,16 +6,26 @@ public sealed class PowerPlanCatalogRead
     {
         ArgumentNullException.ThrowIfNull(catalog);
         // Freeze the small provider-owned list so a later mutation cannot silently change
-        // the evidence represented by this read. Oversized lists are preserved for fail-closed
+        // the evidence represented by this read. Oversized lists are replaced with empty invalid evidence for fail-closed
         // validation without allocating an additional copy.
         Catalog = catalog.Plans is { Count: <= 128 } plans
-            ? catalog with { Plans = Array.AsReadOnly(plans.ToArray()) }
-            : catalog;
+            ? catalog with { Plans = Array.AsReadOnly(plans.Take(129).ToArray()) }
+            : catalog with { Plans = Array.Empty<PowerPlanOption>() };
         CapturedAtUtc = capturedAtUtc.ToUniversalTime();
+    }
+
+    internal PowerPlanCatalogRead(
+        PowerPlanCatalog catalog,
+        DateTimeOffset capturedAtUtc,
+        PowerEvidenceProvenance provenance)
+        : this(catalog, capturedAtUtc)
+    {
+        Provenance = provenance ?? throw new ArgumentNullException(nameof(provenance));
     }
 
     public PowerPlanCatalog Catalog { get; }
     public DateTimeOffset CapturedAtUtc { get; }
+    internal PowerEvidenceProvenance? Provenance { get; }
 }
 
 public sealed record PowerControlEvidence(
@@ -45,18 +55,21 @@ public sealed record PowerTimeoutChangePreview(
 public enum PowerControlPreviewDenialReason
 {
     MissingEvidence,
+    MissingProvenance,
     SimulatedEvidence,
     UnsuccessfulDiagnostics,
     IncompletePlanEvidence,
     UnsupportedPlanCatalog,
     InvalidPlanCatalog,
     ConflictingActivePlan,
+    ConflictingProvenance,
     ConflictingDataSource,
     EvidenceTimestampInvalid,
     EvidenceStale,
     SelectedPlanUnavailable,
     NoChangeRequested,
     InvalidTimeoutTarget,
+    BatteryEvidenceUnavailable,
     TimeoutCurrentValueUnknown,
     TimeoutChoiceUnsupported
 }
@@ -101,6 +114,8 @@ public static class PowerControlPreviewBuilder
         if (selected is null || selected.Guid == Guid.Empty)
             return PowerControlPreviewResult<PowerPlanChangePreview>.Denied(
                 PowerControlPreviewDenialReason.SelectedPlanUnavailable);
+        if (!PowerEvidenceProvenance.IsOriginal(diagnostics!))
+            return PowerControlPreviewResult<PowerPlanChangePreview>.Denied(PowerControlPreviewDenialReason.ConflictingProvenance);
         if (selected.Guid == catalog.ActiveSchemeGuid)
             return PowerControlPreviewResult<PowerPlanChangePreview>.Denied(
                 PowerControlPreviewDenialReason.NoChangeRequested);
@@ -133,6 +148,13 @@ public static class PowerControlPreviewBuilder
         if (!IsValidObservedTimeout(current))
             return PowerControlPreviewResult<PowerTimeoutChangePreview>.Denied(
                 PowerControlPreviewDenialReason.TimeoutCurrentValueUnknown);
+        if (target is PowerSettingTarget.DcSleep or PowerSettingTarget.DcDisplay)
+        {
+            if (diagnostics.PowerSupply is not { Availability: DataAvailability.Available, BatteryPresent: true } || !string.IsNullOrWhiteSpace(diagnostics.PowerSupply.PartialReason))
+                return PowerControlPreviewResult<PowerTimeoutChangePreview>.Denied(PowerControlPreviewDenialReason.BatteryEvidenceUnavailable);
+        }
+        if (!PowerEvidenceProvenance.IsOriginal(diagnostics))
+            return PowerControlPreviewResult<PowerTimeoutChangePreview>.Denied(PowerControlPreviewDenialReason.ConflictingProvenance);
         if (current == requestedTimeout)
             return PowerControlPreviewResult<PowerTimeoutChangePreview>.Denied(
                 PowerControlPreviewDenialReason.NoChangeRequested);
@@ -149,12 +171,19 @@ public static class PowerControlPreviewBuilder
     {
         if (diagnostics is null || catalogRead is null)
             return ValidationResult.Denied(PowerControlPreviewDenialReason.MissingEvidence);
-        if (diagnostics.IsSimulated)
+        var provenance = diagnostics.Provenance;
+        var catalogProvenance = catalogRead.Provenance;
+        if (provenance is null || catalogProvenance is null)
+            return ValidationResult.Denied(PowerControlPreviewDenialReason.MissingProvenance);
+        if (diagnostics.IsSimulated || provenance.IsSimulated || catalogProvenance.IsSimulated)
             return ValidationResult.Denied(PowerControlPreviewDenialReason.SimulatedEvidence);
-        if (diagnostics.RunState != DiagnosticsRunState.Succeeded)
+        if (provenance.ServiceId != catalogProvenance.ServiceId)
+            return ValidationResult.Denied(PowerControlPreviewDenialReason.ConflictingProvenance);
+        if (diagnostics.RunState != DiagnosticsRunState.Succeeded || !string.IsNullOrWhiteSpace(diagnostics.ErrorCode) || !string.IsNullOrWhiteSpace(diagnostics.ErrorMessage))
             return ValidationResult.Denied(PowerControlPreviewDenialReason.UnsuccessfulDiagnostics);
         if (diagnostics.PowerPlan is null
             || diagnostics.PowerPlan.Availability != DataAvailability.Available
+            || !string.IsNullOrWhiteSpace(diagnostics.PowerPlan.PartialReason) || diagnostics.PowerPlan.Issues is not { Count: 0 }
             || diagnostics.PowerPlan.SchemeGuid is null
             || diagnostics.PowerPlan.SchemeGuid == Guid.Empty)
             return ValidationResult.Denied(PowerControlPreviewDenialReason.IncompletePlanEvidence);
@@ -188,8 +217,7 @@ public static class PowerControlPreviewBuilder
             return ValidationResult.Denied(PowerControlPreviewDenialReason.ConflictingActivePlan);
         if (string.IsNullOrWhiteSpace(diagnostics.DataSource)
             || string.IsNullOrWhiteSpace(diagnostics.PowerPlan.DataSource)
-            || string.IsNullOrWhiteSpace(catalog.DataSource)
-            || !string.Equals(diagnostics.DataSource, catalog.DataSource, StringComparison.Ordinal))
+            || string.IsNullOrWhiteSpace(catalog.DataSource))
             return ValidationResult.Denied(PowerControlPreviewDenialReason.ConflictingDataSource);
 
         var measuredAt = diagnostics.MeasuredAtUtc.ToUniversalTime();
@@ -201,12 +229,12 @@ public static class PowerControlPreviewBuilder
             return ValidationResult.Denied(PowerControlPreviewDenialReason.EvidenceTimestampInvalid);
         if (measuredAt > catalogAt || catalogAt > now)
             return ValidationResult.Denied(PowerControlPreviewDenialReason.EvidenceTimestampInvalid);
-        if (now - measuredAt > MaximumEvidenceAge || now - catalogAt > MaximumEvidenceAge)
+        if (now - measuredAt >= MaximumEvidenceAge || now - catalogAt >= MaximumEvidenceAge)
             return ValidationResult.Denied(PowerControlPreviewDenialReason.EvidenceStale);
 
         var evidence = new PowerControlEvidence(
             catalog.ActiveSchemeGuid.Value, activePlan.Name, catalog.DataSource,
-            measuredAt, catalogAt, now, now.Add(PreviewLifetime));
+            measuredAt, catalogAt, now, measuredAt.Add(MaximumEvidenceAge));
         return ValidationResult.Valid(evidence);
     }
 
@@ -225,7 +253,8 @@ public static class PowerControlPreviewBuilder
         PowerTimeoutKind.Never => timeout.Duration == TimeSpan.Zero,
         PowerTimeoutKind.Timed => timeout.Duration is { } duration
             && duration > TimeSpan.Zero
-            && duration <= TimeSpan.FromMinutes(PowerControlOptions.MaxTimeoutMinutes),
+            && duration <= TimeSpan.FromMinutes(PowerControlOptions.MaxTimeoutMinutes)
+            && duration.Ticks % TimeSpan.TicksPerSecond == 0,
         _ => false
     };
 
