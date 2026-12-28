@@ -22,13 +22,21 @@ public partial class MainWindow
         var selectedVolume = ResolveLowFreeSpaceTarget();
         var window = new AutomationSimulationWindow(
             localization,
-            () => new LocalCpuGuidanceSource(_controller.Snapshot, _controller.State),
+            () =>
+            {
+                var context = _controller.CurrentContext;
+                return new LocalCpuGuidanceSource(context.Snapshot, context.State);
+            },
             _utcNow,
             selectedVolume,
             drive => MaintenanceWindow.MatchesDefaultVolume(drive),
             () => DeveloperFeaturesEnabled,
             drive => _ = OpenDiskCleanup(drive),
-            () => new LocalDiskSpaceSource(_controller.Snapshot, _controller.State))
+            () =>
+            {
+                var context = _controller.CurrentContext;
+                return new LocalDiskSpaceSource(context.Snapshot, context.State);
+            })
         { Owner = this };
         _automationSimulationWindow = window;
         window.Closed += (_, _) =>
