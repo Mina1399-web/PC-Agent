@@ -221,8 +221,6 @@ internal sealed class LocalIncidentInAppPresentationSink : ILocalIncidentPresent
                     request.Candidate.AtUtc,
                     now,
                     LocalIncidentSessionPresentationState.Uncertain);
-                _sequences.Add(entry.Sequence);
-                _identities.Add(identity);
             }
 
             var row = CreateRow(entry);
@@ -236,7 +234,19 @@ internal sealed class LocalIncidentInAppPresentationSink : ILocalIncidentPresent
             }
             _surface.UpdateLayout();
             _afterRowInserted?.Invoke();
-            if (!IsRendered(row) || !RevalidateExactEvidence(evidence, request))
+            if (!IsRendered(row))
+            {
+                RemoveEntry(insertedSequence);
+                return NotVisible(request);
+            }
+            lock (_sync)
+            {
+                // Consume the attempt only after the row has actually entered the visible viewport.
+                // Once visible, later uncertainty is still permanent because the row may have been seen.
+                _sequences.Add(entry.Sequence);
+                _identities.Add(identity);
+            }
+            if (!RevalidateExactEvidence(evidence, request))
             {
                 RemoveEntry(insertedSequence);
                 return Unavailable(request);
@@ -362,6 +372,13 @@ internal sealed class LocalIncidentInAppPresentationSink : ILocalIncidentPresent
     private static LocalIncidentPresentationAcknowledgement Unavailable(LocalIncidentPresentationRequest request) =>
         new(
             LocalIncidentPresentationAckOutcome.Unavailable,
+            request.Candidate,
+            null,
+            request.Sequence);
+
+    private static LocalIncidentPresentationAcknowledgement NotVisible(LocalIncidentPresentationRequest request) =>
+        new(
+            LocalIncidentPresentationAckOutcome.NotVisible,
             request.Candidate,
             null,
             request.Sequence);

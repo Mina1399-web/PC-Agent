@@ -52,6 +52,65 @@ public sealed class LocalIncidentInAppPresentationSinkTests
     });
 
     [Fact]
+    public Task Offscreen_row_does_not_consume_candidate_and_presents_once_after_scrolling_into_view() =>
+        StaTest.RunAsync(() =>
+        {
+            var history = new StackPanel();
+            var surface = new Grid { Width = 600, Height = 100 };
+            surface.Children.Add(history);
+            var content = new StackPanel();
+            content.Children.Add(new Border { Height = 500 });
+            content.Children.Add(surface);
+            var scroll = new ScrollViewer
+            {
+                Width = 640,
+                Height = 260,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Content = content
+            };
+            var window = new Window
+            {
+                Content = scroll,
+                Width = 700,
+                Height = 380,
+                ShowInTaskbar = false
+            };
+            window.Show();
+            Drain();
+            try
+            {
+                scroll.ScrollToVerticalOffset(0);
+                Drain();
+                Assert.True(surface.IsVisible);
+
+                var snapshot = Snapshot(Incident(IncidentA, Now.AddSeconds(-10)));
+                var preferences = EnabledPreferences();
+                var sink = Sink(surface, history, snapshot, preferences);
+                var coordinator = new LocalIncidentPresentationCoordinator(sink, new FakeClock(Now));
+
+                var offscreen = coordinator.Present(snapshot, true, preferences, Now);
+
+                Assert.Empty(offscreen.Receipts);
+                Assert.Contains(LocalIncidentPresentationCoordinator.SinkNotVisible, offscreen.RejectionReasons);
+                Assert.Empty(coordinator.SessionReceipts);
+                Assert.Empty(history.Children);
+                Assert.Equal(0, sink.SessionEntryCount);
+
+                scroll.ScrollToVerticalOffset(scroll.ScrollableHeight);
+                Drain();
+
+                var visible = coordinator.Present(snapshot, true, preferences, Now);
+
+                var receipt = Assert.Single(visible.Receipts);
+                Assert.Equal(LocalIncidentPresentationReceiptStatus.Presented, receipt.Status);
+                Assert.Single(coordinator.SessionReceipts);
+                Assert.Single(history.Children);
+                Assert.Equal(1, sink.SessionEntryCount);
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
     public Task Duplicate_candidate_is_suppressed_and_never_inserted_twice() => StaTest.RunAsync(() =>
     {
         var history = new StackPanel();
@@ -180,7 +239,7 @@ public sealed class LocalIncidentInAppPresentationSinkTests
     });
 
     [Fact]
-    public Task Lost_surface_after_insertion_removes_the_row_and_is_never_acknowledged() => StaTest.RunAsync(() =>
+    public Task Lost_surface_before_visible_removes_the_row_without_consuming_the_attempt() => StaTest.RunAsync(() =>
     {
         var history = new StackPanel();
         var surface = new Grid { Width = 600, Height = 400 };
@@ -201,9 +260,11 @@ public sealed class LocalIncidentInAppPresentationSinkTests
 
         var acknowledgement = sink.Present(new LocalIncidentPresentationRequest(candidate, 1));
 
-        Assert.Equal(LocalIncidentPresentationAckOutcome.Unavailable, acknowledgement!.Outcome);
+        Assert.Equal(LocalIncidentPresentationAckOutcome.NotVisible, acknowledgement!.Outcome);
         Assert.Empty(history.Children);
         Assert.Equal(0, sink.SessionEntryCount);
+        Assert.Equal(LocalIncidentPresentationAckOutcome.NotVisible,
+            sink.Present(new LocalIncidentPresentationRequest(candidate, 1))!.Outcome);
         GC.KeepAlive(visible);
     });
 
@@ -236,7 +297,15 @@ public sealed class LocalIncidentInAppPresentationSinkTests
     public Task Session_history_is_bounded_and_overflow_does_not_evict_claims() => StaTest.RunAsync(() =>
     {
         var history = new StackPanel();
-        var surface = Surface(history);
+        var surface = new Grid { Width = 600 };
+        surface.Children.Add(history);
+        var scroll = new ScrollViewer
+        {
+            Width = 640,
+            Height = 260,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = surface
+        };
         var snapshot = Snapshot();
         var preferences = EnabledPreferences();
         var sink = new LocalIncidentInAppPresentationSink(
@@ -245,28 +314,38 @@ public sealed class LocalIncidentInAppPresentationSinkTests
             () => Now,
             () => new LocalIncidentInAppPresentationEvidence(snapshot, preferences, Now),
             FormatFixtureEntry,
-            () => true);
-        using var visible = Show(surface);
+            () => true,
+            afterRowInserted: () =>
+            {
+                scroll.ScrollToVerticalOffset(scroll.ScrollableHeight);
+                scroll.UpdateLayout();
+            });
+        var window = new Window { Content = scroll, Width = 700, Height = 380, ShowInTaskbar = false };
+        window.Show();
+        Drain();
         var coordinator = new LocalIncidentPresentationCoordinator(sink, new FakeClock(Now));
 
-        for (var batch = 0; batch < LocalIncidentPresentationCoordinator.MaximumSessionReceipts / 8; batch++)
+        try
         {
-            snapshot = Snapshot(Enumerable.Range(0, 8)
-                .Select(offset => Incident(Id(batch * 8 + offset + 1), Now.AddSeconds(-(batch * 8 + offset + 1))))
-                .ToArray());
-            Assert.All(coordinator.Present(snapshot, true, preferences, Now).Receipts,
-                receipt => Assert.Contains(receipt.Status, new[] { LocalIncidentPresentationReceiptStatus.Presented, LocalIncidentPresentationReceiptStatus.Uncertain }));
-            foreach (var receipt in coordinator.SessionReceipts) sink.ApplyReceipt(receipt);
-        }
+            for (var batch = 0; batch < LocalIncidentPresentationCoordinator.MaximumSessionReceipts / 8; batch++)
+            {
+                snapshot = Snapshot(Enumerable.Range(0, 8)
+                    .Select(offset => Incident(Id(batch * 8 + offset + 1), Now.AddSeconds(-(batch * 8 + offset + 1))))
+                    .ToArray());
+                Assert.All(coordinator.Present(snapshot, true, preferences, Now).Receipts,
+                    receipt => Assert.Contains(receipt.Status, new[] { LocalIncidentPresentationReceiptStatus.Presented, LocalIncidentPresentationReceiptStatus.Uncertain }));
+                foreach (var receipt in coordinator.SessionReceipts) sink.ApplyReceipt(receipt);
+            }
 
-        snapshot = Snapshot(Incident(Id(10_000), Now.AddSeconds(-1)));
-        var overflow = coordinator.Present(snapshot, true, preferences, Now);
-        var overflowReceipt = Assert.Single(overflow.Receipts);
-        Assert.Equal(LocalIncidentPresentationReceiptStatus.Suppressed, overflowReceipt.Status);
-        Assert.Equal(LocalIncidentPresentationCoordinator.CapacityExhausted, overflowReceipt.Reason);
-        Assert.Equal(LocalIncidentPresentationCoordinator.MaximumSessionReceipts, history.Children.Count);
-        Assert.Equal(LocalIncidentPresentationCoordinator.MaximumSessionReceipts, coordinator.SessionReceipts.Count);
-        GC.KeepAlive(visible);
+            snapshot = Snapshot(Incident(Id(10_000), Now.AddSeconds(-1)));
+            var overflow = coordinator.Present(snapshot, true, preferences, Now);
+            var overflowReceipt = Assert.Single(overflow.Receipts);
+            Assert.Equal(LocalIncidentPresentationReceiptStatus.Suppressed, overflowReceipt.Status);
+            Assert.Equal(LocalIncidentPresentationCoordinator.CapacityExhausted, overflowReceipt.Reason);
+            Assert.Equal(LocalIncidentPresentationCoordinator.MaximumSessionReceipts, history.Children.Count);
+            Assert.Equal(LocalIncidentPresentationCoordinator.MaximumSessionReceipts, coordinator.SessionReceipts.Count);
+        }
+        finally { window.Close(); }
     });
 
     [Fact]
