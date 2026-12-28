@@ -4,7 +4,7 @@ using HostAgent.PowerDiagnostics.Native;
 
 namespace HostAgent.PowerDiagnostics.Providers;
 
-public sealed class WindowsPowerDataProvider : IPowerDataProvider
+public sealed class WindowsPowerDataProvider : IPowerDataProvider, IPowerGuardedControlProvider
 {
     private const int ErrorMoreData = 234;
 
@@ -37,6 +37,20 @@ public sealed class WindowsPowerDataProvider : IPowerDataProvider
         PowerTimeout timeout,
         CancellationToken cancellationToken = default) =>
         WindowsPowerControl.SetTimeoutAsync(expectedActiveSchemeGuid, target, timeout, cancellationToken);
+
+    public Task<PowerGuardedExecutionResult> ExecuteGuardedPlanChangeAsync(
+        PowerControlConfirmedPayload confirmedPayload,
+        PowerGuardedExecutionContext context,
+        CancellationToken cancellationToken) =>
+        Task.Run(() => WindowsPowerGuardedControl.ExecutePlanChange(
+            PowerControlNativeAdapter.Instance, this, confirmedPayload, context, cancellationToken));
+
+    public Task<PowerGuardedExecutionResult> ExecuteGuardedTimeoutChangeAsync(
+        PowerControlConfirmedPayload confirmedPayload,
+        PowerGuardedExecutionContext context,
+        CancellationToken cancellationToken) =>
+        Task.Run(() => WindowsPowerGuardedControl.ExecuteTimeoutChange(
+            PowerControlNativeAdapter.Instance, this, confirmedPayload, context, cancellationToken));
 
     private static PowerRawData ReadNative(CancellationToken cancellationToken)
     {
