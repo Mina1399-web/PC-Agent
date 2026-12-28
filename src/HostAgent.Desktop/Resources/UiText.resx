@@ -2385,6 +2385,30 @@ Quarantine folder: {1}</value></data>
   <data name="OrbitNotificationReadback" xml:space="preserve"><value>Simulation readback · local: {0} · push: {1} · heartbeat: {2} · revision {3}</value></data>
   <data name="OrbitNotificationEnabled" xml:space="preserve"><value>on</value></data>
   <data name="OrbitNotificationDisabled" xml:space="preserve"><value>off</value></data>
+  <data name="OrbitNotificationPersistenceHeading" xml:space="preserve"><value>Notification preferences</value></data>
+  <data name="OrbitNotificationPersistenceReload" xml:space="preserve"><value>Reload stored preferences (discard draft)</value></data>
+  <data name="OrbitNotificationPersistenceScope" xml:space="preserve"><value>Preferences are stored locally for this user. The preview is synthetic and no notification is sent.</value></data>
+  <data name="OrbitNotificationPersistenceConfirm" xml:space="preserve"><value>I explicitly confirm saving these local notification preferences.</value></data>
+  <data name="OrbitNotificationPersistenceSave" xml:space="preserve"><value>Confirm and save local preferences</value></data>
+  <data name="OrbitNotificationPersistenceDefaultOff" xml:space="preserve"><value>All local channels are off. Revision {0}.</value></data>
+  <data name="OrbitNotificationPersistenceLoaded" xml:space="preserve"><value>Local preferences loaded and read back at revision {0}.</value></data>
+  <data name="OrbitNotificationPersistenceSaving" xml:space="preserve"><value>Saving local preferences at expected revision {0}...</value></data>
+  <data name="OrbitNotificationPersistenceStale" xml:space="preserve"><value>Local preference state changed while saving. The save result was not applied; reload before changing state again.</value></data>
+  <data name="OrbitNotificationPersistenceSaved" xml:space="preserve"><value>Local preferences saved and read back at revision {0}. No notification was sent.</value></data>
+  <data name="OrbitNotificationPersistenceNoPayloadSaved" xml:space="preserve"><value>All local channels are off. Preferences were saved and read back at revision {0}; no payload was generated and nothing was sent.</value></data>
+  <data name="OrbitNotificationPersistenceReadback" xml:space="preserve"><value>Local preference readback: local {0}; push {1}; heartbeat {2}; revision {3}</value></data>
+  <data name="OrbitNotificationPersistenceReadbackUnverified" xml:space="preserve"><value>Stored preferences have not been verified yet.</value></data>
+  <data name="OrbitNotificationPersistenceReadbackStale" xml:space="preserve"><value>Last verified preferences (may be stale): local {0}; push {1}; heartbeat {2}; revision {3}</value></data>
+  <data name="OrbitNotificationPersistenceMissing" xml:space="preserve"><value>The local preference store is missing. Preferences remain off and nothing was overwritten.</value></data>
+  <data name="OrbitNotificationPersistenceCorrupt" xml:space="preserve"><value>The local preference file is corrupt. Preferences remain off and the file was preserved.</value></data>
+  <data name="OrbitNotificationPersistenceVersionUnknown" xml:space="preserve"><value>The local preference file uses an unknown version. Preferences remain off and the file was preserved.</value></data>
+  <data name="OrbitNotificationPersistenceDenied" xml:space="preserve"><value>Access to the local preference store was denied. Preferences remain off and the file was preserved.</value></data>
+  <data name="OrbitNotificationPersistenceUncertain" xml:space="preserve"><value>The local preference state is uncertain. Preferences remain off and no silent recovery was attempted.</value></data>
+  <data name="OrbitNotificationPersistenceUnavailable" xml:space="preserve"><value>The local preference store is unavailable. Preferences remain off and the file was preserved.</value></data>
+  <data name="OrbitNotificationPersistenceCanceled" xml:space="preserve"><value>Saving was canceled. The previous state and file were preserved.</value></data>
+  <data name="OrbitNotificationPersistenceRevisionConflict" xml:space="preserve"><value>The stored revision changed. Your draft was not saved and the file was not overwritten.</value></data>
+  <data name="OrbitNotificationPersistencePostCommitUncertain" xml:space="preserve"><value>The final saved state is uncertain. Do not assume the draft was saved or skipped; reload before retrying.</value></data>
+  <data name="OrbitNotificationPersistencePreferencesInvalid" xml:space="preserve"><value>The proposed preferences are invalid. Nothing was saved.</value></data>
   <data name="NotificationDeliveryStateLocal" xml:space="preserve"><value>Local only</value></data>
   <data name="NotificationDeliveryStateSent" xml:space="preserve"><value>Sent</value></data>
   <data name="NotificationDeliveryStatePending" xml:space="preserve"><value>Awaiting acknowledgement</value></data>

@@ -12,11 +12,14 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using System.Threading;
 using System.Threading.Tasks;
 using HostAgent.Core.Dashboard;
 using HostAgent.Core.Models.Security;
 using HostAgent.Core.Models.Telemetry;
 using HostAgent.Desktop;
+using HostAgent.NotificationCenter.Models;
+using HostAgent.NotificationCenter.Persistence;
 using HostAgent.PowerDiagnostics.Models;
 using Xunit;
 
@@ -25,6 +28,7 @@ namespace HostAgent.Desktop.Tests;
 public sealed class SituationSubsystemViewTests
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 21, 12, 0, 0, TimeSpan.Zero);
+    private static readonly NotificationPreferenceTarget PreferenceTarget = new("situation-view/current-user");
     private static readonly ViewDataState Available = new("collector", Now, "available", null);
 
     [Theory]
@@ -123,8 +127,41 @@ public sealed class SituationSubsystemViewTests
     [InlineData("en")]
     [InlineData("cs-CZ")]
     [InlineData("de")]
-    public Task Orbit_notification_settings_are_default_off_confirmed_in_memory_and_do_not_change_history(string language)
-        => StaTest.RunAsync(() =>
+    public Task Orbit_notification_readback_is_unverified_until_load_then_stale_after_failed_reload(string language)
+        => StaTest.RunTaskAsync(async () =>
+        {
+            var loc = new DesktopLocalization(new TranslationPreferences(language), CultureInfo.GetCultureInfo(language));
+            var saved = NotificationPreferences.DefaultOff.WithEnabled(NotificationChannel.LocalInApp, true);
+            var store = CreatePreferenceStore(saved, 4);
+            var view = CreatePreferenceView(store, loc, Snapshot());
+
+            Assert.Equal(loc.Text("OrbitNotificationPersistenceReadbackUnverified"),
+                Text(view, "OrbitNotificationReadbackText"));
+            store.ReadStatus = NotificationPreferenceStoreReadStatus.Unavailable;
+            await view.LoadNotificationPreferencesAsync();
+            Assert.Equal(loc.Text("OrbitNotificationPersistenceReadbackUnverified"),
+                Text(view, "OrbitNotificationReadbackText"));
+            Assert.True(Find<Button>(view, "OrbitNotificationReloadAction").IsEnabled);
+            Assert.False(Find<Button>(view, "OrbitNotificationSaveSimulationAction").IsEnabled);
+
+            store.ReadStatus = NotificationPreferenceStoreReadStatus.Available;
+            await view.LoadNotificationPreferencesAsync();
+            AssertPreferenceUi(view, loc, saved, 4, "OrbitNotificationPersistenceLoaded");
+
+            store.ReadStatus = NotificationPreferenceStoreReadStatus.Unavailable;
+            await view.LoadNotificationPreferencesAsync();
+            AssertPreferenceUi(view, loc, saved, 4, "OrbitNotificationPersistenceUnavailable",
+                readbackStale: true);
+            Assert.True(Find<Button>(view, "OrbitNotificationReloadAction").IsEnabled);
+            Assert.False(Find<Button>(view, "OrbitNotificationSaveSimulationAction").IsEnabled);
+        });
+
+    [Theory]
+    [InlineData("en")]
+    [InlineData("cs-CZ")]
+    [InlineData("de")]
+    public Task Orbit_notification_preferences_load_default_off_and_save_only_after_explicit_confirmation(string language)
+        => StaTest.RunTaskAsync(async () =>
         {
             var loc = new DesktopLocalization(new TranslationPreferences(language), CultureInfo.GetCultureInfo(language));
             var originalEvent = new ViewNotificationDeliveryEvent("Acknowledged", Now.AddMinutes(-1));
@@ -132,89 +169,142 @@ public sealed class SituationSubsystemViewTests
             {
                 NotificationDeliveryHistory = new("available", null, Now, [originalEvent])
             };
-            var view = new SituationSubsystemView();
-            view.Render(snapshot, loc, Now);
+            var store = CreatePreferenceStore(NotificationPreferences.DefaultOff, 1);
+            var view = CreatePreferenceView(store, loc, snapshot);
 
-            Assert.False(Find<CheckBox>(view, "OrbitNotificationLocalPreference").IsChecked);
-            Assert.False(Find<CheckBox>(view, "OrbitNotificationPushPreference").IsChecked);
-            Assert.False(Find<CheckBox>(view, "OrbitNotificationHeartbeatPreference").IsChecked);
-            Assert.Equal(loc.Text("OrbitNotificationSettingsDefaultOff", 1),
-                Text(view, "OrbitNotificationSettingsStatusText"));
-            Assert.Equal(loc.Text("OrbitNotificationReadback", loc.Text("OrbitNotificationDisabled"),
-                loc.Text("OrbitNotificationDisabled"), loc.Text("OrbitNotificationDisabled"), 1),
-                Text(view, "OrbitNotificationReadbackText"));
-
-            Find<Button>(view, "OrbitNotificationPreviewAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            Assert.Equal(loc.Text("OrbitNotificationPreviewNoEnabledChannels"),
-                Text(view, "OrbitNotificationPreviewStatusText"));
-            Assert.Empty(Find<StackPanel>(view, "OrbitNotificationPreviewRows").Children);
+            await view.LoadNotificationPreferencesAsync();
+            AssertPreferenceUi(view, loc, NotificationPreferences.DefaultOff, 1, "OrbitNotificationPersistenceLoaded");
+            Preview(view);
             Assert.True(Find<CheckBox>(view, "OrbitNotificationConfirmSimulation").IsEnabled);
             Assert.False(Find<Button>(view, "OrbitNotificationSaveSimulationAction").IsEnabled);
+            Assert.All(view.NotificationPreviewsForTesting, payload => Assert.True(payload.SimulationOnly));
 
             var push = Find<CheckBox>(view, "OrbitNotificationPushPreference");
             push.IsChecked = true;
             Find<CheckBox>(view, "OrbitNotificationHeartbeatPreference").IsChecked = true;
-            Assert.False(Find<CheckBox>(view, "OrbitNotificationConfirmSimulation").IsEnabled);
-            Assert.Equal(loc.Text("OrbitNotificationSettingsDraftChanged"),
-                Text(view, "OrbitNotificationSettingsStatusText"));
-
-            Find<Button>(view, "OrbitNotificationPreviewAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Preview(view);
             var previewRows = Find<StackPanel>(view, "OrbitNotificationPreviewRows").Children
                 .OfType<TextBlock>().Select(block => block.Text).ToArray();
             Assert.Equal(2, previewRows.Length);
             Assert.Contains(loc.Text("OrbitNotificationPushoverPush"), previewRows[0]);
             Assert.Contains(loc.Text("OrbitNotificationPreviewSynthetic"), previewRows[0]);
             Assert.Contains(loc.Text("OrbitNotificationPreviewDetails", "sim_thermal_pressure",
-                loc.Text("OrbitNotificationNotApplicable"), "high"),
-                previewRows[0]);
+                loc.Text("OrbitNotificationNotApplicable"), "high"), previewRows[0]);
             Assert.Contains(loc.Text("OrbitNotificationHeartbeat"), previewRows[1]);
-            var heartbeatPayload = Assert.Single(view.NotificationPreviewsForTesting,
-                payload => payload.Channel == "heartbeat");
-            Assert.Equal("degraded", heartbeatPayload.HeartbeatState);
-            Assert.NotNull(heartbeatPayload.ObservedMinuteUtc);
-            var heartbeatAt = heartbeatPayload.ObservedMinuteUtc!.Value.ToLocalTime().ToString("G", loc.Culture);
+            var heartbeat = Assert.Single(view.NotificationPreviewsForTesting, payload => payload.Channel == "heartbeat");
+            Assert.Equal("degraded", heartbeat.HeartbeatState);
+            Assert.NotNull(heartbeat.ObservedMinuteUtc);
+            var heartbeatAt = heartbeat.ObservedMinuteUtc!.Value.ToLocalTime().ToString("G", loc.Culture);
             Assert.Contains(loc.Text("OrbitNotificationHeartbeatPayloadDetails",
                 loc.Text("OrbitNotificationHeartbeatDegraded"), heartbeatAt), previewRows[1]);
+            Confirm(view);
+            await view.SaveNotificationPreferencesAsync();
 
-            var confirm = Find<CheckBox>(view, "OrbitNotificationConfirmSimulation");
-            confirm.IsChecked = true;
-            var save = Find<Button>(view, "OrbitNotificationSaveSimulationAction");
-            Assert.True(save.IsEnabled);
-            save.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-
-            Assert.Contains(loc.Text("OrbitNotificationEnabled"), Text(view, "OrbitNotificationReadbackText"));
-            Assert.Equal(loc.Text("OrbitNotificationSimulationSaved", 2),
-                Text(view, "OrbitNotificationSettingsStatusText"));
+            var proposed = NotificationPreferences.DefaultOff
+                .WithEnabled(NotificationChannel.PushoverPush, true)
+                .WithEnabled(NotificationChannel.Heartbeat, true);
+            AssertPreferenceUi(view, loc, proposed, 2, "OrbitNotificationPersistenceSaved");
             view.Render(snapshot, loc, Now);
-            Assert.Equal(loc.Text("OrbitNotificationReadback", loc.Text("OrbitNotificationDisabled"),
-                loc.Text("OrbitNotificationEnabled"), loc.Text("OrbitNotificationEnabled"), 2),
-                Text(view, "OrbitNotificationReadbackText"));
-            Assert.Contains(loc.Text("NotificationDeliveryStateAcknowledged"),
-                string.Join(" ", Find<StackPanel>(view, "OrbitNotificationHistoryRows")
-                    .Children.OfType<TextBlock>().Select(block => block.Text)));
+            AssertPreferenceUi(view, loc, proposed, 2, "OrbitNotificationPersistenceSaved");
             Assert.Equal(originalEvent, Assert.Single(snapshot.NotificationDeliveryHistory!.Events));
 
             push.IsChecked = false;
             Find<CheckBox>(view, "OrbitNotificationHeartbeatPreference").IsChecked = false;
-            Find<Button>(view, "OrbitNotificationPreviewAction").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            Assert.Equal(loc.Text("OrbitNotificationPreviewNoEnabledChannels"),
-                Text(view, "OrbitNotificationPreviewStatusText"));
-            Assert.Empty(view.NotificationPreviewsForTesting);
-            confirm.IsChecked = true;
-            Assert.True(save.IsEnabled);
-            save.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            Assert.Equal(loc.Text("OrbitNotificationNoPayloadSaved", 3),
+            Preview(view);
+            Confirm(view);
+            await view.SaveNotificationPreferencesAsync();
+
+            AssertPreferenceUi(view, loc, NotificationPreferences.DefaultOff, 3,
+                "OrbitNotificationPersistenceNoPayloadSaved");
+            Assert.Equal(originalEvent, Assert.Single(snapshot.NotificationDeliveryHistory!.Events));
+        });
+
+    [Theory]
+    [InlineData("en", "revision_conflict")]
+    [InlineData("cs-CZ", "revision_conflict")]
+    [InlineData("de", "revision_conflict")]
+    [InlineData("en", "unavailable")]
+    [InlineData("cs-CZ", "unavailable")]
+    [InlineData("de", "unavailable")]
+    [InlineData("en", "canceled_no_write")]
+    [InlineData("cs-CZ", "canceled_no_write")]
+    [InlineData("de", "canceled_no_write")]
+    public Task Orbit_notification_preference_failures_and_cancellation_preserve_loaded_ui_state(string language, string code)
+        => StaTest.RunTaskAsync(async () =>
+        {
+            var loc = new DesktopLocalization(new TranslationPreferences(language), CultureInfo.GetCultureInfo(language));
+            var store = CreatePreferenceStore(NotificationPreferences.DefaultOff, 1);
+            var view = CreatePreferenceView(store, loc, Snapshot());
+            await view.LoadNotificationPreferencesAsync();
+            Find<CheckBox>(view, "OrbitNotificationPushPreference").IsChecked = true;
+            Preview(view);
+            Confirm(view);
+
+            if (code == "revision_conflict") store.CurrentRecord = CreateRecord(NotificationPreferences.DefaultOff, 2);
+            if (code == "unavailable") store.ReadStatus = NotificationPreferenceStoreReadStatus.Unavailable;
+            using var cancellation = new CancellationTokenSource();
+            if (code == "canceled_no_write") await cancellation.CancelAsync();
+
+            await view.SaveNotificationPreferencesAsync(cancellation.Token);
+
+            var statusKey = code switch
+            {
+                "revision_conflict" => "OrbitNotificationPersistenceRevisionConflict",
+                "unavailable" => "OrbitNotificationPersistenceUnavailable",
+                _ => "OrbitNotificationPersistenceCanceled"
+            };
+            Assert.Equal(loc.Text(statusKey), Text(view, "OrbitNotificationSettingsStatusText"));
+            Assert.True(Find<CheckBox>(view, "OrbitNotificationPushPreference").IsChecked);
+            var draft = NotificationPreferences.DefaultOff
+                .WithEnabled(NotificationChannel.PushoverPush, true);
+            AssertPreferenceUi(view, loc, NotificationPreferences.DefaultOff, 1, statusKey, draft,
+                readbackStale: true);
+            Assert.Equal(code == "revision_conflict" ? 2 : 1, store.CurrentRecord?.Revision);
+            Assert.False(Find<CheckBox>(view, "OrbitNotificationConfirmSimulation").IsChecked);
+            Preview(view);
+            Assert.False(Find<CheckBox>(view, "OrbitNotificationConfirmSimulation").IsEnabled);
+            Assert.False(Find<Button>(view, "OrbitNotificationSaveSimulationAction").IsEnabled);
+            store.ReadStatus = NotificationPreferenceStoreReadStatus.Available;
+            await view.LoadNotificationPreferencesAsync();
+            AssertPreferenceUi(view, loc, NotificationPreferences.DefaultOff,
+                code == "revision_conflict" ? 2 : 1, "OrbitNotificationPersistenceLoaded");
+        });
+
+    [Fact]
+    public Task Orbit_notification_save_result_is_not_applied_after_ui_state_changes_in_flight() =>
+        StaTest.RunTaskAsync(async () =>
+        {
+            var loc = TestLocalization.CzechStandard();
+            var initial = NotificationPreferences.DefaultOff
+                .WithEnabled(NotificationChannel.LocalInApp, true);
+            var store = CreatePreferenceStore(initial, 1);
+            var view = CreatePreferenceView(store, loc, Snapshot());
+            await view.LoadNotificationPreferencesAsync();
+            Find<CheckBox>(view, "OrbitNotificationPushPreference").IsChecked = true;
+            Preview(view);
+            Confirm(view);
+            var readGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            store.ReadGate = readGate;
+
+            var saveTask = view.SaveNotificationPreferencesAsync();
+            await store.ReadEntered;
+            Find<CheckBox>(view, "OrbitNotificationHeartbeatPreference").IsChecked = true;
+            readGate.SetResult();
+            await saveTask;
+
+            Assert.Equal(loc.Text("OrbitNotificationPersistenceStale"),
                 Text(view, "OrbitNotificationSettingsStatusText"));
-            Assert.Equal(loc.Text("OrbitNotificationReadback", loc.Text("OrbitNotificationDisabled"),
-                loc.Text("OrbitNotificationDisabled"), loc.Text("OrbitNotificationDisabled"), 3),
-                Text(view, "OrbitNotificationReadbackText"));
-            view.Render(snapshot, loc, Now);
-            Assert.Equal(loc.Text("OrbitNotificationReadback", loc.Text("OrbitNotificationDisabled"),
-                loc.Text("OrbitNotificationDisabled"), loc.Text("OrbitNotificationDisabled"), 3),
-                Text(view, "OrbitNotificationReadbackText"));
-            Assert.True(view.NotificationSimulationForTesting.Readback.SimulationOnly);
-            Assert.True(view.NotificationSimulationForTesting.MockHistoryIsSeparateFromProduct);
-            Assert.Empty(view.NotificationSimulationForTesting.ReadMockHistory());
+            AssertPreferenceUi(
+                view,
+                loc,
+                initial,
+                1,
+                "OrbitNotificationPersistenceStale",
+                initial.WithEnabled(NotificationChannel.PushoverPush, true)
+                    .WithEnabled(NotificationChannel.Heartbeat, true),
+                readbackStale: true);
+            Assert.True(store.Preferences?.PushoverPush.Enabled);
+            Assert.False(store.Preferences?.Heartbeat.Enabled);
         });
 
     [Theory]
@@ -2607,6 +2697,58 @@ public sealed class SituationSubsystemViewTests
         new(DataAvailability.Available, false, null, null, null, null, null, null, "no_battery", false, "Windows API"),
         PowerCfgVerificationSnapshot.NotRun(), [], "Windows API", false);
 
+    private static SituationSubsystemView CreatePreferenceView(
+        INotificationPreferenceStore store,
+        DesktopLocalization localization,
+        DashboardSnapshot snapshot)
+    {
+        var view = new SituationSubsystemView
+        {
+            NotificationPreferenceTarget = PreferenceTarget,
+            NotificationPreferencePersistence = new NotificationPreferenceCoordinator(store)
+        };
+        view.Render(snapshot, localization, Now);
+        return view;
+    }
+
+    private static void Preview(SituationSubsystemView view) =>
+        Find<Button>(view, "OrbitNotificationPreviewAction")
+            .RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+    private static void Confirm(SituationSubsystemView view) =>
+        Find<CheckBox>(view, "OrbitNotificationConfirmSimulation").IsChecked = true;
+
+    private static void AssertPreferenceUi(
+        SituationSubsystemView view,
+        DesktopLocalization localization,
+        NotificationPreferences preferences,
+        long revision,
+        string statusKey,
+        NotificationPreferences? displayedPreferences = null,
+        bool readbackStale = false)
+    {
+        var displayed = displayedPreferences ?? preferences;
+        Assert.Equal(displayed.LocalInApp.Enabled, Find<CheckBox>(view, "OrbitNotificationLocalPreference").IsChecked);
+        Assert.Equal(displayed.PushoverPush.Enabled, Find<CheckBox>(view, "OrbitNotificationPushPreference").IsChecked);
+        Assert.Equal(displayed.Heartbeat.Enabled, Find<CheckBox>(view, "OrbitNotificationHeartbeatPreference").IsChecked);
+        Assert.Equal(localization.Text(statusKey, revision), Text(view, "OrbitNotificationSettingsStatusText"));
+        Assert.Equal(
+            localization.Text(readbackStale
+                    ? "OrbitNotificationPersistenceReadbackStale"
+                    : "OrbitNotificationPersistenceReadback",
+                localization.Text(preferences.LocalInApp.Enabled ? "OrbitNotificationEnabled" : "OrbitNotificationDisabled"),
+                localization.Text(preferences.PushoverPush.Enabled ? "OrbitNotificationEnabled" : "OrbitNotificationDisabled"),
+                localization.Text(preferences.Heartbeat.Enabled ? "OrbitNotificationEnabled" : "OrbitNotificationDisabled"),
+                revision),
+            Text(view, "OrbitNotificationReadbackText"));
+    }
+
+    private static FakePreferenceStore CreatePreferenceStore(NotificationPreferences preferences, long revision) =>
+        new(CreateRecord(preferences, revision));
+
+    private static NotificationPreferenceRecord CreateRecord(NotificationPreferences preferences, long revision) =>
+        new(PreferenceTarget, revision, NotificationPreferencesCodec.Serialize(preferences).Bytes);
+
     private static T Find<T>(SituationSubsystemView view, string name) => Assert.IsAssignableFrom<T>(view.FindName(name));
     private static string Text(SituationSubsystemView view, string name) => Find<TextBlock>(view, name).Text;
 
@@ -2672,5 +2814,64 @@ public sealed class SituationSubsystemViewTests
         var first = Luminance(a);
         var second = Luminance(b);
         return (Math.Max(first, second) + 0.05) / (Math.Min(first, second) + 0.05);
+    }
+
+    private sealed class FakePreferenceStore(NotificationPreferenceRecord? initialRecord)
+        : INotificationPreferenceStore
+    {
+        private TaskCompletionSource _readEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public NotificationPreferenceRecord? CurrentRecord { get; set; } = initialRecord;
+        public NotificationPreferenceStoreReadStatus ReadStatus { get; set; } =
+            NotificationPreferenceStoreReadStatus.Available;
+        public TaskCompletionSource? ReadGate { get; set; }
+        public Task ReadEntered => _readEntered.Task;
+        public NotificationPreferences? Preferences => CurrentRecord is null
+            ? null
+            : NotificationPreferencesCodec.Decode(CurrentRecord.Bytes).Preferences;
+
+        public async Task<NotificationPreferenceStoreReadResult> ReadAsync(
+            NotificationPreferenceTarget target,
+            CancellationToken cancellationToken = default)
+        {
+            var gate = ReadGate;
+            if (gate is not null)
+            {
+                ReadGate = null;
+                _readEntered.TrySetResult();
+                await gate.Task;
+            }
+
+            if (ReadStatus != NotificationPreferenceStoreReadStatus.Available)
+                return new(ReadStatus, null, PersistenceCodes.Unavailable);
+            if (CurrentRecord is null || !Equals(CurrentRecord.Target, target))
+                return new(NotificationPreferenceStoreReadStatus.Corrupt, CurrentRecord, PersistenceCodes.Corrupt);
+
+            return new(NotificationPreferenceStoreReadStatus.Available, CurrentRecord, PersistenceCodes.Success);
+        }
+
+        public Task<NotificationPreferenceStoreCasResult> CompareExchangeAsync(
+            NotificationPreferenceTarget target,
+            long expectedRevision,
+            ReadOnlyMemory<byte> proposedBytes,
+            CancellationToken cancellationToken = default)
+        {
+            if (CurrentRecord is null || !Equals(CurrentRecord.Target, target))
+                return Task.FromResult(new NotificationPreferenceStoreCasResult(
+                    NotificationPreferenceStoreCasStatus.Missing,
+                    CurrentRecord,
+                    PersistenceCodes.Missing));
+            if (CurrentRecord.Revision != expectedRevision)
+                return Task.FromResult(new NotificationPreferenceStoreCasResult(
+                    NotificationPreferenceStoreCasStatus.Conflict,
+                    CurrentRecord,
+                    PersistenceCodes.RevisionConflict));
+
+            CurrentRecord = new(target, expectedRevision + 1, proposedBytes);
+            return Task.FromResult(new NotificationPreferenceStoreCasResult(
+                NotificationPreferenceStoreCasStatus.Committed,
+                CurrentRecord,
+                PersistenceCodes.Success));
+        }
     }
 }

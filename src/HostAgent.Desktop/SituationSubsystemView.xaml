@@ -120,11 +120,11 @@
                         </StackPanel>
                     </Expander>
                     <Expander x:Name="OrbitNotificationSettingsExpander"
-                              Header="{DynamicResource Loc.OrbitNotificationSettingsHeading}"
+                              Header="{DynamicResource Loc.OrbitNotificationPersistenceHeading}"
                               IsExpanded="False" Margin="8,4,8,0"
-                              AutomationProperties.Name="{DynamicResource Loc.OrbitNotificationSettingsHeading}">
+                              AutomationProperties.Name="{DynamicResource Loc.OrbitNotificationPersistenceHeading}">
                         <StackPanel Margin="0,4,0,0">
-                            <TextBlock Text="{DynamicResource Loc.OrbitNotificationSettingsScope}"
+                            <TextBlock Text="{DynamicResource Loc.OrbitNotificationPersistenceScope}"
                                        TextWrapping="Wrap" Style="{DynamicResource Caption}"/>
                             <CheckBox x:Name="OrbitNotificationLocalPreference" Margin="0,6,0,0"
                                       Content="{DynamicResource Loc.OrbitNotificationLocalInApp}"
@@ -143,12 +143,15 @@
                                        TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                             <StackPanel x:Name="OrbitNotificationPreviewRows" Margin="0,2,0,0"/>
                             <CheckBox x:Name="OrbitNotificationConfirmSimulation" Margin="0,6,0,0"
-                                      Content="{DynamicResource Loc.OrbitNotificationConfirmSimulation}"
+                                      Content="{DynamicResource Loc.OrbitNotificationPersistenceConfirm}"
                                       IsEnabled="False" Checked="NotificationSimulationConfirmationChanged"
                                       Unchecked="NotificationSimulationConfirmationChanged"/>
                             <Button x:Name="OrbitNotificationSaveSimulationAction" Margin="0,6,0,0"
-                                    Content="{DynamicResource Loc.OrbitNotificationSaveSimulation}"
+                                    Content="{DynamicResource Loc.OrbitNotificationPersistenceSave}"
                                     IsEnabled="False" Click="SaveNotificationSimulation"/>
+                            <Button x:Name="OrbitNotificationReloadAction" Margin="0,6,0,0"
+                                    Content="{DynamicResource Loc.OrbitNotificationPersistenceReload}"
+                                    IsEnabled="False" Click="ReloadNotificationPreferences"/>
                             <TextBlock x:Name="OrbitNotificationSettingsStatusText" Margin="0,6,0,0"
                                        TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                             <TextBlock x:Name="OrbitNotificationReadbackText" Margin="0,4,0,0"

@@ -6,5 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\HostAgent.NotificationCenter\HostAgent.NotificationCenter.csproj" />
+    <InternalsVisibleTo Include="HostAgent.NotificationCenter.Persistence.Tests" />
   </ItemGroup>
 </Project>

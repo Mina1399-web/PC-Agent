@@ -13,6 +13,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\HostAgent.NotificationCenter\HostAgent.NotificationCenter.csproj" />
+    <ProjectReference Include="..\HostAgent.NotificationCenter.Persistence\HostAgent.NotificationCenter.Persistence.csproj" />
     <ProjectReference Include="..\HostAgent.AutomationCenter\HostAgent.AutomationCenter.csproj" />
     <ProjectReference Include="..\HostAgent.GuidedRecommendations\HostAgent.GuidedRecommendations.csproj" />
     <ProjectReference Include="..\HostAgent.GuidedRecommendations.Dashboard\HostAgent.GuidedRecommendations.Dashboard.csproj" />

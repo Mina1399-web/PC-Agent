@@ -17,6 +17,7 @@ using HostAgent.Core.Models.Incidents;
 using HostAgent.Core.Models.Remediation;
 using HostAgent.Infrastructure.Dashboard;
 using HostAgent.Infrastructure.Collectors;
+using HostAgent.NotificationCenter.Persistence;
 using HostAgent.PowerDiagnostics;
 using HostAgent.PowerDiagnostics.Providers;
 
@@ -145,6 +146,34 @@ public partial class MainWindow:Window
             TicksInput.Text=process?.StartTimeUtcTicks?.ToString(CultureInfo.InvariantCulture)??"";
         };
     }
+
+    internal async Task InitializeNotificationPreferencesAsync()
+    {
+        try
+        {
+            var initializer = LocalNotificationPreferenceStoreInitializer.ForCurrentUser(TimeSpan.FromSeconds(5));
+            var result = await initializer.InitializeAsync(_closing.Token);
+            if (_closing.IsCancellationRequested) return;
+            if (!result.Succeeded || result.Store is null)
+            {
+                SubsystemView.ShowNotificationPreferenceInitializationFailure(result.Code);
+                return;
+            }
+
+            SubsystemView.NotificationPreferenceTarget = LocalNotificationPreferenceStoreInitializer.CurrentUserTarget;
+            SubsystemView.NotificationPreferencePersistence = new NotificationPreferenceCoordinator(result.Store);
+            await SubsystemView.LoadNotificationPreferencesAsync(_closing.Token);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch
+        {
+            if (!_closing.IsCancellationRequested)
+                SubsystemView.ShowNotificationPreferenceInitializationFailure(PersistenceCodes.Unavailable);
+        }
+    }
+
     private void LanguageSelected(object sender, SelectionChangedEventArgs e)
     {
         if(LanguageChoice.SelectedValue is not string code)return;

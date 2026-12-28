@@ -2382,6 +2382,30 @@ Quarantäneordner: {1}</value></data>
   <data name="OrbitNotificationReadback" xml:space="preserve"><value>Simulationsrückmeldung · lokal: {0} · Push: {1} · Heartbeat: {2} · Version {3}</value></data>
   <data name="OrbitNotificationEnabled" xml:space="preserve"><value>ein</value></data>
   <data name="OrbitNotificationDisabled" xml:space="preserve"><value>aus</value></data>
+  <data name="OrbitNotificationPersistenceHeading" xml:space="preserve"><value>Benachrichtigungseinstellungen</value></data>
+  <data name="OrbitNotificationPersistenceReload" xml:space="preserve"><value>Gespeicherte Einstellungen neu laden (Entwurf verwerfen)</value></data>
+  <data name="OrbitNotificationPersistenceScope" xml:space="preserve"><value>Einstellungen werden lokal für diesen Benutzer gespeichert. Die Vorschau ist synthetisch, und es wird keine Benachrichtigung gesendet.</value></data>
+  <data name="OrbitNotificationPersistenceConfirm" xml:space="preserve"><value>Ich bestätige ausdrücklich das Speichern dieser lokalen Benachrichtigungseinstellungen.</value></data>
+  <data name="OrbitNotificationPersistenceSave" xml:space="preserve"><value>Lokale Einstellungen bestätigen und speichern</value></data>
+  <data name="OrbitNotificationPersistenceDefaultOff" xml:space="preserve"><value>Alle lokalen Kanäle sind aus. Version {0}.</value></data>
+  <data name="OrbitNotificationPersistenceLoaded" xml:space="preserve"><value>Lokale Einstellungen wurden geladen und in Version {0} zurückgelesen.</value></data>
+  <data name="OrbitNotificationPersistenceSaving" xml:space="preserve"><value>Lokale Einstellungen werden mit erwarteter Version {0} gespeichert...</value></data>
+  <data name="OrbitNotificationPersistenceStale" xml:space="preserve"><value>Der Zustand der lokalen Einstellungen hat sich während des Speicherns geändert. Das Ergebnis wurde nicht angewendet; laden Sie den Zustand erneut, bevor Sie ihn ändern.</value></data>
+  <data name="OrbitNotificationPersistenceSaved" xml:space="preserve"><value>Lokale Einstellungen wurden gespeichert und in Version {0} zurückgelesen. Es wurde keine Benachrichtigung gesendet.</value></data>
+  <data name="OrbitNotificationPersistenceNoPayloadSaved" xml:space="preserve"><value>Alle lokalen Kanäle sind aus. Einstellungen wurden gespeichert und in Version {0} zurückgelesen; es wurden keine Nutzdaten erzeugt und nichts gesendet.</value></data>
+  <data name="OrbitNotificationPersistenceReadback" xml:space="preserve"><value>Rückmeldung lokaler Einstellungen: lokal {0}; Push {1}; Heartbeat {2}; Version {3}</value></data>
+  <data name="OrbitNotificationPersistenceReadbackUnverified" xml:space="preserve"><value>Gespeicherte Einstellungen wurden noch nicht überprüft.</value></data>
+  <data name="OrbitNotificationPersistenceReadbackStale" xml:space="preserve"><value>Zuletzt überprüfte Einstellungen (möglicherweise veraltet): lokal {0}; Push {1}; Heartbeat {2}; Version {3}</value></data>
+  <data name="OrbitNotificationPersistenceMissing" xml:space="preserve"><value>Der lokale Einstellungsspeicher fehlt. Einstellungen bleiben aus, und nichts wurde überschrieben.</value></data>
+  <data name="OrbitNotificationPersistenceCorrupt" xml:space="preserve"><value>Die Datei mit lokalen Einstellungen ist beschädigt. Einstellungen bleiben aus, und die Datei wurde erhalten.</value></data>
+  <data name="OrbitNotificationPersistenceVersionUnknown" xml:space="preserve"><value>Die Datei mit lokalen Einstellungen verwendet eine unbekannte Version. Einstellungen bleiben aus, und die Datei wurde erhalten.</value></data>
+  <data name="OrbitNotificationPersistenceDenied" xml:space="preserve"><value>Der Zugriff auf den lokalen Einstellungsspeicher wurde verweigert. Einstellungen bleiben aus, und die Datei wurde erhalten.</value></data>
+  <data name="OrbitNotificationPersistenceUncertain" xml:space="preserve"><value>Der Zustand der lokalen Einstellungen ist ungewiss. Einstellungen bleiben aus, und es wurde keine automatische Wiederherstellung versucht.</value></data>
+  <data name="OrbitNotificationPersistenceUnavailable" xml:space="preserve"><value>Der lokale Einstellungsspeicher ist nicht verfügbar. Einstellungen bleiben aus, und die Datei wurde erhalten.</value></data>
+  <data name="OrbitNotificationPersistenceCanceled" xml:space="preserve"><value>Das Speichern wurde abgebrochen. Der vorherige Zustand und die Datei wurden erhalten.</value></data>
+  <data name="OrbitNotificationPersistenceRevisionConflict" xml:space="preserve"><value>Die gespeicherte Version hat sich geändert. Ihr Entwurf wurde nicht gespeichert, und die Datei wurde nicht überschrieben.</value></data>
+  <data name="OrbitNotificationPersistencePostCommitUncertain" xml:space="preserve"><value>Der endgültig gespeicherte Zustand ist ungewiss. Nehmen Sie weder an, dass der Entwurf gespeichert noch übersprungen wurde; laden Sie den Zustand vor einem neuen Versuch erneut.</value></data>
+  <data name="OrbitNotificationPersistencePreferencesInvalid" xml:space="preserve"><value>Die vorgeschlagenen Einstellungen sind ungültig. Es wurde nichts gespeichert.</value></data>
   <data name="NotificationDeliveryStateLocal" xml:space="preserve"><value>Nur lokal</value></data>
   <data name="NotificationDeliveryStateSent" xml:space="preserve"><value>Gesendet</value></data>
   <data name="NotificationDeliveryStatePending" xml:space="preserve"><value>Bestätigung ausstehend</value></data>

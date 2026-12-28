@@ -2382,6 +2382,30 @@ Složka karantény: {1}</value></data>
   <data name="OrbitNotificationReadback" xml:space="preserve"><value>Načtená simulace · místní: {0} · push: {1} · pravidelná kontrola: {2} · revize {3}</value></data>
   <data name="OrbitNotificationEnabled" xml:space="preserve"><value>zapnuto</value></data>
   <data name="OrbitNotificationDisabled" xml:space="preserve"><value>vypnuto</value></data>
+  <data name="OrbitNotificationPersistenceHeading" xml:space="preserve"><value>Předvolby oznámení</value></data>
+  <data name="OrbitNotificationPersistenceReload" xml:space="preserve"><value>Načíst uložené předvolby (zahodit rozepsané změny)</value></data>
+  <data name="OrbitNotificationPersistenceScope" xml:space="preserve"><value>Předvolby se ukládají místně pro tohoto uživatele. Náhled je syntetický a neposílá se žádné oznámení.</value></data>
+  <data name="OrbitNotificationPersistenceConfirm" xml:space="preserve"><value>Výslovně potvrzuji uložení těchto místních předvoleb oznámení.</value></data>
+  <data name="OrbitNotificationPersistenceSave" xml:space="preserve"><value>Potvrdit a uložit místní předvolby</value></data>
+  <data name="OrbitNotificationPersistenceDefaultOff" xml:space="preserve"><value>Všechny místní kanály jsou vypnuté. Revize {0}.</value></data>
+  <data name="OrbitNotificationPersistenceLoaded" xml:space="preserve"><value>Místní předvolby byly načteny a přečteny v revizi {0}.</value></data>
+  <data name="OrbitNotificationPersistenceSaving" xml:space="preserve"><value>Ukládají se místní předvolby s očekávanou revizí {0}...</value></data>
+  <data name="OrbitNotificationPersistenceStale" xml:space="preserve"><value>Stav místních předvoleb se během ukládání změnil. Výsledek uložení nebyl použit; před další změnou stav načtěte znovu.</value></data>
+  <data name="OrbitNotificationPersistenceSaved" xml:space="preserve"><value>Místní předvolby byly uloženy a přečteny v revizi {0}. Nebylo odesláno žádné oznámení.</value></data>
+  <data name="OrbitNotificationPersistenceNoPayloadSaved" xml:space="preserve"><value>Všechny místní kanály jsou vypnuté. Předvolby byly uloženy a přečteny v revizi {0}; nebyla vytvořena žádná data a nic nebylo odesláno.</value></data>
+  <data name="OrbitNotificationPersistenceReadback" xml:space="preserve"><value>Čtení místních předvoleb: místní {0}; push {1}; heartbeat {2}; revize {3}</value></data>
+  <data name="OrbitNotificationPersistenceReadbackUnverified" xml:space="preserve"><value>Uložené předvolby zatím nebyly ověřeny.</value></data>
+  <data name="OrbitNotificationPersistenceReadbackStale" xml:space="preserve"><value>Poslední ověřené předvolby (mohou být zastaralé): místní {0}; push {1}; heartbeat {2}; revize {3}</value></data>
+  <data name="OrbitNotificationPersistenceMissing" xml:space="preserve"><value>Úložiště místních předvoleb chybí. Předvolby zůstávají vypnuté a nic nebylo přepsáno.</value></data>
+  <data name="OrbitNotificationPersistenceCorrupt" xml:space="preserve"><value>Soubor místních předvoleb je poškozený. Předvolby zůstávají vypnuté a soubor byl zachován.</value></data>
+  <data name="OrbitNotificationPersistenceVersionUnknown" xml:space="preserve"><value>Soubor místních předvoleb používá neznámou verzi. Předvolby zůstávají vypnuté a soubor byl zachován.</value></data>
+  <data name="OrbitNotificationPersistenceDenied" xml:space="preserve"><value>Přístup k úložišti místních předvoleb byl zamítnut. Předvolby zůstávají vypnuté a soubor byl zachován.</value></data>
+  <data name="OrbitNotificationPersistenceUncertain" xml:space="preserve"><value>Stav místních předvoleb je nejistý. Předvolby zůstávají vypnuté a neproběhlo žádné tiché obnovení.</value></data>
+  <data name="OrbitNotificationPersistenceUnavailable" xml:space="preserve"><value>Úložiště místních předvoleb není dostupné. Předvolby zůstávají vypnuté a soubor byl zachován.</value></data>
+  <data name="OrbitNotificationPersistenceCanceled" xml:space="preserve"><value>Ukládání bylo zrušeno. Původní stav i soubor byly zachovány.</value></data>
+  <data name="OrbitNotificationPersistenceRevisionConflict" xml:space="preserve"><value>Uložená revize se změnila. Váš koncept nebyl uložen a soubor nebyl přepsán.</value></data>
+  <data name="OrbitNotificationPersistencePostCommitUncertain" xml:space="preserve"><value>Konečný uložený stav je nejistý. Nepředpokládejte, že koncept byl uložen ani přeskočen; před dalším pokusem stav načtěte znovu.</value></data>
+  <data name="OrbitNotificationPersistencePreferencesInvalid" xml:space="preserve"><value>Navržené předvolby jsou neplatné. Nic nebylo uloženo.</value></data>
   <data name="NotificationDeliveryStateLocal" xml:space="preserve"><value>Pouze místně</value></data>
   <data name="NotificationDeliveryStateSent" xml:space="preserve"><value>Odesláno</value></data>
   <data name="NotificationDeliveryStatePending" xml:space="preserve"><value>Čeká na potvrzení</value></data>
