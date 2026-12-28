@@ -141,8 +141,15 @@ internal static class LocalAutomationCpuGuidanceEvaluator
         if (samples[^1].AtUtc != current.AtUtc || samples[^1].Value > current.Value)
             return "current_cpu_mismatch";
 
-        coverage = (samples.Count, samples[^1].AtUtc - samples[0].AtUtc);
-        points = samples;
+        // The dashboard may retain older minute buckets beyond this rule's configured
+        // evidence window. Only a contiguous fresh tail can prove sustained duration.
+        var freshStart = 0;
+        var oldestAllowed = nowUtc - maximumAge;
+        while (freshStart < samples.Count - 1 && samples[freshStart].AtUtc < oldestAllowed)
+            freshStart++;
+
+        points = samples.Skip(freshStart).ToArray();
+        coverage = (points.Count, points[^1].AtUtc - points[0].AtUtc);
         return null;
     }
 

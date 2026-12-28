@@ -110,6 +110,24 @@ public sealed class LocalAutomationCpuGuidanceEvaluatorTests
     }
 
     [Fact]
+    public void Stale_minimum_cannot_extend_the_proven_sustained_duration()
+    {
+        var snapshot = Snapshot(Samples(90, 90, 90));
+        var configuration = Config() with
+        {
+            MaxEvidenceAge = TimeSpan.FromMinutes(1),
+            SecondaryThreshold = 120
+        };
+
+        var result = Evaluate(snapshot, [configuration]);
+
+        Assert.Equal(LocalCpuGuidanceStatus.Insufficient, result.Status);
+        Assert.Equal("sustained_duration_not_proven", result.Reason);
+        Assert.Equal(2, result.SampleCount);
+        Assert.Equal(TimeSpan.FromMinutes(1), result.ObservedSpan);
+    }
+
+    [Fact]
     public void Rejects_partial_malformed_or_conflicting_actual_evidence()
     {
         var snapshot = Snapshot(Samples(90, 90, 90));
