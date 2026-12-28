@@ -111,6 +111,53 @@ public sealed class LocalIncidentInAppPresentationSinkTests
         });
 
     [Fact]
+    public Task Partially_visible_row_keeps_candidate_one_shot_as_uncertain() => StaTest.RunAsync(() =>
+    {
+        var history = new StackPanel();
+        var surface = Surface(history);
+        var content = new StackPanel();
+        content.Children.Add(new Border { Height = 500 });
+        content.Children.Add(surface);
+        var scroll = new ScrollViewer
+        {
+            Width = 640,
+            Height = 260,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = content
+        };
+        var window = new Window { Content = scroll, Width = 700, Height = 380, ShowInTaskbar = false };
+        window.Show();
+        Drain();
+        try
+        {
+            scroll.ScrollToVerticalOffset(250);
+            Drain();
+            var snapshot = Snapshot(Incident(IncidentA, Now.AddSeconds(-10)));
+            var preferences = EnabledPreferences();
+            var sink = Sink(surface, history, snapshot, preferences);
+            var coordinator = new LocalIncidentPresentationCoordinator(sink, new FakeClock(Now));
+
+            var partiallyVisible = coordinator.Present(snapshot, true, preferences, Now);
+
+            var uncertain = Assert.Single(partiallyVisible.Receipts);
+            Assert.Equal(LocalIncidentPresentationReceiptStatus.Uncertain, uncertain.Status);
+            Assert.Equal(LocalIncidentPresentationCoordinator.SinkUnavailable, uncertain.Reason);
+            Assert.Empty(history.Children);
+            Assert.Equal(0, sink.SessionEntryCount);
+
+            scroll.ScrollToVerticalOffset(scroll.ScrollableHeight);
+            Drain();
+
+            var afterScroll = coordinator.Present(snapshot, true, preferences, Now);
+            var suppressed = Assert.Single(afterScroll.Receipts);
+            Assert.Equal(LocalIncidentPresentationReceiptStatus.Suppressed, suppressed.Status);
+            Assert.Equal(LocalIncidentPresentationCoordinator.DuplicateCandidate, suppressed.Reason);
+            Assert.Empty(history.Children);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
     public Task Duplicate_candidate_is_suppressed_and_never_inserted_twice() => StaTest.RunAsync(() =>
     {
         var history = new StackPanel();
@@ -239,7 +286,7 @@ public sealed class LocalIncidentInAppPresentationSinkTests
     });
 
     [Fact]
-    public Task Lost_surface_before_visible_removes_the_row_without_consuming_the_attempt() => StaTest.RunAsync(() =>
+    public Task Lost_surface_after_insertion_removes_the_row_and_is_never_acknowledged() => StaTest.RunAsync(() =>
     {
         var history = new StackPanel();
         var surface = new Grid { Width = 600, Height = 400 };
@@ -260,10 +307,10 @@ public sealed class LocalIncidentInAppPresentationSinkTests
 
         var acknowledgement = sink.Present(new LocalIncidentPresentationRequest(candidate, 1));
 
-        Assert.Equal(LocalIncidentPresentationAckOutcome.NotVisible, acknowledgement!.Outcome);
+        Assert.Equal(LocalIncidentPresentationAckOutcome.Unavailable, acknowledgement!.Outcome);
         Assert.Empty(history.Children);
         Assert.Equal(0, sink.SessionEntryCount);
-        Assert.Equal(LocalIncidentPresentationAckOutcome.NotVisible,
+        Assert.Equal(LocalIncidentPresentationAckOutcome.Rejected,
             sink.Present(new LocalIncidentPresentationRequest(candidate, 1))!.Outcome);
         GC.KeepAlive(visible);
     });

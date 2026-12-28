@@ -234,19 +234,19 @@ internal sealed class LocalIncidentInAppPresentationSink : ILocalIncidentPresent
             }
             _surface.UpdateLayout();
             _afterRowInserted?.Invoke();
-            if (!IsRendered(row))
+            var rendered = IsRendered(row);
+            if (!rendered && HasProvenZeroViewportOverlap(row))
             {
                 RemoveEntry(insertedSequence);
                 return NotVisible(request);
             }
             lock (_sync)
             {
-                // Consume the attempt only after the row has actually entered the visible viewport.
-                // Once visible, later uncertainty is still permanent because the row may have been seen.
+                // A partially visible or uncertain row may have been seen, so keep its attempt one-shot.
                 _sequences.Add(entry.Sequence);
                 _identities.Add(identity);
             }
-            if (!RevalidateExactEvidence(evidence, request))
+            if (!rendered || !RevalidateExactEvidence(evidence, request))
             {
                 RemoveEntry(insertedSequence);
                 return Unavailable(request);
@@ -313,6 +313,32 @@ internal sealed class LocalIncidentInAppPresentationSink : ILocalIncidentPresent
         ReferenceEquals(row.Parent, _historyRows) && IsInVisualTree(_historyRows) && row.IsVisible &&
         row.ActualHeight > 0 && row.ActualWidth > 0 && PresentationSource.FromVisual(row) is not null &&
         IsSurfaceAvailable() && IsInsideVisibleViewport(row);
+
+    private bool HasProvenZeroViewportOverlap(TextBlock row)
+    {
+        // Missing/detached/unmeasured rows do not prove that no text was visible; keep those
+        // attempts one-shot. Retry is allowed only after a concrete clipping boundary proves zero overlap.
+        if (!ReferenceEquals(row.Parent, _historyRows) || !IsInVisualTree(_historyRows) || !row.IsVisible ||
+            row.ActualHeight <= 0 || row.ActualWidth <= 0 || PresentationSource.FromVisual(row) is null ||
+            !IsSurfaceAvailable())
+            return false;
+
+        var bounds = new Rect(new Point(), row.RenderSize);
+        for (var current = System.Windows.Media.VisualTreeHelper.GetParent(row);
+            current is System.Windows.Media.Visual parent;
+            current = System.Windows.Media.VisualTreeHelper.GetParent(parent))
+        {
+            var transformed = row.TransformToAncestor(parent).TransformBounds(bounds);
+            if (parent is FrameworkElement element &&
+                (element.ClipToBounds || element is Window || element is ScrollContentPresenter) &&
+                !new Rect(new Point(), element.RenderSize).IntersectsWith(transformed))
+                return true;
+            if (System.Windows.Media.VisualTreeHelper.GetClip(parent) is { } clip &&
+                !clip.Bounds.IntersectsWith(transformed))
+                return true;
+        }
+        return false;
+    }
 
     private static bool IsInsideVisibleViewport(FrameworkElement row)
     {
