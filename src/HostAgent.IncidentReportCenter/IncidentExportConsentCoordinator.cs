@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -12,6 +13,8 @@ public sealed class IncidentExportConsentCoordinator
     public static TimeSpan MaximumPendingLifetime => TimeSpan.FromMinutes(10);
     public static TimeSpan DefaultPendingLifetime => TimeSpan.FromMinutes(2);
 
+    private static readonly ConditionalWeakTable<IncidentExportApprovedPayload, object> IssuedPayloads = new();
+    internal static bool IsIssuedPayload(IncidentExportApprovedPayload payload) => IssuedPayloads.TryGetValue(payload, out _);
     private readonly object _gate = new();
     private readonly Func<DateTimeOffset> _utcNow;
     private readonly Guid _coordinatorId = Guid.NewGuid();
@@ -120,8 +123,9 @@ public sealed class IncidentExportConsentCoordinator
                 || !FixedEquals(destinationIdentity.Digest, pending.Preparation.DestinationDigest))
                 return IncidentExportConfirmationResult.Denied(IncidentExportDenialReason.DestinationMismatch);
             _pending = null;
-            return IncidentExportConfirmationResult.Approved(
-                new IncidentExportApprovedPayload(pending.Preparation, pending.PayloadBytes, nowUtc));
+            var approved = new IncidentExportApprovedPayload(pending.Preparation, pending.PayloadBytes, nowUtc);
+            IssuedPayloads.Add(approved, new object());
+            return IncidentExportConfirmationResult.Approved(approved);
         }
     }
 
@@ -269,6 +273,8 @@ public sealed class IncidentExportApprovedPayload
     {
         PreparationId = preparation.PreparationId;
         PayloadSha256 = preparation.PayloadSha256;
+        PayloadDigest = preparation.PayloadDigest;
+        DestinationDigest = preparation.DestinationDigest;
         Display = preparation.Display;
         PreparedAtUtc = preparation.PreparedAtUtc;
         ExpiresAtUtc = preparation.ExpiresAtUtc;
@@ -278,6 +284,8 @@ public sealed class IncidentExportApprovedPayload
 
     public string PreparationId { get; }
     public string PayloadSha256 { get; }
+    internal ImmutableArray<byte> PayloadDigest { get; }
+    internal ImmutableArray<byte> DestinationDigest { get; }
     public IncidentExportDisplay Display { get; }
     public ImmutableArray<byte> Utf8Bytes { get; }
     public DateTimeOffset PreparedAtUtc { get; }
