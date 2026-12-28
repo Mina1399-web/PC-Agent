@@ -8,6 +8,7 @@ public sealed class PowerDiagnosticsService
     private readonly IPowerDataProvider _provider;
     private readonly Func<DateTimeOffset> _utcNow;
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
+    private readonly Guid _serviceId = Guid.NewGuid();
 
     public PowerDiagnosticsService(IPowerDataProvider provider, Func<DateTimeOffset>? utcNow = null)
     {
@@ -39,14 +40,14 @@ public sealed class PowerDiagnosticsService
             cancellationToken.ThrowIfCancellationRequested();
             var raw = await _provider.ReadAsync(cancellationToken).ConfigureAwait(false);
             if (raw is null)
-                return PowerDiagnosticsEvaluator.Failed(
+                return Bind(PowerDiagnosticsEvaluator.Failed(
                     _utcNow(),
                     DiagnosticsRunState.Error,
                     "empty_provider_result",
                     "empty_provider_result",
                     _provider.SourceDescription,
-                    _provider.IsSimulated);
-            return PowerDiagnosticsEvaluator.Evaluate(raw, _utcNow(), _provider.SourceDescription, _provider.IsSimulated);
+                    _provider.IsSimulated));
+            return Bind(PowerDiagnosticsEvaluator.Evaluate(raw, _utcNow(), _provider.SourceDescription, _provider.IsSimulated));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -54,13 +55,13 @@ public sealed class PowerDiagnosticsService
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            return PowerDiagnosticsEvaluator.Failed(
+            return Bind(PowerDiagnosticsEvaluator.Failed(
                 _utcNow(),
                 DiagnosticsRunState.Error,
                 "provider_error",
                 error.GetType().Name + ": " + error.Message,
                 _provider.SourceDescription,
-                _provider.IsSimulated);
+                _provider.IsSimulated));
         }
         finally
         {
@@ -69,13 +70,16 @@ public sealed class PowerDiagnosticsService
     }
 
     private PowerDiagnosticsSnapshot Canceled() =>
-        PowerDiagnosticsEvaluator.Failed(
+        Bind(PowerDiagnosticsEvaluator.Failed(
             _utcNow(),
             DiagnosticsRunState.Canceled,
             "canceled",
             "canceled",
             _provider.SourceDescription,
-            _provider.IsSimulated);
+            _provider.IsSimulated));
+
+    private PowerDiagnosticsSnapshot Bind(PowerDiagnosticsSnapshot snapshot) =>
+        PowerEvidenceProvenance.Bind(snapshot, new PowerEvidenceProvenance(_serviceId, _provider.IsSimulated));
 
     public async Task<PowerPlanCatalog> ReadPlanCatalogAsync(CancellationToken cancellationToken = default)
     {
@@ -129,6 +133,21 @@ public sealed class PowerDiagnosticsService
         {
             _refreshGate.Release();
         }
+    }
+
+    /// <summary>
+    /// Reads the plan catalog through the existing provider path and binds the returned catalog
+    /// to the time at which that read completed. This is read-only evidence for preview flows;
+    /// it does not make a later control operation safe without a fresh read and confirmation.
+    /// </summary>
+    public async Task<PowerPlanCatalogRead> ReadPlanCatalogSnapshotAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var catalog = await ReadPlanCatalogAsync(cancellationToken).ConfigureAwait(false);
+        return new PowerPlanCatalogRead(
+            catalog,
+            _utcNow().ToUniversalTime(),
+            new PowerEvidenceProvenance(_serviceId, _provider.IsSimulated));
     }
 
     public async Task<PowerPlanSwitchResult> SetActivePlanAsync(
