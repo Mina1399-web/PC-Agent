@@ -471,6 +471,11 @@ public sealed class LocalNotificationPreferenceStoreInitializer
 
     private static bool HasNoUntrustedWriteAccess(FileSystemSecurity security, WindowsIdentity identity)
     {
+        var descriptor = new RawSecurityDescriptor(security.GetSecurityDescriptorBinaryForm(), 0);
+        if ((descriptor.ControlFlags & ControlFlags.DiscretionaryAclPresent) == 0 ||
+            descriptor.DiscretionaryAcl is null)
+            return false;
+
         foreach (FileSystemAccessRule rule in security.GetAccessRules(
                      includeExplicit: true,
                      includeInherited: true,

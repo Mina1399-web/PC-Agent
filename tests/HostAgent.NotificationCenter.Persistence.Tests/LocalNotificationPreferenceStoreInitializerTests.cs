@@ -374,6 +374,30 @@ public sealed class LocalNotificationPreferenceStoreInitializerTests : IDisposab
     }
 
     [Fact]
+    public async Task NullDaclExistingFileIsRejectedAndPreserved()
+    {
+        var initialization = await InitializeAsync();
+        Assert.True(initialization.Succeeded);
+        var original = await File.ReadAllBytesAsync(_filePath);
+        try
+        {
+            SetNullDacl(_filePath);
+
+            var result = await InitializeAsync();
+
+            Assert.False(result.Succeeded);
+            Assert.Equal(PersistenceCodes.Denied, result.Code);
+            Assert.Null(result.Store);
+            Assert.Null(result.Record);
+            Assert.Equal(original, await File.ReadAllBytesAsync(_filePath));
+        }
+        finally
+        {
+            ProtectFile(_filePath);
+        }
+    }
+
+    [Fact]
     public async Task ExistingStoreRejectsAclChangedAfterInitialization()
     {
         var initialization = await InitializeAsync();
@@ -501,6 +525,22 @@ public sealed class LocalNotificationPreferenceStoreInitializerTests : IDisposab
     }
 
     private static void AllowWorldWriteFile(string path) => SetFileAcl(path, worldWrite: true);
+
+    private static void SetNullDacl(string path)
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        var descriptor = new RawSecurityDescriptor(
+            ControlFlags.DiscretionaryAclPresent,
+            identity.User,
+            null,
+            null,
+            null);
+        var bytes = new byte[descriptor.BinaryLength];
+        descriptor.GetBinaryForm(bytes, 0);
+        var security = new FileSecurity();
+        security.SetSecurityDescriptorBinaryForm(bytes, AccessControlSections.Access);
+        new FileInfo(path).SetAccessControl(security);
+    }
 
     private static void SetFileAcl(string path, bool worldWrite)
     {
