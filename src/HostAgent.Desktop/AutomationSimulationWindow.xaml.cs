@@ -24,8 +24,17 @@ public partial class AutomationSimulationWindow
     private bool _closed;
     private CancellationTokenSource? _executionCancellation;
     private bool _executing;
+    private readonly LocalAutomationCpuGuidanceView? _liveGuidance;
 
     public AutomationSimulationWindow(AutomationLocalization localization)
+        : this(localization, liveSourceProvider: null, utcNow: null)
+    {
+    }
+
+    internal AutomationSimulationWindow(
+        AutomationLocalization localization,
+        Func<LocalCpuGuidanceSource>? liveSourceProvider,
+        Func<DateTimeOffset>? utcNow)
     {
         _localization = localization ?? throw new ArgumentNullException(nameof(localization));
         _scenario = SyntheticScenarioCatalog.Create(ScenarioKinds[0], _clock.UtcNow);
@@ -33,12 +42,27 @@ public partial class AutomationSimulationWindow
         _simulator = new AutomationCenterSimulator(_clock, _adapter);
         _simulator.SetKillSwitch(true);
         InitializeComponent();
-        Closed += (_, _) => { _closed = true; _executionCancellation?.Cancel(); };
+        Closed += (_, _) =>
+        {
+            _closed = true;
+            _executionCancellation?.Cancel();
+            _liveGuidance?.Stop();
+        };
         ApplyText();
         ScenarioChoice.ItemsSource = Array.ConvertAll(ScenarioKinds,
             kind => new ScenarioItem(kind, _localization.Describe(kind)));
         ScenarioChoice.SelectedIndex = 0;
         SelectScenario(ScenarioKinds[0]);
+        if (liveSourceProvider is null)
+        {
+            LiveGuidanceHost.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            _liveGuidance = new LocalAutomationCpuGuidanceView(
+                _localization, liveSourceProvider, utcNow ?? throw new ArgumentNullException(nameof(utcNow)));
+            LiveGuidanceHost.Content = _liveGuidance;
+        }
     }
 
     internal bool KillSwitchActive => _simulator.KillSwitchActive;
@@ -50,6 +74,8 @@ public partial class AutomationSimulationWindow
     internal bool IsScenarioEnabled => ScenarioChoice.IsEnabled;
     internal bool IsCreatePreviewEnabled => CreatePreviewButton.IsEnabled;
     internal bool IsCancelEnabled => CancelButton.IsEnabled;
+    internal LocalAutomationCpuGuidanceView? LiveGuidance => _liveGuidance;
+    internal bool HasLiveGuidance => _liveGuidance is not null;
 
     internal void SetConfirmedForTest(bool confirmed) => ConfirmCheckBox.IsChecked = confirmed;
 
