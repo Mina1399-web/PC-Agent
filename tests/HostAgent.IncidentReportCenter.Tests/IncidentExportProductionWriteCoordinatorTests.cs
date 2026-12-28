@@ -200,14 +200,45 @@ public sealed class IncidentExportProductionWriteCoordinatorTests
             var timeout = await operation.WaitAsync(TimeSpan.FromSeconds(8));
             Assert.Equal(IncidentExportWriteReason.WriteTimedOut, timeout.Reason);
             Assert.True(timeout.UnderlyingOutcomeUnknown);
-            Assert.Equal(IncidentExportWriteReason.PayloadAlreadyConsumed, f.Write().Reason);
+            Assert.Equal(IncidentExportWriteReason.WriteInFlight, f.Write().Reason);
+            var second = new Fixture();
+            Assert.True(IncidentExportProductionWriteCoordinator.IsWriteInFlight);
+            var busy = await second.Writer.WriteAsync(second.Payload, second.Ticket);
+            Assert.Equal(IncidentExportWriteReason.WriteInFlight, busy.Reason);
+            Assert.Equal(0, second.Backend.PinCalls);
+            Assert.Equal(0, second.Backend.CreateCalls);
         }
         finally { release.Set(); }
         await disposed.Task.WaitAsync(TimeSpan.FromSeconds(8));
+        Assert.True(SpinWait.SpinUntil(() => !IncidentExportProductionWriteCoordinator.IsWriteInFlight, TimeSpan.FromSeconds(8)));
+        Assert.Equal(IncidentExportWriteReason.PayloadAlreadyConsumed, f.Write().Reason);
+        var fresh = new Fixture();
+        Assert.True((await fresh.Writer.WriteAsync(fresh.Payload, fresh.Ticket)).IsSuccess);
+        Assert.Equal(1, fresh.Backend.CreateCalls);
         Assert.Equal(1, f.Backend.CreateCalls);
         Assert.Equal(0, f.Backend.File.WriteCalls);
         Assert.Equal(0, f.Backend.File.ReadCalls);
     }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Authoritative_epoch_invalidation_at_exact_native_gates_prevents_create_or_bytes(bool afterCreate)
+    {
+        var f = new Fixture();
+        long epoch = 1;
+        bool AuthorityCurrent() => Interlocked.Read(ref epoch) == 1;
+        void DisconnectAndReconnect() => Interlocked.Add(ref epoch, 2);
+        if (afterCreate) f.Backend.File.BeforeWrite = DisconnectAndReconnect;
+        else f.Backend.BeforeCreate = DisconnectAndReconnect;
+        var result = await f.Writer.WriteAsync(f.Payload, f.Ticket, contextCurrent: AuthorityCurrent);
+        Assert.False(result.IsSuccess);
+        Assert.Equal(afterCreate ? IncidentExportWriteStatus.Uncertain : IncidentExportWriteStatus.CanceledBeforeWrite, result.Status);
+        Assert.Equal(afterCreate, result.UnderlyingOutcomeUnknown);
+        Assert.Equal(afterCreate ? 1 : 0, f.Backend.CreateCalls);
+        Assert.Equal(0, f.Backend.File.WriteCalls);
+        Assert.Equal(0, f.Backend.File.ReadCalls);
+    }
+
     [Fact]
     public void Windows_private_test_owned_fixture_creates_only_exact_new_leaf_and_reads_back()
     {
