@@ -2351,6 +2351,13 @@ Quarantine folder: {1}</value></data>
   <data name="NotificationDeliveryHistoryNoTime" xml:space="preserve"><value>History sample time is unknown.</value></data>
   <data name="NotificationDeliveryHistorySampledAt" xml:space="preserve"><value>Read at {0}.</value></data>
   <data name="NotificationDeliveryHistoryEvent" xml:space="preserve"><value>{0} · {1}</value></data>
+  <data name="LocalIncidentSessionHistoryHeading" xml:space="preserve"><value>Local presentation this session</value></data>
+  <data name="LocalIncidentSessionHistoryScope" xml:space="preserve"><value>Only incidents inserted into this visible panel are marked acknowledged. This does not confirm that you read them or that any message was sent elsewhere. The list is cleared when the session ends.</value></data>
+  <data name="LocalIncidentSessionHistoryEmpty" xml:space="preserve"><value>No local incident has been acknowledged in this panel during this session.</value></data>
+  <data name="LocalIncidentSessionHistoryAcknowledged" xml:space="preserve"><value>Acknowledged in this panel at {0}; not a claim that you read it</value></data>
+  <data name="LocalIncidentSessionHistoryRejected" xml:space="preserve"><value>Rejected by local presentation at {0}; not presented</value></data>
+  <data name="LocalIncidentSessionHistoryUncertain" xml:space="preserve"><value>Presentation uncertain at {0}; not acknowledged</value></data>
+  <data name="LocalIncidentSessionHistoryEntry" xml:space="preserve"><value>{0} | {1} | {2} | observed {3}</value></data>
   <data name="OrbitNotificationSettingsHeading" xml:space="preserve"><value>Notification settings · simulation</value></data>
   <data name="OrbitNotificationSettingsScope" xml:space="preserve"><value>These preferences are saved in this view only. Nothing is sent and delivery history is not changed.</value></data>
   <data name="OrbitNotificationLocalInApp" xml:space="preserve"><value>Local in-app notifications</value></data>

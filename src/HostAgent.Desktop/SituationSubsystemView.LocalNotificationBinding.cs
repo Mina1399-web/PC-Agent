@@ -43,6 +43,8 @@ public partial class SituationSubsystemView
     private void InitializeLocalNotificationBinding()
     {
         _localIncidentNotificationView = new LocalIncidentNotificationView(ReadLocalNotificationClock);
+        _localIncidentNotificationView.PresentationHostEligible = IsLocalNotificationHostEligible;
+        _localIncidentNotificationView.PresentationEvidenceSource = CaptureCurrentLocalNotificationEvidence;
         OrbitLocalIncidentNotificationHost.Children.Add(_localIncidentNotificationView);
         _localNotificationTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
@@ -376,6 +378,21 @@ public partial class SituationSubsystemView
         NotificationPreferencesValidator.Validate(result.Preferences).IsValid &&
         NotificationPreferencesValidator.Validate(result.EffectivePreferences).IsValid &&
         Equals(result.Preferences, result.EffectivePreferences);
+
+    private LocalIncidentInAppPresentationEvidence? CaptureCurrentLocalNotificationEvidence()
+    {
+        if (!IsLocalNotificationHostEligible() || _localNotificationDashboardRefreshInProgress ||
+            _localNotificationConnectionInvalidated || _localNotificationRevisionConflict ||
+            !LocalNotificationPreferenceAvailable(_notificationTarget, _notificationPersistence) ||
+            !TryGetLocalNotificationSnapshot(out var snapshot) || snapshot is null)
+            return null;
+        var now = ReadLocalNotificationClock();
+        if (!AcceptLocalNotificationClock(now) ||
+            !IsLocalNotificationLoadValid(_localNotificationPreference, _localNotificationPreferenceAcquiredAtUtc, now) ||
+            _localNotificationPreference!.Revision != _localNotificationRevisionFloor)
+            return null;
+        return new(snapshot, _localNotificationPreference, _localNotificationPreferenceAcquiredAtUtc, _localNotificationGeneration);
+    }
 
     private void PresentLocalNotification(NotificationPreferenceLoadResult? preference, bool disconnect = false)
     {

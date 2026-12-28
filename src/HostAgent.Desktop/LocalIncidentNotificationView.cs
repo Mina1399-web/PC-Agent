@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
@@ -48,6 +49,13 @@ internal sealed class LocalIncidentNotificationView : UserControl
     private readonly TextBlock _heading;
     private readonly TextBlock _status;
     private readonly StackPanel _rows;
+    private readonly TextBlock _sessionHistoryHeading;
+    private readonly TextBlock _sessionHistoryScope;
+    private readonly TextBlock _sessionHistoryStatus;
+    private readonly StackPanel _sessionHistoryRows;
+    private readonly LocalIncidentInAppPresentationSink _presentationSink;
+    private readonly LocalIncidentPresentationCoordinator _presentationCoordinator;
+    private readonly PresentationClock _presentationClock;
     private DashboardSnapshot? _snapshot;
     private bool _connected;
     private NotificationPreferenceLoadResult? _preferences;
@@ -64,6 +72,8 @@ internal sealed class LocalIncidentNotificationView : UserControl
     private long? _latestPreferenceRevision;
     private NotificationPreferences? _latestPreferenceValue;
     private bool _revisionAmbiguous;
+    private Func<bool>? _presentationHostEligible;
+    internal Func<LocalIncidentInAppPresentationEvidence?>? PresentationEvidenceSource { get; set; }
 
     public LocalIncidentNotificationView() : this(() => DateTimeOffset.UtcNow)
     {
@@ -84,11 +94,44 @@ internal sealed class LocalIncidentNotificationView : UserControl
             Visibility = Visibility.Collapsed
         };
         _rows = new StackPanel();
+        _sessionHistoryHeading = new TextBlock
+        {
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 12, 0, 0),
+            TextWrapping = TextWrapping.Wrap
+        };
+        _sessionHistoryScope = new TextBlock
+        {
+            Margin = new Thickness(0, 2, 0, 0),
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.8
+        };
+        _sessionHistoryStatus = new TextBlock
+        {
+            Margin = new Thickness(0, 4, 0, 0),
+            TextWrapping = TextWrapping.Wrap
+        };
+        _sessionHistoryRows = new StackPanel { Margin = new Thickness(0, 2, 0, 0) };
         var root = new StackPanel();
         root.Children.Add(_heading);
         root.Children.Add(_status);
         root.Children.Add(_rows);
+        root.Children.Add(_sessionHistoryHeading);
+        root.Children.Add(_sessionHistoryScope);
+        root.Children.Add(_sessionHistoryStatus);
+        root.Children.Add(_sessionHistoryRows);
         Content = root;
+        _presentationClock = new PresentationClock(ReadValidatedPresentationClock);
+        _presentationSink = new LocalIncidentInAppPresentationSink(
+            this,
+            _sessionHistoryRows,
+            _presentationClock.Read,
+            CapturePresentationEvidence,
+            FormatSessionHistoryEntry,
+            IsPresentationHostEligible);
+        _presentationCoordinator = new LocalIncidentPresentationCoordinator(
+            _presentationSink,
+            _presentationClock);
         _timer = new DispatcherTimer(DispatcherPriority.Background)
         {
             Interval = MinimumRefreshDelay
@@ -106,6 +149,21 @@ internal sealed class LocalIncidentNotificationView : UserControl
     internal Visibility StatusVisibility => _status.Visibility;
     internal bool RefreshTimerEnabled => _timer.IsEnabled;
     internal DateTimeOffset? NextRefreshAtUtc => _nextRefreshAtUtc;
+    internal int SessionHistoryRowCount => _sessionHistoryRows.Children.Count;
+    internal IReadOnlyList<string> SessionHistoryRowTexts =>
+        _sessionHistoryRows.Children.OfType<TextBlock>().Select(block => block.Text).ToArray();
+    internal string SessionHistoryHeadingText => _sessionHistoryHeading.Text;
+    internal string SessionHistoryScopeText => _sessionHistoryScope.Text;
+    internal string SessionHistoryStatusText => _sessionHistoryStatus.Text;
+    internal Visibility SessionHistoryStatusVisibility => _sessionHistoryStatus.Visibility;
+    internal IReadOnlyList<LocalIncidentPresentationReceipt> SessionPresentationReceipts =>
+        _presentationCoordinator.SessionReceipts;
+
+    internal Func<bool>? PresentationHostEligible
+    {
+        get => _presentationHostEligible;
+        set => _presentationHostEligible = value;
+    }
 
     internal void Present(
         DashboardSnapshot? snapshot,
@@ -117,7 +175,10 @@ internal sealed class LocalIncidentNotificationView : UserControl
         ArgumentNullException.ThrowIfNull(localization);
         if (_unloaded) return;
         _localization = localization;
-        var now = _clock().ToUniversalTime();
+        _presentationSink.RenderHistory();
+        UpdateSessionHistoryStatus();
+        ApplyScopedText(localization);
+        var now = ReadClock();
         if (!AcceptClock(now))
         {
             ClearInputs();
@@ -140,6 +201,18 @@ internal sealed class LocalIncidentNotificationView : UserControl
         _preferences = preferences;
         _preferenceAcquiredAtUtc = preferenceAcquiredAtUtc;
         RefreshAt(now);
+    }
+
+    private DateTimeOffset ReadClock()
+    {
+        try { return _clock().ToUniversalTime(); }
+        catch (Exception error) when (error is not OutOfMemoryException) { return DateTimeOffset.UnixEpoch; }
+    }
+
+    private DateTimeOffset ReadValidatedPresentationClock()
+    {
+        var now = ReadClock();
+        return AcceptClock(now) ? now : DateTimeOffset.UnixEpoch;
     }
 
     private bool AcceptClock(DateTimeOffset now)
@@ -235,7 +308,7 @@ internal sealed class LocalIncidentNotificationView : UserControl
             return;
         }
 
-        var now = _clock().ToUniversalTime();
+        var now = ReadClock();
         if (!AcceptClock(now))
         {
             ClearInputs();
@@ -251,6 +324,15 @@ internal sealed class LocalIncidentNotificationView : UserControl
         var result = LocalIncidentNotificationAdapter.Evaluate(
             _snapshot, _connected, _preferences, _preferenceAcquiredAtUtc, nowUtc);
         Render(result, _localization, nowUtc);
+        if (result.Candidates.Count > 0 && IsPresentationSurfaceEligible())
+        {
+            var presentation = _presentationCoordinator.Present(
+                _snapshot, _connected, _preferences, _preferenceAcquiredAtUtc);
+            if (_unloaded) return;
+            foreach (var receipt in presentation.Receipts)
+                _presentationSink.ApplyReceipt(receipt);
+            UpdateSessionHistoryStatus();
+        }
     }
 
     private void Render(
@@ -332,7 +414,85 @@ internal sealed class LocalIncidentNotificationView : UserControl
         _heading.Text = text.Heading;
         _status.Text = text.Empty;
         AutomationProperties.SetName(_rows, text.Heading);
+        _sessionHistoryHeading.Text = LocalizedText(localization, "LocalIncidentSessionHistoryHeading");
+        _sessionHistoryScope.Text = LocalizedText(localization, "LocalIncidentSessionHistoryScope");
+        AutomationProperties.SetName(_sessionHistoryRows, _sessionHistoryHeading.Text);
+        UpdateSessionHistoryStatus();
     }
+
+    private LocalIncidentInAppPresentationEvidence? CapturePresentationEvidence()
+    {
+        if (_unloaded || !_connected || _snapshot is null || _preferences is null ||
+            !IsPresentationHostEligible())
+            return null;
+        if (PresentationEvidenceSource is { } source)
+        {
+            var current = source();
+            if (current is null || !ReferenceEquals(current.Snapshot, _snapshot) ||
+                !ReferenceEquals(current.Preferences, _preferences) || current.PreferenceAcquiredAtUtc != _preferenceAcquiredAtUtc)
+                return null;
+            return current;
+        }
+        // Standalone test fixtures may supply the direct inputs; the production host always installs
+        // a controller-backed source and never falls back to the view cache.
+        return new(_snapshot, _preferences, _preferenceAcquiredAtUtc);
+    }
+
+    private bool IsPresentationSurfaceEligible()
+    {
+        if (_unloaded || !IsLoaded || !IsVisible || !_sessionHistoryRows.IsVisible ||
+            PresentationSource.FromVisual(this) is null ||
+            Window.GetWindow(this) is not { IsVisible: true } window ||
+            window.WindowState == WindowState.Minimized)
+            return false;
+        return IsPresentationHostEligible();
+    }
+
+    private bool IsPresentationHostEligible()
+    {
+        try { return _presentationHostEligible?.Invoke() != false; }
+        catch (Exception error) when (error is not OutOfMemoryException) { return false; }
+    }
+
+    private string FormatSessionHistoryEntry(LocalIncidentSessionPresentationEntry entry)
+    {
+        if (!CodeKeys.TryGetValue(entry.Code, out var codeKey) ||
+            !SeverityKeys.TryGetValue(entry.Severity, out var severityKey))
+            throw new ArgumentException("unsupported_session_history_entry", nameof(entry));
+
+        var localization = _localization;
+        var stateKey = entry.State switch
+        {
+            LocalIncidentSessionPresentationState.Acknowledged => "LocalIncidentSessionHistoryAcknowledged",
+            LocalIncidentSessionPresentationState.Rejected => "LocalIncidentSessionHistoryRejected",
+            _ => "LocalIncidentSessionHistoryUncertain"
+        };
+        var culture = localization?.Culture ?? CultureInfo.GetCultureInfo("en");
+        var state = LocalizedText(
+            localization,
+            stateKey,
+            entry.RecordedAtUtc.ToLocalTime().ToString("G", culture));
+        return LocalizedText(
+            localization,
+            "LocalIncidentSessionHistoryEntry",
+            LocalizedText(localization, severityKey),
+            LocalizedText(localization, codeKey),
+            state,
+            entry.ObservedAtUtc.ToLocalTime().ToString("G", culture));
+    }
+
+    private void UpdateSessionHistoryStatus()
+    {
+        var count = _presentationSink.SessionEntryCount;
+        _sessionHistoryStatus.Text = count == 0
+            ? LocalizedText(_localization, "LocalIncidentSessionHistoryEmpty") : string.Empty;
+        _sessionHistoryStatus.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private static string LocalizedText(DesktopLocalization? localization, string key, params object?[] arguments) =>
+        localization is not null
+            ? localization.Text(key, arguments)
+            : DesktopLocalization.Text(CultureInfo.GetCultureInfo("en"), key, arguments);
 
     private static (string Heading, string Empty, string Unavailable, string Disabled) GetScopedText(DesktopLocalization? localization) =>
         localization is not null && ScopedText.TryGetValue(localization.LanguageCode, out var text) ? text : ScopedText["en"];
@@ -349,16 +509,14 @@ internal sealed class LocalIncidentNotificationView : UserControl
         UnsubscribeTimer();
         ClearInputs();
         _localization = null;
-        _lastClock = null;
-        _latestSnapshotAt = null;
-        _latestSnapshotReference = null;
-        _snapshotInvalidated = false;
-        _latestPreferenceAt = null;
-        _latestPreferenceRevision = null;
-        _latestPreferenceValue = null;
-        _revisionAmbiguous = false;
+        _snapshotInvalidated = true;
         _heading.Text = string.Empty;
+        _sessionHistoryHeading.Text = string.Empty;
+        _sessionHistoryScope.Text = string.Empty;
+        _sessionHistoryStatus.Text = string.Empty;
+        _sessionHistoryRows.Children.Clear();
         AutomationProperties.SetName(_rows, string.Empty);
+        AutomationProperties.SetName(_sessionHistoryRows, string.Empty);
     }
 
     private void OnTimerTick(object? sender, EventArgs e) => Refresh();
@@ -385,4 +543,9 @@ internal sealed class LocalIncidentNotificationView : UserControl
         _timerSubscribed = false;
     }
 
+    private sealed class PresentationClock(Func<DateTimeOffset> read) : ILocalIncidentPresentationClock
+    {
+        public DateTimeOffset UtcNow => read();
+        internal DateTimeOffset Read() => UtcNow;
+    }
 }

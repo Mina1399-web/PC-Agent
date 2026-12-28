@@ -2348,6 +2348,13 @@ Složka karantény: {1}</value></data>
   <data name="NotificationDeliveryHistoryNoTime" xml:space="preserve"><value>Čas načtení historie není znám.</value></data>
   <data name="NotificationDeliveryHistorySampledAt" xml:space="preserve"><value>Načteno {0}.</value></data>
   <data name="NotificationDeliveryHistoryEvent" xml:space="preserve"><value>{0} · {1}</value></data>
+  <data name="LocalIncidentSessionHistoryHeading" xml:space="preserve"><value>Místní zobrazení v tomto sezení</value></data>
+  <data name="LocalIncidentSessionHistoryScope" xml:space="preserve"><value>Jako potvrzené se označí jen incidenty vložené do tohoto viditelného panelu. Neznamená to, že jste je přečetli, ani že byla zpráva odeslána jinam. Seznam se při ukončení sezení vymaže.</value></data>
+  <data name="LocalIncidentSessionHistoryEmpty" xml:space="preserve"><value>V tomto sezení nebyl v tomto panelu potvrzen žádný místní incident.</value></data>
+  <data name="LocalIncidentSessionHistoryAcknowledged" xml:space="preserve"><value>Potvrzeno v tomto panelu {0}; nejde o potvrzení přečtení</value></data>
+  <data name="LocalIncidentSessionHistoryRejected" xml:space="preserve"><value>Místní zobrazení odmítnuto {0}; nezobrazeno</value></data>
+  <data name="LocalIncidentSessionHistoryUncertain" xml:space="preserve"><value>Zobrazení nejisté {0}; nepotvrzeno</value></data>
+  <data name="LocalIncidentSessionHistoryEntry" xml:space="preserve"><value>{0} | {1} | {2} | zjištěno {3}</value></data>
   <data name="OrbitNotificationSettingsHeading" xml:space="preserve"><value>Nastavení oznámení · simulace</value></data>
   <data name="OrbitNotificationSettingsScope" xml:space="preserve"><value>Tato nastavení se ukládají jen v tomto zobrazení. Nic se neodesílá a historie doručení se nemění.</value></data>
   <data name="OrbitNotificationLocalInApp" xml:space="preserve"><value>Místní oznámení v aplikaci</value></data>
