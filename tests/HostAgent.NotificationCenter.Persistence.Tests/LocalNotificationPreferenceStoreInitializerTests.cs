@@ -219,6 +219,22 @@ public sealed class LocalNotificationPreferenceStoreInitializerTests : IDisposab
             denyThenAllow, allowThenDeny));
     }
 
+    [Fact]
+    public void NullDaclIsNotAcceptedAsMatchingOrAsAnEmptyDacl()
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        var nullDacl = CreateSecurityDescriptor(identity.User!, null, ControlFlags.None);
+        var emptyDacl = CreateSecurityDescriptor(
+            identity.User!, new RawAcl(GenericAcl.AclRevision, 0), ControlFlags.DiscretionaryAclPresent);
+
+        Assert.False(LocalNotificationPreferenceStoreInitializer.AreDaclBinaryFormsEqual(
+            nullDacl, nullDacl));
+        Assert.False(LocalNotificationPreferenceStoreInitializer.AreDaclBinaryFormsEqual(
+            nullDacl, emptyDacl));
+        Assert.True(LocalNotificationPreferenceStoreInitializer.AreDaclBinaryFormsEqual(
+            emptyDacl, emptyDacl));
+    }
+
     private static byte[] CreateSecurityDescriptor(
         SecurityIdentifier identity,
         AceQualifier first,
@@ -229,12 +245,15 @@ public sealed class LocalNotificationPreferenceStoreInitializerTests : IDisposab
             AceFlags.None, first, (int)FileSystemRights.WriteData, identity, false, null));
         dacl.InsertAce(1, new CommonAce(
             AceFlags.None, second, (int)FileSystemRights.ReadData, identity, false, null));
-        var descriptor = new RawSecurityDescriptor(
-            ControlFlags.DiscretionaryAclPresent,
-            identity,
-            identity,
-            null,
-            dacl);
+        return CreateSecurityDescriptor(identity, dacl, ControlFlags.DiscretionaryAclPresent);
+    }
+
+    private static byte[] CreateSecurityDescriptor(
+        SecurityIdentifier identity,
+        RawAcl? dacl,
+        ControlFlags controlFlags)
+    {
+        var descriptor = new RawSecurityDescriptor(controlFlags, identity, identity, null, dacl);
         var bytes = new byte[descriptor.BinaryLength];
         descriptor.GetBinaryForm(bytes, 0);
         return bytes;

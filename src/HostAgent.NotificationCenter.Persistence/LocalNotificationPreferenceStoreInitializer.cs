@@ -279,7 +279,9 @@ public sealed class LocalNotificationPreferenceStoreInitializer
         static byte[]? GetDacl(byte[] descriptorBytes)
         {
             var descriptor = new RawSecurityDescriptor(descriptorBytes, 0);
-            if (descriptor.DiscretionaryAcl is null) return null;
+            if ((descriptor.ControlFlags & ControlFlags.DiscretionaryAclPresent) == 0 ||
+                descriptor.DiscretionaryAcl is null)
+                return null;
             var daclBytes = new byte[descriptor.DiscretionaryAcl.BinaryLength];
             descriptor.DiscretionaryAcl.GetBinaryForm(daclBytes, 0);
             return daclBytes;
@@ -287,9 +289,8 @@ public sealed class LocalNotificationPreferenceStoreInitializer
 
         var expectedDacl = GetDacl(expectedDescriptor);
         var actualDacl = GetDacl(actualDescriptor);
-        return expectedDacl is null
-            ? actualDacl is null
-            : actualDacl is not null && expectedDacl.AsSpan().SequenceEqual(actualDacl);
+        return expectedDacl is not null && actualDacl is not null &&
+            expectedDacl.AsSpan().SequenceEqual(actualDacl);
     }
 
     private static byte[] GetFileSecurityDescriptor(SafeFileHandle fileHandle)
