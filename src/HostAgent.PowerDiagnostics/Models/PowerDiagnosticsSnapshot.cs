@@ -1,5 +1,20 @@
 namespace HostAgent.PowerDiagnostics.Models;
 
+internal sealed record PowerEvidenceProvenance(Guid ServiceId, bool IsSimulated)
+{
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PowerDiagnosticsSnapshot, PowerEvidenceProvenance> OriginalSnapshots = new();
+
+    internal static PowerDiagnosticsSnapshot Bind(PowerDiagnosticsSnapshot snapshot, PowerEvidenceProvenance provenance)
+    {
+        var bound = snapshot with { Provenance = provenance };
+        OriginalSnapshots.Add(bound, provenance);
+        return bound;
+    }
+
+    internal static bool IsOriginal(PowerDiagnosticsSnapshot snapshot) =>
+        OriginalSnapshots.TryGetValue(snapshot, out var provenance) && ReferenceEquals(snapshot.Provenance, provenance);
+}
+
 public sealed record PowerDiagnosticsSnapshot(
     DateTimeOffset MeasuredAtUtc,
     DiagnosticsRunState RunState,
@@ -12,7 +27,10 @@ public sealed record PowerDiagnosticsSnapshot(
     PowerCfgVerificationSnapshot PowerCfgVerification,
     IReadOnlyList<string> SectionFailures,
     string DataSource,
-    bool IsSimulated);
+    bool IsSimulated)
+{
+    internal PowerEvidenceProvenance? Provenance { get; init; }
+}
 
 public sealed record PowerSupplySnapshot(
     DataAvailability Availability,
