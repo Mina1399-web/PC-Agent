@@ -548,10 +548,10 @@ internal sealed class WindowsIncidentExportLocalDestinationEvidenceSource
 
         if (!IsFixedLocalVolume(canonicalDirectoryPath))
             return Observation(canonicalDirectoryPath);
-        if (!Directory.Exists(canonicalDirectoryPath))
-            return Observation(canonicalDirectoryPath, exists: false);
         if (HasReparseAncestor(canonicalDirectoryPath))
             return Observation(canonicalDirectoryPath, ancestorReparse: true);
+        if (!Directory.Exists(canonicalDirectoryPath))
+            return Observation(canonicalDirectoryPath, exists: false);
 
         // Hold the metadata handle throughout the observations, without delete-sharing.
         // This is NOT a guarantee that every ancestor or the leaf stays unchanged.

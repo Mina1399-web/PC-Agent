@@ -1,5 +1,9 @@
 using System.IO;
+using System.Buffers.Binary;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Security.AccessControl;
+using Microsoft.Win32.SafeHandles;
 using Xunit;
 
 namespace HostAgent.IncidentReportCenter.Tests;
@@ -357,6 +361,84 @@ public sealed class IncidentExportLocalDestinationResolverTests
             Directory.Delete(directory);
         }
     }
+
+    [Fact]
+    public void Missing_directory_behind_a_test_owned_junction_is_denied_as_reparse_ancestor()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        var root = FixtureDirectory();
+        var target = Path.Combine(root, "empty-target");
+        var junction = Path.Combine(root, "junction");
+        Directory.CreateDirectory(target);
+        Directory.CreateDirectory(junction);
+        try
+        {
+            CreateDirectoryJunction(junction, target);
+
+            var resolution = new IncidentExportLocalDestinationResolver()
+                .Resolve(Path.Combine(junction, "missing-leaf"), LeafName);
+
+            Assert.Equal(IncidentExportLocalDestinationResolutionStatus.Denied, resolution.Status);
+            Assert.Equal(IncidentExportLocalDestinationDenialReason.ReparsePointAncestor, resolution.DenialReason);
+            Assert.False(Directory.Exists(Path.Combine(target, "missing-leaf")));
+            Assert.Empty(Directory.GetFileSystemEntries(target));
+        }
+        finally
+        {
+            // Directory.Delete on a junction removes the test-owned link itself; it does not
+            // recursively traverse the target. The target and root are also test-owned.
+            if (Directory.Exists(junction)) Directory.Delete(junction);
+            if (Directory.Exists(target)) Directory.Delete(target);
+            if (Directory.Exists(root)) Directory.Delete(root);
+        }
+    }
+
+    private static void CreateDirectoryJunction(string junctionPath, string targetPath)
+    {
+        const uint GenericWrite = 0x40000000;
+        const uint ShareReadWriteDelete = 0x00000007;
+        const uint OpenExisting = 3;
+        const uint FileFlagOpenReparsePoint = 0x00200000;
+        const uint FileFlagBackupSemantics = 0x02000000;
+        const uint FsctlSetReparsePoint = 0x000900A4;
+        const uint MountPointTag = 0xA0000003;
+
+        var fullTargetPath = Path.GetFullPath(targetPath);
+        var substituteName = @"\??\" + fullTargetPath;
+        var substituteBytes = System.Text.Encoding.Unicode.GetBytes(substituteName);
+        var printBytes = System.Text.Encoding.Unicode.GetBytes(fullTargetPath);
+        var pathBufferLength = substituteBytes.Length + sizeof(char) + printBytes.Length + sizeof(char);
+        var reparseDataLength = 8 + pathBufferLength;
+        var buffer = new byte[8 + reparseDataLength];
+
+        BinaryPrimitives.WriteUInt32LittleEndian(buffer, MountPointTag);
+        BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(4), checked((ushort)reparseDataLength));
+        BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(8), 0);
+        BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(10), checked((ushort)substituteBytes.Length));
+        BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(12), checked((ushort)(substituteBytes.Length + sizeof(char))));
+        BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(14), checked((ushort)printBytes.Length));
+        substituteBytes.CopyTo(buffer, 16);
+        printBytes.CopyTo(buffer, 16 + substituteBytes.Length + sizeof(char));
+
+        using var handle = CreateFile(junctionPath, GenericWrite, ShareReadWriteDelete,
+            IntPtr.Zero, OpenExisting, FileFlagOpenReparsePoint | FileFlagBackupSemantics, IntPtr.Zero);
+        if (handle.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error());
+        if (!DeviceIoControl(handle, FsctlSetReparsePoint, buffer, checked((uint)buffer.Length),
+                IntPtr.Zero, 0, out _, IntPtr.Zero))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+    }
+
+    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFile(
+        string fileName, uint desiredAccess, uint shareMode, IntPtr securityAttributes,
+        uint creationDisposition, uint flagsAndAttributes, IntPtr templateFile);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DeviceIoControl(
+        SafeFileHandle device, uint controlCode, byte[] inputBuffer, uint inputBufferSize,
+        IntPtr outputBuffer, uint outputBufferSize, out uint bytesReturned, IntPtr overlapped);
 
     private static IncidentExportLocalDestinationResolver NoFeasibleEvidenceResolver(DateTimeOffset nowUtc) =>
         Resolver(new FakeEvidenceSource(_ => null), nowUtc);
