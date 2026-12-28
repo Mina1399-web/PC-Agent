@@ -1,0 +1,295 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using HostAgent.Core.Dashboard;
+using HostAgent.Desktop;
+using HostAgent.IncidentReportCenter;
+using Xunit;
+
+namespace HostAgent.Desktop.Tests;
+
+public sealed class IncidentReportExportCenterUiTests
+{
+    private const string IncidentId = "0123456789abcdef0123456789abcdef";
+    private const string OtherId = "fedcba9876543210fedcba9876543210";
+    private const string DirectoryPath = @"C:\HostAgentTest\Directory";
+    private const string FileName = "incident-synthetic.json";
+    private static readonly DateTimeOffset Now = new(2026, 12, 27, 12, 0, 0, TimeSpan.Zero);
+
+    [Theory]
+    [InlineData("en", "Choose a new .json destination", "Payload SHA-256: ", "Consent expires (UTC): ")]
+    [InlineData("cs-CZ", "Vybrat nové umístění .json", "SHA-256 datové části: ", "Souhlas vyprší (UTC): ")]
+    [InlineData("de", "Neues .json-Ziel wählen", "SHA-256 der Nutzdaten: ", "Zustimmung läuft ab (UTC): ")]
+    public Task Localized_confirmation_shows_authoritative_exact_preparation_and_shortest_expiry(string language, string button, string hashPrefix, string expiryPrefix) =>
+        StaTest.RunTaskAsync(async () =>
+        {
+            var f = new Fixture(language);
+            f.SelectAndBuild();
+            // Prepare later than the ordinary preview. The exact preparation is independently
+            // displayed; time-sensitive canonical JSON must not be inferred from earlier bytes.
+            f.Clock += TimeSpan.FromSeconds(15);
+            Assert.True(await f.Choose());
+            var prepared = Assert.IsType<IncidentExportPreparation>(f.Controller.LastPreparation);
+            Assert.Equal(button, Find<Button>(f.View, "ChooseDestinationButton").Content);
+            Assert.Equal(DirectoryPath + "\\" + FileName, Find<TextBlock>(f.View, "ExportDestinationText").Text);
+            Assert.Equal(hashPrefix + prepared.PayloadSha256, Find<TextBlock>(f.View, "ExportPayloadSha256Text").Text);
+            Assert.Equal(expiryPrefix + f.Clock.AddMinutes(2).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture), Find<TextBlock>(f.View, "ExportExpiryText").Text);
+            Assert.Equal(prepared.Display.JsonPreview, Find<TextBox>(f.View, "ExportJsonPreviewText").Text);
+            Assert.Equal(0, f.Controller.WriteCalls);
+            Assert.True(Find<Button>(f.View, "ConfirmExportButton").IsEnabled);
+            f.View.CancelExport();
+        });
+
+    [Fact]
+    public Task Exact_confirmation_binds_displayed_bytes_and_destination_and_writes_once() => StaTest.RunTaskAsync(async () =>
+    {
+        var f = new Fixture(); f.SelectAndBuild();
+        Assert.True(await f.Choose());
+        var displayed = Find<TextBox>(f.View, "ExportJsonPreviewText").Text;
+        Assert.True(await f.Confirm());
+        Assert.Equal(1, f.Controller.WriteCalls);
+        Assert.Equal(displayed, Encoding.UTF8.GetString(f.Controller.LastPayload!.Utf8Bytes.AsSpan()));
+        Assert.Equal(DirectoryPath + "\\" + FileName, f.Controller.LastWrittenDestination!.Display);
+        Assert.False(await f.Confirm());
+        Assert.Equal(1, f.Controller.WriteCalls);
+        Assert.Equal("The verified receipt confirms the exact approved payload was written to the selected destination.", f.Status);
+        Assert.Equal(string.Empty, Find<TextBox>(f.View, "ExportJsonPreviewText").Text);
+    });
+
+    [Theory]
+    [InlineData("destination")]
+    [InlineData("payload")]
+    [InlineData("reservation")]
+    [InlineData("length")]
+    [InlineData("expired")]
+    [InlineData("future")]
+    [InlineData("missing")]
+    public Task Mismatched_receipt_is_never_rendered_as_success(string corrupt) => StaTest.RunTaskAsync(async () =>
+    {
+        var f = new Fixture(); f.SelectAndBuild(); Assert.True(await f.Choose());
+        f.Controller.MutateReceipt = r => corrupt switch
+        {
+            "destination" => r with { DestinationSha256 = new string('A', 64) },
+            "payload" => r with { ContentSha256 = new string('A', 64) },
+            "reservation" => r with { ReservationId = Guid.Empty },
+            "length" => r with { ContentByteLength = r.ContentByteLength + 1 },
+            "expired" => r with { VerifiedAtUtc = f.Clock.AddMinutes(2) },
+            "future" => r with { VerifiedAtUtc = f.Clock.AddSeconds(1) },
+            _ => null
+        };
+        Assert.False(await f.Confirm());
+        Assert.Contains("Do not retry", f.Status, StringComparison.Ordinal);
+        Assert.Equal(1, f.Controller.WriteCalls);
+        Assert.False(await f.Confirm());
+    });
+
+    [Fact]
+    public Task Clear_rejection_cancellation_and_uncertain_are_distinct() => StaTest.RunTaskAsync(async () =>
+    {
+        var f = new Fixture(); f.SelectAndBuild(); Assert.True(await f.Choose());
+        f.Controller.FixedOutcome = new(IncidentExportLocalWriteStatus.Rejected, IncidentExportLocalWriteDenialReason.WriteNotExclusive, null, false);
+        Assert.False(await f.Confirm());
+        Assert.Equal("The destination was not accepted. Choose a new .json destination.", f.Status);
+        Assert.True(await f.Choose());
+        f.Controller.FixedOutcome = new(IncidentExportLocalWriteStatus.CanceledBeforeWrite, IncidentExportLocalWriteDenialReason.CanceledBeforeWrite, null, false);
+        Assert.False(await f.Confirm());
+        Assert.Equal("Export canceled. No write was attempted.", f.Status);
+        Assert.True(await f.Choose());
+        f.Controller.FixedOutcome = new(IncidentExportLocalWriteStatus.Uncertain, IncidentExportLocalWriteDenialReason.WriteTimedOut, null, true);
+        Assert.False(await f.Confirm());
+        Assert.Contains("Do not retry", f.Status, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public Task Selection_language_disconnect_expiry_and_rollback_each_invalidate_without_write() => StaTest.RunTaskAsync(async () =>
+    {
+        var f = new Fixture(); f.SelectAndBuild(); Assert.True(await f.Choose());
+        f.View.SetSelectedIncident(OtherId, null);
+        Assert.False(await f.Confirm()); Assert.False(Find<Button>(f.View, "ChooseDestinationButton").IsEnabled);
+        f.SelectAndBuild(); Assert.True(await f.Choose()); f.Localization.SelectLanguage("de");
+        Assert.False(await f.Confirm());
+        f.SelectAndBuild(); Assert.True(await f.Choose()); f.Connected = false; f.View.CheckExportContext();
+        Assert.False(await f.Confirm()); Assert.False(Find<Button>(f.View, "ConfirmExportButton").IsEnabled);
+        f.Connected = true; f.SelectAndBuild(); Assert.True(await f.Choose());
+        f.Clock += TimeSpan.FromMinutes(2); f.View.CheckExportContext(); Assert.False(await f.Confirm());
+        f.SelectAndBuild(); Assert.True(await f.Choose());
+        f.Clock -= TimeSpan.FromSeconds(1); f.View.CheckExportContext(); Assert.False(await f.Confirm());
+        Assert.Equal(0, f.Controller.WriteCalls);
+    });
+
+    [Theory]
+    [InlineData("hide")]
+    [InlineData("minimize")]
+    [InlineData("close")]
+    [InlineData("disconnect")]
+    public Task Hidden_or_invalid_host_cancels_pending_and_disables_export(string change) => StaTest.RunTaskAsync(async () =>
+    {
+        var f = new Fixture(); f.SelectAndBuild(); Assert.True(await f.Choose());
+        if (change == "hide") f.View.Visibility = Visibility.Collapsed;
+        else if (change == "disconnect") f.Connected = false;
+        else f.HostActive = false;
+        f.View.CheckExportContext();
+        Assert.False(await f.Confirm());
+        Assert.False(Find<Button>(f.View, "ConfirmExportButton").IsEnabled);
+        Assert.Equal(string.Empty, Find<TextBox>(f.View, "ExportJsonPreviewText").Text);
+        Assert.Equal(0, f.Controller.WriteCalls);
+    });
+
+    [Fact]
+    public Task Dialog_selection_change_during_modal_pump_never_resolves_old_context() => StaTest.RunTaskAsync(() =>
+    {
+        var f = new Fixture(); f.SelectAndBuild();
+        f.Dialog.Choose = () => { f.View.SetSelectedIncident(OtherId, null); return new(DirectoryPath, FileName); };
+        Find<Button>(f.View, "ChooseDestinationButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal(1, f.Dialog.Calls);
+        Assert.Equal(0, f.Controller.ResolveCalls);
+        Assert.Equal(0, f.Controller.WriteCalls);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Late_resolution_cannot_repopulate_after_invalidation_and_no_parallel_selection() => StaTest.RunTaskAsync(async () =>
+    {
+        var f = new Fixture(); f.SelectAndBuild();
+        f.Controller.ResolveGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resolving = f.Choose();
+        Assert.False(await f.Choose());
+        f.View.SetSelectedIncident(OtherId, null);
+        f.Controller.ResolveGate.TrySetResult();
+        Assert.False(await resolving);
+        Assert.False(Find<Button>(f.View, "ConfirmExportButton").IsEnabled);
+        Assert.Equal(1, f.Controller.ResolveCalls);
+        Assert.Equal(0, f.Controller.WriteCalls);
+        Assert.Equal(string.Empty, Find<TextBlock>(f.View, "ExportDestinationText").Text);
+    });
+
+    [Fact]
+    public Task Inflight_context_change_cancels_and_drops_late_success_without_retry() => StaTest.RunTaskAsync(async () =>
+    {
+        var f = new Fixture(); f.SelectAndBuild(); Assert.True(await f.Choose());
+        f.Controller.WriteGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var writing = f.Confirm();
+        Assert.False(await f.Confirm());
+        Assert.False(await f.Choose());
+        f.View.SetSelectedIncident(OtherId, null);
+        Assert.True(f.Controller.LastWriteToken.IsCancellationRequested);
+        f.Controller.WriteGate.TrySetResult();
+        Assert.False(await writing);
+        Assert.Contains("Do not retry", f.Status, StringComparison.Ordinal);
+        Assert.Equal(1, f.Controller.WriteCalls);
+        Assert.Equal(string.Empty, Find<TextBlock>(f.View, "ExportDestinationText").Text);
+    });
+
+    [Fact]
+    public Task Explicit_cancel_invalidates_and_consent_denial_requires_new_destination() => StaTest.RunTaskAsync(async () =>
+    {
+        var f = new Fixture();
+        Assert.False(await f.Choose());
+        f.SelectAndBuild(); Assert.True(await f.Choose());
+        f.View.CancelExport(); Assert.False(await f.Confirm());
+        Assert.Equal("Export canceled. No write was attempted.", f.Status);
+        Assert.True(await f.Choose()); f.Controller.CancelPending();
+        Assert.False(await f.Confirm()); Assert.Equal("Export was not approved. Choose a destination again.", f.Status);
+        Assert.Equal(0, f.Controller.WriteCalls);
+    });
+
+    [Fact]
+    public async Task Production_facade_rejects_malformed_requests_without_native_dispatch()
+    {
+        var adapter = new IncidentExportLocalUiAdapter(() => Now);
+        var selection = adapter.Resolve("not-an-absolute-directory", FileName);
+        Assert.False(selection.IsResolved);
+        Assert.Equal(IncidentExportUiDestinationDenialReason.DirectoryPathNotAbsolute, selection.DenialReason);
+        var result = await adapter.WriteAsync(null, null);
+        Assert.Equal(IncidentExportLocalWriteStatus.Rejected, result.Status);
+        Assert.Equal(IncidentExportLocalWriteDenialReason.MalformedRequest, result.Reason);
+        Assert.Null(result.Receipt);
+        Assert.False(result.UnderlyingOutcomeUnknown);
+    }
+    private static T Find<T>(FrameworkElement view, string name) where T : class => Assert.IsAssignableFrom<T>(view.FindName(name));
+
+    private sealed class Fixture
+    {
+        internal DateTimeOffset Clock = Now;
+        internal bool Connected = true, HostActive = true;
+        internal IncidentReportCenterView View { get; } = new();
+        internal DesktopLocalization Localization { get; }
+        internal FakeController Controller { get; }
+        internal RecordingDialog Dialog { get; } = new();
+        internal string Status => Find<TextBlock>(View, "ExportStatusText").Text;
+        internal Fixture(string language = "en")
+        {
+            Localization = new(new TranslationPreferences(language), CultureInfo.GetCultureInfo(language));
+            View.BindLocalization(Localization);
+            Controller = new(() => Clock);
+            View.BindExportController(Controller, Dialog, (_, _) => Connected, () => HostActive, () => Clock);
+        }
+        internal void SelectAndBuild()
+        {
+            View.SetSelectedIncident(IncidentId, new ViewIncidentDetail(
+                new ViewIncident(IncidentId, "Active", "disk_capacity", 72, "Warning", Now.AddMinutes(-5), 2)
+                {
+                    AffectedDisk = "C:\\SENTINEL_DISK.vhdx",
+                    OccurrenceStartedAtUtc = Now.AddMinutes(-20), CreatedAtUtc = Now.AddMinutes(-25)
+                }, "probable_cause_estimate", [new ViewEvidence("SENTINEL_SOURCE", 42.5, Now.AddMinutes(-4))], false));
+            View.BuildPreview(Clock);
+        }
+        internal Task<bool> Choose() => View.ChooseExportDestinationAsync(DirectoryPath, FileName, Clock);
+        internal Task<bool> Confirm() => View.ConfirmExportAsync(Clock);
+    }
+
+    private sealed class RecordingDialog : IIncidentExportDestinationDialog
+    {
+        internal Func<IncidentExportDestinationRequest?> Choose = () => null;
+        internal int Calls;
+        public IncidentExportDestinationRequest? ChooseDestination() { Calls++; return Choose(); }
+    }
+
+    private sealed class FakeController(Func<DateTimeOffset> clock) : IIncidentExportController
+    {
+        private readonly IncidentExportConsentCoordinator _consent = new(clock);
+        internal int ResolveCalls, WriteCalls;
+        internal TaskCompletionSource? ResolveGate, WriteGate;
+        internal Func<IncidentExportUiReceipt, IncidentExportUiReceipt?>? MutateReceipt;
+        internal IncidentExportUiWriteResult? FixedOutcome;
+        internal IncidentExportPreparation? LastPreparation;
+        internal IncidentExportApprovedPayload? LastPayload;
+        internal IncidentExportDestination? LastWrittenDestination;
+        internal CancellationToken LastWriteToken;
+        public async Task<IncidentExportDestination?> ResolveAsync(string directoryPath, string fileName, CancellationToken token)
+        {
+            ResolveCalls++;
+            if (ResolveGate is { } gate) await gate.Task;
+            var opaque = Guid.NewGuid().ToString("N");
+            return new(directoryPath + "\\" + fileName, IncidentExportDestinationIdentity.FromOpaqueToken(opaque),
+                Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(opaque))), clock(), clock().AddMinutes(2));
+        }
+        public IncidentExportPreparation Prepare(IncidentReportSource source, ReportLanguage language, IncidentExportDestination destination)
+            => LastPreparation = _consent.Prepare(source, language, destination.Identity);
+        public IncidentExportConsentGrant GrantConsent(IncidentExportPreparation preparation, IncidentExportDestination destination)
+            => _consent.GrantConsent(preparation, destination.Identity);
+        public IncidentExportConfirmationResult Confirm(IncidentExportPreparation preparation, IncidentExportConsentGrant consent, IncidentExportDestination destination)
+            => _consent.Confirm(preparation, consent, destination.Identity);
+        public bool CancelPending() => _consent.CancelPending();
+        public async Task<IncidentExportUiWriteResult> WriteAsync(IncidentExportApprovedPayload payload, IncidentExportDestination destination, CancellationToken token)
+        {
+            WriteCalls++; LastPayload = payload; LastWrittenDestination = destination; LastWriteToken = token;
+            if (WriteGate is { } gate) await gate.Task; // Simulates late underlying completion even after cancellation.
+            var receipt = new IncidentExportUiReceipt(Guid.NewGuid(), payload.PreparationId, destination.DestinationSha256,
+                payload.PayloadSha256, payload.Utf8Bytes.Length, clock());
+            return FixedOutcome ?? new(IncidentExportLocalWriteStatus.Succeeded, IncidentExportLocalWriteDenialReason.None,
+                MutateReceipt is null ? receipt : MutateReceipt(receipt), false);
+        }
+    }
+
+    private sealed class TranslationPreferences(string language) : IDesktopPreferences
+    {
+        public string? ReadLanguage() => language;
+        public void SaveLanguage(string value) { }
+        public DesktopMode ReadDesktopMode() => DesktopMode.Standard;
+        public void SaveDesktopMode(DesktopMode mode) { }
+    }
+}

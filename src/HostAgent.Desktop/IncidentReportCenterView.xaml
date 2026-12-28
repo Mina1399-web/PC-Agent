@@ -19,6 +19,23 @@
                 <TextBlock x:Name="IncludedFieldsText" TextWrapping="Wrap" Margin="0,8,0,0"/>
                 <TextBlock x:Name="ExcludedFieldsText" TextWrapping="Wrap" Margin="0,4,0,0"/>
             </StackPanel>
+            <Button x:Name="ChooseDestinationButton" HorizontalAlignment="Left" Margin="0,12,0,0"
+                    Click="ChooseExportDestinationClick" IsEnabled="False"/>
+            <TextBlock x:Name="ExportStatusText" TextWrapping="Wrap" Margin="0,8,0,0"/>
+            <StackPanel x:Name="ExportPanel" Visibility="Collapsed" Margin="0,4,0,0">
+                <TextBlock x:Name="ExportDestinationText" TextWrapping="Wrap"/>
+                <TextBlock x:Name="ExportPayloadSha256Text" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                <TextBlock x:Name="ExportIncludedFieldsText" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                <TextBlock x:Name="ExportOmittedFieldsText" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                <TextBlock x:Name="ExportExpiryText" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                <TextBlock x:Name="ExportJsonPreviewHeader" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                <TextBox x:Name="ExportJsonPreviewText" IsReadOnly="True" TextWrapping="Wrap"
+                         MaxHeight="220" VerticalScrollBarVisibility="Auto"/>
+                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                    <Button x:Name="ConfirmExportButton" Margin="0,0,8,0" Click="ConfirmExportClick"/>
+                    <Button x:Name="CancelExportButton" Click="CancelExportClick"/>
+                </StackPanel>
+            </StackPanel>
         </StackPanel>
     </Border>
 </UserControl>

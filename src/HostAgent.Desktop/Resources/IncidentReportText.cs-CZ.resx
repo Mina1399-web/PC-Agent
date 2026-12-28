@@ -8,7 +8,7 @@
   <data name="Intro" xml:space="preserve"><value>Tento náhled jen pro čtení používá údaje vybraného incidentu, které HostAgent už načetl. Je minimalizovaný z hlediska soukromí a nic neukládá, neodesílá ani neexportuje.</value></data>
   <data name="BuildPreview" xml:space="preserve"><value>Vytvořit náhled jen pro čtení</value></data>
   <data name="StatusNotGenerated" xml:space="preserve"><value>Náhled se nezobrazuje. Vyberte incident a vytvořte náhled jen pro čtení.</value></data>
-  <data name="StatusPreviewReady" xml:space="preserve"><value>Náhled jen pro čtení je připraven. Zkontrolujte zahrnutá pole, vynechaná pole a omezení. Ukládání a odesílání nejsou k dispozici.</value></data>
+  <data name="StatusPreviewReady" xml:space="preserve"><value>Náhled jen pro čtení je připraven. Zkontrolujte zahrnutá a vynechaná pole a omezení. Místní export vyžaduje samostatné potvrzení; odesílání není dostupné.</value></data>
   <data name="StatusPreviewUnavailable" xml:space="preserve"><value>Pro vybraný incident nelze bezpečně vytvořit náhled. Předchozí náhled se nezobrazuje.</value></data>
   <data name="StatusSelectionChanged" xml:space="preserve"><value>Vybraný incident se změnil. Předchozí náhled byl vymazán.</value></data>
   <data name="PreviewDestinationValue" xml:space="preserve"><value>Náhled jen pro čtení v paměti; žádná cesta v systému souborů.</value></data>
@@ -21,4 +21,24 @@
   <data name="Limitations" xml:space="preserve"><value>Omezení:</value></data>
   <data name="IncludedFields" xml:space="preserve"><value>Zahrnutá pole</value></data>
   <data name="ExcludedFields" xml:space="preserve"><value>Vynechaná pole</value></data>
+  <data name="ChooseExportDestination" xml:space="preserve"><value>Vybrat nové umístění .json</value></data>
+  <data name="ChooseExportDestinationAutomationName" xml:space="preserve"><value>Vybrat nové místní umístění .json</value></data>
+  <data name="ConfirmExport" xml:space="preserve"><value>Potvrdit export</value></data>
+  <data name="ConfirmExportHelp" xml:space="preserve"><value>Potvrďte jeden zápis této přesné náhledu do vybraného umístění.</value></data>
+  <data name="CancelExport" xml:space="preserve"><value>Zrušit</value></data>
+  <data name="ExportJsonPreview" xml:space="preserve"><value>Přesný JSON k zápisu</value></data>
+  <data name="ExportPayloadSha256" xml:space="preserve"><value>SHA-256 datové části:</value></data>
+  <data name="ExportExpiry" xml:space="preserve"><value>Souhlas vyprší (UTC):</value></data>
+  <data name="StatusExportSelectDestination" xml:space="preserve"><value>Vyberte nové umístění a potom zkontrolujte přesný náhled exportu.</value></data>
+  <data name="StatusExportPending" xml:space="preserve"><value>Export čeká. Potvrďte jednou nebo zrušte.</value></data>
+  <data name="StatusExportDestinationInvalid" xml:space="preserve"><value>Cíl nebyl přijat. Vyberte nové umístění .json.</value></data>
+  <data name="StatusExportIncidentInvalid" xml:space="preserve"><value>Vybraný incident nelze bezpečně exportovat. Vytvořte nový náhled.</value></data>
+  <data name="StatusExportExpired" xml:space="preserve"><value>Souhlas s exportem vypršel. Vyberte umístění znovu.</value></data>
+  <data name="StatusExportDenied" xml:space="preserve"><value>Export nebyl schválen. Vyberte umístění znovu.</value></data>
+  <data name="StatusExportCanceled" xml:space="preserve"><value>Export zrušen. Nebyl proveden žádný pokus o zápis.</value></data>
+  <data name="StatusExportUncertain" xml:space="preserve"><value>Zápis nebyl dokončen s ověřeným potvrzením stejného popisovače. Neopakujte ani automaticky nepřepisujte.</value></data>
+  <data name="StatusExportSucceeded" xml:space="preserve"><value>Ověřené potvrzení potvrzuje, že přesně schválená datová část byla zapsána do vybraného umístění.</value></data>
+  <data name="StatusExportNotPending" xml:space="preserve"><value>Není čekající export.</value></data>
+  <data name="ExportJsonFilter" xml:space="preserve"><value>Soubor JSON (*.json)|*.json</value></data>
+  <data name="StatusExportWriting" xml:space="preserve"><value>Probíhá ověření exportu. Zrušení může zanechat neověřený soubor.</value></data>
 </root>

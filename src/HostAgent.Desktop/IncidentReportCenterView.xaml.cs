@@ -22,13 +22,18 @@ public partial class IncidentReportCenterView : UserControl
     private string? _selectedIncidentId;
     private bool _selectionChanged;
     private bool _previewUnavailable;
+    private Window? _ownerWindow;
+    private bool _exportOwnerClosing;
 
     public IncidentReportCenterView()
     {
         InitializeComponent();
         BuildPreviewButton.Content = Text("BuildPreview");
         PreviewStatusText.Text = Text("StatusNotGenerated");
+        IsVisibleChanged += ExportVisibilityChanged;
         RenderPreview();
+        RenderText();
+        RenderExport();
     }
 
     internal IncidentReportPreview? CurrentPreview => _preview;
@@ -45,12 +50,15 @@ public partial class IncidentReportCenterView : UserControl
             _previewEvaluatedAtUtc = null;
             _selectionChanged = true;
             _previewUnavailable = false;
+            InvalidatePendingExport();
         }
         RenderPreview();
+        RenderExport();
     }
 
     internal void BindLocalization(DesktopLocalization localization)
     {
+        InvalidatePendingExport();
         if (ReferenceEquals(_localization, localization))
         {
             RenderText();
@@ -84,17 +92,49 @@ public partial class IncidentReportCenterView : UserControl
 
     private void ViewLoaded(object sender, RoutedEventArgs e)
     {
-        if (Window.GetWindow(this) is MainWindow owner) BindLocalization(owner.Localization);
+        var owner = Window.GetWindow(this);
+        if (!ReferenceEquals(_ownerWindow, owner))
+        {
+            if (_ownerWindow is not null)
+            {
+                _ownerWindow.Closing -= OwnerClosing;
+                _ownerWindow.StateChanged -= OwnerStateChanged;
+            }
+            _ownerWindow = owner;
+            if (_ownerWindow is not null)
+            {
+                _ownerWindow.Closing += OwnerClosing;
+                _ownerWindow.StateChanged += OwnerStateChanged;
+            }
+        }
+        _exportOwnerClosing = false;
+        if (owner is MainWindow mainWindow)
+        {
+            BindLocalization(mainWindow.Localization);
+            BindExportController(new IncidentExportController(new IncidentExportLocalUiAdapter(mainWindow.IncidentExportClock)),
+                new IncidentExportDestinationDialog(this, key => Text(key)), mainWindow.IsCurrentIncidentExportContext,
+                () => IsLoaded && IsVisible && !_exportOwnerClosing && _ownerWindow is { IsVisible: true, WindowState: not WindowState.Minimized },
+                mainWindow.IncidentExportClock);
+        }
+        RenderExport();
     }
 
     private void ViewUnloaded(object sender, RoutedEventArgs e)
     {
         if (_localization is not null) _localization.Changed -= LocalizationChanged;
         _localization = null;
+        if (_ownerWindow is not null)
+        {
+            _ownerWindow.Closing -= OwnerClosing;
+            _ownerWindow.StateChanged -= OwnerStateChanged;
+        }
+        _ownerWindow = null;
+        InvalidatePendingExport();
     }
 
     private void LocalizationChanged(object? sender, EventArgs e)
     {
+        InvalidatePendingExport();
         RenderText();
         RefreshLocalizedPreview();
     }
@@ -114,10 +154,37 @@ public partial class IncidentReportCenterView : UserControl
         BuildPreviewButton.Content = Text("BuildPreview");
         AutomationProperties.SetName(this, Text("Heading"));
         AutomationProperties.SetHelpText(BuildPreviewButton, Text("Intro"));
+        ChooseDestinationButton.Content = Text("ChooseExportDestination");
+        ConfirmExportButton.Content = Text("ConfirmExport");
+        CancelExportButton.Content = Text("CancelExport");
+        ExportJsonPreviewHeader.Text = Text("ExportJsonPreview");
+        AutomationProperties.SetName(ChooseDestinationButton, Text("ChooseExportDestinationAutomationName"));
+        AutomationProperties.SetName(ConfirmExportButton, Text("ConfirmExport"));
+        AutomationProperties.SetHelpText(ConfirmExportButton, Text("ConfirmExportHelp"));
+        AutomationProperties.SetName(CancelExportButton, Text("CancelExport"));
+        ExportStatusText.Text = _lastExportStatusKey is { } statusKey ? Text(statusKey) : string.Empty;
+    }
+
+    private void ExportVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is false) InvalidatePendingExport();
+        else RenderExport();
+    }
+
+    private void OwnerStateChanged(object? sender, EventArgs e)
+    {
+        if (_ownerWindow?.WindowState == WindowState.Minimized) InvalidatePendingExport();
+        else RenderExport();
+    }
+
+    private void OwnerClosing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        _exportOwnerClosing = true;
+        InvalidatePendingExport();
     }
 
     private void BuildPreviewClick(object sender, RoutedEventArgs e)
-        => BuildPreview(DateTimeOffset.UtcNow);
+        => BuildPreview(_exportClock());
 
     internal void BuildPreview(DateTimeOffset nowUtc)
     {
@@ -135,7 +202,12 @@ public partial class IncidentReportCenterView : UserControl
         _previewEvaluatedAtUtc = preview is null ? null : nowUtc;
         _selectionChanged = false;
         _previewUnavailable = preview is null;
+        InvalidatePendingExport();
+        if (!_exportWriteInFlight) _lastExportStatusKey = preview is null
+            ? "StatusExportIncidentInvalid"
+            : "StatusExportSelectDestination";
         RenderPreview();
+        RenderExport();
     }
 
     private void RenderPreview()

@@ -8,7 +8,7 @@
   <data name="Intro" xml:space="preserve"><value>Diese schreibgeschützte Vorschau verwendet die bereits geladenen Details des ausgewählten Incidents. Sie ist datenschutzminimiert und speichert, sendet oder exportiert nichts.</value></data>
   <data name="BuildPreview" xml:space="preserve"><value>Schreibgeschützte Vorschau erstellen</value></data>
   <data name="StatusNotGenerated" xml:space="preserve"><value>Es wird keine Vorschau angezeigt. Wählen Sie einen Incident aus und erstellen Sie eine schreibgeschützte Vorschau.</value></data>
-  <data name="StatusPreviewReady" xml:space="preserve"><value>Die schreibgeschützte Vorschau ist bereit. Prüfen Sie enthaltene Felder, ausgeschlossene Felder und Grenzen. Speichern und Senden sind nicht verfügbar.</value></data>
+  <data name="StatusPreviewReady" xml:space="preserve"><value>Schreibgeschützte Vorschau bereit. Prüfen Sie enthaltene und ausgelassene Felder sowie Einschränkungen. Lokaler Export erfordert eine separate Bestätigung; Senden ist nicht verfügbar.</value></data>
   <data name="StatusPreviewUnavailable" xml:space="preserve"><value>Für den ausgewählten Incident kann keine sichere Vorschau erstellt werden. Die vorherige Vorschau wird nicht angezeigt.</value></data>
   <data name="StatusSelectionChanged" xml:space="preserve"><value>Der ausgewählte Incident hat sich geändert. Die vorherige Vorschau wurde gelöscht.</value></data>
   <data name="PreviewDestinationValue" xml:space="preserve"><value>Schreibgeschützte In-Memory-Vorschau; kein Dateisystempfad.</value></data>
@@ -21,4 +21,24 @@
   <data name="Limitations" xml:space="preserve"><value>Grenzen:</value></data>
   <data name="IncludedFields" xml:space="preserve"><value>Enthaltene Felder</value></data>
   <data name="ExcludedFields" xml:space="preserve"><value>Ausgeschlossene Felder</value></data>
+  <data name="ChooseExportDestination" xml:space="preserve"><value>Neues .json-Ziel wählen</value></data>
+  <data name="ChooseExportDestinationAutomationName" xml:space="preserve"><value>Neues lokales .json-Ziel wählen</value></data>
+  <data name="ConfirmExport" xml:space="preserve"><value>Export bestätigen</value></data>
+  <data name="ConfirmExportHelp" xml:space="preserve"><value>Bestätigen Sie einmal das Schreiben dieser exakten Vorschau in das ausgewählte Ziel.</value></data>
+  <data name="CancelExport" xml:space="preserve"><value>Abbrechen</value></data>
+  <data name="ExportJsonPreview" xml:space="preserve"><value>Exakter zu schreibender JSON-Inhalt</value></data>
+  <data name="ExportPayloadSha256" xml:space="preserve"><value>SHA-256 der Nutzdaten:</value></data>
+  <data name="ExportExpiry" xml:space="preserve"><value>Zustimmung läuft ab (UTC):</value></data>
+  <data name="StatusExportSelectDestination" xml:space="preserve"><value>Wählen Sie ein neues Ziel und prüfen Sie anschließend die exakte Exportvorschau.</value></data>
+  <data name="StatusExportPending" xml:space="preserve"><value>Export steht aus. Bestätigen Sie einmal oder brechen Sie ab.</value></data>
+  <data name="StatusExportDestinationInvalid" xml:space="preserve"><value>Das Ziel wurde nicht akzeptiert. Wählen Sie ein neues .json-Ziel.</value></data>
+  <data name="StatusExportIncidentInvalid" xml:space="preserve"><value>Der ausgewählte Incident kann nicht sicher exportiert werden. Erstellen Sie eine neue Vorschau.</value></data>
+  <data name="StatusExportExpired" xml:space="preserve"><value>Die Export-Zustimmung ist abgelaufen. Wählen Sie das Ziel erneut.</value></data>
+  <data name="StatusExportDenied" xml:space="preserve"><value>Der Export wurde nicht genehmigt. Wählen Sie das Ziel erneut.</value></data>
+  <data name="StatusExportCanceled" xml:space="preserve"><value>Export abgebrochen. Es wurde kein Schreibvorgang versucht.</value></data>
+  <data name="StatusExportUncertain" xml:space="preserve"><value>Der Schreibvorgang wurde nicht durch eine verifizierte Bestätigung desselben Handles abgeschlossen. Wiederholen oder überschreiben Sie nicht automatisch.</value></data>
+  <data name="StatusExportSucceeded" xml:space="preserve"><value>Die verifizierte Bestätigung bestätigt, dass die exakt genehmigten Nutzdaten am ausgewählten Ziel geschrieben wurden.</value></data>
+  <data name="StatusExportNotPending" xml:space="preserve"><value>Es steht kein Export aus.</value></data>
+  <data name="ExportJsonFilter" xml:space="preserve"><value>JSON-Datei (*.json)|*.json</value></data>
+  <data name="StatusExportWriting" xml:space="preserve"><value>Der Export wird geprüft. Ein Abbruch kann eine ungeprüfte Datei hinterlassen.</value></data>
 </root>

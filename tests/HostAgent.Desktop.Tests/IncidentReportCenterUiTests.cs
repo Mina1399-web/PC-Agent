@@ -18,13 +18,13 @@ public sealed class IncidentReportCenterUiTests
     [Theory]
     [InlineData("en", "Incident report preview",
         "This read-only preview uses the selected incident detail already loaded by HostAgent. It is privacy-minimized and does not save, send, or export anything.",
-        "Read-only preview ready. Review the included fields, omitted fields, and limitations. Saving and sending are unavailable.")]
+        "Read-only preview ready. Review the included fields, omitted fields, and limitations. Local export requires separate confirmation; sending is unavailable.")]
     [InlineData("cs-CZ", "Náhled hlášení incidentu",
         "Tento náhled jen pro čtení používá údaje vybraného incidentu, které HostAgent už načetl. Je minimalizovaný z hlediska soukromí a nic neukládá, neodesílá ani neexportuje.",
-        "Náhled jen pro čtení je připraven. Zkontrolujte zahrnutá pole, vynechaná pole a omezení. Ukládání a odesílání nejsou k dispozici.")]
+        "Náhled jen pro čtení je připraven. Zkontrolujte zahrnutá a vynechaná pole a omezení. Místní export vyžaduje samostatné potvrzení; odesílání není dostupné.")]
     [InlineData("de", "Vorschau des Incident-Berichts",
         "Diese schreibgeschützte Vorschau verwendet die bereits geladenen Details des ausgewählten Incidents. Sie ist datenschutzminimiert und speichert, sendet oder exportiert nichts.",
-        "Die schreibgeschützte Vorschau ist bereit. Prüfen Sie enthaltene Felder, ausgeschlossene Felder und Grenzen. Speichern und Senden sind nicht verfügbar.")]
+        "Schreibgeschützte Vorschau bereit. Prüfen Sie enthaltene und ausgelassene Felder sowie Einschränkungen. Lokaler Export erfordert eine separate Bestätigung; Senden ist nicht verfügbar.")]
     public Task Incident_report_center_localizes_read_only_selected_detail_preview(
         string language, string expectedHeading, string expectedIntro, string expectedStatus) =>
         StaTest.RunAsync(() =>
