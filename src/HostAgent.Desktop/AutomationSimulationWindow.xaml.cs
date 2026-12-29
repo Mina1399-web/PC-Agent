@@ -25,6 +25,7 @@ public partial class AutomationSimulationWindow
     private CancellationTokenSource? _executionCancellation;
     private bool _executing;
     private readonly LocalAutomationCpuGuidanceView? _liveGuidance;
+    private readonly LocalAutomationDiskSpaceRuleView? _lowFreeSpaceView;
 
     public AutomationSimulationWindow(AutomationLocalization localization)
         : this(localization, liveSourceProvider: null, utcNow: null)
@@ -35,6 +36,19 @@ public partial class AutomationSimulationWindow
         AutomationLocalization localization,
         Func<LocalCpuGuidanceSource>? liveSourceProvider,
         Func<DateTimeOffset>? utcNow)
+        : this(localization, liveSourceProvider, utcNow, null, null, null, null, null)
+    {
+    }
+
+    internal AutomationSimulationWindow(
+        AutomationLocalization localization,
+        Func<LocalCpuGuidanceSource>? liveSourceProvider,
+        Func<DateTimeOffset>? utcNow,
+        string? selectedVolume,
+        Func<string, bool>? supportedDefaultVolume,
+        Func<bool>? developerModeGate,
+        Action<string>? reviewRoute,
+        Func<LocalDiskSpaceSource>? diskSourceProvider)
     {
         _localization = localization ?? throw new ArgumentNullException(nameof(localization));
         _scenario = SyntheticScenarioCatalog.Create(ScenarioKinds[0], _clock.UtcNow);
@@ -47,6 +61,7 @@ public partial class AutomationSimulationWindow
             _closed = true;
             _executionCancellation?.Cancel();
             _liveGuidance?.Stop();
+            _lowFreeSpaceView?.Stop();
         };
         ApplyText();
         ScenarioChoice.ItemsSource = Array.ConvertAll(ScenarioKinds,
@@ -63,6 +78,19 @@ public partial class AutomationSimulationWindow
                 _localization, liveSourceProvider, utcNow ?? throw new ArgumentNullException(nameof(utcNow)));
             LiveGuidanceHost.Content = _liveGuidance;
         }
+
+        if (diskSourceProvider is null || selectedVolume is null || supportedDefaultVolume is null ||
+            developerModeGate is null)
+        {
+            LowFreeSpaceHost.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            _lowFreeSpaceView = new LocalAutomationDiskSpaceRuleView(
+                _localization, diskSourceProvider, utcNow ?? throw new ArgumentNullException(nameof(utcNow)),
+                selectedVolume, supportedDefaultVolume, developerModeGate, reviewRoute);
+            LowFreeSpaceHost.Content = _lowFreeSpaceView;
+        }
     }
 
     internal bool KillSwitchActive => _simulator.KillSwitchActive;
@@ -76,6 +104,8 @@ public partial class AutomationSimulationWindow
     internal bool IsCancelEnabled => CancelButton.IsEnabled;
     internal LocalAutomationCpuGuidanceView? LiveGuidance => _liveGuidance;
     internal bool HasLiveGuidance => _liveGuidance is not null;
+    internal LocalAutomationDiskSpaceRuleView? LowFreeSpaceView => _lowFreeSpaceView;
+    internal bool HasLowFreeSpaceView => _lowFreeSpaceView is not null;
 
     internal void SetConfirmedForTest(bool confirmed) => ConfirmCheckBox.IsChecked = confirmed;
 

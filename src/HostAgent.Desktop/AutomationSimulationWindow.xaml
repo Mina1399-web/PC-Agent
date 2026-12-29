@@ -15,6 +15,7 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12">
             <StackPanel>
                 <ContentControl x:Name="LiveGuidanceHost"/>
+                <ContentControl x:Name="LowFreeSpaceHost"/>
                 <GroupBox x:Name="ScenarioGroup">
                     <StackPanel>
                         <ComboBox x:Name="ScenarioChoice"
