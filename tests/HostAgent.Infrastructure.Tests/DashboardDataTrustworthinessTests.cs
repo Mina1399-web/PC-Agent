@@ -114,6 +114,26 @@ public sealed class DashboardDataTrustworthinessTests
     }
 
     [Fact]
+    public async Task Overview_surfaces_access_denied_disk_health_without_claiming_health()
+    {
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        await Save(fixture, "disk", Now, 1, new
+        {
+            Volumes = new[] { new { RootPath = "C:\\", VolumeLabel = "System", FileSystem = "NTFS",
+                CapacityBytes = 100L, UsedBytes = 40L, FreeBytes = 60L, UsedPercent = 40d } },
+            Health = Array.Empty<object>(),
+            HealthCoverage = DeniedDiskHealthCoverage()
+        }, "smart_health_unavailable");
+
+        var view = await Read<DashboardSnapshot>(fixture, "overview", new { });
+
+        Assert.Single(view.Disks);
+        Assert.Empty(view.DiskHealth??[]);
+        Assert.Equal("unavailable", view.DiskHealthState?.Status);
+        Assert.Equal(DiskHealthCoverage.NoResponsesAccessDenied, view.DiskHealthState?.Reason);
+    }
+
+    [Fact]
     public async Task Invalid_disk_health_rows_do_not_discard_valid_volume_evidence()
     {
         await using var fixture = await OperatingModeTests.Fixture.Create();
@@ -322,6 +342,11 @@ public sealed class DashboardDataTrustworthinessTests
     private static DiskHealthCoverage UnavailableDiskHealthCoverage() =>
         new(DiskHealthCoverage.StoragePredictFailureSource, Now.AddSeconds(-1), Now,
             DiskHealthCoverage.Unavailable, DiskHealthCoverage.NoSupportedResponses,
+            DiskHealthCoverage.CandidateIndexLimit, 0);
+
+    private static DiskHealthCoverage DeniedDiskHealthCoverage() =>
+        new(DiskHealthCoverage.StoragePredictFailureSource, Now.AddSeconds(-1), Now,
+            DiskHealthCoverage.Unavailable, DiskHealthCoverage.NoResponsesAccessDenied,
             DiskHealthCoverage.CandidateIndexLimit, 0);
 
     private static async Task Save(OperatingModeTests.Fixture fixture, string collector, DateTimeOffset at,
