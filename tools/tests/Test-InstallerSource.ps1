@@ -101,12 +101,16 @@ function Assert-Common($Source){
     Assert-Source ($prepareBootstrap.BinaryRef -ceq 'PreflightBinary' -and $prepareBootstrap.DllEntry -ceq 'PrepareBootstrapTransaction' -and
         -not $prepareBootstrap.HasAttribute('Execute')) 'bootstrap_rollback_has_unique_operation_id'
     $preflightSource=[IO.File]::ReadAllText((Join-Path $repository 'tools/installer/Preflight.cs'))
-    Assert-Source ($preflightSource.Contains('Guid.TryParseExact(rawProductCode, "B", out var productCode)',[StringComparison]::Ordinal) -and
+    Assert-Source ($preflightSource.Contains('Guid productCode;',[StringComparison]::Ordinal) -and
+        $preflightSource.Contains('Guid.TryParseExact(rawProductCode, "B", out productCode)',[StringComparison]::Ordinal) -and
         $preflightSource.Contains('Guid.TryParseExact(rawProductCode, "D", out productCode)',[StringComparison]::Ordinal) -and
         $preflightSource.Contains('session["StageFreshBootstrapProof"]',[StringComparison]::Ordinal) -and
         $preflightSource.Contains('session.CustomActionData',[StringComparison]::Ordinal) -and
         $preflightSource.Contains('StageProof(Environment.GetFolderPath',[StringComparison]::Ordinal) -and
         $preflightSource.Contains('BOOTSTRAP_INITIAL_MODE',[StringComparison]::Ordinal)) 'product_code_formats_are_normalized_before_staging'
+    Assert-Source (-not [regex]::IsMatch($preflightSource,'\bout\s+var\b')) 'preflight_uses_framework_csharp5_out_syntax'
+    Assert-Source (-not [regex]::IsMatch($preflightSource,'(?<![\w.])FileAttributes\s*\.') -and
+        [regex]::Matches($preflightSource,'\bSystem\.IO\.FileAttributes\.ReparsePoint\b').Count -ge 5) 'preflight_reparse_checks_use_unambiguous_system_io_attributes'
     Assert-Source ($preflightSource.Contains('fileSecurity.SetOwner(system);',[StringComparison]::Ordinal) -and
         $preflightSource.Contains('File.SetAccessControl(pending, fileSecurity);',[StringComparison]::Ordinal) -and
         $preflightSource.IndexOf('File.SetAccessControl(pending, fileSecurity);',[StringComparison]::Ordinal) -lt
