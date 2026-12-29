@@ -61,7 +61,6 @@
    <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
    <Setter Property="Background" Value="{DynamicResource CardBrush}"/>
    <Setter Property="CaretBrush" Value="{DynamicResource InkBrush}"/>
-   <Setter Property="SelectionBrush" Value="{DynamicResource SelectedBrush}"/>
    <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
   </Style>
 </ResourceDictionary>

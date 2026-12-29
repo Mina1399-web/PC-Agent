@@ -1,6 +1,8 @@
 using System;
 using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using Xunit;
 
@@ -140,6 +142,34 @@ public sealed class HybridThemeResourceTests
             }
         });
 
+    [Fact]
+    public Task TextBox_keeps_system_selection_and_updates_palette_in_same_window() =>
+        StaTest.RunAsync(() =>
+        {
+            var window = new Window { Width = 260, Height = 110, ShowInTaskbar = false };
+            try
+            {
+                OrbitTheme.ApplyToDialog(window, null);
+                var box = new TextBox { Text = "Synthetic selection sample" };
+                window.Content = box;
+                window.Show();
+                box.SelectAll();
+                foreach (var dark in new[] { false, true, false })
+                {
+                    OrbitTheme.SetPalette(window, dark);
+                    window.UpdateLayout();
+                    var palette = window.Resources.MergedDictionaries.Single(dictionary =>
+                        dictionary.Source?.OriginalString.EndsWith(dark ? "/OrbitDark.xaml" : "/OrbitLight.xaml", StringComparison.Ordinal) == true);
+                    Assert.Equal(BrushColor(palette, "CardBrush"), Assert.IsType<SolidColorBrush>(box.Background).Color);
+                    Assert.Equal(BrushColor(palette, "InkBrush"), Assert.IsType<SolidColorBrush>(box.Foreground).Color);
+                    var selectionSource = DependencyPropertyHelper.GetValueSource(box, TextBoxBase.SelectionBrushProperty);
+                    Assert.NotEqual(BaseValueSource.Style, selectionSource.BaseValueSource);
+                    Assert.NotEqual(BaseValueSource.StyleTrigger, selectionSource.BaseValueSource);
+                    Assert.Equal(box.Text, box.SelectedText);
+                }
+            }
+            finally { window.Close(); }
+        });
     private static ResourceDictionary LoadPalette(bool dark) => LoadViaWindow(dark, controls: false);
 
     private static ResourceDictionary LoadControls() => LoadViaWindow(dark: false, controls: true);
