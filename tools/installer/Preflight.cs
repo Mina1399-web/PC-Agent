@@ -34,7 +34,8 @@ public static class Preflight
             if (!String.IsNullOrEmpty(session["DISABLEROLLBACK"]) || !String.IsNullOrEmpty(session["RollbackDisabled"]))
                 throw new InvalidOperationException("bootstrap_rollback_required");
             var rawProductCode = session["ProductCode"];
-            if ((!Guid.TryParseExact(rawProductCode, "B", out var productCode) &&
+            Guid productCode;
+            if ((!Guid.TryParseExact(rawProductCode, "B", out productCode) &&
                  !Guid.TryParseExact(rawProductCode, "D", out productCode)) || productCode == Guid.Empty)
                 throw new InvalidOperationException("bootstrap_product_code_invalid");
             var initialMode = session["HOSTAGENT_INITIAL_MODE"];
@@ -61,9 +62,11 @@ public static class Preflight
             var rawProductCode = session["BOOTSTRAP_PRODUCT_CODE"];
             var rawOperationId = session["BOOTSTRAP_OPERATION_ID"];
             var mode = session["BOOTSTRAP_INITIAL_MODE"];
-            if (!Guid.TryParseExact(rawProductCode, "D", out var productCode) || productCode == Guid.Empty ||
+            Guid productCode;
+            Guid operationId;
+            if (!Guid.TryParseExact(rawProductCode, "D", out productCode) || productCode == Guid.Empty ||
                 !String.Equals(rawProductCode, productCode.ToString("D").ToUpperInvariant(), StringComparison.Ordinal) ||
-                !Guid.TryParseExact(rawOperationId, "D", out var operationId) || operationId == Guid.Empty ||
+                !Guid.TryParseExact(rawOperationId, "D", out operationId) || operationId == Guid.Empty ||
                 !String.Equals(rawOperationId, operationId.ToString("D").ToUpperInvariant(), StringComparison.Ordinal) ||
                 (mode != "Shadow" && mode != "Confirmation"))
                 throw new InvalidDataException("bootstrap_proof_tuple_invalid");
@@ -92,9 +95,11 @@ public static class Preflight
             var rawProductCode = data["ProductCode"];
             var rawOperationId = data["OperationId"];
             var mode = data["Mode"];
-            if (!Guid.TryParseExact(rawProductCode, "D", out var productCode) || productCode == Guid.Empty ||
+            Guid productCode;
+            Guid operationId;
+            if (!Guid.TryParseExact(rawProductCode, "D", out productCode) || productCode == Guid.Empty ||
                 !String.Equals(rawProductCode, productCode.ToString("D").ToUpperInvariant(), StringComparison.Ordinal) ||
-                !Guid.TryParseExact(rawOperationId, "D", out var operationId) || operationId == Guid.Empty ||
+                !Guid.TryParseExact(rawOperationId, "D", out operationId) || operationId == Guid.Empty ||
                 !String.Equals(rawOperationId, operationId.ToString("D").ToUpperInvariant(), StringComparison.Ordinal) ||
                 (mode != "Shadow" && mode != "Confirmation"))
                 throw new InvalidDataException("bootstrap_proof_tuple_invalid");
@@ -137,7 +142,7 @@ public static class Preflight
         var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
         var root = Path.GetFullPath(programData);
         ValidateProofAncestors(root);
-        if (!Directory.Exists(root) || (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0)
+        if (!Directory.Exists(root) || (File.GetAttributes(root) & System.IO.FileAttributes.ReparsePoint) != 0)
             throw new UnauthorizedAccessException("bootstrap_proof_root_invalid");
         var directory = Path.Combine(root, "HostAgent.Bootstrap");
         if (!Directory.Exists(directory))
@@ -194,7 +199,7 @@ public static class Preflight
                 value = value.Substring(0, executableEnd + 4);
             }
             var fullPath = Path.GetFullPath(value);
-            if (!File.Exists(fullPath) || (File.GetAttributes(fullPath) & FileAttributes.ReparsePoint) != 0)
+            if (!File.Exists(fullPath) || (File.GetAttributes(fullPath) & System.IO.FileAttributes.ReparsePoint) != 0)
                 throw new UnauthorizedAccessException("bootstrap_service_binary_invalid");
             return fullPath;
         }
@@ -210,7 +215,7 @@ public static class Preflight
     private static void ValidateProofDirectory(string directory, SecurityIdentifier system)
     {
         var info = new DirectoryInfo(directory);
-        if (!info.Exists || (info.Attributes & FileAttributes.ReparsePoint) != 0)
+        if (!info.Exists || (info.Attributes & System.IO.FileAttributes.ReparsePoint) != 0)
             throw new UnauthorizedAccessException("bootstrap_proof_directory_invalid");
         var security = info.GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner);
         var rules = security.GetAccessRules(true, true, typeof(SecurityIdentifier));
@@ -224,7 +229,7 @@ public static class Preflight
 
     private static void ValidateProofFile(string path, SecurityIdentifier system)
     {
-        if (!File.Exists(path) || (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+        if (!File.Exists(path) || (File.GetAttributes(path) & System.IO.FileAttributes.ReparsePoint) != 0)
             throw new UnauthorizedAccessException("bootstrap_proof_file_invalid");
         var security = File.GetAccessControl(path, AccessControlSections.Access | AccessControlSections.Owner);
         var rules = security.GetAccessRules(true, true, typeof(SecurityIdentifier));
@@ -239,7 +244,7 @@ public static class Preflight
     private static void ValidateProofAncestors(string path)
     {
         for (var current = new DirectoryInfo(path); current != null; current = current.Parent)
-            if (current.Exists && (current.Attributes & FileAttributes.ReparsePoint) != 0)
+            if (current.Exists && (current.Attributes & System.IO.FileAttributes.ReparsePoint) != 0)
                 throw new UnauthorizedAccessException("bootstrap_proof_reparse_point");
     }
 }

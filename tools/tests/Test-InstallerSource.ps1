@@ -101,12 +101,16 @@ function Assert-Common($Source){
     Assert-Source ($prepareBootstrap.BinaryRef -ceq 'PreflightBinary' -and $prepareBootstrap.DllEntry -ceq 'PrepareBootstrapTransaction' -and
         -not $prepareBootstrap.HasAttribute('Execute')) 'bootstrap_rollback_has_unique_operation_id'
     $preflightSource=[IO.File]::ReadAllText((Join-Path $repository 'tools/installer/Preflight.cs'))
-    Assert-Source ($preflightSource.Contains('Guid.TryParseExact(rawProductCode, "B", out var productCode)',[StringComparison]::Ordinal) -and
+    Assert-Source ($preflightSource.Contains('Guid productCode;',[StringComparison]::Ordinal) -and
+        $preflightSource.Contains('Guid.TryParseExact(rawProductCode, "B", out productCode)',[StringComparison]::Ordinal) -and
         $preflightSource.Contains('Guid.TryParseExact(rawProductCode, "D", out productCode)',[StringComparison]::Ordinal) -and
         $preflightSource.Contains('session["StageFreshBootstrapProof"]',[StringComparison]::Ordinal) -and
         $preflightSource.Contains('session.CustomActionData',[StringComparison]::Ordinal) -and
         $preflightSource.Contains('StageProof(Environment.GetFolderPath',[StringComparison]::Ordinal) -and
         $preflightSource.Contains('BOOTSTRAP_INITIAL_MODE',[StringComparison]::Ordinal)) 'product_code_formats_are_normalized_before_staging'
+    Assert-Source (-not [regex]::IsMatch($preflightSource,'\bout\s+var\b')) 'preflight_uses_framework_csharp5_out_syntax'
+    Assert-Source (-not [regex]::IsMatch($preflightSource,'(?<![\w.])FileAttributes\s*\.') -and
+        [regex]::Matches($preflightSource,'\bSystem\.IO\.FileAttributes\.ReparsePoint\b').Count -ge 5) 'preflight_reparse_checks_use_unambiguous_system_io_attributes'
     Assert-Source ($preflightSource.Contains('fileSecurity.SetOwner(system);',[StringComparison]::Ordinal) -and
         $preflightSource.Contains('File.SetAccessControl(pending, fileSecurity);',[StringComparison]::Ordinal) -and
         $preflightSource.IndexOf('File.SetAccessControl(pending, fileSecurity);',[StringComparison]::Ordinal) -lt
@@ -242,6 +246,32 @@ try{
     $notSecure=@(,@('SecureCustomProperties','OTHER_PROPERTY'))
     Expect-Failure {Assert-HostAgentSubmissionPreviewTables $tableConditions $notSecure} 'release_installer_submission_acknowledgement'
     Pass 'Preview table validation rejects DEV guards, missing acknowledgement, incomplete disclosure and implicit consent'
+
+    $dependencyValidator=$inspectorAst.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Assert-HostAgentServiceDependencies'},$false)
+    Assert-Source ($null -ne $dependencyValidator) 'pure_service_dependency_validator_available'
+    . ([scriptblock]::Create($dependencyValidator.Extent.Text))
+    $monitorDependency=@('InstallService','HostAgent','HostAgent.Helper[~][~]')
+    $helperDependency=@('InstallHelper','HostAgent.Helper','')
+    Assert-HostAgentServiceDependencies (@(,$monitorDependency)+ ,$helperDependency)
+    Assert-HostAgentServiceDependencies (@(,$helperDependency)+ ,$monitorDependency)
+    Assert-HostAgentServiceDependencies (@(,$monitorDependency)+ ,@('InstallHelper','HostAgent.Helper',$null))
+    Pass 'ServiceInstall dependency validator accepts only the monitor-to-helper edge and empty helper dependency'
+
+    Expect-Failure {Assert-HostAgentServiceDependencies @()} 'release_installer_helper_start_order'
+    Expect-Failure {Assert-HostAgentServiceDependencies @(,$monitorDependency)} 'release_installer_helper_start_order'
+    Expect-Failure {Assert-HostAgentServiceDependencies (@(,$monitorDependency)+ ,$helperDependency+ ,@('InstallExtra','Extra',''))} 'release_installer_helper_start_order'
+    Expect-Failure {Assert-HostAgentServiceDependencies (@(,$monitorDependency)+ ,$monitorDependency)} 'release_installer_helper_start_order'
+    Expect-Failure {Assert-HostAgentServiceDependencies (@(,@('InstallOther','HostAgent','HostAgent.Helper[~][~]'))+ ,$helperDependency)} 'release_installer_helper_start_order'
+    Expect-Failure {Assert-HostAgentServiceDependencies (@(,@('InstallService','HostAgent.Helper','HostAgent.Helper[~][~]'))+ ,@('InstallHelper','HostAgent',''))} 'release_installer_helper_start_order'
+    Expect-Failure {Assert-HostAgentServiceDependencies (@(,$monitorDependency)+ ,@('InstallHelper','HostAgent.Helper'))} 'release_installer_helper_start_order'
+    foreach($badDependency in @('','OtherService[~][~]','HostAgent[~][~]','HostAgent.Helper[~]',
+        'HostAgent.Helper[~]HostAgent.Helper[~][~]','HostAgent.Helper[~]OtherService[~][~]')){
+        Expect-Failure {Assert-HostAgentServiceDependencies (@(,@('InstallService','HostAgent',$badDependency))+ ,$helperDependency)} 'release_installer_helper_start_order'
+    }
+    Expect-Failure {Assert-HostAgentServiceDependencies (@(,$monitorDependency)+ ,@('InstallHelper','HostAgent.Helper','HostAgent[~][~]'))} 'release_installer_helper_start_order'
+    Expect-Failure {Assert-HostAgentServiceDependencies (@(,@('InstallService','HostAgent',''))+ ,@('InstallHelper','HostAgent.Helper','HostAgent[~][~]'))} 'release_installer_helper_start_order'
+    Expect-Failure {Assert-HostAgentServiceDependencies (@(,$monitorDependency)+ ,@('InstallHelper','HostAgent.Helper',' '))} 'release_installer_helper_start_order'
+    Pass 'ServiceInstall dependency validator rejects missing, extra, malformed, duplicate, self, reversed and circular dependencies'
 
     . (Join-Path $repository 'tools/installer/Build-InstallerAction.ps1')
     $originalActionHash=(Get-FileHash -LiteralPath $action -Algorithm SHA256).Hash

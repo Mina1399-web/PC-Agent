@@ -19,6 +19,16 @@ function Assert-HostAgentSubmissionPreviewTables([object[]]$Conditions,[object[]
         throw 'release_installer_submission_acknowledgement'
     }
 }
+function Assert-HostAgentServiceDependencies([object[]]$DependencyRows){
+    if($DependencyRows.Count -ne 2){throw 'release_installer_helper_start_order'}
+    $monitorDependencies=@($DependencyRows | Where-Object {$_ -is [array] -and $_.Count -eq 3 -and $_[0] -ceq 'InstallService' -and $_[1] -ceq 'HostAgent'})
+    $helperDependencies=@($DependencyRows | Where-Object {$_ -is [array] -and $_.Count -eq 3 -and $_[0] -ceq 'InstallHelper' -and $_[1] -ceq 'HostAgent.Helper'})
+    # ServiceInstall.Dependencies is a formatted, null-separated list, terminated by [~][~].
+    # HostAgent may depend only on HostAgent.Helper; HostAgent.Helper must have no dependencies.
+    if($monitorDependencies.Count -ne 1 -or $helperDependencies.Count -ne 1 -or
+        $monitorDependencies[0][2] -cne 'HostAgent.Helper[~][~]' -or
+        -not [string]::IsNullOrEmpty($helperDependencies[0][2])){throw 'release_installer_helper_start_order'}
+}
 $installer=New-Object -ComObject WindowsInstaller.Installer
 $db=$installer.OpenDatabase((Join-Path ([IO.Path]::GetFullPath($PackagePath)) 'HostAgent.msi'),0)
 function Rows([string]$sql,[int]$columns) {
@@ -53,10 +63,8 @@ if ($monitor.Count -ne 1 -or $helper.Count -ne 1 -or $monitor[0][1] -ne 'NT SERV
 foreach ($service in $services) { if ($service[2] -ne '16' -or $service[3] -ne '2') { throw 'release_installer_start' } }
 $controls=@(Rows 'SELECT `Name`,`Event` FROM `ServiceControl`' 2)
 if ($controls.Count -ne 2 -or @($controls | Where-Object { ([int]$_[1] -band 163) -ne 163 }).Count -ne 0) { throw 'release_installer_lifecycle' }
-$dependencies=@(Rows 'SELECT `Service_`,`RequiredService` FROM `ServiceDependency`' 2)
-if ($dependencies.Count -ne 1 -or $dependencies[0][0] -ne 'InstallService' -or $dependencies[0][1] -ne 'HostAgent.Helper') {
-    throw 'release_installer_helper_start_order'
-}
+$dependencies=@(Rows 'SELECT `ServiceInstall`,`Name`,`Dependencies` FROM `ServiceInstall`' 3)
+Assert-HostAgentServiceDependencies $dependencies
 $bootstrap=@(Rows "SELECT ``Type``,``Target`` FROM ``CustomAction`` WHERE ``Action``='Bootstrap'" 2)
 $stageProof=@(Rows "SELECT ``Type``,``Source``,``Target`` FROM ``CustomAction`` WHERE ``Action``='StageFreshBootstrapProof'" 3)
 $rollbackBootstrap=@(Rows "SELECT ``Type``,``Target`` FROM ``CustomAction`` WHERE ``Action``='RollbackBootstrap'" 2)
