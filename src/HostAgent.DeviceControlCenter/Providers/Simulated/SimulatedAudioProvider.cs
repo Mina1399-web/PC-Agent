@@ -28,6 +28,7 @@ public sealed class SimulatedAudioProvider(TimeProvider? clock = null) : IAudioP
             Volume = 0.62f,
             Muted = false,
             SupportsSessionMixer = true,
+            SessionEnumerationCompleteness = AudioSessionEnumerationCompleteness.Complete,
             InterfaceName = "Simulated Audio Interface",
             EnumeratorName = "SIM",
             Sessions =
@@ -88,6 +89,7 @@ public sealed class SimulatedAudioProvider(TimeProvider? clock = null) : IAudioP
             Volume = 0.35f,
             Muted = false,
             SupportsSessionMixer = true,
+            SessionEnumerationCompleteness = AudioSessionEnumerationCompleteness.Complete,
             InterfaceName = "Simulated USB Audio",
             EnumeratorName = "SIM",
         };
@@ -107,6 +109,7 @@ public sealed class SimulatedAudioProvider(TimeProvider? clock = null) : IAudioP
             Volume = 0.5f,
             Muted = false,
             SupportsSessionMixer = false,
+            SessionEnumerationCompleteness = AudioSessionEnumerationCompleteness.NotAttempted,
             InterfaceName = "Simulated Capture",
             EnumeratorName = "SIM",
         };
@@ -123,6 +126,7 @@ public sealed class SimulatedAudioProvider(TimeProvider? clock = null) : IAudioP
             EndpointState = AudioEndpointState.Unplugged,
             DefaultRoles = AudioDeviceRoles.None,
             SupportsSessionMixer = false,
+            SessionEnumerationCompleteness = AudioSessionEnumerationCompleteness.NotAttempted,
             InterfaceName = "Simulated HDMI Audio",
             EnumeratorName = "SIM",
         };
