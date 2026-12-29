@@ -72,8 +72,48 @@ function Assert-Common($Source){
         $confirmationChoice.Text.Contains('pre-approves none',[StringComparison]::Ordinal) -and
         $modeShow -and $modeShow.Condition -ceq 'NOT Installed AND NOT WIX_UPGRADE_DETECTED AND NOT REMOVE~="ALL" AND UILevel > 3') 'fresh_interactive_closed_mode_choice'
     $autostart=@($xml.SelectNodes('//w:RegistryValue[@Root="HKCU" and @Key="Software\Microsoft\Windows\CurrentVersion\Run" and @Name="Host Agent"]',$ns))
-    $desktopExe=@($xml.SelectNodes('//w:File',$ns)|Where-Object {$_.Source.EndsWith('Desktop\HostAgent.Desktop.exe',[StringComparison]::OrdinalIgnoreCase)})
-    Assert-Source ($autostart.Count -eq 1 -and $desktopExe.Count -eq 1 -and $autostart[0].Type -ceq 'string' -and $autostart[0].KeyPath -ceq 'yes' -and $autostart[0].Value -ceq ('"[#'+$desktopExe[0].Id+']"')) 'current_user_startup_registration'
+    $desktopExe=@($xml.SelectNodes('//w:DirectoryRef[@Id="DirDesktop"]/w:Component/w:File',$ns)|Where-Object {$_.Source -ceq (Join-Path $fixture 'Desktop/HostAgent.Desktop.exe')})
+    Assert-Source ($autostart.Count -eq 1 -and $desktopExe.Count -eq 1 -and $autostart[0].Type -ceq 'string' -and $autostart[0].KeyPath -ceq 'yes' -and $autostart[0].Value -ceq '"[DirDesktop]HostAgent.Desktop.exe"') 'current_user_startup_registration'
+    Assert-Source ($autostart[0].ParentNode.Id -ceq 'DesktopAutostart' -and $autostart[0].ParentNode.ParentNode.Id -ceq 'DirDesktop' -and $desktopExe[0].ParentNode.Id -cne 'DesktopAutostart' -and
+        @($xml.SelectNodes('//w:StandardDirectory[@Id="ProgramFiles64Folder"]/w:Directory[@Id="ProductDirectory" and @Name="HostAgent"]/w:Directory[@Id="DirDesktop" and @Name="Desktop"]',$ns)).Count -eq 1) 'autostart_directory_binding'
+    $eventRows=@($xml.SelectNodes('//w:RegistryValue[@Name="EventMessageFile"]',$ns))
+    Assert-Source ($eventRows.Count -eq 2) 'native_event_message_count'
+    foreach($project in @('Service','Helper')){
+        $row=@($eventRows|Where-Object {$_.Key -ceq ('SYSTEM\CurrentControlSet\Services\EventLog\Application\HostAgent.'+$project)})
+        Assert-Source ($row.Count -eq 1 -and $row[0].Root -ceq 'HKLM' -and $row[0].Type -ceq 'expandable' -and $row[0].Value -ceq '[System64Folder]mscoree.dll' -and $row[0].ParentNode.ParentNode.Id -ceq ('Dir'+$project)) ('native_event_message_'+$project)
+    }
+    $ui=$xml.SelectSingleNode('//w:UI',$ns)
+    Assert-Source (@($xml.SelectNodes('/w:Wix/w:Package/w:EnsureTable[@Id="ListBox"]',$ns)).Count -eq 1 -and @($ui.SelectNodes('.//w:ListItem',$ns)).Count -eq 0) 'engine_owned_file_in_use_list'
+    Assert-Source (@($ui.SelectNodes('./w:Property[@Id="ErrorDialog" and @Value="HostAgentErrorDlg"]',$ns)).Count -eq 1 -and
+        @($ui.SelectNodes('./w:Property[@Id="DefaultUIFont" and @Value="HostAgentFont"]',$ns)).Count -eq 1 -and
+        @($ui.SelectNodes('./w:TextStyle[@Id="HostAgentFont" and @FaceName="Tahoma" and @Size="8"]',$ns)).Count -eq 1) 'native_error_dialog_and_font'
+    $errorDialog=$ui.SelectSingleNode('./w:Dialog[@Id="HostAgentErrorDlg" and @ErrorDialog="yes"]',$ns)
+    Assert-Source ($null -ne $errorDialog -and $errorDialog.SelectSingleNode('./w:Control[1]',$ns).Id -ceq 'ErrorText' -and
+        @($errorDialog.SelectNodes('./w:Control[@Id="ErrorText" and @Type="Text" and @TabSkip="no" and @NoPrefix="yes"]',$ns)).Count -eq 1) 'native_error_text_first'
+    Assert-Source (@($ui.SelectNodes('./w:Dialog[@Id="FilesInUse"]/w:Control[@Id="List" and @Type="ListBox" and @Property="FileInUseProcess"]',$ns)).Count -eq 1 -and
+        @($ui.SelectNodes('./w:Dialog[@Id="FilesInUse"]/w:Control[@Id="Retry" and @Default="yes"]',$ns)).Count -eq 1 -and
+        @($ui.SelectNodes('./w:Dialog[@Id="FilesInUse"]/w:Control[@Id="Cancel" and @Cancel="yes"]',$ns)).Count -eq 1) 'files_in_use_native_retry_cancel'
+    $buttons=@(
+        @('FilesInUse','Retry','Retry'),@('FilesInUse','Ignore','Ignore'),@('FilesInUse','Cancel','Exit'),
+        @('ExitDialog','Finish','Return'),@('UserExit','Finish','Exit'),@('FatalError','Finish','Exit'),
+        @('InitialOperatingModeDialog','Continue','Return'),@('InitialOperatingModeDialog','Cancel','Exit'),
+        @('HostAgentErrorDlg','A','ErrorAbort'),@('HostAgentErrorDlg','C','ErrorCancel'),@('HostAgentErrorDlg','I','ErrorIgnore'),
+        @('HostAgentErrorDlg','N','ErrorNo'),@('HostAgentErrorDlg','O','ErrorOk'),@('HostAgentErrorDlg','R','ErrorRetry'),@('HostAgentErrorDlg','Y','ErrorYes')
+    )
+    Assert-Source (@($ui.SelectNodes('.//w:Publish',$ns)).Count -eq $buttons.Count) 'no_additional_ui_events'
+    foreach($button in $buttons){
+        $node=$ui.SelectSingleNode(('./w:Dialog[@Id="'+$button[0]+'"]/w:Control[@Id="'+$button[1]+'" and @Type="PushButton"]/w:Publish'),$ns)
+        Assert-Source ($null -ne $node -and $node.Event -ceq 'EndDialog' -and $node.Value -ceq $button[2] -and -not $node.HasAttribute('Condition')) ('native_dialog_event_'+$button[0]+'_'+$button[1])
+    }
+    foreach($sequenceName in @('InstallUISequence','AdminUISequence')){
+        $seq=$ui.SelectSingleNode(('./w:'+$sequenceName),$ns)
+        Assert-Source (@($seq.SelectNodes('./w:Show[@OnExit]',$ns)).Count -eq 3) ('native_exit_dialog_count_'+$sequenceName)
+        foreach($terminal in @(@('ExitDialog','success'),@('UserExit','cancel'),@('FatalError','error'))){
+            Assert-Source (@($seq.SelectNodes(('./w:Show[@Dialog="'+$terminal[0]+'" and @OnExit="'+$terminal[1]+'"]'),$ns)).Count -eq 1) ('native_exit_'+$sequenceName+'_'+$terminal[0])
+        }
+    }
+    Assert-Source ($modeShow.Before -ceq 'ExecuteAction' -and @($ui.SelectNodes('./w:AdminUISequence/w:Show[not(@OnExit)]',$ns)).Count -eq 0 -and
+        @($ui.SelectNodes('./w:InstallUISequence/w:Show[not(@OnExit)]',$ns)).Count -eq 1) 'fresh_mode_only_positive_ui_action'
     Assert-Source (@($xml.SelectNodes('//w:RegistryValue[(@Root="HKLM" or @Root="HKMU") and contains(@Key,"CurrentVersion\Run")]',$ns)).Count -eq 0 -and @($xml.SelectNodes('//w:StandardDirectory[@Id="StartupFolder" or @Id="CommonStartupFolder"]',$ns)).Count -eq 0) 'no_machine_or_all_users_startup'
     Assert-Source (@($xml.SelectNodes('//w:Feature/w:ComponentRef[@Id="DesktopAutostart"]',$ns)).Count -eq 1) 'autostart_installed_by_feature'
     Assert-Source ($xml.SelectSingleNode('//w:MajorUpgrade',$ns).Schedule -ceq 'afterInstallInitialize') 'transactional_upgrade'

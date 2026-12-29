@@ -29,6 +29,58 @@ function Assert-HostAgentServiceDependencies([object[]]$DependencyRows){
         $monitorDependencies[0][2] -cne 'HostAgent.Helper[~][~]' -or
         -not [string]::IsNullOrEmpty($helperDependencies[0][2])){throw 'release_installer_helper_start_order'}
 }
+function Assert-HostAgentInstallerUi([object[]]$Properties,[object[]]$Styles,[object[]]$Dialogs,[object[]]$Controls,[object[]]$Events,[object[]]$InstallUi,[object[]]$AdminUi,[object[]]$ListRows) {
+    $fail='release_installer_required_ui'
+    foreach($pair in @(@('ErrorDialog','HostAgentErrorDlg'),@('DefaultUIFont','HostAgentFont'))){
+        $rows=@($Properties|Where-Object {$_[0] -ceq $pair[0]})
+        if($rows.Count -ne 1 -or $rows[0][1] -cne $pair[1]){throw $fail}
+    }
+    $style=@($Styles|Where-Object {$_[0] -ceq 'HostAgentFont'})
+    if($style.Count -ne 1 -or $style[0][1] -cne 'Tahoma' -or [int]$style[0][2] -ne 8 -or $ListRows.Count -ne 0){throw $fail}
+    $ids=@('FilesInUse','HostAgentErrorDlg','ExitDialog','UserExit','FatalError','InitialOperatingModeDialog')
+    if($Dialogs.Count -ne $ids.Count){throw $fail}
+    foreach($id in $ids){
+        $row=@($Dialogs|Where-Object {$_[0] -ceq $id})
+        if($row.Count -ne 1){throw $fail}
+        if($id -ceq 'HostAgentErrorDlg'){
+            if(([int]$row[0][1] -band 65536) -eq 0 -or $row[0][2] -cne 'ErrorText'){throw $fail}
+        }elseif($id -ceq 'FilesInUse'){
+            if($row[0][3] -cne 'Retry' -or $row[0][4] -cne 'Cancel'){throw $fail}
+        }elseif($id -cin @('ExitDialog','UserExit','FatalError')){
+            if($row[0][3] -cne 'Finish' -or $row[0][4] -cne 'Finish'){throw $fail}
+        }elseif($row[0][3] -cne 'Continue' -or $row[0][4] -cne 'Cancel'){throw $fail}
+    }
+    foreach($spec in @(@('FilesInUse','List','ListBox','FileInUseProcess'),@('HostAgentErrorDlg','ErrorText','Text',''))){
+        $rows=@($Controls|Where-Object {$_[0] -ceq $spec[0] -and $_[1] -ceq $spec[1]})
+        if($rows.Count -ne 1 -or $rows[0][2] -cne $spec[2] -or $rows[0][3] -cne $spec[3]){throw $fail}
+    }
+    $buttons=@(
+        @('FilesInUse','Retry','Retry'),@('FilesInUse','Ignore','Ignore'),@('FilesInUse','Cancel','Exit'),
+        @('ExitDialog','Finish','Return'),@('UserExit','Finish','Exit'),@('FatalError','Finish','Exit'),
+        @('InitialOperatingModeDialog','Continue','Return'),@('InitialOperatingModeDialog','Cancel','Exit'),
+        @('HostAgentErrorDlg','A','ErrorAbort'),@('HostAgentErrorDlg','C','ErrorCancel'),@('HostAgentErrorDlg','I','ErrorIgnore'),
+        @('HostAgentErrorDlg','N','ErrorNo'),@('HostAgentErrorDlg','O','ErrorOk'),@('HostAgentErrorDlg','R','ErrorRetry'),@('HostAgentErrorDlg','Y','ErrorYes')
+    )
+    if($Events.Count -ne $buttons.Count){throw $fail}
+    foreach($button in $buttons){
+        $control=@($Controls|Where-Object {$_[0] -ceq $button[0] -and $_[1] -ceq $button[1] -and $_[2] -ceq 'PushButton'})
+        $event=@($Events|Where-Object {$_[0] -ceq $button[0] -and $_[1] -ceq $button[1]})
+        if($control.Count -ne 1 -or $event.Count -ne 1 -or $event[0][2] -cne 'EndDialog' -or $event[0][3] -cne $button[2] -or $event[0][4] -cnotin @('','1')){throw $fail}
+    }
+    foreach($seq in @(@{Rows=$InstallUi;Install=$true},@{Rows=$AdminUi;Install=$false})){
+        $terminal=@($seq.Rows|Where-Object {[int]$_[2] -lt 0})
+        if($terminal.Count -ne 3){throw $fail}
+        foreach($pair in @(@('ExitDialog',-1),@('UserExit',-2),@('FatalError',-3))){
+            $rows=@($terminal|Where-Object {$_[0] -ceq $pair[0] -and [int]$_[2] -eq $pair[1] -and $_[1] -cin @('','1')})
+            if($rows.Count -ne 1){throw $fail}
+        }
+        $mode=@($seq.Rows|Where-Object {$_[0] -ceq 'InitialOperatingModeDialog'})
+        if($seq.Install){
+            $execute=@($seq.Rows|Where-Object {$_[0] -ceq 'ExecuteAction'})
+            if($mode.Count -ne 1 -or $execute.Count -ne 1 -or [int]$mode[0][2] -le 0 -or [int]$mode[0][2] -ge [int]$execute[0][2]){throw $fail}
+        }elseif($mode.Count -ne 0){throw $fail}
+    }
+}
 $installer=New-Object -ComObject WindowsInstaller.Installer
 $db=$installer.OpenDatabase((Join-Path ([IO.Path]::GetFullPath($PackagePath)) 'HostAgent.msi'),0)
 function Rows([string]$sql,[int]$columns) {
@@ -55,6 +107,14 @@ if($initialMode.Count -ne 1 -or $initialMode[0][1] -cne 'Shadow' -or $secureInit
     $initialModeControl.Count -ne 1 -or $initialModeControl[0][0] -cne 'RadioButtonGroup' -or $initialModeControl[0][1] -cne 'HOSTAGENT_INITIAL_MODE' -or
     $initialModeChoices.Count -ne 2 -or @($initialModeChoices|Where-Object { $_[1] -ceq 'Shadow' }).Count -ne 1 -or
     @($initialModeChoices|Where-Object { $_[1] -ceq 'Confirmation' }).Count -ne 1) { throw 'release_installer_initial_mode' }
+Assert-HostAgentInstallerUi -Properties @(Rows 'SELECT `Property`,`Value` FROM `Property`' 2) `
+    -Styles @(Rows 'SELECT `TextStyle`,`FaceName`,`Size` FROM `TextStyle`' 3) `
+    -Dialogs @(Rows 'SELECT `Dialog`,`Attributes`,`Control_First`,`Control_Default`,`Control_Cancel` FROM `Dialog`' 5) `
+    -Controls @(Rows 'SELECT `Dialog_`,`Control`,`Type`,`Property` FROM `Control`' 4) `
+    -Events @(Rows 'SELECT `Dialog_`,`Control_`,`Event`,`Argument`,`Condition` FROM `ControlEvent`' 5) `
+    -InstallUi @(Rows 'SELECT `Action`,`Condition`,`Sequence` FROM `InstallUISequence`' 3) `
+    -AdminUi @(Rows 'SELECT `Action`,`Condition`,`Sequence` FROM `AdminUISequence`' 3) `
+    -ListRows @(Rows 'SELECT `Property` FROM `ListBox`' 1)
 $services=@(Rows 'SELECT `Name`,`StartName`,`ServiceType`,`StartType` FROM `ServiceInstall`' 4)
 if ($services.Count -ne 2) { throw 'release_installer_services' }
 $monitor=@($services | Where-Object { $_[0] -eq 'HostAgent' })
@@ -122,7 +182,23 @@ $installedPaths=@(foreach($row in @(Rows 'SELECT `Component_`,`FileName` FROM `F
 })
 $registryRows=@(Rows 'SELECT `Registry`,`Root`,`Key`,`Name`,`Value`,`Component_` FROM `Registry`' 6)
 $autostart=@($registryRows|Where-Object {$_[1] -ceq '1' -and $_[2] -ceq 'Software\Microsoft\Windows\CurrentVersion\Run' -and $_[3] -ceq 'Host Agent'})
-if($autostart.Count -ne 1 -or $autostart[0][4] -notmatch '^"\[#File\d+\]"$'){throw 'release_installer_per_user_autostart'}
+if($autostart.Count -ne 1 -or $autostart[0][4] -cne '"[DirDesktop]HostAgent.Desktop.exe"'){throw 'release_installer_per_user_autostart'}
+$desktopDirectory=@($directoryRows|Where-Object {$_[0] -ceq 'DirDesktop' -and $_[1] -ceq 'ProductDirectory' -and $_[2].Split('|')[-1] -ceq 'Desktop'})
+$productDirectory=@($directoryRows|Where-Object {$_[0] -ceq 'ProductDirectory' -and $_[1] -ceq 'ProgramFiles64Folder' -and $_[2].Split('|')[-1] -ceq 'HostAgent'})
+$desktopFiles=@(Rows 'SELECT `Component_`,`FileName` FROM `File`' 2 | Where-Object {$componentMap[$_[0]] -ceq 'DirDesktop' -and $_[1].Split('|')[-1] -ceq 'HostAgent.Desktop.exe'})
+if($desktopDirectory.Count -ne 1 -or $productDirectory.Count -ne 1 -or $desktopFiles.Count -ne 1 -or $autostart[0][5] -cne 'DesktopAutostart' -or $componentMap['DesktopAutostart'] -cne 'DirDesktop' -or $desktopFiles[0][0] -ceq 'DesktopAutostart'){throw 'release_installer_per_user_autostart'}
+$autostartFeature=@(Rows 'SELECT `Feature_`,`Component_` FROM `FeatureComponents`' 2 | Where-Object {$_[1] -ceq 'DesktopAutostart'})
+$desktopFeature=@(Rows 'SELECT `Feature_`,`Component_` FROM `FeatureComponents`' 2 | Where-Object {$_[1] -ceq $desktopFiles[0][0]})
+if($autostartFeature.Count -ne 1 -or $desktopFeature.Count -ne 1 -or $autostartFeature[0][0] -cne 'MainFeature' -or $desktopFeature[0][0] -cne 'MainFeature'){throw 'release_installer_per_user_autostart'}
+$eventRows=@($registryRows|Where-Object {$_[3] -ceq 'EventMessageFile' -and $_[2] -like 'SYSTEM\CurrentControlSet\Services\EventLog\Application\HostAgent.*'})
+if($eventRows.Count -ne 2){throw 'release_installer_event_message_file'}
+$nativeComponents=@(Rows 'SELECT `Component`,`Attributes` FROM `Component`' 2)
+foreach($project in @('Service','Helper')){
+    $event=@($eventRows|Where-Object {$_[1] -ceq '2' -and $_[2] -ceq ('SYSTEM\CurrentControlSet\Services\EventLog\Application\HostAgent.'+$project)})
+    if($event.Count -ne 1 -or $event[0][4] -cne '#%[System64Folder]mscoree.dll'){throw 'release_installer_event_message_file'}
+    $component=@($nativeComponents|Where-Object {$_[0] -ceq $event[0][5]})
+    if($component.Count -ne 1 -or ([int]$component[0][1] -band 256) -eq 0 -or $componentMap[$event[0][5]] -cne ('Dir'+$project)){throw 'release_installer_event_message_file'}
+}
 $componentRows=@(Rows 'SELECT `Component`,`KeyPath` FROM `Component`' 2)
 $autostartComponent=@($componentRows|Where-Object {$_[0] -ceq $autostart[0][5]})
 if($autostartComponent.Count -ne 1 -or $autostartComponent[0][1] -cne $autostart[0][0]){throw 'release_installer_per_user_autostart_keypath'}
