@@ -270,6 +270,15 @@ public partial class MainWindow:Window
             DeveloperFeaturesEnabled?T("ReturnToStandardMode"):T("DeveloperModeConsent");
     }
 
+    // Shell route buttons and Situation action tiles share one handler so a
+    // click reuses the existing NavigateTo route gate for the matching tab.
+    private void ShellNavClick(object sender,RoutedEventArgs e)
+    {
+        if(sender is not Button { Tag: DesktopRoute route })return;
+        if(FindTab(route)is not{}tab||!tab.IsEnabled)return;
+        NavigateTo(route);
+    }
+
     private void DesktopModeClick(object sender,RoutedEventArgs e)
         =>RequestDesktopMode(DeveloperFeaturesEnabled?DesktopMode.Standard:DesktopMode.Developer);
 

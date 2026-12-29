@@ -73,6 +73,38 @@
      <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Nav" Property="Opacity" Value="0.62"/></Trigger>
    </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
   </Style>
+  <Style x:Key="ShellNavButton" TargetType="Button">
+   <Setter Property="Background" Value="{DynamicResource CardBrush}"/>
+   <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
+   <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
+   <Setter Property="BorderThickness" Value="1"/>
+   <Setter Property="Padding" Value="14,9"/>
+   <Setter Property="Margin" Value="0,0,8,8"/>
+   <Setter Property="HorizontalContentAlignment" Value="Center"/>
+   <Setter Property="VerticalContentAlignment" Value="Center"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="Button">
+      <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+       <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True" TextElement.Foreground="{TemplateBinding Foreground}"/>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource HoverBrush}"/><Setter Property="Foreground" Value="{DynamicResource RailTextBrush}"/></Trigger>
+       <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/><Setter TargetName="Chrome" Property="BorderThickness" Value="2"/></Trigger>
+       <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Chrome" Property="Opacity" Value="0.62"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+  <Style x:Key="ShellNav.Situation" TargetType="Button" BasedOn="{StaticResource ShellNavButton}"><Style.Triggers><DataTrigger Binding="{Binding IsSelected, ElementName=SituationTab}" Value="True"><Setter Property="Background" Value="{DynamicResource SelectedBrush}"/><Setter Property="Foreground" Value="{DynamicResource RailTextBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></DataTrigger></Style.Triggers></Style>
+  <Style x:Key="ShellNav.Events" TargetType="Button" BasedOn="{StaticResource ShellNavButton}"><Style.Triggers><DataTrigger Binding="{Binding IsSelected, ElementName=EventsTab}" Value="True"><Setter Property="Background" Value="{DynamicResource SelectedBrush}"/><Setter Property="Foreground" Value="{DynamicResource RailTextBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></DataTrigger></Style.Triggers></Style>
+  <Style x:Key="ShellNav.Recommendations" TargetType="Button" BasedOn="{StaticResource ShellNavButton}"><Style.Triggers><DataTrigger Binding="{Binding IsSelected, ElementName=RecommendationsTab}" Value="True"><Setter Property="Background" Value="{DynamicResource SelectedBrush}"/><Setter Property="Foreground" Value="{DynamicResource RailTextBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></DataTrigger></Style.Triggers></Style>
+  <Style x:Key="ShellNav.System" TargetType="Button" BasedOn="{StaticResource ShellNavButton}"><Style.Triggers><DataTrigger Binding="{Binding IsSelected, ElementName=SystemTab}" Value="True"><Setter Property="Background" Value="{DynamicResource SelectedBrush}"/><Setter Property="Foreground" Value="{DynamicResource RailTextBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></DataTrigger></Style.Triggers></Style>
+  <Style x:Key="ShellNav.Maintenance" TargetType="Button" BasedOn="{StaticResource ShellNavButton}"><Style.Triggers><DataTrigger Binding="{Binding IsSelected, ElementName=MaintenanceTab}" Value="True"><Setter Property="Background" Value="{DynamicResource SelectedBrush}"/><Setter Property="Foreground" Value="{DynamicResource RailTextBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></DataTrigger></Style.Triggers></Style>
+  <Style x:Key="ShellNav.WindowsTools" TargetType="Button" BasedOn="{StaticResource ShellNavButton}"><Style.Triggers><DataTrigger Binding="{Binding IsSelected, ElementName=WindowsAdministrationTab}" Value="True"><Setter Property="Background" Value="{DynamicResource SelectedBrush}"/><Setter Property="Foreground" Value="{DynamicResource RailTextBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></DataTrigger></Style.Triggers></Style>
   </ResourceDictionary>
  </Window.Resources>
  <Grid Background="{DynamicResource CanvasBrush}">
@@ -87,6 +119,14 @@
      </StackPanel>
    </DockPanel>
     <WrapPanel Margin="0,8,0,0"><Button x:Name="RefreshButton" ToolTip="F5" Content="{DynamicResource Loc.Refresh}" Click="RefreshClick"/><Button x:Name="DesktopModeButton" Content="{DynamicResource Loc.DesignModeStandardActive}" Click="DesktopModeClick" AutomationProperties.Name="{DynamicResource Loc.DesignModeStandardActive}"/></WrapPanel>
+    <WrapPanel x:Name="ShellNavigation" Margin="0,8,0,0" AutomationProperties.Name="{DynamicResource Loc.DesignNavSituation}">
+     <Button x:Name="ShellNavSituationButton" Style="{StaticResource ShellNav.Situation}" Content="{DynamicResource Loc.DesignNavSituation}" AutomationProperties.Name="{DynamicResource Loc.DesignNavSituation}" Tag="{x:Static local:DesktopRoute.Situation}" IsEnabled="{Binding IsEnabled, ElementName=SituationTab}" Click="ShellNavClick"/>
+     <Button x:Name="ShellNavEventsButton" Style="{StaticResource ShellNav.Events}" Content="{DynamicResource Loc.DesignNavEvents}" AutomationProperties.Name="{DynamicResource Loc.DesignNavEvents}" Tag="{x:Static local:DesktopRoute.Events}" IsEnabled="{Binding IsEnabled, ElementName=EventsTab}" Click="ShellNavClick"/>
+     <Button x:Name="ShellNavRecommendationsButton" Style="{StaticResource ShellNav.Recommendations}" Content="{DynamicResource Loc.Recommendations}" AutomationProperties.Name="{DynamicResource Loc.Recommendations}" Tag="{x:Static local:DesktopRoute.Recommendations}" IsEnabled="{Binding IsEnabled, ElementName=RecommendationsTab}" Click="ShellNavClick"/>
+     <Button x:Name="ShellNavSystemButton" Style="{StaticResource ShellNav.System}" Content="{DynamicResource Loc.DesignNavSystem}" AutomationProperties.Name="{DynamicResource Loc.DesignNavSystem}" Tag="{x:Static local:DesktopRoute.System}" IsEnabled="{Binding IsEnabled, ElementName=SystemTab}" Click="ShellNavClick"/>
+     <Button x:Name="ShellNavMaintenanceButton" Style="{StaticResource ShellNav.Maintenance}" Content="{DynamicResource Loc.DesignNavMaintenance}" AutomationProperties.Name="{DynamicResource Loc.DesignNavMaintenance}" Tag="{x:Static local:DesktopRoute.Maintenance}" IsEnabled="{Binding IsEnabled, ElementName=MaintenanceTab}" Click="ShellNavClick"/>
+     <Button x:Name="ShellNavWindowsToolsButton" Style="{StaticResource ShellNav.WindowsTools}" Content="{DynamicResource Loc.DesignNavTools}" AutomationProperties.Name="{DynamicResource Loc.DesignNavTools}" Tag="{x:Static local:DesktopRoute.WindowsTools}" IsEnabled="{Binding IsEnabled, ElementName=WindowsAdministrationTab}" Click="ShellNavClick"/>
+    </WrapPanel>
    <Border x:Name="StatusBanner" Background="{DynamicResource SelectedBrush}" CornerRadius="6" Padding="12,10" Margin="0,8,0,0"><TextBlock x:Name="StatusText" Foreground="{DynamicResource RailTextBrush}" Text="{DynamicResource Loc.ConnectingToTheLocalService}" TextWrapping="Wrap" FontSize="12" AutomationProperties.LiveSetting="Polite"/></Border>
   </StackPanel>
     <TabControl x:Name="DashboardTabs" SelectionChanged="WindowsDashboardTabChanged" Grid.Row="1" Background="Transparent" BorderThickness="0" TabStripPlacement="Top"
@@ -95,22 +135,11 @@
        <TabPanel x:Name="HeaderPanel" IsItemsHost="True" Height="0" Opacity="0" IsHitTestVisible="False" Panel.ZIndex="-1"/>
       <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" Margin="24,4,24,20"/>
     </Grid></ControlTemplate></TabControl.Template>
-    <TabItem AutomationProperties.Name="{DynamicResource Loc.DesignNavSituation}" Tag="{x:Static local:DesktopRoute.Situation}" IsTabStop="False" Focusable="False">
+    <TabItem x:Name="SituationTab" AutomationProperties.Name="{DynamicResource Loc.DesignNavSituation}" Tag="{x:Static local:DesktopRoute.Situation}" IsTabStop="False" Focusable="False">
      <TabItem.Header><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE80F;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource RailTextBrush}" Width="24" VerticalAlignment="Center"/><TextBlock TextWrapping="Wrap" MaxWidth="112" Text="{DynamicResource Loc.DesignNavSituation}" Foreground="{DynamicResource RailTextBrush}"/></StackPanel></TabItem.Header>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Margin="0,0,12,28">
       <TextBlock Text="{DynamicResource Loc.DesignSituationTitle}" FontSize="28" FontWeight="SemiBold"/>
       <TextBlock Text="{DynamicResource Loc.DesignSituationIntro}" Style="{StaticResource Caption}" Margin="0,4,0,12"/>
-      <local:SituationSubsystemView x:Name="SubsystemView" Margin="0,0,0,16"/>
-      <Border Style="{StaticResource Card}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="3,0,0,0" Padding="16" Margin="0,0,0,16">
-      <StackPanel>
-       <TextBlock Text="{DynamicResource Loc.DesignAttention}" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8"/>
-       <TextBlock x:Name="TriageIncidentText" Text="{DynamicResource Loc.DesignEvidenceUnavailable}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,6"/>
-       <TextBlock x:Name="TriageActionText" Text="{DynamicResource Loc.DesignRefreshFirst}" Style="{StaticResource Caption}"/>
-        <TextBlock x:Name="TriageEvidenceMetaText" Text="{DynamicResource Loc.DesignEvidenceSourceUnavailable}" Style="{StaticResource Caption}" Margin="0,6,0,0"/>
-       <TextBlock x:Name="TriageDiskText" Style="{StaticResource Caption}" Foreground="{DynamicResource WarningBrush}" Margin="0,8,0,0" Visibility="Collapsed"/>
-        <WrapPanel Margin="0,16,0,0"><Button x:Name="TriageActionButton" Style="{StaticResource PrimaryButton}" Content="{DynamicResource Loc.DesignRefreshMeasurementsButton}" Tag="refresh" Click="TriageActionClick" Padding="12,8" Margin="0,0,8,0"/></WrapPanel>
-      </StackPanel>
-     </Border>
      <TextBlock x:Name="HealthSummaryText" Text="{DynamicResource Loc.HealthSummaryConnecting}" Style="{StaticResource Caption}" Margin="0,0,0,16" AutomationProperties.LiveSetting="Polite"/>
      <UniformGrid x:Name="MetricsGrid" Columns="4" Margin="0,0,-12,8">
       <Border Style="{StaticResource Card}" Margin="0,0,12,12"><StackPanel><TextBlock Text="{DynamicResource Loc.Processor}" Style="{StaticResource Caption}"/><TextBlock x:Name="CpuText" Text="—" FontSize="32" FontWeight="SemiBold" Margin="0,10,0,8"/><TextBlock Text="{DynamicResource Loc.TotalCPUUtilization}" Style="{StaticResource Caption}" FontSize="12"/><ProgressBar x:Name="CpuMeter" Visibility="Hidden" Foreground="{DynamicResource AccentBrush}" Margin="0,16,0,0" AutomationProperties.Name="{DynamicResource Loc.TotalCPUUtilization}"/></StackPanel></Border>
@@ -153,6 +182,25 @@
        <TextBlock x:Name="DiskHistoryWindow" TextWrapping="Wrap" Style="{StaticResource Caption}"/>
       </StackPanel>
      </StackPanel></Border>
+      <WrapPanel x:Name="SituationActions" Margin="0,0,0,16" AutomationProperties.Name="{DynamicResource Loc.DesignNavSituation}">
+       <Button x:Name="SituationActionSituation" Style="{StaticResource ShellNav.Situation}" Content="{DynamicResource Loc.DesignNavSituation}" AutomationProperties.Name="{DynamicResource Loc.DesignNavSituation}" Tag="{x:Static local:DesktopRoute.Situation}" IsEnabled="{Binding IsEnabled, ElementName=SituationTab}" Click="ShellNavClick" MinWidth="150" MinHeight="64" Margin="0,0,12,12"/>
+       <Button x:Name="SituationActionEvents" Style="{StaticResource ShellNav.Events}" Content="{DynamicResource Loc.DesignNavEvents}" AutomationProperties.Name="{DynamicResource Loc.DesignNavEvents}" Tag="{x:Static local:DesktopRoute.Events}" IsEnabled="{Binding IsEnabled, ElementName=EventsTab}" Click="ShellNavClick" MinWidth="150" MinHeight="64" Margin="0,0,12,12"/>
+       <Button x:Name="SituationActionRecommendations" Style="{StaticResource ShellNav.Recommendations}" Content="{DynamicResource Loc.Recommendations}" AutomationProperties.Name="{DynamicResource Loc.Recommendations}" Tag="{x:Static local:DesktopRoute.Recommendations}" IsEnabled="{Binding IsEnabled, ElementName=RecommendationsTab}" Click="ShellNavClick" MinWidth="150" MinHeight="64" Margin="0,0,12,12"/>
+       <Button x:Name="SituationActionSystem" Style="{StaticResource ShellNav.System}" Content="{DynamicResource Loc.DesignNavSystem}" AutomationProperties.Name="{DynamicResource Loc.DesignNavSystem}" Tag="{x:Static local:DesktopRoute.System}" IsEnabled="{Binding IsEnabled, ElementName=SystemTab}" Click="ShellNavClick" MinWidth="150" MinHeight="64" Margin="0,0,12,12"/>
+       <Button x:Name="SituationActionMaintenance" Style="{StaticResource ShellNav.Maintenance}" Content="{DynamicResource Loc.DesignNavMaintenance}" AutomationProperties.Name="{DynamicResource Loc.DesignNavMaintenance}" Tag="{x:Static local:DesktopRoute.Maintenance}" IsEnabled="{Binding IsEnabled, ElementName=MaintenanceTab}" Click="ShellNavClick" MinWidth="150" MinHeight="64" Margin="0,0,12,12"/>
+       <Button x:Name="SituationActionWindowsTools" Style="{StaticResource ShellNav.WindowsTools}" Content="{DynamicResource Loc.DesignNavTools}" AutomationProperties.Name="{DynamicResource Loc.DesignNavTools}" Tag="{x:Static local:DesktopRoute.WindowsTools}" IsEnabled="{Binding IsEnabled, ElementName=WindowsAdministrationTab}" Click="ShellNavClick" MinWidth="150" MinHeight="64" Margin="0,0,12,12"/>
+      </WrapPanel>
+      <local:SituationSubsystemView x:Name="SubsystemView" Margin="0,0,0,16"/>
+      <Border Style="{StaticResource Card}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="3,0,0,0" Padding="16" Margin="0,0,0,16">
+      <StackPanel>
+       <TextBlock Text="{DynamicResource Loc.DesignAttention}" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8"/>
+       <TextBlock x:Name="TriageIncidentText" Text="{DynamicResource Loc.DesignEvidenceUnavailable}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,6"/>
+       <TextBlock x:Name="TriageActionText" Text="{DynamicResource Loc.DesignRefreshFirst}" Style="{StaticResource Caption}"/>
+        <TextBlock x:Name="TriageEvidenceMetaText" Text="{DynamicResource Loc.DesignEvidenceSourceUnavailable}" Style="{StaticResource Caption}" Margin="0,6,0,0"/>
+       <TextBlock x:Name="TriageDiskText" Style="{StaticResource Caption}" Foreground="{DynamicResource WarningBrush}" Margin="0,8,0,0" Visibility="Collapsed"/>
+        <WrapPanel Margin="0,16,0,0"><Button x:Name="TriageActionButton" Style="{StaticResource PrimaryButton}" Content="{DynamicResource Loc.DesignRefreshMeasurementsButton}" Tag="refresh" Click="TriageActionClick" Padding="12,8" Margin="0,0,8,0"/></WrapPanel>
+      </StackPanel>
+     </Border>
      <Border Background="{DynamicResource SelectedBrush}" CornerRadius="6" Padding="14,12" Margin="0,0,0,16"><TextBlock x:Name="NetworkText" Foreground="{DynamicResource RailTextBrush}" Text="{DynamicResource Loc.NetworkWaitingForMeasurements}" TextWrapping="Wrap" FontSize="13"/></Border>
      <Border Style="{StaticResource Card}" Margin="0,0,0,16"><StackPanel><TextBlock Text="{DynamicResource Loc.Storage}" Style="{StaticResource SectionTitle}"/><TextBlock x:Name="DisksEmptyText" Text="{DynamicResource Loc.DiskCapacitiesAreNotAvailableYet}" Style="{StaticResource Caption}" Margin="0,0,0,12"/>
       <DataGrid x:Name="DisksGrid" MaxHeight="210" AutomationProperties.Name="{DynamicResource Loc.DiskCapacityAndFreeSpace}"><DataGrid.Columns><DataGridTextColumn ElementStyle="{StaticResource GridText}" local:DesktopLocalization.HeaderKey="Disk" Binding="{Binding Drive}" Width="*"/><DataGridTextColumn ElementStyle="{StaticResource GridText}" local:DesktopLocalization.HeaderKey="FreeSpace" Binding="{Binding FreeBytes, Converter={StaticResource Bytes}}" Width="*"/><DataGridTextColumn ElementStyle="{StaticResource GridText}" local:DesktopLocalization.HeaderKey="TotalCapacity" Binding="{Binding CapacityBytes, Converter={StaticResource Bytes}}" Width="*"/></DataGrid.Columns></DataGrid>
@@ -180,7 +228,7 @@
      </StackPanel></Border>
     </StackPanel></ScrollViewer>
    </TabItem>
-    <TabItem AutomationProperties.Name="{DynamicResource Loc.DesignNavEvents}" Tag="{x:Static local:DesktopRoute.Events}" IsTabStop="False" Focusable="False"><TabItem.Header><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7BA;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource RailTextBrush}" Width="24" VerticalAlignment="Center"/><TextBlock TextWrapping="Wrap" MaxWidth="112" Text="{DynamicResource Loc.DesignNavEvents}" Foreground="{DynamicResource RailTextBrush}"/></StackPanel></TabItem.Header>
+    <TabItem x:Name="EventsTab" AutomationProperties.Name="{DynamicResource Loc.DesignNavEvents}" Tag="{x:Static local:DesktopRoute.Events}" IsTabStop="False" Focusable="False"><TabItem.Header><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7BA;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource RailTextBrush}" Width="24" VerticalAlignment="Center"/><TextBlock TextWrapping="Wrap" MaxWidth="112" Text="{DynamicResource Loc.DesignNavEvents}" Foreground="{DynamicResource RailTextBrush}"/></StackPanel></TabItem.Header>
     <Grid Margin="0,0,12,24"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="2*" MinHeight="100"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
      <StackPanel Margin="0,0,0,20"><TextBlock Text="{DynamicResource Loc.IncidentsAndEvidence}" FontSize="28" FontWeight="SemiBold"/><TextBlock Text="{DynamicResource Loc.IncidentHistoryIntro}" Style="{StaticResource Caption}" Margin="0,6,0,12"/><TextBlock x:Name="IncidentsEmptyText" AutomationProperties.LiveSetting="Polite" Text="{DynamicResource Loc.WaitingForSavedIncidents}" Style="{StaticResource Caption}"/></StackPanel>
       <Border Grid.Row="1" Style="{StaticResource Card}" Padding="8"><DataGrid x:Name="IncidentsGrid" SelectionChanged="IncidentSelected" CanUserSortColumns="False" AutomationProperties.Name="{DynamicResource Loc.IncidentsAndEvidence}" AutomationProperties.HelpText="{DynamicResource Loc.IncidentHistoryDiagnosisTimeHelp}"><DataGrid.Columns><DataGridTextColumn x:Name="IncidentDiagnosisColumn" ElementStyle="{StaticResource GridText}" local:DesktopLocalization.HeaderKey="IncidentHistoryLatestDiagnosis" Binding="{Binding AtUtc, StringFormat=g}" Width="180"/><DataGridTextColumn x:Name="IncidentCreatedColumn" ElementStyle="{StaticResource GridText}" local:DesktopLocalization.HeaderKey="IncidentHistoryCreatedNewest" Binding="{Binding CreatedAtUtc, StringFormat=g, TargetNullValue=—}" SortDirection="Descending" Width="180" Visibility="Collapsed"/><DataGridTextColumn ElementStyle="{StaticResource GridText}" local:DesktopLocalization.HeaderKey="CauseCode" Binding="{Binding Code, Converter={StaticResource TechnicalText}}" Width="*" MinWidth="230"/><DataGridTextColumn ElementStyle="{StaticResource GridText}" local:DesktopLocalization.HeaderKey="DesignSeverity" Binding="{Binding Severity, Converter={StaticResource TechnicalText}, ConverterParameter=Label}" Width="135"/><DataGridTextColumn ElementStyle="{StaticResource GridText}" local:DesktopLocalization.HeaderKey="Status" Binding="{Binding State, Converter={StaticResource IncidentState}}" Width="140"/><DataGridTextColumn ElementStyle="{StaticResource GridText}" local:DesktopLocalization.HeaderKey="DesignClassification" Binding="{Binding Confidence}" Width="130"/><DataGridTextColumn ElementStyle="{StaticResource GridText}" local:DesktopLocalization.HeaderKey="Occurrences" Binding="{Binding Recurrences}" Width="75"/><DataGridTextColumn x:Name="IncidentUpdatedColumn" ElementStyle="{StaticResource GridText}" local:DesktopLocalization.HeaderKey="IncidentHistoryUpdated" Binding="{Binding UpdatedAtUtc, StringFormat=g, TargetNullValue=—}" Width="175" Visibility="Collapsed"/></DataGrid.Columns></DataGrid></Border>
@@ -229,10 +277,10 @@
      </StackPanel>
     </Grid>
    </TabItem>
-    <TabItem AutomationProperties.Name="{DynamicResource Loc.Recommendations}" Tag="{x:Static local:DesktopRoute.Recommendations}" IsTabStop="False" Focusable="False"><TabItem.Header><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE945;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource RailTextBrush}" Width="24" VerticalAlignment="Center"/><TextBlock TextWrapping="Wrap" MaxWidth="112" Text="{DynamicResource Loc.Recommendations}" Foreground="{DynamicResource RailTextBrush}"/></StackPanel></TabItem.Header>
+    <TabItem x:Name="RecommendationsTab" AutomationProperties.Name="{DynamicResource Loc.Recommendations}" Tag="{x:Static local:DesktopRoute.Recommendations}" IsTabStop="False" Focusable="False"><TabItem.Header><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE945;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource RailTextBrush}" Width="24" VerticalAlignment="Center"/><TextBlock TextWrapping="Wrap" MaxWidth="112" Text="{DynamicResource Loc.Recommendations}" Foreground="{DynamicResource RailTextBrush}"/></StackPanel></TabItem.Header>
     <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="0,0,12,24"><TextBlock Text="{DynamicResource Loc.RecommendedSteps}" FontSize="28" FontWeight="SemiBold"/><TextBlock Text="{DynamicResource Loc.SuggestionsAreBasedOnMeasurementsEachIncludesTheReasonBenefitAndImpa}" Style="{StaticResource Caption}" Margin="0,6,0,20"/><StackPanel x:Name="RecommendationsPanel"/></StackPanel></ScrollViewer>
    </TabItem>
-    <TabItem AutomationProperties.Name="{DynamicResource Loc.DesignNavSystem}" Tag="{x:Static local:DesktopRoute.System}" IsTabStop="False" Focusable="False"><TabItem.Header><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE9D9;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource RailTextBrush}" Width="24" VerticalAlignment="Center"/><TextBlock TextWrapping="Wrap" MaxWidth="112" Text="{DynamicResource Loc.DesignNavSystem}" Foreground="{DynamicResource RailTextBrush}"/></StackPanel></TabItem.Header>
+    <TabItem x:Name="SystemTab" AutomationProperties.Name="{DynamicResource Loc.DesignNavSystem}" Tag="{x:Static local:DesktopRoute.System}" IsTabStop="False" Focusable="False"><TabItem.Header><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE9D9;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource RailTextBrush}" Width="24" VerticalAlignment="Center"/><TextBlock TextWrapping="Wrap" MaxWidth="112" Text="{DynamicResource Loc.DesignNavSystem}" Foreground="{DynamicResource RailTextBrush}"/></StackPanel></TabItem.Header>
      <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="0,0,12,24"><TextBlock Text="{DynamicResource Loc.DesignSystemTitle}" FontSize="28" FontWeight="SemiBold"/><TextBlock Text="{DynamicResource Loc.DesignSystemIntro}" Style="{StaticResource Caption}" Margin="0,6,0,20"/>
       <Border Style="{StaticResource Card}" Margin="0,0,0,16"><StackPanel><TextBlock Text="{DynamicResource Loc.DesignSystemReadings}" Style="{StaticResource SectionTitle}"/><TextBlock x:Name="SystemEvidenceMetaText" Text="{DynamicResource Loc.DesignEvidenceSourceUnavailable}" Style="{StaticResource Caption}" Margin="0,0,0,12"/><UniformGrid Columns="2">
        <Border Style="{StaticResource Card}" Margin="0,0,8,8" Padding="12"><StackPanel><TextBlock Text="{DynamicResource Loc.Processor}" Style="{StaticResource Caption}"/><TextBlock x:Name="SystemCpuText" Text="—" FontSize="22" FontWeight="SemiBold"/></StackPanel></Border>
