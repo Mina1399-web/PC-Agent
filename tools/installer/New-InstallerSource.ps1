@@ -64,7 +64,7 @@ foreach ($project in @('Service','Helper','Cli','Desktop','docs')) {
             $account=if ($project -eq 'Service') {'NT SERVICE\HostAgent'} else {'LocalSystem'}
             $dependency=if($project -eq 'Service'){'<ServiceDependency Id="HostAgent.Helper" />'}else{''}
             $null=$components.Append('<ServiceInstall Id="Install'+$project+'" Name="'+$name+'" DisplayName="'+$name+'" Type="ownProcess" Start="auto" ErrorControl="normal" Account="'+$account+'" Vital="yes">'+$dependency+'<util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart" ThirdFailureActionType="none" ResetPeriodInDays="1" RestartServiceDelayInSeconds="10" /></ServiceInstall><ServiceControl Id="Control'+$project+'" Name="'+$name+'" Start="install" Stop="both" Remove="uninstall" Wait="yes" />')
-            $null=$components.Append('<RegistryValue Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\HostAgent.'+$project+'" Name="EventMessageFile" Type="expandable" Value="[SystemFolder]mscoree.dll" /><RegistryValue Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\HostAgent.'+$project+'" Name="TypesSupported" Type="integer" Value="7" />')
+            $null=$components.Append('<RegistryValue Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\HostAgent.'+$project+'" Name="EventMessageFile" Type="expandable" Value="[System64Folder]mscoree.dll" /><RegistryValue Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\HostAgent.'+$project+'" Name="TypesSupported" Type="integer" Value="7" />')
         }
         if ($file.DirectoryName -eq $projectRoot -and $file.Name -eq 'HostAgent.Cli.exe') { $cliId=$id }
         $null=$components.Append('</Component></DirectoryRef>')
@@ -74,7 +74,7 @@ foreach ($project in @('Service','Helper','Cli','Desktop','docs')) {
 if($null -eq $desktopExeId){throw 'release_missing_component'}
 # The package stays per-machine for its services; only this optional-at-logon
 # registration is written to HKCU so Windows Startup Apps can disable it.
-$null=$components.Append('<DirectoryRef Id="DirDesktop"><Component Id="DesktopAutostart" Guid="*"><RegistryValue Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="Host Agent" Type="string" Value="&quot;[#'+$desktopExeId+']&quot;" KeyPath="yes" /></Component></DirectoryRef>')
+$null=$components.Append('<DirectoryRef Id="DirDesktop"><Component Id="DesktopAutostart" Guid="*"><RegistryValue Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="Host Agent" Type="string" Value="&quot;[DirDesktop]HostAgent.Desktop.exe&quot;" KeyPath="yes" /></Component></DirectoryRef>')
 $null=$refs.Append('<ComponentRef Id="DesktopAutostart" />')
 if ($null -eq $cliId) { throw 'release_missing_component' }
 $devCondition=''
@@ -109,7 +109,40 @@ $previewCondition
 <StandardDirectory Id="ProgramMenuFolder" />
 $components
 <Feature Id="MainFeature" Title="Host Agent" Level="1">$refs</Feature>
+<EnsureTable Id="ListBox" />
 <UI>
+<Property Id="ErrorDialog" Value="HostAgentErrorDlg" />
+<Property Id="DefaultUIFont" Value="HostAgentFont" />
+<TextStyle Id="HostAgentFont" FaceName="Tahoma" Size="8" />
+<Dialog Id="FilesInUse" Width="370" Height="270" Title="Host Agent - files in use" KeepModeless="yes">
+<Control Id="Retry" Type="PushButton" X="285" Y="242" Width="75" Height="20" Default="yes" Text="Retry"><Publish Event="EndDialog" Value="Retry" /></Control>
+<Control Id="Ignore" Type="PushButton" X="180" Y="242" Width="95" Height="20" Text="Ignore"><Publish Event="EndDialog" Value="Ignore" /></Control>
+<Control Id="Cancel" Type="PushButton" X="95" Y="242" Width="75" Height="20" Cancel="yes" Text="Cancel"><Publish Event="EndDialog" Value="Exit" /></Control>
+<Control Id="Instructions" Type="Text" X="20" Y="18" Width="330" Height="50" Text="Close the listed applications and choose Retry. Ignore may require a restart. Cancel stops the installation." />
+<Control Id="List" Type="ListBox" X="20" Y="72" Width="330" Height="155" Property="FileInUseProcess" Sunken="yes" TabSkip="yes" />
+</Dialog>
+<Dialog Id="HostAgentErrorDlg" Width="300" Height="120" Title="Host Agent - installer message" ErrorDialog="yes">
+<Control Id="ErrorText" Type="Text" X="15" Y="12" Width="270" Height="72" TabSkip="no" NoPrefix="yes" Text="Windows Installer reported a problem." />
+<Control Id="A" Type="PushButton" X="120" Y="95" Width="60" Height="18" TabSkip="yes" Text="Abort"><Publish Event="EndDialog" Value="ErrorAbort" /></Control>
+<Control Id="C" Type="PushButton" X="120" Y="95" Width="60" Height="18" TabSkip="yes" Text="Cancel"><Publish Event="EndDialog" Value="ErrorCancel" /></Control>
+<Control Id="I" Type="PushButton" X="120" Y="95" Width="60" Height="18" TabSkip="yes" Text="Ignore"><Publish Event="EndDialog" Value="ErrorIgnore" /></Control>
+<Control Id="N" Type="PushButton" X="120" Y="95" Width="60" Height="18" TabSkip="yes" Text="No"><Publish Event="EndDialog" Value="ErrorNo" /></Control>
+<Control Id="O" Type="PushButton" X="120" Y="95" Width="60" Height="18" TabSkip="yes" Text="OK"><Publish Event="EndDialog" Value="ErrorOk" /></Control>
+<Control Id="R" Type="PushButton" X="120" Y="95" Width="60" Height="18" TabSkip="yes" Text="Retry"><Publish Event="EndDialog" Value="ErrorRetry" /></Control>
+<Control Id="Y" Type="PushButton" X="120" Y="95" Width="60" Height="18" TabSkip="yes" Text="Yes"><Publish Event="EndDialog" Value="ErrorYes" /></Control>
+</Dialog>
+<Dialog Id="ExitDialog" Width="370" Height="235" Title="Host Agent - completed">
+<Control Id="Message" Type="Text" X="20" Y="25" Width="330" Height="100" Text="Windows Installer completed the requested operation." />
+<Control Id="Finish" Type="PushButton" X="280" Y="195" Width="80" Height="24" Default="yes" Cancel="yes" Text="Finish"><Publish Event="EndDialog" Value="Return" /></Control>
+</Dialog>
+<Dialog Id="UserExit" Width="370" Height="235" Title="Host Agent - cancelled">
+<Control Id="Message" Type="Text" X="20" Y="25" Width="330" Height="100" Text="The installation operation was cancelled. See the installer log for details." />
+<Control Id="Finish" Type="PushButton" X="280" Y="195" Width="80" Height="24" Default="yes" Cancel="yes" Text="Finish"><Publish Event="EndDialog" Value="Exit" /></Control>
+</Dialog>
+<Dialog Id="FatalError" Width="370" Height="235" Title="Host Agent - failed">
+<Control Id="Message" Type="Text" X="20" Y="25" Width="330" Height="100" Text="Windows Installer could not complete the requested operation. See the installer log for details." />
+<Control Id="Finish" Type="PushButton" X="280" Y="195" Width="80" Height="24" Default="yes" Cancel="yes" Text="Finish"><Publish Event="EndDialog" Value="Exit" /></Control>
+</Dialog>
 <Dialog Id="InitialOperatingModeDialog" Width="370" Height="235" Title="Host Agent - initial operating mode">
 <Control Id="Heading" Type="Text" X="20" Y="18" Width="330" Height="35" Text="Choose the mode for this fresh installation. Upgrades keep the existing mode." />
 <Control Id="ModeChoice" Type="RadioButtonGroup" Property="HOSTAGENT_INITIAL_MODE" X="20" Y="60" Width="330" Height="105">
@@ -123,7 +156,15 @@ $components
 </Dialog>
 <InstallUISequence>
 <Show Dialog="InitialOperatingModeDialog" Before="ExecuteAction" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED AND NOT REMOVE~=&quot;ALL&quot; AND UILevel &gt; 3" />
+<Show Dialog="ExitDialog" OnExit="success" />
+<Show Dialog="UserExit" OnExit="cancel" />
+<Show Dialog="FatalError" OnExit="error" />
 </InstallUISequence>
+<AdminUISequence>
+<Show Dialog="ExitDialog" OnExit="success" />
+<Show Dialog="UserExit" OnExit="cancel" />
+<Show Dialog="FatalError" OnExit="error" />
+</AdminUISequence>
 </UI>
 <Binary Id="PreflightBinary" SourceFile="$(Escape $embedded)" />
 <CustomAction Id="ValidateInstallTree" BinaryRef="PreflightBinary" DllEntry="ValidateInstallTree" Execute="deferred" Impersonate="no" Return="check" />
