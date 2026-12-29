@@ -42,6 +42,14 @@ public enum AudioServiceStatus
     AccessDenied,
 }
 
+public enum AudioSessionEnumerationCompleteness
+{
+    Unknown,
+    Complete,
+    Partial,
+    NotAttempted,
+}
+
 public sealed record AudioSessionRecord
 {
     public required string SessionId { get; init; }
@@ -90,6 +98,75 @@ public static class AudioSessionIdentity
     }
 }
 
+public static class AudioSessionEvidence
+{
+    // Required COM reads document S_OK as valid evidence; other success-like codes are not exact readback.
+    public static bool IsRequiredReadSuccess(int hresult) => hresult == 0;
+
+    public static float? ReadVolumeEvidence(int hresult, float value) =>
+        IsRequiredReadSuccess(hresult) && float.IsFinite(value) && value is >= 0f and <= 1f ? value : null;
+
+    public static bool? ReadMuteEvidence(int hresult, bool value) =>
+        IsRequiredReadSuccess(hresult) ? value : null;
+
+    public static bool HasRequiredIdentity(AudioSessionRecord session) =>
+        session.ProcessId >= 0 &&
+        !string.IsNullOrWhiteSpace(session.SessionId) &&
+        !string.IsNullOrWhiteSpace(session.SessionInstanceId) &&
+        !string.IsNullOrWhiteSpace(session.IdentityFingerprint);
+
+    public static bool HasKnownState(AudioSessionRecord session) =>
+        session.State is AudioSessionState.Active or AudioSessionState.Inactive or AudioSessionState.Expired;
+
+    public static bool IsSessionComplete(AudioSessionRecord session) =>
+        HasRequiredIdentity(session) && HasKnownState(session);
+
+    public static AudioSessionEnumerationCompleteness FromProbe(
+        bool probeAttempted,
+        bool mixerAvailable,
+        bool sessionReadFailed,
+        IReadOnlyList<AudioSessionRecord> sessions)
+    {
+        ArgumentNullException.ThrowIfNull(sessions);
+
+        if (!probeAttempted)
+        {
+            return AudioSessionEnumerationCompleteness.NotAttempted;
+        }
+
+        if (!mixerAvailable || sessionReadFailed)
+        {
+            return AudioSessionEnumerationCompleteness.Partial;
+        }
+
+        var instanceIds = new HashSet<string>(StringComparer.Ordinal);
+        var fingerprints = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var session in sessions)
+        {
+            if (session is null || !IsSessionComplete(session) ||
+                !instanceIds.Add(session.SessionInstanceId) || !fingerprints.Add(session.IdentityFingerprint!))
+            {
+                return AudioSessionEnumerationCompleteness.Partial;
+            }
+        }
+
+        return AudioSessionEnumerationCompleteness.Complete;
+    }
+
+    // Evidence only: not authorization for an action (simulation, freshness and exact identity are separate guards).
+    public static bool HasCompleteSessionEvidence(AudioEndpointRecord endpoint)
+    {
+        ArgumentNullException.ThrowIfNull(endpoint);
+
+        return endpoint.Kind == AudioEndpointKind.Playback &&
+            endpoint.EndpointState == AudioEndpointState.Active &&
+            endpoint.SupportsSessionMixer &&
+            endpoint.SessionEnumerationCompleteness == AudioSessionEnumerationCompleteness.Complete &&
+            endpoint.Sessions is not null &&
+            FromProbe(true, true, false, endpoint.Sessions) == AudioSessionEnumerationCompleteness.Complete;
+    }
+}
+
 public sealed record AudioEndpointRecord : DeviceRecord
 {
     public required AudioEndpointKind Kind { get; init; }
@@ -105,6 +182,8 @@ public sealed record AudioEndpointRecord : DeviceRecord
     public bool? Muted { get; init; }
 
     public bool SupportsSessionMixer { get; init; }
+
+    public AudioSessionEnumerationCompleteness SessionEnumerationCompleteness { get; init; } = AudioSessionEnumerationCompleteness.Unknown;
 
     public string? InterfaceName { get; init; }
 
