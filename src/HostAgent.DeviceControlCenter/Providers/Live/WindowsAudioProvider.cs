@@ -143,14 +143,16 @@ public sealed partial class WindowsAudioProvider : IAudioProvider
         var volume = TryReadEndpointVolume(device, out var endpointMuted);
         var sessions = Array.Empty<AudioSessionRecord>();
         var supportsMixer = false;
+        var sessionCompleteness = AudioSessionEnumerationCompleteness.NotAttempted;
         if (kind == AudioEndpointKind.Playback && endpointState == AudioEndpointState.Active)
         {
             if (includeSessions)
             {
-                sessions = ReadSessions(device, id, cancellationToken, out supportsMixer);
+                sessions = ReadSessions(device, id, cancellationToken, out supportsMixer, out sessionCompleteness);
             }
             else
             {
+                // Capability discovery is not a session enumeration, even when the mixer exists.
                 supportsMixer = TryHasSessionMixer(device);
             }
         }
@@ -172,6 +174,7 @@ public sealed partial class WindowsAudioProvider : IAudioProvider
             Volume = volume,
             Muted = endpointMuted,
             SupportsSessionMixer = supportsMixer,
+            SessionEnumerationCompleteness = sessionCompleteness,
             InterfaceName = interfaceName,
             EnumeratorName = enumeratorName,
             Sessions = sessions,
@@ -219,20 +222,23 @@ public sealed partial class WindowsAudioProvider : IAudioProvider
         IMMDevice device,
         string endpointId,
         CancellationToken cancellationToken,
-        out bool supportsMixer)
+        out bool supportsMixer,
+        out AudioSessionEnumerationCompleteness completeness)
     {
         var sessions = new List<AudioSessionRecord>();
+        var sessionReadFailed = false;
         object? managerObject = null;
         IAudioSessionEnumerator? enumerator = null;
         try
         {
             var managerId = typeof(IAudioSessionManager2).GUID;
-            if (device.Activate(ref managerId, ClsCtxInProcServer, IntPtr.Zero, out managerObject) < 0 ||
+            if (!AudioSessionEvidence.IsRequiredReadSuccess(device.Activate(ref managerId, ClsCtxInProcServer, IntPtr.Zero, out managerObject)) ||
                 managerObject is not IAudioSessionManager2 manager ||
-                manager.GetSessionEnumerator(out enumerator) < 0 ||
-                enumerator.GetCount(out var count) < 0)
+                !AudioSessionEvidence.IsRequiredReadSuccess(manager.GetSessionEnumerator(out enumerator)) ||
+                !AudioSessionEvidence.IsRequiredReadSuccess(enumerator.GetCount(out var count)) || count < 0)
             {
                 supportsMixer = false;
+                completeness = AudioSessionEnumerationCompleteness.Partial;
                 return [];
             }
 
@@ -243,40 +249,50 @@ public sealed partial class WindowsAudioProvider : IAudioProvider
                 IAudioSessionControl? control = null;
                 try
                 {
-                    if (enumerator.GetSession(index, out control) < 0 ||
+                    if (!AudioSessionEvidence.IsRequiredReadSuccess(enumerator.GetSession(index, out control)) ||
                         control is not IAudioSessionControl2 control2)
                     {
+                        sessionReadFailed = true;
                         continue;
                     }
 
-                    _ = control2.GetState(out var rawState);
-                    _ = control2.GetProcessId(out var processId);
-                    _ = control2.GetSessionIdentifier(out var sessionId);
-                    _ = control2.GetSessionInstanceIdentifier(out var instanceId);
-                    _ = control2.GetGroupingParam(out var groupingId);
+                    var stateKnown = AudioSessionEvidence.IsRequiredReadSuccess(control2.GetState(out var rawState));
+                    // A non-S_OK process result is not exact single-process identity evidence.
+                    var processIdKnown = AudioSessionEvidence.IsRequiredReadSuccess(control2.GetProcessId(out var processId));
+                    var sessionIdKnown = AudioSessionEvidence.IsRequiredReadSuccess(control2.GetSessionIdentifier(out var sessionId)) &&
+                        !string.IsNullOrWhiteSpace(sessionId);
+                    var instanceKnown = AudioSessionEvidence.IsRequiredReadSuccess(control2.GetSessionInstanceIdentifier(out var instanceId));
+                    var groupingKnown = AudioSessionEvidence.IsRequiredReadSuccess(control2.GetGroupingParam(out var groupingId));
                     var isSystemSounds = control2.IsSystemSoundsSession() == 0;
                     var volume = TryReadSessionVolume(control, out var muted, out var limitation, out var isShared);
-                    var effectiveSessionId = string.IsNullOrWhiteSpace(sessionId) ? $"session:{index}" : sessionId;
-                    var instanceAvailable = !string.IsNullOrWhiteSpace(instanceId);
-                    var effectiveInstanceId = instanceAvailable ? instanceId : string.Empty;
-                    var normalizedProcessId = processId > int.MaxValue ? -1 : (int)processId;
+                    // Preserve the display row with a clearly synthetic fallback, never trust failed native output.
+                    var effectiveSessionId = sessionIdKnown ? sessionId! : $"session:{index}";
+                    var normalizedProcessId = !processIdKnown || processId > int.MaxValue ? -1 : (int)processId;
+                    var effectiveInstanceId = instanceKnown && !string.IsNullOrWhiteSpace(instanceId) ? instanceId : string.Empty;
                     var fingerprint = AudioSessionIdentity.ComputeFingerprint(endpointId, effectiveInstanceId, normalizedProcessId);
-                    if (!instanceAvailable)
+                    var mappedState = stateKnown ? MapSessionState(rawState) : AudioSessionState.Unknown;
+                    if (!sessionIdKnown || fingerprint is null || mappedState == AudioSessionState.Unknown)
                     {
-                        limitation = "session_instance_identity_unavailable";
+                        sessionReadFailed = true;
+                        limitation = fingerprint is null || !sessionIdKnown
+                            ? (string.IsNullOrWhiteSpace(effectiveInstanceId)
+                                ? "session_instance_identity_unavailable"
+                                : "session_identity_unavailable")
+                            : "session_state_unavailable";
                     }
+                    // Even an unavailable identity remains useful read-only evidence. Never drop the row.
 
                     sessions.Add(new AudioSessionRecord
                     {
                         SessionId = effectiveSessionId,
                         SessionInstanceId = effectiveInstanceId,
                         IdentityFingerprint = fingerprint,
-                        GroupingId = groupingId == Guid.Empty ? null : groupingId.ToString("D", CultureInfo.InvariantCulture),
+                        GroupingId = !groupingKnown || groupingId == Guid.Empty ? null : groupingId.ToString("D", CultureInfo.InvariantCulture),
                         ProcessId = normalizedProcessId,
-                        ProcessName = TryGetProcessName(processId),
+                        ProcessName = normalizedProcessId >= 0 ? TryGetProcessName(processId) : null,
                         Volume = volume,
                         Muted = muted,
-                        State = MapSessionState(rawState),
+                        State = mappedState,
                         IsSystemSounds = isSystemSounds,
                         IsShared = isShared,
                         LimitationCode = limitation,
@@ -309,6 +325,12 @@ public sealed partial class WindowsAudioProvider : IAudioProvider
                 }
             }
 
+            completeness = AudioSessionEvidence.FromProbe(
+                probeAttempted: true,
+                mixerAvailable: true,
+                sessionReadFailed,
+                sessions);
+
             return sessions.ToArray();
         }
         finally
@@ -329,24 +351,15 @@ public sealed partial class WindowsAudioProvider : IAudioProvider
         }
 
         isShared = true;
-        float? volume = null;
-        if (simpleVolume.GetMasterVolume(out var currentVolume) >= 0 && float.IsFinite(currentVolume) && currentVolume is >= 0f and <= 1f)
-        {
-            volume = currentVolume;
-        }
-        else
-        {
+        var volumeResult = simpleVolume.GetMasterVolume(out var currentVolume);
+        var volume = AudioSessionEvidence.ReadVolumeEvidence(volumeResult, currentVolume);
+        if (volume is null)
             limitation = "session_volume_unavailable";
-        }
 
-        if (simpleVolume.GetMute(out var currentMute) >= 0)
-        {
-            muted = currentMute;
-        }
-        else
-        {
+        var muteResult = simpleVolume.GetMute(out var currentMute);
+        muted = AudioSessionEvidence.ReadMuteEvidence(muteResult, currentMute);
+        if (muted is null)
             limitation ??= "session_mute_unavailable";
-        }
 
         return volume;
     }
