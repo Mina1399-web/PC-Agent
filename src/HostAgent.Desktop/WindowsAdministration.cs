@@ -148,8 +148,33 @@ internal static class WindowsAdministration
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
             { partial = true; }
         }
-        return new(rows.GroupBy(row => row.Name, StringComparer.OrdinalIgnoreCase).Select(group => group.First())
-            .OrderBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase).ToArray(), partial);
+        return new(NormalizeApplicationRows(rows), partial);
+    }
+
+    internal static WindowsInventoryRow[] NormalizeApplicationRows(IEnumerable<WindowsInventoryRow> rows) =>
+        rows.OrderBy(row => row.Name, StringComparer.Ordinal)
+            .ThenBy(row => row.Detail, StringComparer.Ordinal)
+            .ThenBy(row => row.Value, StringComparer.Ordinal)
+            .GroupBy(row => row, ApplicationDisplayIdentityComparer.Instance).Select(group => group.First())
+            .OrderBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(row => row.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(row => row.Detail, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(row => row.Value, StringComparer.Ordinal).ToArray();
+
+    private sealed class ApplicationDisplayIdentityComparer : IEqualityComparer<WindowsInventoryRow>
+    {
+        internal static readonly ApplicationDisplayIdentityComparer Instance = new();
+
+        public bool Equals(WindowsInventoryRow? x, WindowsInventoryRow? y) =>
+            ReferenceEquals(x, y) || x is not null && y is not null
+            && StringComparer.OrdinalIgnoreCase.Equals(x.Name, y.Name)
+            && StringComparer.OrdinalIgnoreCase.Equals(x.Detail, y.Detail)
+            && StringComparer.Ordinal.Equals(x.Value, y.Value);
+
+        public int GetHashCode(WindowsInventoryRow row) => HashCode.Combine(
+            StringComparer.OrdinalIgnoreCase.GetHashCode(row.Name),
+            StringComparer.OrdinalIgnoreCase.GetHashCode(row.Detail),
+            StringComparer.Ordinal.GetHashCode(row.Value));
     }
 
     private static WindowsInventory ReadStartupEntries()

@@ -1807,6 +1807,7 @@ Quarantäneordner: {1}</value></data>
   <data name="DataTrustMeta" xml:space="preserve"><value>Quelle: {0} · {1}</value></data>
   <data name="DataTrustNoTime" xml:space="preserve"><value>Messzeit unbekannt</value></data>
   <data name="DataTrustAccessDenied" xml:space="preserve"><value>Zugriff verweigert</value></data>
+  <data name="DataTrustSmartAccessDeniedNoResponses" xml:space="preserve"><value>Es wurden keine unterstützten Geräteantworten empfangen; ein verweigerter Zugriff wurde beobachtet. Der Gerätezustand ist unbekannt.</value></data>
   <data name="DataTrustInvalid" xml:space="preserve"><value>Ungültige Messung</value></data>
   <data name="DataTrustMissing" xml:space="preserve"><value>Keine Messung gespeichert</value></data>
   <data name="DataTrustExpired" xml:space="preserve"><value>Messung ist veraltet</value></data>

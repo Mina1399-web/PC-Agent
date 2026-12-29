@@ -1807,6 +1807,7 @@ Složka karantény: {1}</value></data>
   <data name="DataTrustMeta" xml:space="preserve"><value>Zdroj: {0} · {1}</value></data>
   <data name="DataTrustNoTime" xml:space="preserve"><value>Čas měření neznámý</value></data>
   <data name="DataTrustAccessDenied" xml:space="preserve"><value>Přístup odepřen</value></data>
+  <data name="DataTrustSmartAccessDeniedNoResponses" xml:space="preserve"><value>Nebyly vráceny žádné podporované odpovědi zařízení; byl zaznamenán odepřený přístup. Stav zařízení je neznámý.</value></data>
   <data name="DataTrustInvalid" xml:space="preserve"><value>Neplatné měření</value></data>
   <data name="DataTrustMissing" xml:space="preserve"><value>Chybí záznam měření</value></data>
   <data name="DataTrustExpired" xml:space="preserve"><value>Měření je zastaralé</value></data>

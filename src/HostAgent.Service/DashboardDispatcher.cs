@@ -860,7 +860,7 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
             return new("disk.health",coverage.CompletedAtUtc??sample.At,"unavailable","invalid_sample");
         if(coverage.Status==DiskHealthCoverage.Unavailable)
             return new("disk.health",coverage.CompletedAtUtc??sample.At,"unavailable",
-                coverage.Reason is DiskHealthCoverage.ReadTimeout or DiskHealthCoverage.NoSupportedResponses
+                coverage.Reason is DiskHealthCoverage.ReadTimeout or DiskHealthCoverage.NoSupportedResponses or DiskHealthCoverage.NoResponsesAccessDenied
                     ?coverage.Reason:"smart_health_unavailable");
         if(coverage.Reason!=DiskHealthCoverage.BoundedIndexScan
             ||coverage.CompletedAtUtc is not {} completedAtUtc

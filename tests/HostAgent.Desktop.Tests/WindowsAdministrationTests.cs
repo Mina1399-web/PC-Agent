@@ -13,6 +13,60 @@ namespace HostAgent.Desktop.Tests;
 public sealed class WindowsAdministrationTests
 {
     [Fact]
+    public void Application_rows_collapse_only_equivalent_displayed_identities()
+    {
+        WindowsInventoryRow R(string name, string publisher, string version) =>
+            new(name, publisher, "", version, "WindowsApplicationsReadOnly");
+        var rows = new[]
+        {
+            R("Beta", "", ""),
+            R("Alpha", "Publisher", "1.0"),
+            R("alpha", "publisher", "1.0"),
+            R("Alpha", "Publisher", "1.0.0"),
+            R("Alpha", "Other", "1.0"),
+            R("Alpha", "", "1.0"),
+            R("Alpha", "Publisher", "")
+        };
+
+        var result = WindowsAdministration.NormalizeApplicationRows(rows);
+
+        Assert.Equal(6, result.Length);
+        Assert.Contains(result, row => row.Name == "Alpha" && row.Detail == "Publisher" && row.Value == "1.0");
+        Assert.Contains(result, row => row.Name == "Alpha" && row.Detail == "Publisher" && row.Value == "1.0.0");
+        Assert.Contains(result, row => row.Name == "Alpha" && row.Detail == "Other" && row.Value == "1.0");
+        Assert.Contains(result, row => row.Name == "Alpha" && row.Detail == "" && row.Value == "1.0");
+        Assert.Contains(result, row => row.Name == "Alpha" && row.Detail == "Publisher" && row.Value == "");
+        Assert.DoesNotContain(result, row => row.Name == "alpha");
+        Assert.All(result.Where(row => row.Name == "Alpha"), row =>
+        {
+            Assert.Equal("", row.State);
+            Assert.Equal("WindowsApplicationsReadOnly", row.StateKey);
+        });
+    }
+
+    [Fact]
+    public void Application_rows_sort_displayed_identities_deterministically()
+    {
+        WindowsInventoryRow R(string name, string publisher, string version) =>
+            new(name, publisher, "", version);
+        var rows = new[]
+        {
+            R("Zulu", "Publisher", "1"),
+            R("alpha", "B", "2"),
+            R("Alpha", "b", "1"),
+            R("alpha", "A", "1"),
+            R("Beta", "", "")
+        };
+
+        var result = WindowsAdministration.NormalizeApplicationRows(rows);
+        var reversed = WindowsAdministration.NormalizeApplicationRows(rows.Reverse());
+
+        Assert.Equal(new[] { "alpha|A|1", "Alpha|b|1", "alpha|B|2", "Beta||", "Zulu|Publisher|1" },
+            result.Select(row => $"{row.Name}|{row.Detail}|{row.Value}"));
+        Assert.Equal(result, reversed);
+    }
+
+    [Fact]
     public Task User_Run_items_show_reversible_action_while_other_sources_stay_read_only() => StaTest.RunAsync(() =>
     {
         var target = new StartupEntryTarget("S-1-test", "Example", Microsoft.Win32.RegistryValueKind.ExpandString, @"%LOCALAPPDATA%\Example.exe");

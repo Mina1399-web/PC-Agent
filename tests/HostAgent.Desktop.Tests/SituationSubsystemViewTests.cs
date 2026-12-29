@@ -32,6 +32,29 @@ public sealed class SituationSubsystemViewTests
     private static readonly ViewDataState Available = new("collector", Now, "available", null);
 
     [Theory]
+    [InlineData("en", "No supported device responses were returned; access denied was observed. Device health is unknown.")]
+    [InlineData("cs-CZ", "Nebyly vráceny žádné podporované odpovědi zařízení; byl zaznamenán odepřený přístup. Stav zařízení je neznámý.")]
+    [InlineData("de", "Es wurden keine unterstützten Geräteantworten empfangen; ein verweigerter Zugriff wurde beobachtet. Der Gerätezustand ist unbekannt.")]
+    public Task Smart_no_responses_access_denied_reason_is_localized_without_claiming_health(
+        string language, string expectedReason) => StaTest.RunAsync(() =>
+    {
+        var loc = new DesktopLocalization(new TranslationPreferences(language), CultureInfo.GetCultureInfo(language));
+        var view = new SituationSubsystemView();
+        view.Render(Snapshot() with
+        {
+            DiskHealthState = new ViewDataState("smart", Now, "unavailable", "no_device_responses_access_denied_observed")
+        }, loc, Now);
+        Choices(view, "SubsystemList")[3].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+        var visibleText = Text(view, "OrbitDiskHealthText");
+
+        Assert.Contains(expectedReason, visibleText, StringComparison.Ordinal);
+        Assert.Contains(loc.Text("DataTrustUnavailable"), visibleText, StringComparison.Ordinal);
+        Assert.Contains(loc.Text("OrbitDiskHealthUnavailable"), visibleText, StringComparison.Ordinal);
+        Assert.Contains(loc.Text("OrbitDiskHealthNotPerVolume"), visibleText, StringComparison.Ordinal);
+    });
+
+    [Theory]
     [InlineData("en")]
     [InlineData("cs-CZ")]
     [InlineData("de")]

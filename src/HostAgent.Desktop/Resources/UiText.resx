@@ -1810,6 +1810,7 @@ Quarantine folder: {1}</value></data>
   <data name="DataTrustMeta" xml:space="preserve"><value>Source: {0} · {1}</value></data>
   <data name="DataTrustNoTime" xml:space="preserve"><value>No observation time</value></data>
   <data name="DataTrustAccessDenied" xml:space="preserve"><value>Access denied</value></data>
+  <data name="DataTrustSmartAccessDeniedNoResponses" xml:space="preserve"><value>No supported device responses were returned; access denied was observed. Device health is unknown.</value></data>
   <data name="DataTrustInvalid" xml:space="preserve"><value>Invalid measurement</value></data>
   <data name="DataTrustMissing" xml:space="preserve"><value>No recorded measurement</value></data>
   <data name="DataTrustExpired" xml:space="preserve"><value>Measurement expired</value></data>
