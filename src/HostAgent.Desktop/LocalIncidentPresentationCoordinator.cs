@@ -68,6 +68,7 @@ internal sealed class LocalIncidentPresentationCoordinator
     internal const string AdapterFailure = "adapter_failure";
     internal const string SinkException = "sink_exception";
     internal const string SinkRejected = "sink_rejected";
+    internal const string SinkNotVisible = "sink_not_visible";
     internal const string SinkUnavailable = "sink_unavailable";
     internal const string SinkConflicted = "sink_conflicted";
     internal const string AckMismatch = "ack_mismatch";
@@ -190,6 +191,16 @@ internal sealed class LocalIncidentPresentationCoordinator
                 var sinkFailed = false;
                 try { acknowledgement = _sink.Present(request); }
                 catch (Exception error) when (error is not OutOfMemoryException) { sinkFailed = true; }
+                if (!sinkFailed && acknowledgement is
+                    { Outcome: LocalIncidentPresentationAckOutcome.NotVisible, DedupIdentity: null } notVisible &&
+                    notVisible.IsExactAttemptOf(request))
+                {
+                    // This is the one definitive no-side-effect result: the row never entered the
+                    // visible viewport, so a later refresh after scrolling may try the same candidate.
+                    lock (_sync) _claimed.Remove(CandidateKey.From(candidate));
+                    rejectionReasons.Add(SinkNotVisible);
+                    continue;
+                }
                 // RecordedAtUtc is the last verified time at attempt start, not a claim about when
                 // a user saw the row. The next callback must pass a new clock/evidence check.
                 var receipt = Complete(request, acknowledgement, sinkFailed, now);

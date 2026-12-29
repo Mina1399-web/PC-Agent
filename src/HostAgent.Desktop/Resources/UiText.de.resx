@@ -2348,6 +2348,13 @@ Quarantäneordner: {1}</value></data>
   <data name="NotificationDeliveryHistoryNoTime" xml:space="preserve"><value>Der Zeitpunkt der Verlaufabfrage ist unbekannt.</value></data>
   <data name="NotificationDeliveryHistorySampledAt" xml:space="preserve"><value>Abgerufen um {0}.</value></data>
   <data name="NotificationDeliveryHistoryEvent" xml:space="preserve"><value>{0} · {1}</value></data>
+  <data name="LocalIncidentSessionHistoryHeading" xml:space="preserve"><value>Lokale Anzeige in dieser Sitzung</value></data>
+  <data name="LocalIncidentSessionHistoryScope" xml:space="preserve"><value>Nur Vorfälle, die in diesem sichtbaren Bereich eingefügt wurden, gelten als bestätigt. Das bestätigt weder, dass Sie sie gelesen haben, noch dass eine Nachricht anderswo gesendet wurde. Die Liste wird beim Sitzungsende gelöscht.</value></data>
+  <data name="LocalIncidentSessionHistoryEmpty" xml:space="preserve"><value>In dieser Sitzung wurde in diesem Bereich kein lokaler Vorfall bestätigt.</value></data>
+  <data name="LocalIncidentSessionHistoryAcknowledged" xml:space="preserve"><value>In diesem Bereich um {0} bestätigt; kein Nachweis des Lesens</value></data>
+  <data name="LocalIncidentSessionHistoryRejected" xml:space="preserve"><value>Lokale Anzeige um {0} abgelehnt; nicht angezeigt</value></data>
+  <data name="LocalIncidentSessionHistoryUncertain" xml:space="preserve"><value>Anzeige um {0} ungewiss; nicht bestätigt</value></data>
+  <data name="LocalIncidentSessionHistoryEntry" xml:space="preserve"><value>{0} | {1} | {2} | beobachtet {3}</value></data>
   <data name="OrbitNotificationSettingsHeading" xml:space="preserve"><value>Benachrichtigungseinstellungen · Simulation</value></data>
   <data name="OrbitNotificationSettingsScope" xml:space="preserve"><value>Diese Einstellungen gelten nur in dieser Ansicht. Es wird nichts gesendet und der Zustellverlauf wird nicht geändert.</value></data>
   <data name="OrbitNotificationLocalInApp" xml:space="preserve"><value>Lokale In-App-Benachrichtigungen</value></data>

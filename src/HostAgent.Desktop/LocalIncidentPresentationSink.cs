@@ -6,6 +6,7 @@ internal enum LocalIncidentPresentationAckOutcome
 {
     Presented,
     Rejected,
+    NotVisible,
     Unavailable,
     Conflicted
 }
