@@ -26,7 +26,7 @@ public sealed record DiskHealthCoverage(
     public const string Unavailable = "unavailable";
     public const string BoundedIndexScan = "bounded_physical_drive_index_scan";
     public const string NoSupportedResponses = "no_supported_device_responses";
-    public const string NoResponsesAccessDenied = "no responses, access denied observed";
+    public const string NoResponsesAccessDenied = "no_device_responses_access_denied_observed";
     public const string ReadTimeout = "read_timeout";
     public const int CandidateIndexLimit = 64;
     public static readonly TimeSpan MaximumAge = TimeSpan.FromMinutes(5);
