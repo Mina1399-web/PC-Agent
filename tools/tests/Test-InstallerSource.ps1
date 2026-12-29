@@ -247,6 +247,32 @@ try{
     Expect-Failure {Assert-HostAgentSubmissionPreviewTables $tableConditions $notSecure} 'release_installer_submission_acknowledgement'
     Pass 'Preview table validation rejects DEV guards, missing acknowledgement, incomplete disclosure and implicit consent'
 
+    $dependencyValidator=$inspectorAst.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Assert-HostAgentServiceDependencies'},$false)
+    Assert-Source ($null -ne $dependencyValidator) 'pure_service_dependency_validator_available'
+    . ([scriptblock]::Create($dependencyValidator.Extent.Text))
+    $monitorDependency=@('InstallService','HostAgent','HostAgent.Helper[~][~]')
+    $helperDependency=@('InstallHelper','HostAgent.Helper','')
+    Assert-HostAgentServiceDependencies (@(,$monitorDependency)+ ,$helperDependency)
+    Assert-HostAgentServiceDependencies (@(,$helperDependency)+ ,$monitorDependency)
+    Assert-HostAgentServiceDependencies (@(,$monitorDependency)+ ,@('InstallHelper','HostAgent.Helper',$null))
+    Pass 'ServiceInstall dependency validator accepts only the monitor-to-helper edge and empty helper dependency'
+
+    Expect-Failure {Assert-HostAgentServiceDependencies @()} 'release_installer_helper_start_order'
+    Expect-Failure {Assert-HostAgentServiceDependencies @(,$monitorDependency)} 'release_installer_helper_start_order'
+    Expect-Failure {Assert-HostAgentServiceDependencies (@(,$monitorDependency)+ ,$helperDependency+ ,@('InstallExtra','Extra',''))} 'release_installer_helper_start_order'
+    Expect-Failure {Assert-HostAgentServiceDependencies (@(,$monitorDependency)+ ,$monitorDependency)} 'release_installer_helper_start_order'
+    Expect-Failure {Assert-HostAgentServiceDependencies (@(,@('InstallOther','HostAgent','HostAgent.Helper[~][~]'))+ ,$helperDependency)} 'release_installer_helper_start_order'
+    Expect-Failure {Assert-HostAgentServiceDependencies (@(,@('InstallService','HostAgent.Helper','HostAgent.Helper[~][~]'))+ ,@('InstallHelper','HostAgent',''))} 'release_installer_helper_start_order'
+    Expect-Failure {Assert-HostAgentServiceDependencies (@(,$monitorDependency)+ ,@('InstallHelper','HostAgent.Helper'))} 'release_installer_helper_start_order'
+    foreach($badDependency in @('','OtherService[~][~]','HostAgent[~][~]','HostAgent.Helper[~]',
+        'HostAgent.Helper[~]HostAgent.Helper[~][~]','HostAgent.Helper[~]OtherService[~][~]')){
+        Expect-Failure {Assert-HostAgentServiceDependencies (@(,@('InstallService','HostAgent',$badDependency))+ ,$helperDependency)} 'release_installer_helper_start_order'
+    }
+    Expect-Failure {Assert-HostAgentServiceDependencies (@(,$monitorDependency)+ ,@('InstallHelper','HostAgent.Helper','HostAgent[~][~]'))} 'release_installer_helper_start_order'
+    Expect-Failure {Assert-HostAgentServiceDependencies (@(,@('InstallService','HostAgent',''))+ ,@('InstallHelper','HostAgent.Helper','HostAgent[~][~]'))} 'release_installer_helper_start_order'
+    Expect-Failure {Assert-HostAgentServiceDependencies (@(,$monitorDependency)+ ,@('InstallHelper','HostAgent.Helper',' '))} 'release_installer_helper_start_order'
+    Pass 'ServiceInstall dependency validator rejects missing, extra, malformed, duplicate, self, reversed and circular dependencies'
+
     . (Join-Path $repository 'tools/installer/Build-InstallerAction.ps1')
     $originalActionHash=(Get-FileHash -LiteralPath $action -Algorithm SHA256).Hash
     Expect-Failure {Build-HostAgentInstallerAction -WorkDirectory $fixtureParent -DtfRoot $fixtureParent -Version '1.2'} 'release_version_invalid'
