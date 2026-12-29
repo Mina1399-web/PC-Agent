@@ -3116,6 +3116,7 @@ internal static class DataTrustDisplay
             "incomplete_sample" or "provider_instance_limit" or "incomplete_counter_enumeration"
                 or "incomplete_counter_sample" => "DataTrustIncomplete",
             "no_engine_counters" or "no_valid_engine_counters" => "DataTrustMissing",
+            "no_device_responses_access_denied_observed" => "DataTrustSmartAccessDeniedNoResponses",
             "counter_provider_unavailable" or "counter_query_unavailable" or "counter_sample_unavailable"
                 or "counter_instances_unavailable" or "counter_instance_unavailable" => "DataTrustFailed",
             "invalid_counter_sample" or "invalid_provider_instance" or "invalid_sample_time"

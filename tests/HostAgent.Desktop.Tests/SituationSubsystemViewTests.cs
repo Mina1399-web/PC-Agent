@@ -32,6 +32,22 @@ public sealed class SituationSubsystemViewTests
     private static readonly ViewDataState Available = new("collector", Now, "available", null);
 
     [Theory]
+    [InlineData("en", "No supported device responses were returned; access denied was observed. Device health is unknown.")]
+    [InlineData("cs-CZ", "Nebyly vráceny žádné podporované odpovědi zařízení; byl zaznamenán odepřený přístup. Stav zařízení je neznámý.")]
+    [InlineData("de", "Es wurden keine unterstützten Geräteantworten empfangen; ein verweigerter Zugriff wurde beobachtet. Der Gerätezustand ist unbekannt.")]
+    public void Smart_no_responses_access_denied_reason_is_localized_without_claiming_health(
+        string language, string expectedReason)
+    {
+        var loc = new DesktopLocalization(new TranslationPreferences(language), CultureInfo.GetCultureInfo(language));
+        var state = new ViewDataState("smart", Now, "unavailable", "no_device_responses_access_denied_observed");
+
+        var description = DataTrustDisplay.Describe(loc, state);
+
+        Assert.Contains(expectedReason, description, StringComparison.Ordinal);
+        Assert.Contains(loc.Text("DataTrustUnavailable"), description, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("en")]
     [InlineData("cs-CZ")]
     [InlineData("de")]
