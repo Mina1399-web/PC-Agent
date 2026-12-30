@@ -13,7 +13,7 @@ internal sealed record PolicyDiagnosticCapturedContent(
 internal enum PolicyDiagnosticContentStatus
 {
     ValidFreshContent, InvalidSize, CaptureChanged, IdentityMismatch,
-    JournalInvalid, ProjectionMismatch
+    JournalInvalid, ProjectionMismatch, ValidActiveContent
 }
 
 internal sealed record PolicyDiagnosticContentResult(
@@ -33,7 +33,23 @@ internal static class PolicyDiagnosticContentValidator
 
     internal static PolicyDiagnosticContentResult ValidateFresh(
         PolicyDiagnosticCapturedContent first, PolicyDiagnosticCapturedContent second,
-        InstallerBinaryIdentity expectedInstalledIdentity)
+        InstallerBinaryIdentity expectedInstalledIdentity) =>
+        Validate(first, second, expectedInstalledIdentity, expectedActiveGeneration: null);
+
+    // Deliberately limited to the fresh-install chain followed by ordinary committed
+    // policy changes, not upgrades, migration, rollback or a pending/recovery chain.
+    internal static PolicyDiagnosticContentResult ValidateActive(
+        PolicyDiagnosticCapturedContent first, PolicyDiagnosticCapturedContent second,
+        InstallerBinaryIdentity expectedInstalledIdentity, ulong expectedActiveGeneration)
+    {
+        if (expectedActiveGeneration < 2)
+            return new(PolicyDiagnosticContentStatus.JournalInvalid);
+        return Validate(first, second, expectedInstalledIdentity, expectedActiveGeneration);
+    }
+
+    private static PolicyDiagnosticContentResult Validate(
+        PolicyDiagnosticCapturedContent first, PolicyDiagnosticCapturedContent second,
+        InstallerBinaryIdentity expectedInstalledIdentity, ulong? expectedActiveGeneration)
     {
         if (!Bounded(first) || !Bounded(second))
             return new(PolicyDiagnosticContentStatus.InvalidSize);
@@ -55,14 +71,40 @@ internal static class PolicyDiagnosticContentValidator
 
         if (read.LegacyV1ReadOnly || read.Version2Chain is not
             { RecoveryRequired: false, PendingRecord: null, ActivePolicy: { } active } chain ||
-            chain.Records.Count != 2 ||
+            chain.Records.Count < 2 ||
             chain.Records[0] is not { RecordKind: PolicyGenerationJournalV2RecordKind.PendingInstaller,
                 RecordPurpose: PolicyGenerationJournalV2RecordPurpose.FreshInstall } pending ||
             chain.Records[1] is not { RecordKind: PolicyGenerationJournalV2RecordKind.Active,
                 RecordPurpose: PolicyGenerationJournalV2RecordPurpose.InstallerCommit } committed ||
-            pending.CorrelationId != committed.CorrelationId || active.InstalledIdentity != stored ||
-            active.PolicyGeneration != 1 || chain.EffectivePolicyGeneration != 1)
+            pending.CorrelationId != committed.CorrelationId || active.InstalledIdentity != stored)
             return new(PolicyDiagnosticContentStatus.JournalInvalid);
+
+        if (expectedActiveGeneration is null)
+        {
+            if (chain.Records.Count != 2 || active.PolicyGeneration != 1 ||
+                chain.EffectivePolicyGeneration != 1)
+                return new(PolicyDiagnosticContentStatus.JournalInvalid);
+        }
+        else
+        {
+            if (chain.Records.Count < 4 || chain.Records.Count % 2 != 0 ||
+                active.PolicyGeneration != expectedActiveGeneration ||
+                chain.EffectivePolicyGeneration != expectedActiveGeneration ||
+                chain.PolicyGenerationHighWater != expectedActiveGeneration ||
+                active.JournalSequence != chain.JournalSequence ||
+                active.RecordSha256 != chain.FinalRecordSha256)
+                return new(PolicyDiagnosticContentStatus.JournalInvalid);
+            for (var index = 2; index < chain.Records.Count; index += 2)
+            {
+                if (chain.Records[index] is not
+                    { RecordKind: PolicyGenerationJournalV2RecordKind.Prepare,
+                      RecordPurpose: PolicyGenerationJournalV2RecordPurpose.PolicyChange } ||
+                    chain.Records[index + 1] is not
+                    { RecordKind: PolicyGenerationJournalV2RecordKind.Active,
+                      RecordPurpose: PolicyGenerationJournalV2RecordPurpose.PolicyChangeCommit })
+                    return new(PolicyDiagnosticContentStatus.JournalInvalid);
+            }
+        }
 
         InstallerProjectionPairSnapshot pair;
         try { pair = InstallerProjectionPairParser.Capture(first.Service.ToArray(), first.Helper.ToArray(), stored); }
@@ -75,7 +117,8 @@ internal static class PolicyDiagnosticContentValidator
             !pair.CanonicalPolicyPayload.AsSpan().SequenceEqual(active.CanonicalPolicyPayload.AsSpan()))
             return new(PolicyDiagnosticContentStatus.ProjectionMismatch);
 
-        return new(PolicyDiagnosticContentStatus.ValidFreshContent, read.FormatVersion,
+        return new(expectedActiveGeneration is null ? PolicyDiagnosticContentStatus.ValidFreshContent
+            : PolicyDiagnosticContentStatus.ValidActiveContent, read.FormatVersion,
             chain.Records.Count, chain.EffectivePolicyGeneration,
             pair.Service!.RawFileSha256, pair.Helper!.RawFileSha256,
             Convert.ToHexString(SHA256.HashData(first.Identity.AsSpan())),

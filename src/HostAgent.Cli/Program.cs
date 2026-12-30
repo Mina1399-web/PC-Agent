@@ -83,6 +83,17 @@ try
         Console.WriteLine(JsonSerializer.Serialize(result));
         return result.Status == PolicyDiagnosticInspectionStatus.StableFreshContentOnly ? 0 : 1;
     }
+    if(args[0]=="inspect-policy-active")
+    {
+        if(serviceResultPipe is not null || args.Length != 6 || args[5] != "--quiescent" ||
+            !ulong.TryParse(args[4],NumberStyles.None,CultureInfo.InvariantCulture,out var expectedGeneration) ||
+            expectedGeneration < 2 || expectedGeneration.ToString(CultureInfo.InvariantCulture) != args[4])
+        { Console.Error.WriteLine("invalid_usage"); return 2; }
+        var result=PolicyDiagnosticInspection.InspectActive(args[1],args[2],args[3],expectedGeneration,
+            operatorQuiescenceDeclared:true);
+        Console.WriteLine(JsonSerializer.Serialize(result));
+        return result.Status == PolicyDiagnosticInspectionStatus.StableActiveContentOnly ? 0 : 1;
+    }
     if(args[0]=="configure")
     {
         ulong requestedGeneration=0;
