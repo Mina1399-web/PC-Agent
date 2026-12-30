@@ -93,6 +93,83 @@ internal static class WindowsPolicyDiagnosticHandleCapture
         }
     }
 
+    // Verify both installed binaries through the same no-follow handle primitive.
+    // The paths are fixed by the x64 per-machine package, never supplied by the caller.
+    internal static bool VerifyFixedInstalledBinaries(InstallerBinaryIdentity expected)
+    {
+        var held = new List<Held>();
+        try
+        {
+            var root = Path.GetFullPath(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles));
+            var drive = Path.GetPathRoot(root);
+            if (drive is not { Length: 3 } || drive[1] != ':' || drive[2] != '\\' ||
+                new DriveInfo(drive).DriveType != DriveType.Fixed) return false;
+            var current = drive;
+            held.Add(Open(current, true, null));
+            foreach (var segment in root[drive.Length..].Split('\\', StringSplitOptions.RemoveEmptyEntries))
+            {
+                current = Path.Combine(current, segment);
+                held.Add(Open(current, true, null));
+            }
+            if (held.Count > 16) return false;
+            var install = Path.Combine(root, "HostAgent");
+            var serviceDirectory = Path.Combine(install, "Service");
+            var helperDirectory = Path.Combine(install, "Helper");
+            held.Add(Open(install, true, null));
+            held.Add(Open(serviceDirectory, true, null));
+            held.Add(Open(helperDirectory, true, null));
+            var servicePath = Path.Combine(serviceDirectory, "HostAgent.Service.exe");
+            var helperPath = Path.Combine(helperDirectory, "HostAgent.Helper.exe");
+            bool ConfiguredPathsMatch() =>
+                string.Equals(InstalledPolicyIdentityFile.ReadServiceBinaryPath("HostAgent"), servicePath, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(InstalledPolicyIdentityFile.ReadServiceBinaryPath("HostAgent.Helper"), helperPath, StringComparison.OrdinalIgnoreCase);
+            if (!ConfiguredPathsMatch()) return false;
+            var service = Open(servicePath, false, null);
+            held.Add(service);
+            var helper = Open(helperPath, false, null);
+            held.Add(helper);
+            if (held.Any(x => x.Stamp.VolumeSerial != held[0].Stamp.VolumeSerial || x.Stamp.FileId == 0) ||
+                held.Select(x => (x.Stamp.VolumeSerial, x.Stamp.FileId)).Distinct().Count() != held.Count ||
+                !string.Equals(HashBoundedBinary(service), expected.ServiceBinarySha256, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(HashBoundedBinary(helper), expected.HelperBinarySha256, StringComparison.OrdinalIgnoreCase))
+                return false;
+            foreach (var item in held)
+            {
+                var stamp = Observe(item.Path, item.Handle, item.Directory, item.Principal);
+                if (stamp != item.Stamp) return false;
+                using var reopened = Open(item.Path, item.Directory, item.Principal);
+                if (reopened.Stamp != stamp) return false;
+            }
+            return ConfiguredPathsMatch();
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
+            Win32Exception or ArgumentException or InvalidOperationException or System.Security.SecurityException or NotSupportedException)
+        { return false; }
+        finally { for (var index = held.Count - 1; index >= 0; index--) held[index].Dispose(); }
+    }
+
+    private static string HashBoundedBinary(Held file)
+    {
+        // These are the package's .exe entry points, not arbitrary DLLs or user files.
+        const ulong maximum = 64UL * 1024 * 1024;
+        if (file.Directory || file.Stamp.Length < 1 || file.Stamp.Length > maximum)
+            throw new InvalidDataException("policy_diagnostic_binary_size_invalid");
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[64 * 1024];
+        long position = 0;
+        var length = checked((long)file.Stamp.Length);
+        while (position < length)
+        {
+            var count = RandomAccess.Read(file.Handle, buffer.AsSpan(0, (int)Math.Min(buffer.Length, length - position)), position);
+            if (count == 0) throw new InvalidDataException("policy_diagnostic_binary_read_incomplete");
+            hash.AppendData(buffer.AsSpan(0, count));
+            position += count;
+        }
+        if (RandomAccess.Read(file.Handle, buffer.AsSpan(0, 1), position) != 0)
+            throw new InvalidDataException("policy_diagnostic_binary_length_changed");
+        return Convert.ToHexString(hash.GetHashAndReset());
+    }
+
     private static Held Open(string path, bool directory, SecurityIdentifier? principal)
     {
         var handle = CreateFileW(path, directory ? ReadAttributes | (principal is null ? 0u : ReadControl) : GenericRead | ReadControl,

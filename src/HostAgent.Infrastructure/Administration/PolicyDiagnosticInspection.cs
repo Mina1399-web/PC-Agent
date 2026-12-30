@@ -1,0 +1,122 @@
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
+using System.Text;
+
+namespace HostAgent.Infrastructure.Administration;
+
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<PolicyDiagnosticInspectionStatus>))]
+public enum PolicyDiagnosticInspectionStatus
+{
+    InvalidRequest, IdentityUnverified, CaptureUnverified, ContentRejected, StableFreshContentOnly
+}
+
+// This output never claims runtime acceptance or authority. The external operator must
+// establish and document quiescence independently; the command only observes stability.
+public sealed record PolicyDiagnosticInspectionResult(
+    PolicyDiagnosticInspectionStatus Status, bool RequiresIndependentQuiescenceEvidence = true,
+    int? Format = null, int? RecordCount = null, ulong? Generation = null,
+    string? ServiceSha256 = null, string? HelperSha256 = null,
+    string? IdentitySha256 = null, string? JournalSha256 = null);
+
+public static class PolicyDiagnosticInspection
+{
+    private const string ProductUpgradeCode = "{E839C131-FD8D-45AA-927E-A2364BD39AE2}";
+    private const uint Success = 0, NoMoreItems = 259, MachineContext = 4;
+
+    public static PolicyDiagnosticInspectionResult InspectFresh(
+        string productCode, string serviceSha256, string helperSha256, bool operatorQuiescenceDeclared)
+    {
+        if (!TryExpectedIdentity(productCode, serviceSha256, helperSha256, out var expected) ||
+            !operatorQuiescenceDeclared || !OperatingSystem.IsWindows() || !Environment.Is64BitProcess)
+            return new(PolicyDiagnosticInspectionStatus.InvalidRequest);
+
+        try
+        {
+            using var user = WindowsIdentity.GetCurrent();
+            if (!new WindowsPrincipal(user).IsInRole(WindowsBuiltInRole.Administrator))
+                return new(PolicyDiagnosticInspectionStatus.InvalidRequest);
+            var serviceSid = (SecurityIdentifier)new NTAccount("NT SERVICE", "HostAgent")
+                .Translate(typeof(SecurityIdentifier));
+            return VerifyAndCapture(expected!, operatorQuiescenceDeclared,
+                VerifyInstalledIdentity, () => WindowsPolicyDiagnosticHandleCapture.TryCapture(serviceSid));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+            Win32Exception or IdentityNotMappedException or InvalidOperationException or ArgumentException or
+            System.Security.SecurityException or NotSupportedException)
+        { return new(PolicyDiagnosticInspectionStatus.IdentityUnverified); }
+    }
+
+    internal static bool TryExpectedIdentity(string productCode, string serviceSha256, string helperSha256,
+        out InstallerBinaryIdentity? expected)
+    {
+        expected = null;
+        if (!Guid.TryParseExact(productCode, "D", out var product) || product == Guid.Empty ||
+            serviceSha256 is not { Length: 64 } || helperSha256 is not { Length: 64 } ||
+            !PolicyGenerationJournalV2Validator.IsSha256(serviceSha256.ToUpperInvariant()) ||
+            !PolicyGenerationJournalV2Validator.IsSha256(helperSha256.ToUpperInvariant()))
+            return false;
+        var identity = new InstallerBinaryIdentity(product, serviceSha256.ToUpperInvariant(), helperSha256.ToUpperInvariant());
+        if (!PolicyGenerationJournalV2PreflightCodec.ValidIdentity(identity)) return false;
+        expected = identity;
+        return true;
+    }
+
+    // Testable orchestration; no implicit permission to read. A false external
+    // declaration blocks entry, a true declaration is not by itself proof of quiescence.
+    internal static PolicyDiagnosticInspectionResult VerifyAndCapture(
+        InstallerBinaryIdentity expected, bool operatorQuiescenceDeclared,
+        Func<InstallerBinaryIdentity, bool> verifyInstalledIdentity,
+        Func<PolicyDiagnosticHandleCapture?> capture)
+    {
+        if (!operatorQuiescenceDeclared || !PolicyGenerationJournalV2PreflightCodec.ValidIdentity(expected))
+            return new(PolicyDiagnosticInspectionStatus.InvalidRequest);
+        try
+        {
+            if (!verifyInstalledIdentity(expected))
+                return new(PolicyDiagnosticInspectionStatus.IdentityUnverified);
+            var first = capture();
+            if (first is null) return new(PolicyDiagnosticInspectionStatus.CaptureUnverified);
+            var second = capture();
+            if (second is null) return new(PolicyDiagnosticInspectionStatus.CaptureUnverified);
+            if (!verifyInstalledIdentity(expected))
+                return new(PolicyDiagnosticInspectionStatus.IdentityUnverified);
+            var validated = PolicyDiagnosticStableCaptureValidator.ValidateFresh(first, second, expected);
+            if (validated.Status != PolicyDiagnosticStableContentStatus.StableContent ||
+                validated.Content is not { } valid)
+                return new(validated.Status == PolicyDiagnosticStableContentStatus.ContentRejected
+                    ? PolicyDiagnosticInspectionStatus.ContentRejected : PolicyDiagnosticInspectionStatus.CaptureUnverified);
+            return new(PolicyDiagnosticInspectionStatus.StableFreshContentOnly, true,
+                valid.Format, valid.RecordCount, valid.Generation,
+                valid.ServiceSha256, valid.HelperSha256, valid.IdentitySha256, valid.JournalSha256);
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
+            Win32Exception or IdentityNotMappedException or InvalidOperationException or ArgumentException or
+            System.Security.SecurityException or NotSupportedException)
+        { return new(PolicyDiagnosticInspectionStatus.CaptureUnverified); }
+    }
+
+    private static bool VerifyInstalledIdentity(InstallerBinaryIdentity expected)
+    {
+        // Related-products enumeration is bounded: exactly one product, installed in
+        // machine context. Ambiguity or advertised-only products are not evidence.
+        var product = new StringBuilder(39);
+        if (MsiEnumRelatedProductsW(ProductUpgradeCode, 0, 0, product) != Success ||
+            !Guid.TryParseExact(product.ToString(), "B", out var found) || found != expected.ProductCode ||
+            MsiEnumRelatedProductsW(ProductUpgradeCode, 0, 1, new StringBuilder(39)) != NoMoreItems)
+            return false;
+        var state = new StringBuilder(8);
+        uint capacity = (uint)state.Capacity;
+        if (MsiGetProductInfoExW(found.ToString("B"), null, MachineContext, "State", state, ref capacity) != Success ||
+            state.ToString() != "5")
+            return false;
+        return WindowsPolicyDiagnosticHandleCapture.VerifyFixedInstalledBinaries(expected);
+    }
+
+    [DllImport("msi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern uint MsiEnumRelatedProductsW(string upgradeCode, uint reserved, uint index,
+        StringBuilder productCode);
+    [DllImport("msi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern uint MsiGetProductInfoExW(string productCode, string? userSid, uint context,
+        string property, StringBuilder value, ref uint valueLength);
+}
