@@ -8,7 +8,11 @@ public static class HelperProtectedFiles
         if (!File.Exists(path)) return;
         var file = new FileInfo(path);
         if ((file.Attributes & FileAttributes.ReparsePoint) != 0) throw new UnauthorizedAccessException("helper_file_reparse_point");
-        var security = file.GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner);
+        ValidateSecurity(file.GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner), helperSid);
+    }
+
+    internal static void ValidateSecurity(FileSecurity security, SecurityIdentifier helperSid)
+    {
         var trusted = new HashSet<string>(StringComparer.Ordinal) { helperSid.Value,
             new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null).Value,
             new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null).Value };

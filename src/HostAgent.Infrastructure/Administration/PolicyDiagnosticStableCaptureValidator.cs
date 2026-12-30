@@ -1,0 +1,83 @@
+using System.Collections.Immutable;
+using System.IO;
+
+namespace HostAgent.Infrastructure.Administration;
+
+// Internal observations from a read-only handle provider. No path, ACL principals or
+// content are exposed by the result. The observations themselves are not authority.
+internal sealed record PolicyDiagnosticObjectStamp(
+    uint VolumeSerial, ulong FileId, FileAttributes Attributes,
+    ulong Length, long LastWriteTicks, string? SecurityDescriptorSha256);
+
+internal sealed record PolicyDiagnosticHandleSet(
+    ImmutableArray<PolicyDiagnosticObjectStamp> Ancestors,
+    PolicyDiagnosticObjectStamp ServiceDirectory, PolicyDiagnosticObjectStamp HelperDirectory,
+    PolicyDiagnosticObjectStamp Service, PolicyDiagnosticObjectStamp Helper,
+    PolicyDiagnosticObjectStamp Identity, PolicyDiagnosticObjectStamp Journal);
+
+internal sealed record PolicyDiagnosticHandleCapture(
+    PolicyDiagnosticHandleSet Before, PolicyDiagnosticHandleSet After,
+    PolicyDiagnosticCapturedContent Content);
+
+internal enum PolicyDiagnosticStableContentStatus { CaptureUnverified, ContentRejected, StableContent }
+
+internal sealed record PolicyDiagnosticStableContentResult(
+    PolicyDiagnosticStableContentStatus Status, PolicyDiagnosticContentResult? Content = null);
+
+// Pure second-stage validation. The native provider must still establish exact path,
+// trusted ACL/owner, no-follow handles and independent installed identity/quiescence.
+// This result never authorizes a live action.
+internal static class PolicyDiagnosticStableCaptureValidator
+{
+    internal static PolicyDiagnosticStableContentResult ValidateFresh(
+        PolicyDiagnosticHandleCapture first, PolicyDiagnosticHandleCapture second,
+        InstallerBinaryIdentity expectedInstalledIdentity)
+    {
+        if (!Valid(first) || !Valid(second) || !Same(first.Before, second.Before))
+            return new(PolicyDiagnosticStableContentStatus.CaptureUnverified);
+        var content = PolicyDiagnosticContentValidator.ValidateFresh(
+            first.Content, second.Content, expectedInstalledIdentity);
+        return new(content.Status == PolicyDiagnosticContentStatus.ValidFreshContent
+            ? PolicyDiagnosticStableContentStatus.StableContent
+            : PolicyDiagnosticStableContentStatus.ContentRejected, content);
+    }
+
+    private static bool Valid(PolicyDiagnosticHandleCapture capture)
+    {
+        var set = capture.Before;
+        if (set.Ancestors.IsDefaultOrEmpty || set.Ancestors.Length > 16 ||
+            !Same(set, capture.After) ||
+            !set.Ancestors.All(stamp => ValidStamp(stamp, directory: true, requireAcl: false)) ||
+            !ValidStamp(set.ServiceDirectory, directory: true, requireAcl: true) ||
+            !ValidStamp(set.HelperDirectory, directory: true, requireAcl: true))
+            return false;
+
+        var objects = set.Ancestors.Add(set.ServiceDirectory).Add(set.HelperDirectory)
+            .Add(set.Service).Add(set.Helper).Add(set.Identity).Add(set.Journal);
+        if (objects.Select(x => (x.VolumeSerial, x.FileId)).Distinct().Count() != objects.Length ||
+            objects.Any(x => x.VolumeSerial != set.ServiceDirectory.VolumeSerial))
+            return false;
+
+        return ValidFile(set.Service, capture.Content.Service, 16_384) &&
+            ValidFile(set.Helper, capture.Content.Helper, 16_384) &&
+            ValidFile(set.Identity, capture.Content.Identity, 2048) &&
+            ValidFile(set.Journal, capture.Content.Journal, 16_384);
+    }
+
+    private static bool ValidStamp(PolicyDiagnosticObjectStamp stamp, bool directory, bool requireAcl) =>
+        stamp.FileId != 0 && stamp.VolumeSerial != 0 &&
+        (stamp.Attributes & FileAttributes.ReparsePoint) == 0 &&
+        ((stamp.Attributes & FileAttributes.Directory) != 0) == directory &&
+        (!requireAcl || PolicyGenerationJournalV2Validator.IsSha256(stamp.SecurityDescriptorSha256));
+
+    private static bool ValidFile(PolicyDiagnosticObjectStamp stamp, ImmutableArray<byte> bytes, int limit) =>
+        ValidStamp(stamp, directory: false, requireAcl: true) && !bytes.IsDefaultOrEmpty &&
+        bytes.Length <= limit && stamp.Length == (ulong)bytes.Length;
+
+    private static bool Same(PolicyDiagnosticHandleSet first, PolicyDiagnosticHandleSet second) =>
+        !first.Ancestors.IsDefault && !second.Ancestors.IsDefault &&
+        first.Ancestors.AsSpan().SequenceEqual(second.Ancestors.AsSpan()) &&
+        first.ServiceDirectory == second.ServiceDirectory && first.HelperDirectory == second.HelperDirectory &&
+        first.Service == second.Service && first.Helper == second.Helper &&
+        first.Identity == second.Identity && first.Journal == second.Journal;
+}

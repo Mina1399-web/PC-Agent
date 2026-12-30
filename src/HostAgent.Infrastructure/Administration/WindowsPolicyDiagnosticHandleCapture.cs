@@ -1,0 +1,236 @@
+using System.Collections.Immutable;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Cryptography;
+using System.Security.Principal;
+using System.Text;
+using HostAgent.Infrastructure.Security;
+using Microsoft.Win32.SafeHandles;
+
+namespace HostAgent.Infrastructure.Administration;
+
+// Source-only fixed path capture. No caller path, no acquisition of the policy mutex,
+// no sentinel, no write, no repair. The future caller must provide independently
+// established installed identity and quiescence, then compare TWO captures.
+internal static class WindowsPolicyDiagnosticHandleCapture
+{
+    private const uint ReadAttributes = 0x80, ReadControl = 0x20000, GenericRead = 0x80000000;
+    private const uint OpenExisting = 3, OpenReparsePoint = 0x00200000, BackupSemantics = 0x02000000;
+    private sealed record Held(string Path, SafeFileHandle Handle, bool Directory,
+        SecurityIdentifier? Principal, PolicyDiagnosticObjectStamp Stamp) : IDisposable
+    {
+        public void Dispose() => Handle.Dispose();
+    }
+
+    internal static PolicyDiagnosticHandleCapture? TryCapture(SecurityIdentifier serviceSid)
+    {
+        if (!OperatingSystem.IsWindows() || serviceSid is null) return null;
+        var held = new List<Held>();
+        try
+        {
+            var root = Path.GetFullPath(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData));
+            var drive = Path.GetPathRoot(root);
+            if (drive is not { Length: 3 } || drive[1] != ':' || drive[2] != '\\' ||
+                new DriveInfo(drive).DriveType != DriveType.Fixed) return null;
+            var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+
+            // Hold each ancestor from drive root to ProgramData, without delete-sharing.
+            // No-follow plus same-handle final path and re-open checks reject substitutions.
+            var ancestorPaths = new List<string> { drive };
+            var current = drive;
+            foreach (var segment in root[drive.Length..].Split('\\', StringSplitOptions.RemoveEmptyEntries))
+            {
+                current = Path.Combine(current, segment);
+                ancestorPaths.Add(current);
+            }
+            if (ancestorPaths.Count > 16) return null;
+            foreach (var path in ancestorPaths) held.Add(Open(path, true, null));
+            var ancestorCount = held.Count;
+
+            var serviceDir = Path.Combine(root, "HostAgent");
+            var helperDir = Path.Combine(root, "HostAgent.Helper");
+            held.Add(Open(serviceDir, true, serviceSid));
+            held.Add(Open(helperDir, true, system));
+            held.Add(Open(Path.Combine(serviceDir, "service.json"), false, serviceSid));
+            held.Add(Open(Path.Combine(helperDir, "helper.json"), false, system));
+            held.Add(Open(Path.Combine(serviceDir, "policy-install-identity.json"), false, serviceSid));
+            held.Add(Open(Path.Combine(serviceDir, "policy-generation.journal"), false, serviceSid));
+
+            PolicyDiagnosticHandleSet Set(IReadOnlyList<PolicyDiagnosticObjectStamp> stamps) =>
+                new(stamps.Take(ancestorCount).ToImmutableArray(), stamps[ancestorCount], stamps[ancestorCount + 1],
+                    stamps[ancestorCount + 2], stamps[ancestorCount + 3], stamps[ancestorCount + 4], stamps[ancestorCount + 5]);
+
+            var before = Set(held.Select(x => x.Stamp).ToArray());
+            if (held.Select(x => (x.Stamp.VolumeSerial, x.Stamp.FileId)).Distinct().Count() != held.Count ||
+                held.Any(x => x.Stamp.VolumeSerial != held[0].Stamp.VolumeSerial))
+                return null;
+
+            var content = new PolicyDiagnosticCapturedContent(
+                ReadBounded(held[ancestorCount + 2], 16_384), ReadBounded(held[ancestorCount + 3], 16_384),
+                ReadBounded(held[ancestorCount + 4], 2048), ReadBounded(held[ancestorCount + 5], 16_384));
+
+            var after = new List<PolicyDiagnosticObjectStamp>();
+            foreach (var item in held)
+            {
+                var stamp = Observe(item.Path, item.Handle, item.Directory, item.Principal);
+                if (stamp != item.Stamp) return null;
+                using var reopened = Open(item.Path, item.Directory, item.Principal);
+                if (reopened.Stamp != stamp) return null;
+                after.Add(stamp);
+            }
+            return new(before, Set(after), content);
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or Win32Exception or
+            ArgumentException or InvalidOperationException or System.Security.SecurityException or NotSupportedException)
+        {
+            // Fixed typed refusal; never propagate file names, raw ACL or receipt contents.
+            return null;
+        }
+        finally
+        {
+            for (var index = held.Count - 1; index >= 0; index--) held[index].Dispose();
+        }
+    }
+
+    private static Held Open(string path, bool directory, SecurityIdentifier? principal)
+    {
+        var handle = CreateFileW(path, directory ? ReadAttributes | (principal is null ? 0u : ReadControl) : GenericRead | ReadControl,
+            directory ? FileShare.ReadWrite : FileShare.Read, IntPtr.Zero,
+            OpenExisting, OpenReparsePoint | (directory ? BackupSemantics : 0u), IntPtr.Zero);
+        if (handle.IsInvalid)
+        {
+            handle.Dispose();
+            throw new IOException("policy_diagnostic_open_failed");
+        }
+        try { return new(path, handle, directory, principal, Observe(path, handle, directory, principal)); }
+        catch { handle.Dispose(); throw; }
+    }
+
+    private static PolicyDiagnosticObjectStamp Observe(string path, SafeFileHandle handle, bool directory,
+        SecurityIdentifier? principal)
+    {
+        if (!GetFileInformationByHandle(handle, out var info)) throw new IOException("policy_diagnostic_metadata_failed");
+        var attributes = (FileAttributes)info.Attributes;
+        if ((attributes & FileAttributes.ReparsePoint) != 0 ||
+            ((attributes & FileAttributes.Directory) != 0) != directory ||
+            (!directory && info.NumberOfLinks != 1))
+            throw new UnauthorizedAccessException("policy_diagnostic_object_invalid");
+
+        if (directory && (!GetFileInformationByHandleEx(handle, 23, out var caseFlags, sizeof(uint)) || caseFlags != 0))
+            throw new UnauthorizedAccessException("policy_diagnostic_directory_case_unproven");
+
+        var buffer = new StringBuilder(1024);
+        var length = GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Capacity, 0);
+        const string prefix = @"\\?\";
+        var nativePath = buffer.ToString();
+        if (length == 0 || length >= buffer.Capacity || !nativePath.StartsWith(prefix, StringComparison.Ordinal) ||
+            !string.Equals(nativePath[prefix.Length..].TrimEnd('\\'), path.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+            throw new UnauthorizedAccessException("policy_diagnostic_path_mismatch");
+
+        string? aclHash = null;
+        if (principal is not null)
+        {
+            var descriptor = ReadDescriptor(handle);
+            if (!ValidateHandleSecurityDescriptor(descriptor, principal, directory))
+                throw new UnauthorizedAccessException("policy_diagnostic_acl_invalid");
+            aclHash = Convert.ToHexString(SHA256.HashData(descriptor));
+        }
+        return new(info.VolumeSerial, ((ulong)info.FileIndexHigh << 32) | info.FileIndexLow, attributes,
+            ((ulong)info.FileSizeHigh << 32) | info.FileSizeLow,
+            ((long)info.LastWriteHigh << 32) | info.LastWriteLow, aclHash);
+    }
+
+    private static ImmutableArray<byte> ReadBounded(Held file, int maximum)
+    {
+        if (file.Directory || file.Stamp.Length < 1 || file.Stamp.Length > (ulong)maximum)
+            throw new InvalidDataException("policy_diagnostic_size_invalid");
+        var bytes = new byte[checked((int)file.Stamp.Length)];
+        var total = 0;
+        while (total < bytes.Length)
+        {
+            var count = RandomAccess.Read(file.Handle, bytes.AsSpan(total), total);
+            if (count == 0) throw new InvalidDataException("policy_diagnostic_read_incomplete");
+            total += count;
+        }
+        Span<byte> extra = stackalloc byte[1];
+        if (RandomAccess.Read(file.Handle, extra, total) != 0)
+            throw new InvalidDataException("policy_diagnostic_length_changed");
+        return bytes.ToImmutableArray();
+    }
+
+    // Same-handle owner+DACL only. Reject null/missing DACL and unrecognized/callback
+    // ACEs before reusing the existing production policy ACL rules.
+    internal static bool ValidateHandleSecurityDescriptor(byte[] bytes, SecurityIdentifier principal, bool directory)
+    {
+        try
+        {
+            var raw = new RawSecurityDescriptor(bytes, 0);
+            if ((raw.ControlFlags & ControlFlags.DiscretionaryAclPresent) == 0 ||
+                raw.DiscretionaryAcl is null || raw.DiscretionaryAcl.Count == 0 || raw.Owner is null ||
+                raw.DiscretionaryAcl.Cast<GenericAce>().Any(ace => ace is not CommonAce common ||
+                    common.IsCallback || common.AceQualifier is not (AceQualifier.AccessAllowed or AceQualifier.AccessDenied)))
+                return false;
+            if (directory)
+            {
+                var security = new DirectorySecurity();
+                security.SetSecurityDescriptorBinaryForm(bytes, AccessControlSections.Owner | AccessControlSections.Access);
+                _ = HostAgentDataDirectory.ValidateSecurity(security, principal);
+            }
+            else
+            {
+                var security = new FileSecurity();
+                security.SetSecurityDescriptorBinaryForm(bytes, AccessControlSections.Owner | AccessControlSections.Access);
+                HelperProtectedFiles.ValidateSecurity(security, principal);
+            }
+            return true;
+        }
+        catch (Exception error) when (error is ArgumentException or UnauthorizedAccessException or
+            InvalidOperationException or System.Security.SecurityException or OverflowException)
+        { return false; }
+    }
+
+    private static byte[] ReadDescriptor(SafeFileHandle handle)
+    {
+        var error = GetSecurityInfo(handle, 1, 0x1 | 0x4, out _, out _, out _, out _, out var descriptor);
+        try
+        {
+            if (error != 0 || descriptor == IntPtr.Zero) throw new IOException("policy_diagnostic_security_read_failed");
+            var length = GetSecurityDescriptorLength(descriptor);
+            if (length is 0 or > 65_536) throw new IOException("policy_diagnostic_security_size_invalid");
+            var bytes = new byte[checked((int)length)];
+            Marshal.Copy(descriptor, bytes, 0, bytes.Length);
+            return bytes;
+        }
+        finally { if (descriptor != IntPtr.Zero) _ = LocalFree(descriptor); }
+    }
+
+    // Win32 BY_HANDLE_FILE_INFORMATION uses DWORD pairs for FILETIME and includes
+    // dwVolumeSerialNumber. All fields are 32-bit; no native pointer or alignment gap.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ByHandleFileInformation
+    {
+        public uint Attributes, CreationLow, CreationHigh, LastAccessLow, LastAccessHigh,
+            LastWriteLow, LastWriteHigh, VolumeSerial, FileSizeHigh, FileSizeLow,
+            NumberOfLinks, FileIndexHigh, FileIndexLow;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    private static extern SafeFileHandle CreateFileW(string path, uint access, FileShare share,
+        IntPtr security, uint creation, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetFileInformationByHandle(SafeFileHandle handle, out ByHandleFileInformation information);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetFileInformationByHandleEx(SafeFileHandle handle, int infoClass, out uint value, int size);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    private static extern uint GetFinalPathNameByHandleW(SafeFileHandle handle, StringBuilder path, uint size, uint flags);
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern int GetSecurityInfo(SafeFileHandle handle, int objectType, int securityInformation,
+        out IntPtr owner, out IntPtr group, out IntPtr dacl, out IntPtr sacl, out IntPtr securityDescriptor);
+    [DllImport("advapi32.dll")]
+    private static extern uint GetSecurityDescriptorLength(IntPtr descriptor);
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr LocalFree(IntPtr memory);
+}
