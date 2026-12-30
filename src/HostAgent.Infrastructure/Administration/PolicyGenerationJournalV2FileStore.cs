@@ -173,7 +173,7 @@ internal sealed class PolicyGenerationJournalV2FileStore
         HelperProtectedFiles.ValidateExisting(path, serviceSid);
     }
 
-    private static PolicyGenerationJournalReadResult DecodeVersioned(byte[] bytes) =>
+    internal static PolicyGenerationJournalReadResult DecodeVersioned(byte[] bytes) =>
         PolicyGenerationJournalV2Codec.DecodeVersionedChain(ReadFrames(bytes));
 
     private static IReadOnlyList<byte[]> ReadFrames(byte[] bytes)
