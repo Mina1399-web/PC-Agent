@@ -67,7 +67,11 @@ public static class HostAgentDataDirectory
         DirectoryInfo directory,
         SecurityIdentifier serviceSid)
     {
-        var security = directory.GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner);
+        return ValidateSecurity(directory.GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner), serviceSid);
+    }
+
+    internal static IReadOnlyCollection<SecurityIdentifier> ValidateSecurity(DirectorySecurity security, SecurityIdentifier serviceSid)
+    {
         if (!security.AreAccessRulesProtected)
         {
             throw new UnauthorizedAccessException(

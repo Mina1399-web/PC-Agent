@@ -175,21 +175,37 @@ public static class InstalledPolicyIdentityFile
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             if (stream.Length is < 1 or > 2048) return null;
             using var document = JsonDocument.Parse(stream, new JsonDocumentOptions { MaxDepth = 2 });
-            var root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object || root.EnumerateObject().Count() != 3 ||
-                !root.TryGetProperty("productCode", out var productCode) || productCode.ValueKind != JsonValueKind.String ||
-                !root.TryGetProperty("serviceBinarySha256", out var serviceHash) || serviceHash.ValueKind != JsonValueKind.String ||
-                !root.TryGetProperty("helperBinarySha256", out var helperHash) || helperHash.ValueKind != JsonValueKind.String ||
-                !Guid.TryParseExact(productCode.GetString(), "D", out var parsedProductCode))
-                return null;
-            var result = new InstallerBinaryIdentity(parsedProductCode, serviceHash.GetString()!, helperHash.GetString()!);
-            return PolicyGenerationJournalV2PreflightCodec.ValidIdentity(result) ? result : null;
+            return ParseDocument(document.RootElement);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or
             ArgumentException or InvalidDataException or InvalidOperationException or NullReferenceException)
         {
             return null;
         }
+    }
+
+    internal static InstallerBinaryIdentity? ParseCaptured(ReadOnlyMemory<byte> bytes)
+    {
+        if (bytes.Length is < 1 or > 2048) return null;
+        try
+        {
+            using var document = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 2 });
+            return ParseDocument(document.RootElement);
+        }
+        catch (Exception error) when (error is JsonException or ArgumentException or
+            InvalidOperationException or NullReferenceException) { return null; }
+    }
+
+    private static InstallerBinaryIdentity? ParseDocument(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object || root.EnumerateObject().Count() != 3 ||
+            !root.TryGetProperty("productCode", out var productCode) || productCode.ValueKind != JsonValueKind.String ||
+            !root.TryGetProperty("serviceBinarySha256", out var serviceHash) || serviceHash.ValueKind != JsonValueKind.String ||
+            !root.TryGetProperty("helperBinarySha256", out var helperHash) || helperHash.ValueKind != JsonValueKind.String ||
+            !Guid.TryParseExact(productCode.GetString(), "D", out var parsedProductCode))
+            return null;
+        var result = new InstallerBinaryIdentity(parsedProductCode, serviceHash.GetString()!, helperHash.GetString()!);
+        return PolicyGenerationJournalV2PreflightCodec.ValidIdentity(result) ? result : null;
     }
 
     internal static void Replace(string path, SecurityIdentifier serviceSid, InstallerBinaryIdentity identity,
