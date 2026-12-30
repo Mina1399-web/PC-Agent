@@ -11,6 +11,22 @@ namespace HostAgent.Desktop.Tests;
 public sealed class DesktopLocalizationTests
 {
     [Theory]
+    [InlineData("cs-CZ")]
+    [InlineData("en")]
+    [InlineData("de")]
+    public void Local_timestamp_formats_real_date_time_and_offset(string cultureName)
+    {
+        var timestamp = new DateTimeOffset(2026, 12, 29, 23, 45, 37, TimeSpan.Zero);
+        var culture = CultureInfo.GetCultureInfo(cultureName);
+        var local = timestamp.ToLocalTime();
+        var text = DesktopLocalization.FormatLocalTimestamp(timestamp, culture);
+        Assert.Equal(string.Format(culture, "{0:G} {0:zzz}", local), text);
+        Assert.DoesNotContain("G ", text, StringComparison.Ordinal);
+        Assert.Contains("2026", text, StringComparison.Ordinal);
+        Assert.EndsWith(local.ToString("zzz", culture), text, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("cs-CZ","cs-CZ")]
     [InlineData("cs","cs-CZ")]
     [InlineData("en-GB","en")]

@@ -144,7 +144,7 @@ public partial class MainWindow
         string SampleTime(ViewDataState? sample, DateTimeOffset at) => sample?.AtUtc is { } sampled
             ? T("NetDetailSampleTime", LocalTime(sampled), AgeText(sampled, at))
             : T("NetDetailSampleTimeUnknown");
-        string LocalTime(DateTimeOffset at) => at.ToLocalTime().ToString("G zzz", Localization.Culture);
+        string LocalTime(DateTimeOffset at) => DesktopLocalization.FormatLocalTimestamp(at, Localization.Culture);
         string AgeText(DateTimeOffset sampled, DateTimeOffset at) => sampled > at
             ? T("DataTrustUnknown")
             : T("NetDetailSampleAge", (at - sampled).TotalMinutes.ToString("0.#", Localization.Culture));

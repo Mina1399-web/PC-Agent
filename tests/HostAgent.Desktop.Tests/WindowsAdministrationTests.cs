@@ -344,7 +344,7 @@ public sealed class WindowsAdministrationTests
             NetworkChecks=new(now,true,[new("Gateway","Succeeded"),new("InternetIp","Succeeded"),new("DnsResolution","TimedOut")])
         };
         var dashboard=new DashboardController((_,_)=>ValueTask.FromResult(AdminProtocol.Reply(true,"overview",view)));
-        var window=new MainWindow(dashboard,language,null,_=>new([]));
+        var window=new MainWindow(dashboard,language,null,_=>new([]), utcNow: () => now);
         try
         {
             window.Show();
@@ -352,7 +352,7 @@ public sealed class WindowsAdministrationTests
             var finding=(TextBlock)window.FindName("WindowsDiagnosis");
             PumpUntil(()=>finding.Text.Contains("překlad názvů selhal",StringComparison.Ordinal));
             Assert.Contains("Samotné zastavení neprokazuje pád",finding.Text);
-            Assert.Contains(language.Text("NetworkCheckSavedSampleFresh",now.ToLocalTime().ToString("G zzz",language.Culture),"0"),finding.Text);
+            Assert.Contains(language.Text("NetworkCheckSavedSampleFresh",string.Format(language.Culture, "{0:G} {0:zzz}", now.ToLocalTime()),"0"),finding.Text);
             Assert.Equal(Visibility.Visible,((Button)window.FindName("DiskCleanupAction")).Visibility);
             Assert.Equal(Visibility.Collapsed,((Button)window.FindName("ServiceRecoveryAction")).Visibility);
             Assert.Equal("Vypnout kontroly sítě",((Button)window.FindName("NetworkProbesAction")).Content);
@@ -380,7 +380,7 @@ public sealed class WindowsAdministrationTests
             window.Show();
             ((TabItem)window.FindName("WindowsAdministrationTab")).IsSelected=true;
             var finding=(TextBlock)window.FindName("WindowsDiagnosis");
-            var sampleTime=checks.AtUtc.ToLocalTime().ToString("G zzz",language.Culture);
+            var sampleTime=string.Format(language.Culture, "{0:G} {0:zzz}", checks.AtUtc.ToLocalTime());
             var expectedKey=offsetMinutes<0?"NetworkCheckSavedSampleStale":"NetworkCheckSavedSampleUnknown";
             var expected=offsetMinutes<0
                 ?language.Text(expectedKey,sampleTime,"AGE").Split("AGE",StringSplitOptions.None)[0]

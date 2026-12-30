@@ -162,7 +162,7 @@ public partial class MainWindow
         return SituationSubsystemView.CurrentState(state, now);
     }
 
-    private string LocalTime(DateTimeOffset at) => at.ToLocalTime().ToString("G zzz", Localization.Culture);
+    private string LocalTime(DateTimeOffset at) => DesktopLocalization.FormatLocalTimestamp(at, Localization.Culture);
 
     private string AgeText(DateTimeOffset sampled, DateTimeOffset now) => sampled > now
         ? T("DataTrustUnknown")
