@@ -101,6 +101,42 @@ public sealed class IncidentHistoryTests
     }
 
     [Fact]
+    public async Task Service_incident_detail_matches_exact_history_row_timestamps()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"HostAgent-History-Service-{Guid.NewGuid():N}.db");
+        try
+        {
+            var seed = IncidentAt(1);
+            var incident = seed with
+            {
+                CreatedAtUtc = At.AddMinutes(-10),
+                UpdatedAtUtc = At.AddMinutes(2),
+                OccurrenceStartedAtUtc = At.AddMinutes(-5),
+                LatestDiagnosis = seed.LatestDiagnosis with
+                {
+                    ProbableRootCause = new("service_stopped", "Synthetic service stopped", "Spooler")
+                }
+            };
+            await using var store = new SqliteHostAgentStore(path);
+            await store.SaveIncidentBundleAsync(incident, default);
+            var dispatcher = new DashboardDispatcher(store, new(), new(), TimeProvider.System);
+            var client = new DashboardController(dispatcher.DispatchAsync);
+            var page = Assert.IsType<ViewIncidentPage>(await client.ReadIncidentPageAsync(null, default));
+            var row = Assert.Single(page.Rows);
+            var detail = Assert.IsType<ViewIncidentDetail>(await client.ReadAsync<ViewIncidentDetail>("incident", new { incidentId = row.Id }, default));
+            Assert.Equal("service_stopped", detail.Incident.Code);
+            Assert.Equal(incident.CreatedAtUtc, detail.Incident.CreatedAtUtc);
+            Assert.Equal(incident.UpdatedAtUtc, detail.Incident.UpdatedAtUtc);
+            Assert.Equal(row, detail.Incident);
+        }
+        finally
+        {
+            foreach (var file in new[] { path, path + "-wal", path + "-shm" })
+                if (File.Exists(file)) File.Delete(file);
+        }
+    }
+
+    [Fact]
     public async Task Protocol_rejects_invalid_cursors_and_client_distinguishes_empty_from_bad_pages()
     {
         Assert.Throws<InvalidDataException>(() => ViewProtocol.Request("incident-page", new { limit = 21, before = (object?)null }));

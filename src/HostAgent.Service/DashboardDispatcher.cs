@@ -194,7 +194,11 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                         }
                     }
                     var serviceCondition = await ReadServiceConditionVerification(request.Body, incident, now, token);
-                    var incidentDetail = new ViewIncidentDetail(Project(incident),
+                    var incidentDetail = new ViewIncidentDetail(Project(incident) with
+                    {
+                        CreatedAtUtc = incident.CreatedAtUtc,
+                        UpdatedAtUtc = incident.UpdatedAtUtc
+                    },
                         incident.LatestDiagnosis.ProbableRootCause.Code switch
                         {
                             var code when IsCrash(code) => "stop_code_classification_only",
