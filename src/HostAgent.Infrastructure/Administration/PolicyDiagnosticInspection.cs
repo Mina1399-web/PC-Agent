@@ -17,7 +17,16 @@ public sealed record PolicyDiagnosticInspectionResult(
     PolicyDiagnosticInspectionStatus Status, bool RequiresIndependentQuiescenceEvidence = true,
     int? Format = null, int? RecordCount = null, ulong? Generation = null,
     string? ServiceSha256 = null, string? HelperSha256 = null,
-    string? IdentitySha256 = null, string? JournalSha256 = null);
+    string? IdentitySha256 = null, string? JournalSha256 = null,
+    PolicyDiagnosticProjectionEvidence? ProjectionEvidence = null,
+    PolicyDiagnosticAclEvidence? AclEvidence = null);
+
+/// <summary>Validated descriptors for only the six fixed protected policy objects.
+/// No raw ACL, principal or path is emitted. Compare the digest fields between
+/// independently quiescent successful inspections.</summary>
+public sealed record PolicyDiagnosticAclEvidence(
+    bool AclValidated, string ServiceDirectorySha256, string HelperDirectorySha256,
+    string ServiceSha256, string HelperSha256, string IdentitySha256, string JournalSha256);
 
 public static class PolicyDiagnosticInspection
 {
@@ -98,13 +107,20 @@ public static class PolicyDiagnosticInspection
                 ? PolicyDiagnosticStableCaptureValidator.ValidateActive(first, second, expected, generation)
                 : PolicyDiagnosticStableCaptureValidator.ValidateFresh(first, second, expected);
             if (validated.Status != PolicyDiagnosticStableContentStatus.StableContent ||
-                validated.Content is not { } valid)
+                validated.Content is not { ProjectionEvidence: not null } valid)
                 return new(validated.Status == PolicyDiagnosticStableContentStatus.ContentRejected
                     ? PolicyDiagnosticInspectionStatus.ContentRejected : PolicyDiagnosticInspectionStatus.CaptureUnverified);
             return new(expectedActiveGeneration is null ? PolicyDiagnosticInspectionStatus.StableFreshContentOnly
                 : PolicyDiagnosticInspectionStatus.StableActiveContentOnly, true,
                 valid.Format, valid.RecordCount, valid.Generation,
-                valid.ServiceSha256, valid.HelperSha256, valid.IdentitySha256, valid.JournalSha256);
+                valid.ServiceSha256, valid.HelperSha256, valid.IdentitySha256, valid.JournalSha256,
+                valid.ProjectionEvidence, new PolicyDiagnosticAclEvidence(true,
+                    first.Before.ServiceDirectory.SecurityDescriptorSha256!,
+                    first.Before.HelperDirectory.SecurityDescriptorSha256!,
+                    first.Before.Service.SecurityDescriptorSha256!,
+                    first.Before.Helper.SecurityDescriptorSha256!,
+                    first.Before.Identity.SecurityDescriptorSha256!,
+                    first.Before.Journal.SecurityDescriptorSha256!));
         }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
             Win32Exception or IdentityNotMappedException or InvalidOperationException or ArgumentException or

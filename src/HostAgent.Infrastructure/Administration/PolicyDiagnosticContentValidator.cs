@@ -1,5 +1,7 @@
 using System.Collections.Immutable;
 using System.Security.Cryptography;
+using System.Text.Json;
+using HostAgent.Infrastructure.Security;
 
 namespace HostAgent.Infrastructure.Administration;
 
@@ -20,7 +22,17 @@ internal sealed record PolicyDiagnosticContentResult(
     PolicyDiagnosticContentStatus Status,
     int? Format = null, int? RecordCount = null, ulong? Generation = null,
     string? ServiceSha256 = null, string? HelperSha256 = null,
-    string? IdentitySha256 = null, string? JournalSha256 = null);
+    string? IdentitySha256 = null, string? JournalSha256 = null,
+    PolicyDiagnosticProjectionEvidence? ProjectionEvidence = null);
+
+/// <summary>Redacted comparison evidence from an already validated projection pair.
+/// Mode-derived flags are reported separately; the fingerprint permits only mode
+/// and notification transitions and never exposes policy contents.</summary>
+public sealed record PolicyDiagnosticProjectionEvidence(
+    int SchemaVersion, string Mode, bool ServiceReadOnly, bool HelperReadOnly, bool HelperShadow,
+    bool ServiceKillSwitch, bool HelperKillSwitch, bool NetworkProbesEnabled,
+    bool PushoverEnabled, bool HeartbeatEnabled, int ServiceAllowlistCount,
+    int ProcessAllowlistCount, int ApproverCount, string InvariantSha256);
 
 internal static class PolicyDiagnosticContentValidator
 {
@@ -122,6 +134,32 @@ internal static class PolicyDiagnosticContentValidator
             chain.Records.Count, chain.EffectivePolicyGeneration,
             pair.Service!.RawFileSha256, pair.Helper!.RawFileSha256,
             Convert.ToHexString(SHA256.HashData(first.Identity.AsSpan())),
-            Convert.ToHexString(SHA256.HashData(first.Journal.AsSpan())));
+            Convert.ToHexString(SHA256.HashData(first.Journal.AsSpan())),
+            ProjectionEvidence(pair));
+    }
+
+    private static PolicyDiagnosticProjectionEvidence ProjectionEvidence(InstallerProjectionPairSnapshot pair)
+    {
+        // Capture() already validated the exact mode/read-only/shadow tuple and both
+        // typed policy records, including canonical sorted allowlists and approvers.
+        // Normalize only the authorized transition fields; all other typed fields
+        // remain covered by the versioned invariant digest.
+        var service = pair.Service!.Service!;
+        var helper = pair.Helper!.Helper!;
+        var invariant = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            SchemaVersion = 1,
+            Service = service with
+            {
+                Mode = OperatingMode.Shadow, ReadOnly = true,
+                EnablePushover = false, EnableHeartbeat = false
+            },
+            Helper = helper with { ReadOnly = true, Shadow = true }
+        });
+        return new(1, service.Mode.ToString(), service.ReadOnly, helper.ReadOnly, helper.Shadow,
+            service.KillSwitch, helper.KillSwitch, service.EnableNetworkProbes,
+            service.EnablePushover, service.EnableHeartbeat, helper.Services.Length,
+            helper.Processes.Length, helper.ApproverSids.Length,
+            Convert.ToHexString(SHA256.HashData(invariant)));
     }
 }
