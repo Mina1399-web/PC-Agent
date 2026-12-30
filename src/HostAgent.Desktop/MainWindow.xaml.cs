@@ -1770,7 +1770,7 @@ public partial class MainWindow:Window
 
     private void RenderWindowsDiagnosis(DashboardSnapshot? view)
     {
-        var now=DateTimeOffset.UtcNow;
+        var now=_utcNow();
         NetworkDiagnosticsButton.IsEnabled = view is not null;
         if (view is null) ClearNetworkDiagnostics();
         RenderNetworkDiagnostics();
@@ -1807,12 +1807,12 @@ public partial class MainWindow:Window
     private string DescribeNetwork(ViewNetworkChecks checks,int? adapters,DateTimeOffset now)
     {
         if (checks.AtUtc > now)
-            return T("NetworkCheckSavedSampleUnknown",checks.AtUtc.ToLocalTime().ToString("G zzz",Localization.Culture));
+            return T("NetworkCheckSavedSampleUnknown",DesktopLocalization.FormatLocalTimestamp(checks.AtUtc, Localization.Culture));
         var age=now-checks.AtUtc;
         if (!ViewFreshness.IsFresh(checks.AtUtc,now))
-            return T("NetworkCheckSavedSampleStale",checks.AtUtc.ToLocalTime().ToString("G zzz",Localization.Culture),
+            return T("NetworkCheckSavedSampleStale",DesktopLocalization.FormatLocalTimestamp(checks.AtUtc, Localization.Culture),
                 age.TotalMinutes.ToString("0.#",Localization.Culture));
-        var sample=T("NetworkCheckSavedSampleFresh",checks.AtUtc.ToLocalTime().ToString("G zzz",Localization.Culture),
+        var sample=T("NetworkCheckSavedSampleFresh",DesktopLocalization.FormatLocalTimestamp(checks.AtUtc, Localization.Culture),
             age.TotalMinutes.ToString("0.#",Localization.Culture));
         if(!checks.Enabled)return sample+"\n"+T("NetworkChecksDisabled");
         string Status(string kind)=>checks.Probes.FirstOrDefault(p=>p.Kind==kind)?.Status??"Unavailable";

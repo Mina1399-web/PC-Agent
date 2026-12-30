@@ -51,6 +51,12 @@ public sealed class DesktopLocalization
 
     public void SaveDesktopMode(DesktopMode mode) => _preferences.SaveDesktopMode(mode);
 
+    internal static string FormatLocalTimestamp(DateTimeOffset timestamp, CultureInfo culture)
+    {
+        var local = timestamp.ToLocalTime();
+        return local.ToString("G", culture) + " " + local.ToString("zzz", culture);
+    }
+
     public string Text(string key, params object?[] arguments) => Text(Culture, key, arguments);
     public static string Text(CultureInfo culture, string key, params object?[] arguments)
     {

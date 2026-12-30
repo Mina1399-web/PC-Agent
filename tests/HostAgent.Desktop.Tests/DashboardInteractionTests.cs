@@ -1136,7 +1136,7 @@ public sealed class DashboardInteractionTests
         Assert.Contains(window.Localization.Text("NetDetailDisabled"), output.Text);
         var completionPrefix = window.Localization.Text("NetDetailQueryCompleted", "|").Split('|')[0];
         Assert.Contains(completionPrefix, output.Text);
-        Assert.Contains(window.Localization.Text("NetDetailSampleTime", now.ToLocalTime().ToString("G zzz", window.Localization.Culture),
+        Assert.Contains(window.Localization.Text("NetDetailSampleTime", string.Format(window.Localization.Culture, "{0:G} {0:zzz}", now.ToLocalTime()),
             window.Localization.Text("NetDetailSampleAge", "0")), output.Text);
     });
 
@@ -1191,17 +1191,17 @@ public sealed class DashboardInteractionTests
             SystemData = new("System", now, "available", null)
         }));
         PumpUntil(() => status.Text.Contains(window.Localization.Text("InvestigationRecordsFoundPartial", 1,
-            queryAt.ToLocalTime().ToString("G zzz", window.Localization.Culture), ""), StringComparison.Ordinal));
+            string.Format(window.Localization.Culture, "{0:G} {0:zzz}", queryAt.ToLocalTime()), ""), StringComparison.Ordinal));
         Assert.Equal(System.Windows.Automation.AutomationLiveSetting.Polite,
             System.Windows.Automation.AutomationProperties.GetLiveSetting(status));
         var statusPeer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(status);
         Assert.NotNull(statusPeer);
         Assert.Equal(status.Text, statusPeer!.GetName());
-        Assert.Contains(window.Localization.Text("InvestigationQueryTime", queryAt.ToLocalTime().ToString("G zzz", window.Localization.Culture)), details.Text);
-        Assert.Contains(window.Localization.Text("InvestigationEventSampleTime", eventSampleAt.ToLocalTime().ToString("G zzz", window.Localization.Culture),
+        Assert.Contains(window.Localization.Text("InvestigationQueryTime", string.Format(window.Localization.Culture, "{0:G} {0:zzz}", queryAt.ToLocalTime())), details.Text);
+        Assert.Contains(window.Localization.Text("InvestigationEventSampleTime", string.Format(window.Localization.Culture, "{0:G} {0:zzz}", eventSampleAt.ToLocalTime()),
             window.Localization.Text("NetDetailSampleAge", "2")), details.Text);
         Assert.Contains(window.Localization.Text("InvestigationSavedEvent", 41, "4202",
-            eventAt.ToLocalTime().ToString("G zzz", window.Localization.Culture), window.Localization.Text("DataTrustUnknown")), details.Text);
+            string.Format(window.Localization.Culture, "{0:G} {0:zzz}", eventAt.ToLocalTime()), window.Localization.Text("DataTrustUnknown")), details.Text);
         Assert.True(expander.Visibility == Visibility.Visible);
         Assert.False(expander.IsExpanded);
         Assert.DoesNotContain("stored_metadata_only", status.Text + details.Text);
@@ -1226,7 +1226,7 @@ public sealed class DashboardInteractionTests
             EventData = new("Windows Event Log", DateTimeOffset.UtcNow.AddMinutes(-20), "available", null)
         }));
         PumpUntil(() => status.Text.StartsWith(ResourcePrefix(window, "InvestigationNoMatchesStale"), StringComparison.Ordinal));
-        var queryTime = queryAt.ToLocalTime().ToString("G zzz", window.Localization.Culture);
+        var queryTime = string.Format(window.Localization.Culture, "{0:G} {0:zzz}", queryAt.ToLocalTime());
         Assert.Contains(queryTime, status.Text, StringComparison.Ordinal);
         Assert.DoesNotContain(ResourcePrefix(window, "InvestigationNoMatchesComplete"), status.Text, StringComparison.Ordinal);
         Assert.Equal(System.Windows.Automation.AutomationLiveSetting.Polite,
@@ -1257,7 +1257,7 @@ public sealed class DashboardInteractionTests
             {
                 EventData = new("Windows Event Log", now, "available", null)
             }));
-            var queryTime = now.ToLocalTime().ToString("G zzz", window.Localization.Culture);
+            var queryTime = string.Format(window.Localization.Culture, "{0:G} {0:zzz}", now.ToLocalTime());
             var completeStatus = window.Localization.Text("InvestigationNoMatchesComplete", queryTime);
             PumpUntil(() => status.Text == completeStatus);
             Assert.Contains(queryTime, status.Text);
@@ -1295,7 +1295,7 @@ public sealed class DashboardInteractionTests
         {
             EventData = new("Windows Event Log", now, "partial", "incomplete_sample")
         }));
-        var queryTime = queryAt.ToLocalTime().ToString("G zzz", window.Localization.Culture);
+        var queryTime = string.Format(window.Localization.Culture, "{0:G} {0:zzz}", queryAt.ToLocalTime());
         var expected = window.Localization.Text("InvestigationNoMatchesPartial", queryTime);
         PumpUntil(() => status.Text == expected);
         Assert.Contains(queryTime, status.Text);
@@ -1321,7 +1321,7 @@ public sealed class DashboardInteractionTests
         }));
 
         PumpUntil(() => status.Text.StartsWith(ResourcePrefix(window, "InvestigationNoMatchesUnavailable"), StringComparison.Ordinal));
-        Assert.Contains(queryAt.ToLocalTime().ToString("G zzz", window.Localization.Culture), status.Text, StringComparison.Ordinal);
+        Assert.Contains(string.Format(window.Localization.Culture, "{0:G} {0:zzz}", queryAt.ToLocalTime()), status.Text, StringComparison.Ordinal);
         Assert.Contains(window.Localization.Text("InvestigationEventCoverage", window.Localization.Text("DataTrustUnavailable")),
             details.Text, StringComparison.Ordinal);
         Assert.DoesNotContain(ResourcePrefix(window, "InvestigationNoMatchesComplete"), status.Text, StringComparison.Ordinal);
@@ -1346,7 +1346,7 @@ public sealed class DashboardInteractionTests
                 EventData = new("Windows Event Log", futureSample, "available", null)
             }));
             PumpUntil(() => status.Text.StartsWith(ResourcePrefix(window, "InvestigationNoMatchesUnknown"), StringComparison.Ordinal));
-            var queryTime = now.ToLocalTime().ToString("G zzz", window.Localization.Culture);
+            var queryTime = string.Format(window.Localization.Culture, "{0:G} {0:zzz}", now.ToLocalTime());
             Assert.Contains(queryTime, status.Text, StringComparison.Ordinal);
 
             now = futureSample.AddMinutes(1);
@@ -1468,7 +1468,7 @@ public sealed class DashboardInteractionTests
             var status = Assert.IsType<TextBlock>(window.FindName("WindowsInvestigationStatus"));
             var details = Assert.IsType<TextBlock>(window.FindName("WindowsInvestigationDetails"));
             var expander = Assert.IsType<Expander>(window.FindName("WindowsInvestigationDetailsExpander"));
-            var attemptTime = attemptAt.ToLocalTime().ToString("G zzz", window.Localization.Culture);
+            var attemptTime = string.Format(window.Localization.Culture, "{0:G} {0:zzz}", attemptAt.ToLocalTime());
 
             tabs.SelectedItem = window.FindName("WindowsAdministrationTab");
             PumpUntil(() => toolStatus.Text == window.Localization.Text("WinInventoryPartial"));
