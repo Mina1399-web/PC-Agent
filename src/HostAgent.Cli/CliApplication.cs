@@ -25,6 +25,7 @@ public sealed class CliApplication(Func<byte[],CancellationToken,ValueTask<byte[
           configure <Shadow|Confirmation> <pushover:on|off> <heartbeat:on|off>
           configure retry-start <policy-generation>  (verify Active generation, start only missing services)
           inspect-policy-fresh <product-guid> <service-sha256> <helper-sha256> --quiescent  (read-only acceptance evidence; external quiescence required)
+          inspect-policy-active <product-guid> <service-sha256> <helper-sha256> <expected-generation> --quiescent  (read-only post-configure evidence; external quiescence required)
           network-probes <on|off>  (default off; gateway/1.1.1.1 ICMP and example.com DNS)
           allow-service <alias> <service-name> <comma-separated StartService,StopService,RestartService>
           allow-process <alias> <absolute-executable>

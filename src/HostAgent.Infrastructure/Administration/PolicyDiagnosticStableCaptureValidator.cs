@@ -31,13 +31,27 @@ internal static class PolicyDiagnosticStableCaptureValidator
 {
     internal static PolicyDiagnosticStableContentResult ValidateFresh(
         PolicyDiagnosticHandleCapture first, PolicyDiagnosticHandleCapture second,
-        InstallerBinaryIdentity expectedInstalledIdentity)
+        InstallerBinaryIdentity expectedInstalledIdentity) =>
+        Validate(first, second, expectedInstalledIdentity, expectedActiveGeneration: null);
+
+    internal static PolicyDiagnosticStableContentResult ValidateActive(
+        PolicyDiagnosticHandleCapture first, PolicyDiagnosticHandleCapture second,
+        InstallerBinaryIdentity expectedInstalledIdentity, ulong expectedActiveGeneration) =>
+        Validate(first, second, expectedInstalledIdentity, expectedActiveGeneration);
+
+    private static PolicyDiagnosticStableContentResult Validate(
+        PolicyDiagnosticHandleCapture first, PolicyDiagnosticHandleCapture second,
+        InstallerBinaryIdentity expectedInstalledIdentity, ulong? expectedActiveGeneration)
     {
         if (!Valid(first) || !Valid(second) || !Same(first.Before, second.Before))
             return new(PolicyDiagnosticStableContentStatus.CaptureUnverified);
-        var content = PolicyDiagnosticContentValidator.ValidateFresh(
-            first.Content, second.Content, expectedInstalledIdentity);
-        return new(content.Status == PolicyDiagnosticContentStatus.ValidFreshContent
+        var content = expectedActiveGeneration is ulong generation
+            ? PolicyDiagnosticContentValidator.ValidateActive(first.Content, second.Content,
+                expectedInstalledIdentity, generation)
+            : PolicyDiagnosticContentValidator.ValidateFresh(first.Content, second.Content, expectedInstalledIdentity);
+        var accepted = expectedActiveGeneration is null
+            ? PolicyDiagnosticContentStatus.ValidFreshContent : PolicyDiagnosticContentStatus.ValidActiveContent;
+        return new(content.Status == accepted
             ? PolicyDiagnosticStableContentStatus.StableContent
             : PolicyDiagnosticStableContentStatus.ContentRejected, content);
     }
