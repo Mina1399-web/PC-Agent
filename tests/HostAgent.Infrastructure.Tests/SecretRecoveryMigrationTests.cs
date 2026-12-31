@@ -7,7 +7,7 @@ using Xunit;
 
 namespace HostAgent.Infrastructure.Tests;
 
-public sealed class SecretRecoveryMigrationTests
+public sealed partial class SecretRecoveryMigrationTests
 {
     private sealed class Fixture : IAsyncDisposable
     {

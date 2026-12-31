@@ -8,20 +8,25 @@ public sealed partial class SqliteHostAgentStore
     // consumer. V1 meta remains unmodified; V2 adds a separate fixed version marker.
     // The existing V1 exact schema reader deliberately rejects the new object set.
     private const string RecoveryV2UnresolvedName = "secret_provision_audit_unresolved_v1";
-    private const string RecoveryV2UnresolvedSql = """
+    // One predicate shared by the V2 insert query and DB guard, so neither can
+    // grant a weaker notion of clearance than the other.
+    private const string RecoveryV2UnresolvedClause = """
+        AND NOT EXISTS (SELECT 1 FROM secret_provision_audit_v1 AS t
+          WHERE t.correlation_id=i.correlation_id AND t.phase='terminal' AND t.outcome='verified')
+        AND NOT EXISTS (SELECT 1 FROM secret_provision_audit_recovery_v2 AS r
+          JOIN secret_provision_audit_recovery_v2 AS ri ON ri.operation_id=r.operation_id AND ri.phase='intent'
+          WHERE r.original_correlation_id=i.correlation_id AND r.original_actor_sid=i.actor_sid
+            AND r.secret_name=i.secret_name AND r.original_at_utc_ticks=i.at_utc_ticks
+            AND r.phase='terminal' AND r.outcome='verified_existing_value'
+            AND ri.original_correlation_id=r.original_correlation_id AND ri.original_actor_sid=r.original_actor_sid
+            AND ri.secret_name=r.secret_name AND ri.original_at_utc_ticks=r.original_at_utc_ticks
+            AND ri.recovery_actor_sid=r.recovery_actor_sid AND ri.intent_at_utc_ticks=r.intent_at_utc_ticks)
+        """;
+    private static readonly string RecoveryV2UnresolvedSql = $$"""
         CREATE TRIGGER secret_provision_audit_unresolved_v1 BEFORE INSERT ON secret_provision_audit_v1
         WHEN NEW.phase='intent' AND EXISTS (
             SELECT 1 FROM secret_provision_audit_v1 AS i WHERE i.secret_name=NEW.secret_name AND i.phase='intent'
-              AND NOT EXISTS (SELECT 1 FROM secret_provision_audit_v1 AS t
-                WHERE t.correlation_id=i.correlation_id AND t.phase='terminal' AND t.outcome='verified')
-              AND NOT EXISTS (SELECT 1 FROM secret_provision_audit_recovery_v2 AS r
-                JOIN secret_provision_audit_recovery_v2 AS ri ON ri.operation_id=r.operation_id AND ri.phase='intent'
-                WHERE r.original_correlation_id=i.correlation_id AND r.original_actor_sid=i.actor_sid
-                  AND r.secret_name=i.secret_name AND r.original_at_utc_ticks=i.at_utc_ticks
-                  AND r.phase='terminal' AND r.outcome='verified_existing_value'
-                  AND ri.original_correlation_id=r.original_correlation_id AND ri.original_actor_sid=r.original_actor_sid
-                  AND ri.secret_name=r.secret_name AND ri.original_at_utc_ticks=r.original_at_utc_ticks
-                  AND ri.recovery_actor_sid=r.recovery_actor_sid AND ri.intent_at_utc_ticks=r.intent_at_utc_ticks))
+            {{RecoveryV2UnresolvedClause}})
         BEGIN SELECT RAISE(ABORT,'secret_audit_unresolved'); END
         """;
 
