@@ -81,6 +81,29 @@ public sealed class SecretProvisionAuditTests
     }
 
     [Fact]
+    public async Task Secret_audit_indeterminate_is_final_attempt_but_unresolved_across_reopen_no_clearance()
+    {
+        using var identity=WindowsIdentity.GetCurrent();var sid=identity.User!;var root=NewRoot();
+        try
+        {
+            HostAgentDataDirectory.EnsureSecure(root,sid);var path=Path.Combine(root,"synthetic.db");
+            var intent=new SecretProvisionIntent(Guid.NewGuid(),sid,SecretName.PushoverToken,Now);
+            await using(var first=new SqliteHostAgentStore(path))
+            {
+                await first.InitializeAsync(default);var audit=(ISecretProvisionAudit)first;
+                Assert.True(await audit.TryBeginAsync(intent,sid,default));
+                Assert.True(await audit.TryFinishAsync(intent,SecretProvisionTerminal.Indeterminate,Now,sid,default));
+            }
+            await using var reopened=new SqliteHostAgentStore(path);await reopened.InitializeAsync(default);
+            var second=(ISecretProvisionAudit)reopened;
+            // V1 cannot replace a terminal indeterminate attempt with verified or clear its block.
+            Assert.False(await second.TryFinishAsync(intent,SecretProvisionTerminal.Verified,Now.AddSeconds(1),sid,default));
+            Assert.False(await second.TryBeginAsync(intent with {CorrelationId=Guid.NewGuid(),AtUtc=Now.AddSeconds(2)},sid,default));
+            Assert.True(await second.TryBeginAsync(intent with {CorrelationId=Guid.NewGuid(),Name=SecretName.HeartbeatUrl,AtUtc=Now.AddSeconds(2)},sid,default));
+        }
+        finally { if(Directory.Exists(root))Directory.Delete(root,true); }
+    }
+    [Fact]
     public async Task Secret_audit_schema_drift_and_identity_mismatch_fail_closed()
     {
         using var identity=WindowsIdentity.GetCurrent();var sid=identity.User!;var root=NewRoot();

@@ -7,6 +7,11 @@ namespace HostAgent.Infrastructure.Storage;
 
 // Closed, protected audit protocol. No user-supplied path, credential value or digest.
 internal sealed record SecretProvisionIntent(Guid CorrelationId, SecurityIdentifier ActorSid, SecretName Name, DateTimeOffset AtUtc);
+// Terminal describes this attempt, not necessarily resolution of credential state.
+// Verified is the only V1 resolution. A pending or Indeterminate attempt blocks subsequent
+// replacement of that name across restarts. V1 deliberately has no automatic or manual
+// clearance API: a separately reviewed authenticated recovery contract is required before
+// any production consumer is enabled. Other names remain independent.
 internal enum SecretProvisionTerminal { Verified, Indeterminate }
 internal interface ISecretProvisionAudit
 {
