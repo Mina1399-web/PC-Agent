@@ -79,7 +79,9 @@ try
         if(observed is null){Console.Error.WriteLine("registered_writer_unverified");return 1;}
         Console.WriteLine(JsonSerializer.Serialize(new{status="registered_writer_observed",productCode=observed.ProductCode.ToString("D"),
             productVersion=observed.ProductVersion.ToString(3),serviceSha256=observed.ServiceSha256,helperSha256=observed.HelperSha256,
-            installOperationId=observed.InstallOperationId.ToString("D")}));
+            installOperationId=observed.InstallOperationId.ToString("D"),installPurpose=observed.InstallPurpose.ToString(),
+            installerPreflightAtUtc=observed.InstallerPreflightAtUtc.ToString("O",System.Globalization.CultureInfo.InvariantCulture),
+            priorOperationId=observed.PriorOperationId?.ToString("D")}));
         return 0;
     }
     if(args[0]=="inspect-policy-recorded")

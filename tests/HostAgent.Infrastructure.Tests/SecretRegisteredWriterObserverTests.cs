@@ -26,6 +26,11 @@ public sealed partial class PolicyGenerationJournalV2Tests
         var chain=PolicyGenerationJournalV2FileStore.DecodeVersioned(capture.Content.Journal.ToArray()).Version2Chain!;
         var commit=chain.Records.Last(record=>record.RecordPurpose==PolicyGenerationJournalV2RecordPurpose.InstallerCommit);
         Assert.Equal(commit.CorrelationId,result.InstallOperationId);
+        var pending=chain.Records.Single(record=>record.JournalSequence==commit.ReferencedJournalSequence);
+        Assert.Equal(pending.RecordPurpose,result.InstallPurpose);Assert.Equal(pending.PreflightSnapshot!.CapturedAtUtc,result.InstallerPreflightAtUtc);
+        if(scenario is "fresh" or "active")Assert.Null(result.PriorOperationId);
+        else Assert.Equal(chain.Records.Last(record=>record.JournalSequence<pending.JournalSequence&&
+            record.RecordPurpose==PolicyGenerationJournalV2RecordPurpose.InstallerCommit&&record.TargetIdentity==pending.SourceIdentity).CorrelationId,result.PriorOperationId);
     }
 
     [Theory]

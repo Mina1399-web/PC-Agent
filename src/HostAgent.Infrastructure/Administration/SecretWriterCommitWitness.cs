@@ -130,7 +130,9 @@ internal static class SecretWriterCommitWitness
                     prior=new(source,predecessor.CorrelationId,pending.PreflightSnapshot?.CapturedAtUtc);
             }
             purpose=pending.RecordPurpose;
-            return new(identity.ProductCode,version,identity.ServiceBinarySha256,identity.HelperBinarySha256,commit.CorrelationId);
+            if(pending.PreflightSnapshot is not { } preflight)return null;
+            return new(identity.ProductCode,version,identity.ServiceBinarySha256,identity.HelperBinarySha256,commit.CorrelationId,
+                pending.RecordPurpose,preflight.CapturedAtUtc,prior?.OperationId);
         }
         catch(Exception){return null;}
     }

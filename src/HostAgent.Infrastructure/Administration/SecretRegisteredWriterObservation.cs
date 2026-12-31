@@ -5,7 +5,8 @@ namespace HostAgent.Infrastructure.Administration;
 // A read-only independently observed installation identity. No MSI exit result,
 // activation authority, timestamp or credential is asserted by this record.
 public sealed record SecretRegisteredWriterObservation(Guid ProductCode, Version ProductVersion,
-    string ServiceSha256, string HelperSha256, Guid InstallOperationId);
+    string ServiceSha256, string HelperSha256, Guid InstallOperationId, PolicyGenerationJournalV2RecordPurpose InstallPurpose,
+    DateTimeOffset InstallerPreflightAtUtc, Guid? PriorOperationId);
 
 public static class SecretRegisteredWriterObserver
 {
@@ -63,7 +64,12 @@ public static class SecretRegisteredWriterObserver
             if(pending is not { RecordKind:PolicyGenerationJournalV2RecordKind.PendingInstaller }||
                 pending.RecordPurpose is not (PolicyGenerationJournalV2RecordPurpose.FreshInstall or PolicyGenerationJournalV2RecordPurpose.Upgrade or PolicyGenerationJournalV2RecordPurpose.LegacyMigration)||
                 pending.CorrelationId!=commit.CorrelationId||pending.TargetIdentity!=identity)return null;
-            return new(identity.ProductCode,version,identity.ServiceBinarySha256,identity.HelperBinarySha256,commit.CorrelationId);
+            if(pending.PreflightSnapshot is not { } preflight)return null;
+            var prior=pending.SourceIdentity is { } source?chain.Records.LastOrDefault(record=>record.JournalSequence<pending.JournalSequence&&
+                record.RecordKind==PolicyGenerationJournalV2RecordKind.Active&&record.RecordPurpose==PolicyGenerationJournalV2RecordPurpose.InstallerCommit&&
+                record.TargetIdentity==source):null;
+            return new(identity.ProductCode,version,identity.ServiceBinarySha256,identity.HelperBinarySha256,commit.CorrelationId,
+                pending.RecordPurpose,preflight.CapturedAtUtc,prior?.CorrelationId);
         }
         catch(Exception){return null;}
     }
