@@ -3,7 +3,8 @@ param(
     [Parameter(Mandatory)][string]$SourcePath,
     [Parameter(Mandatory)][string]$SourceCommit,
     [string]$PackagePath,
-    [string]$OutputPath
+    [string]$OutputPath,
+    [switch]$InternalLocal
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -83,7 +84,34 @@ function Get-NuspecText([Xml.XmlNode]$Metadata, [string]$Name) {
     if ($nodes.Count -eq 0) { return $null }
     return $nodes[0].InnerText.Trim()
 }
-function Get-InventoryNuspec([string]$Id, [string]$Version, [string[]]$PackageFolders, [bool]$ProductRequired) {
+# The exact Windows SDK runtimepack uses an official license URL, not a
+# nuspec license expression. For owner-local development only, require the
+# supplier's exact published identity and bytes, and never infer an SPDX ID.
+function Get-InternalSdkRuntimeEvidence([string]$NuspecPath, [string]$DepsPath, [string]$PayloadRoot) {
+    if ((Get-InventoryRelativePath $PayloadRoot $DepsPath) -cne 'Desktop/HostAgent.Desktop.deps.json') { throw 'signing_inventory_sdk_runtime_payload_invalid' }
+    $deps = (Read-InventoryJson $DepsPath).Data
+    $key = 'runtimepack.Microsoft.Windows.SDK.NET.Ref/10.0.19041.57'
+    if (-not $deps.Contains('targets') -or $deps.targets -isnot [Collections.IDictionary]) { throw 'signing_inventory_sdk_runtime_payload_invalid' }
+    $found = @($deps.targets.Values | Where-Object { $_ -is [Collections.IDictionary] -and $_.Contains($key) })
+    if ($found.Count -ne 1 -or $found[0][$key] -isnot [Collections.IDictionary] -or -not $found[0][$key].Contains('runtime') -or $found[0][$key].runtime -isnot [Collections.IDictionary]) { throw 'signing_inventory_sdk_runtime_payload_invalid' }
+    $expected = [ordered]@{
+        'Microsoft.Windows.SDK.NET.dll' = '0EC371D93798852E36461C8ADDDBEADCE0F963A04752F0B64E54FE19C1C834A7'
+        'WinRT.Runtime.dll' = 'BCF3A14E8712A90837FC5C0D8C8A24696AF2BD7F74E9767597EC81EDEDFB23DB'
+    }
+    if ((@($found[0][$key].Keys | Sort-Object) -join '|') -cne 'runtime' -or (@($found[0][$key].runtime.Keys | Sort-Object) -join '|') -cne (@($expected.Keys | Sort-Object) -join '|')) { throw 'signing_inventory_sdk_runtime_payload_invalid' }
+    $files = [Collections.Generic.List[object]]::new()
+    foreach ($name in $expected.Keys) {
+        $pin = Join-Path ([IO.Path]::GetDirectoryName($NuspecPath)) ('lib/net8.0/' + $name)
+        $published = Join-Path ([IO.Path]::GetDirectoryName($DepsPath)) $name
+        $pinnedHash = Get-InventoryHash (Read-InventoryBytes $pin 32MB)
+        $publishedHash = Get-InventoryHash (Read-InventoryBytes $published 32MB)
+        if ($pinnedHash -cne $expected[$name] -or $publishedHash -cne $pinnedHash) { throw 'signing_inventory_sdk_runtime_hash_mismatch' }
+        $files.Add([ordered]@{packagePath=('lib/net8.0/' + $name);payloadPath=(Get-InventoryRelativePath $PayloadRoot $published);sha256=$publishedHash})
+    }
+    return [ordered]@{scope='internal-local-development-only';supplierLicenseUrl='https://aka.ms/WinSDKLicenseURL';supplierLicenseDocumentSha256='DD07EB178E00C6BBA4148457FC00FF77CD4887EB521D504186FE59C9EC8BBE62';supplierRedistUrl='https://learn.microsoft.com/en-us/legal/windows-sdk/redist';supplierRedistListUpdated='2024-10-21';publicDistributionReview='required';files=$files.ToArray()}
+}
+
+function Get-InventoryNuspec([string]$Id, [string]$Version, [string[]]$PackageFolders, [bool]$ProductRequired, [string]$RuntimeDepsPath, [string]$PayloadRoot) {
     $selected = $null
     $selectedHash = $null
     $bytes = $null
@@ -129,8 +157,12 @@ function Get-InventoryNuspec([string]$Id, [string]$Version, [string[]]$PackageFo
     }
     $licenseUrl = Get-NuspecText $metadata 'licenseUrl'
     if ($licenseUrl) { Assert-PublicMetadataUri $licenseUrl 'signing_inventory_license_url_invalid' }
-    if ($ProductRequired -and -not $license) { throw 'signing_inventory_product_license_missing' }
-    $evidence = if ($license) { 'nuspec_' + $licenseType } elseif ($licenseUrl) { 'legacy_url_only' } else { 'missing_test_only' }
+    $sdkEvidence = $null
+    if ($ProductRequired -and -not $license) {
+        if (-not $InternalLocal -or -not $RuntimeDepsPath -or -not $PayloadRoot -or $Id -cne 'Microsoft.Windows.SDK.NET.Ref' -or $Version -cne '10.0.19041.57' -or $licenseNodes.Count -ne 0 -or $licenseUrl -cne 'https://aka.ms/WinSDKLicenseURL' -or $selectedHash -cne 'AB5229D56BC17BE4F78440C326AA8376F0577C5121A7C0B5A70B7D2819C6CD9A') { throw 'signing_inventory_product_license_missing' }
+        $sdkEvidence = Get-InternalSdkRuntimeEvidence $selected $RuntimeDepsPath $PayloadRoot
+    }
+    $evidence = if ($sdkEvidence) { 'microsoft_sdk_redist_internal_local' } elseif ($license) { 'nuspec_' + $licenseType } elseif ($licenseUrl) { 'legacy_url_only' } else { 'missing_test_only' }
     $repositoryUrl = $null; $repositoryCommit = $null
     $repositories = $metadata.SelectNodes("*[local-name()='repository']")
     if ($repositories.Count -gt 1) { throw 'signing_inventory_nuspec_invalid' }
@@ -140,7 +172,9 @@ function Get-InventoryNuspec([string]$Id, [string]$Version, [string[]]$PackageFo
         $commit = $repositories[0].GetAttribute('commit')
         if ($commit -match '^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$') { $repositoryCommit = $commit.ToLowerInvariant() }
     }
-    return [ordered]@{ id = $Id; version = $Version; declaredLicense = $license; licenseType = $licenseType; licenseEvidence = $evidence; licenseUrl = $licenseUrl; licenseFileSha256 = $licenseFileHash; repositoryUrl = $repositoryUrl; repositoryCommit = $repositoryCommit; nuspecSha256 = $selectedHash }
+    $record = [ordered]@{ id = $Id; version = $Version; declaredLicense = $license; licenseType = $licenseType; licenseEvidence = $evidence; licenseUrl = $licenseUrl; licenseFileSha256 = $licenseFileHash; repositoryUrl = $repositoryUrl; repositoryCommit = $repositoryCommit; nuspecSha256 = $selectedHash }
+    if ($sdkEvidence) { $record.sdkRedistEvidence = $sdkEvidence }
+    return $record
 }
 
 try {
@@ -221,8 +255,9 @@ try {
                     if (-not $id.StartsWith('runtimepack.', [StringComparison]::Ordinal)) { throw 'signing_inventory_runtime_key_invalid' }
                     $id = $id.Substring('runtimepack.'.Length)
                     $runtimeKey = $id + '/' + $identity.Version
+                    if ($InternalLocal -and $runtimeKey -ceq 'Microsoft.Windows.SDK.NET.Ref/10.0.19041.57' -and $relative -cne 'Desktop/HostAgent.Desktop.deps.json') { throw 'signing_inventory_sdk_runtime_payload_invalid' }
                     if (-not $runtimeMap.ContainsKey($runtimeKey)) {
-                        $record = Get-InventoryNuspec $id $identity.Version $folderArray $true
+                        $record = Get-InventoryNuspec $id $identity.Version $folderArray $true $path $payload
                         $record.scope = 'product-runtime'
                         $runtimeMap[$runtimeKey] = $record
                     }

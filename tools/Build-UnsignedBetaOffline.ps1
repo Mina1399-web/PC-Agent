@@ -262,7 +262,7 @@ try {
     $stage = 'dependency_inventory'
     $inventoryName = 'dependency-inventory-' + $commit.Substring(0,12) + '.json'
     $inventoryPath = Join-Path $PackagePath ('docs/legal/' + $inventoryName)
-    $inventory = & (Join-Path $PSScriptRoot 'New-SigningDependencyInventory.ps1') -SourcePath $source -SourceCommit $commit -PackagePath $PackagePath -OutputPath $inventoryPath
+    $inventory = & (Join-Path $PSScriptRoot 'New-SigningDependencyInventory.ps1') -SourcePath $source -SourceCommit $commit -PackagePath $PackagePath -OutputPath $inventoryPath -InternalLocal:$InternalLocal
     if ($inventory.status -cne 'written') { throw 'beta_inventory_failed' }
 
     $stage = 'custom_action'

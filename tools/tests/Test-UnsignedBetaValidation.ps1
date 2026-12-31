@@ -85,6 +85,12 @@ try {
     $resolvedInventory = Assert-UnsignedBetaDependencyInventory -PackageRoot $temp -ManifestPaths $inventoryPaths -ExpectedSourceCommit $commit
     Assert-Validation ($resolvedInventory -ceq ('docs/legal/dependency-inventory-' + $commit.Substring(0,12) + '.json')) 'inventory_exact'
     Pass 'Accepts exactly one generated dependency inventory bound to the reviewed source'
+    $localEvidence = @{sourceCommit=$commit;runtimePacks=@(@{id='Microsoft.Windows.SDK.NET.Ref';licenseEvidence='microsoft_sdk_redist_internal_local';sdkRedistEvidence=@{scope='internal-local-development-only'}})} | ConvertTo-Json -Depth 6
+    [IO.File]::WriteAllText($inventoryPath,$localEvidence,[Text.UTF8Encoding]::new($false))
+    Assert-ValidationFailure { Assert-UnsignedBetaDependencyInventory -PackageRoot $temp -ManifestPaths $inventoryPaths -ExpectedSourceCommit $commit } 'beta_inventory_internal_sdk_evidence_forbidden'
+    Assert-ValidationFailure { Assert-UnsignedBetaDependencyInventory -PackageRoot $temp -ManifestPaths $inventoryPaths -ExpectedSourceCommit $commit -InternalLocal } 'beta_inventory_internal_sdk_evidence_invalid'
+    [IO.File]::WriteAllText($inventoryPath, ('{"sourceCommit":"' + $commit + '"}'), [Text.UTF8Encoding]::new($false))
+    Pass 'Public validation refuses internal-only SDK license evidence and internal validation rejects incomplete evidence'
 
     Assert-ValidationFailure { Assert-UnsignedBetaDependencyInventory -PackageRoot $temp -ManifestPaths ([string[]]@('docs/legal/dependencies.md','docs/legal/dependency-inventory.json')) -ExpectedSourceCommit $commit } 'beta_inventory_membership_invalid'
     Assert-ValidationFailure { Assert-UnsignedBetaDependencyInventory -PackageRoot $temp -ManifestPaths ([string[]]@('docs/legal/dependency-inventory-2026-10-25.json','docs/legal/dependency-inventory-other.json')) -ExpectedSourceCommit $commit } 'beta_inventory_membership_invalid'
