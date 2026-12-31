@@ -39,17 +39,27 @@ internal static class PolicyDiagnosticStableCaptureValidator
         InstallerBinaryIdentity expectedInstalledIdentity, ulong expectedActiveGeneration) =>
         Validate(first, second, expectedInstalledIdentity, expectedActiveGeneration);
 
+    internal static PolicyDiagnosticStableContentResult ValidateUpgraded(
+        PolicyDiagnosticHandleCapture first, PolicyDiagnosticHandleCapture second,
+        InstallerBinaryIdentity expectedInstalledIdentity, InstallerBinaryIdentity expectedPriorIdentity) =>
+        Validate(first, second, expectedInstalledIdentity, expectedActiveGeneration: null, expectedPriorIdentity: expectedPriorIdentity);
+
     private static PolicyDiagnosticStableContentResult Validate(
         PolicyDiagnosticHandleCapture first, PolicyDiagnosticHandleCapture second,
-        InstallerBinaryIdentity expectedInstalledIdentity, ulong? expectedActiveGeneration)
+        InstallerBinaryIdentity expectedInstalledIdentity, ulong? expectedActiveGeneration,
+        InstallerBinaryIdentity? expectedPriorIdentity = null)
     {
         if (!Valid(first) || !Valid(second) || !Same(first.Before, second.Before))
             return new(PolicyDiagnosticStableContentStatus.CaptureUnverified);
-        var content = expectedActiveGeneration is ulong generation
+        var content = expectedPriorIdentity is not null
+            ? PolicyDiagnosticContentValidator.ValidateUpgraded(first.Content, second.Content,
+                expectedInstalledIdentity, expectedPriorIdentity)
+            : expectedActiveGeneration is ulong generation
             ? PolicyDiagnosticContentValidator.ValidateActive(first.Content, second.Content,
                 expectedInstalledIdentity, generation)
             : PolicyDiagnosticContentValidator.ValidateFresh(first.Content, second.Content, expectedInstalledIdentity);
-        var accepted = expectedActiveGeneration is null
+        var accepted = expectedPriorIdentity is not null ? PolicyDiagnosticContentStatus.ValidUpgradedContent
+            : expectedActiveGeneration is null
             ? PolicyDiagnosticContentStatus.ValidFreshContent : PolicyDiagnosticContentStatus.ValidActiveContent;
         return new(content.Status == accepted
             ? PolicyDiagnosticStableContentStatus.StableContent

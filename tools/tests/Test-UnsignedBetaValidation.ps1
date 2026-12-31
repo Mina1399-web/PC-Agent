@@ -12,6 +12,15 @@ function Assert-ValidationFailure([scriptblock]$Action, [string]$Expected) {
 }
 function Pass([string]$Name) { $script:passed++; Write-Output ('PASS ' + $Name) }
 try {
+    Assert-UnsignedBetaPackageVersion -Version '1.2.20'
+    Assert-UnsignedBetaPackageVersion -Version '1.2.20' -InternalLocal
+    Assert-UnsignedBetaPackageVersion -Version '1.2.21' -InternalLocal
+    Assert-ValidationFailure { Assert-UnsignedBetaPackageVersion -Version '1.2.21' } 'beta_version_invalid'
+    foreach ($invalid in @('1.2.19','1.2.22','1.2.20.1','1.2.21.0','1.2.021','1.2.21 ')) {
+        Assert-ValidationFailure { Assert-UnsignedBetaPackageVersion -Version $invalid -InternalLocal } 'beta_version_invalid'
+        Assert-ValidationFailure { Assert-UnsignedBetaPackageVersion -Version $invalid } 'beta_version_invalid'
+    }
+    Pass 'Explicit local-only 1.2.21 permits transactional upgrade without loosening public/DEV version pins'
     $null = [IO.Directory]::CreateDirectory($temp)
     $manifestPath = Join-Path $temp 'manifest.json'
     [IO.File]::WriteAllText($manifestPath, '{}', [Text.UTF8Encoding]::new($false))

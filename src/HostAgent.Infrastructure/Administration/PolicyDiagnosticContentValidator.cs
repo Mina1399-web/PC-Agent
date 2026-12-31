@@ -15,7 +15,7 @@ internal sealed record PolicyDiagnosticCapturedContent(
 internal enum PolicyDiagnosticContentStatus
 {
     ValidFreshContent, InvalidSize, CaptureChanged, IdentityMismatch,
-    JournalInvalid, ProjectionMismatch, ValidActiveContent
+    JournalInvalid, ProjectionMismatch, ValidActiveContent, ValidUpgradedContent
 }
 
 internal sealed record PolicyDiagnosticContentResult(
@@ -59,9 +59,23 @@ internal static class PolicyDiagnosticContentValidator
         return Validate(first, second, expectedInstalledIdentity, expectedActiveGeneration);
     }
 
+    // Only the first successful major upgrade from an exact generation-1 fresh
+    // install is accepted. No ordinary policy change or rollback is accepted here.
+    internal static PolicyDiagnosticContentResult ValidateUpgraded(
+        PolicyDiagnosticCapturedContent first, PolicyDiagnosticCapturedContent second,
+        InstallerBinaryIdentity expectedInstalledIdentity, InstallerBinaryIdentity expectedPriorIdentity)
+    {
+        if (!PolicyGenerationJournalV2PreflightCodec.ValidIdentity(expectedPriorIdentity) ||
+            !PolicyGenerationJournalV2PreflightCodec.ValidIdentity(expectedInstalledIdentity) ||
+            expectedPriorIdentity.ProductCode == expectedInstalledIdentity.ProductCode)
+            return new(PolicyDiagnosticContentStatus.IdentityMismatch);
+        return Validate(first, second, expectedInstalledIdentity, expectedActiveGeneration: null, expectedPriorIdentity: expectedPriorIdentity);
+    }
+
     private static PolicyDiagnosticContentResult Validate(
         PolicyDiagnosticCapturedContent first, PolicyDiagnosticCapturedContent second,
-        InstallerBinaryIdentity expectedInstalledIdentity, ulong? expectedActiveGeneration)
+        InstallerBinaryIdentity expectedInstalledIdentity, ulong? expectedActiveGeneration,
+        InstallerBinaryIdentity? expectedPriorIdentity = null)
     {
         if (!Bounded(first) || !Bounded(second))
             return new(PolicyDiagnosticContentStatus.InvalidSize);
@@ -91,7 +105,25 @@ internal static class PolicyDiagnosticContentValidator
             pending.CorrelationId != committed.CorrelationId || active.InstalledIdentity != stored)
             return new(PolicyDiagnosticContentStatus.JournalInvalid);
 
-        if (expectedActiveGeneration is null)
+        if (expectedPriorIdentity is not null)
+        {
+            // DecodeVersioned already verifies hashes, sequence, preflight/reference
+            // bindings and legal transitions. This additionally pins the exact history.
+            if (chain.Records.Count != 4 || active.PolicyGeneration != 1 ||
+                chain.EffectivePolicyGeneration != 1 || chain.PolicyGenerationHighWater != 1 ||
+                active.JournalSequence != chain.JournalSequence || active.RecordSha256 != chain.FinalRecordSha256 ||
+                pending.TargetIdentity != expectedPriorIdentity || committed.TargetIdentity != expectedPriorIdentity ||
+                chain.Records[2] is not { RecordKind: PolicyGenerationJournalV2RecordKind.PendingInstaller,
+                    RecordPurpose: PolicyGenerationJournalV2RecordPurpose.Upgrade } upgrade ||
+                chain.Records[3] is not { RecordKind: PolicyGenerationJournalV2RecordKind.Active,
+                    RecordPurpose: PolicyGenerationJournalV2RecordPurpose.InstallerCommit } upgraded ||
+                upgrade.SourceIdentity != expectedPriorIdentity || upgraded.SourceIdentity != expectedPriorIdentity ||
+                upgrade.TargetIdentity != stored || upgraded.TargetIdentity != stored ||
+                upgrade.CorrelationId != upgraded.CorrelationId ||
+                !SamePolicy(committed, upgrade) || !SamePolicy(committed, upgraded))
+                return new(PolicyDiagnosticContentStatus.JournalInvalid);
+        }
+        else if (expectedActiveGeneration is null)
         {
             if (chain.Records.Count != 2 || active.PolicyGeneration != 1 ||
                 chain.EffectivePolicyGeneration != 1)
@@ -129,7 +161,8 @@ internal static class PolicyDiagnosticContentValidator
             !pair.CanonicalPolicyPayload.AsSpan().SequenceEqual(active.CanonicalPolicyPayload.AsSpan()))
             return new(PolicyDiagnosticContentStatus.ProjectionMismatch);
 
-        return new(expectedActiveGeneration is null ? PolicyDiagnosticContentStatus.ValidFreshContent
+        return new(expectedPriorIdentity is not null ? PolicyDiagnosticContentStatus.ValidUpgradedContent
+            : expectedActiveGeneration is null ? PolicyDiagnosticContentStatus.ValidFreshContent
             : PolicyDiagnosticContentStatus.ValidActiveContent, read.FormatVersion,
             chain.Records.Count, chain.EffectivePolicyGeneration,
             pair.Service!.RawFileSha256, pair.Helper!.RawFileSha256,
@@ -137,6 +170,13 @@ internal static class PolicyDiagnosticContentValidator
             Convert.ToHexString(SHA256.HashData(first.Journal.AsSpan())),
             ProjectionEvidence(pair));
     }
+
+    private static bool SamePolicy(PolicyGenerationJournalV2Record prior, PolicyGenerationJournalV2Record candidate) =>
+        prior.EffectivePolicyGeneration == 1 && prior.PolicyGenerationHighWater == 1 &&
+        candidate.EffectivePolicyGeneration == 1 && candidate.PolicyGenerationHighWater == 1 &&
+        candidate.ServiceProjectionSha256 == prior.ServiceProjectionSha256 &&
+        candidate.HelperProjectionSha256 == prior.HelperProjectionSha256 &&
+        candidate.CanonicalPolicyPayload.AsSpan().SequenceEqual(prior.CanonicalPolicyPayload.AsSpan());
 
     private static PolicyDiagnosticProjectionEvidence ProjectionEvidence(InstallerProjectionPairSnapshot pair)
     {

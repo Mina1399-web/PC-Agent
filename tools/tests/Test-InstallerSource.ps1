@@ -52,7 +52,7 @@ function Assert-Common($Source){
     }
     $package=$xml.SelectSingleNode('/w:Wix/w:Package',$ns)
     $expectedPackageName=if($Source.Channel -ceq 'UnsignedBeta'){
-        if($Source.Version -ceq '1.2.8'){'Host Agent V1 1.2.8 Beta (Unsigned)'}elseif($Source.Version -ceq '1.2.20'){'Host Agent V1 1.2.20 Beta (Unsigned)'}else{throw 'installer_source_test_unexpected_beta_version'}
+        if($Source.Version -ceq '1.2.8'){'Host Agent V1 1.2.8 Beta (Unsigned)'}elseif($Source.Version -ceq '1.2.20'){'Host Agent V1 1.2.20 Beta (Unsigned)'}elseif($Source.Version -ceq '1.2.21'){'Host Agent V1 1.2.21 Beta (Unsigned)'}else{throw 'installer_source_test_unexpected_beta_version'}
     }else{'Host Agent V1'}
     Assert-Source ($package.Scope -ceq 'perMachine' -and $package.Version -ceq $Source.Version -and $package.GetAttribute('Name') -ceq $expectedPackageName -and $package.UpgradeCode -ceq 'E839C131-FD8D-45AA-927E-A2364BD39AE2') 'package_identity'
     $initialModeProperty=@($xml.SelectNodes('//w:Property[@Id="HOSTAGENT_INITIAL_MODE"]',$ns))
@@ -232,6 +232,13 @@ try{
     $beta120Package=$beta120.Xml.SelectSingleNode('/w:Wix/w:Package',$beta120.Ns)
     Assert-Source ($beta120Package.Version -ceq '1.2.20' -and $beta120Package.GetAttribute('Name') -ceq 'Host Agent V1 1.2.20 Beta (Unsigned)' -and $beta120Package.UpgradeCode -ceq 'E839C131-FD8D-45AA-927E-A2364BD39AE2') 'beta_1_2_20_package_identity'
     Pass 'UnsignedBeta 1.2.20 preserves exact version, product label and UpgradeCode'
+
+    $beta121=Read-Source 'UnsignedBeta' '1.2.21';Assert-Common $beta121
+    $beta121Package=$beta121.Xml.SelectSingleNode('/w:Wix/w:Package',$beta121.Ns)
+    Assert-Source ($beta121Package.Version -ceq '1.2.21' -and $beta121Package.GetAttribute('Name') -ceq 'Host Agent V1 1.2.21 Beta (Unsigned)' -and $beta121Package.UpgradeCode -ceq $beta120Package.UpgradeCode) 'private_patch_upgrade_identity'
+    $beta121Upgrade=$beta121.Xml.SelectSingleNode('//w:MajorUpgrade',$beta121.Ns)
+    Assert-Source ($beta121Upgrade.Schedule -ceq 'afterInstallInitialize' -and -not $beta121Upgrade.HasAttribute('AllowSameVersionUpgrades')) 'private_patch_upgrade_transaction'
+    Pass 'Private 1.2.21 MSI source shares UpgradeCode and preserves transactional major-upgrade guard'
 
     Expect-Failure {Get-Source $fixture '1.2' $action 'SignedRelease'} 'release_version_invalid'
     Expect-Failure {Get-Source 'relative/package' '1.2.8' $action 'SignedRelease'} 'release_path_invalid'

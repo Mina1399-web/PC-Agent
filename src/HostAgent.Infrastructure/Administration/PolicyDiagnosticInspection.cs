@@ -8,7 +8,7 @@ namespace HostAgent.Infrastructure.Administration;
 [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<PolicyDiagnosticInspectionStatus>))]
 public enum PolicyDiagnosticInspectionStatus
 {
-    InvalidRequest, IdentityUnverified, CaptureUnverified, ContentRejected, StableFreshContentOnly, StableActiveContentOnly
+    InvalidRequest, IdentityUnverified, CaptureUnverified, ContentRejected, StableFreshContentOnly, StableActiveContentOnly, StableUpgradedContentOnly
 }
 
 // This output never claims runtime acceptance or authority. The external operator must
@@ -42,12 +42,24 @@ public static class PolicyDiagnosticInspection
         bool operatorQuiescenceDeclared) =>
         Inspect(productCode, serviceSha256, helperSha256, operatorQuiescenceDeclared, expectedGeneration);
 
+    public static PolicyDiagnosticInspectionResult InspectUpgraded(
+        string productCode, string serviceSha256, string helperSha256,
+        string priorProductCode, string priorServiceSha256, string priorHelperSha256,
+        bool operatorQuiescenceDeclared)
+    {
+        if (!TryExpectedIdentity(priorProductCode, priorServiceSha256, priorHelperSha256, out var prior) || prior is null)
+            return new(PolicyDiagnosticInspectionStatus.InvalidRequest);
+        return Inspect(productCode, serviceSha256, helperSha256, operatorQuiescenceDeclared,
+            expectedActiveGeneration: null, expectedPriorIdentity: prior);
+    }
+
     private static PolicyDiagnosticInspectionResult Inspect(
         string productCode, string serviceSha256, string helperSha256, bool operatorQuiescenceDeclared,
-        ulong? expectedActiveGeneration)
+        ulong? expectedActiveGeneration, InstallerBinaryIdentity? expectedPriorIdentity = null)
     {
         if (!TryExpectedIdentity(productCode, serviceSha256, helperSha256, out var expected) ||
             !operatorQuiescenceDeclared || expectedActiveGeneration is < 2 ||
+            (expectedPriorIdentity is not null && expectedPriorIdentity.ProductCode == expected!.ProductCode) ||
             !OperatingSystem.IsWindows() || !Environment.Is64BitProcess)
             return new(PolicyDiagnosticInspectionStatus.InvalidRequest);
 
@@ -60,7 +72,7 @@ public static class PolicyDiagnosticInspection
                 .Translate(typeof(SecurityIdentifier));
             return VerifyAndCapture(expected!, operatorQuiescenceDeclared,
                 VerifyInstalledIdentity, () => WindowsPolicyDiagnosticHandleCapture.TryCapture(serviceSid),
-                expectedActiveGeneration);
+                expectedActiveGeneration, expectedPriorIdentity);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or
             Win32Exception or IdentityNotMappedException or InvalidOperationException or ArgumentException or
@@ -88,10 +100,14 @@ public static class PolicyDiagnosticInspection
     internal static PolicyDiagnosticInspectionResult VerifyAndCapture(
         InstallerBinaryIdentity expected, bool operatorQuiescenceDeclared,
         Func<InstallerBinaryIdentity, bool> verifyInstalledIdentity,
-        Func<PolicyDiagnosticHandleCapture?> capture, ulong? expectedActiveGeneration = null)
+        Func<PolicyDiagnosticHandleCapture?> capture, ulong? expectedActiveGeneration = null,
+        InstallerBinaryIdentity? expectedPriorIdentity = null)
     {
         if (!operatorQuiescenceDeclared || expectedActiveGeneration is < 2 ||
-            !PolicyGenerationJournalV2PreflightCodec.ValidIdentity(expected))
+            !PolicyGenerationJournalV2PreflightCodec.ValidIdentity(expected) ||
+            (expectedPriorIdentity is not null && (expectedActiveGeneration is not null ||
+                !PolicyGenerationJournalV2PreflightCodec.ValidIdentity(expectedPriorIdentity) ||
+                expectedPriorIdentity.ProductCode == expected.ProductCode)))
             return new(PolicyDiagnosticInspectionStatus.InvalidRequest);
         try
         {
@@ -103,14 +119,17 @@ public static class PolicyDiagnosticInspection
             if (second is null) return new(PolicyDiagnosticInspectionStatus.CaptureUnverified);
             if (!verifyInstalledIdentity(expected))
                 return new(PolicyDiagnosticInspectionStatus.IdentityUnverified);
-            var validated = expectedActiveGeneration is ulong generation
+            var validated = expectedPriorIdentity is not null
+                ? PolicyDiagnosticStableCaptureValidator.ValidateUpgraded(first, second, expected, expectedPriorIdentity)
+                : expectedActiveGeneration is ulong generation
                 ? PolicyDiagnosticStableCaptureValidator.ValidateActive(first, second, expected, generation)
                 : PolicyDiagnosticStableCaptureValidator.ValidateFresh(first, second, expected);
             if (validated.Status != PolicyDiagnosticStableContentStatus.StableContent ||
                 validated.Content is not { ProjectionEvidence: not null } valid)
                 return new(validated.Status == PolicyDiagnosticStableContentStatus.ContentRejected
                     ? PolicyDiagnosticInspectionStatus.ContentRejected : PolicyDiagnosticInspectionStatus.CaptureUnverified);
-            return new(expectedActiveGeneration is null ? PolicyDiagnosticInspectionStatus.StableFreshContentOnly
+            return new(expectedPriorIdentity is not null ? PolicyDiagnosticInspectionStatus.StableUpgradedContentOnly
+                : expectedActiveGeneration is null ? PolicyDiagnosticInspectionStatus.StableFreshContentOnly
                 : PolicyDiagnosticInspectionStatus.StableActiveContentOnly, true,
                 valid.Format, valid.RecordCount, valid.Generation,
                 valid.ServiceSha256, valid.HelperSha256, valid.IdentitySha256, valid.JournalSha256,
