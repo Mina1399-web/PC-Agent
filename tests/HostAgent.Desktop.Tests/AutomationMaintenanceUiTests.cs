@@ -57,4 +57,33 @@ public sealed partial class MaintenanceUiTests
             finally{window.Close();}
         });
     }
+
+    [Fact]
+    public async Task Automation_preview_rejected_after_read_is_not_retained_or_displayed()
+    {
+        using var fixture=new Fixture();
+        fixture.File("synthetic-stale.tmp","synthetic payload");
+        await RunSta(() =>
+        {
+            var checks=0;var session=new AutomationMaintenanceSession();
+            var volume=Path.GetPathRoot(fixture.Source)!.TrimEnd('\\');
+            var request=new AutomationMaintenanceReviewRequest(volume,
+                RuleConfiguration.Default(RuleId.LowFreeSpaceMaintenancePreview) with {Enabled=true},()=>++checks<=2);
+            var review=session.TryOpen(request,fixture.Source,DateTimeOffset.UtcNow)!;
+            var window=new MaintenanceWindow(Controller(Snapshot("Confirmation")),fixture.Service("Confirmation"),
+                TestLocalization.Czech(),targetDrive:volume,developerMode:()=>true,
+                automationSession:session,automationReview:review);
+            try
+            {
+                window.Show();
+                PumpUntil(()=>!window.ActionInProgress&&session.History.Any(x=>x.Status==AutomationMaintenanceStatus.PreviewUnavailable));
+                Assert.Null(window.CurrentPreview);
+                Assert.False(((Button)window.FindName("MaintenanceQuarantineButton")).IsEnabled);
+                Assert.Equal(string.Empty,((TextBlock)window.FindName("MaintenancePreviewInfo")).Text);
+                Assert.True(File.Exists(Path.Combine(fixture.Source,"synthetic-stale.tmp")));
+                Assert.DoesNotContain(session.History,x=>x.Status==AutomationMaintenanceStatus.PreviewReady||x.Status==AutomationMaintenanceStatus.ActionStarted);
+            }
+            finally{window.Close();}
+        });
+    }
 }

@@ -366,7 +366,14 @@ internal sealed class MaintenanceWindow : Window
         try
         {
             _preview = await _maintenance.PreviewAsync(CurrentToken);
-            if (_automationReview is not null) _automationSession!.RecordPreview(_automationReview,_preview,_automationNow());
+            if (_automationReview is not null && !_automationSession!.RecordPreview(_automationReview,_preview,_automationNow()))
+            {
+                _preview=null;
+                ClearPreviewTablesAfterQuarantine();
+                RenderPreviewDetails();
+                SetStatus(() => T("MaintenanceResultStateUnavailable"));
+                return;
+            }
             _previewTechnicalExpander.IsExpanded = false;
             _previewGrid.ItemsSource = _preview.Items;
             _skippedGrid.ItemsSource = _preview.SkippedItems;
