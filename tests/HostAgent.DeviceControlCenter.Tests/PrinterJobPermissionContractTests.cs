@@ -289,14 +289,32 @@ public sealed class PrinterJobPermissionContractTests
     }
 
     [Fact]
-    public void Reservation_name_is_os_global_queue_job_key_not_fingerprint_or_raw_name()
+    public void Reservation_name_is_private_namespace_queue_job_key_not_fingerprint_or_raw_name()
     {
         var first=NamedPrinterJobReservation.NameFor(Target);
-        Assert.StartsWith("Global\\HostAgent.PrintJobControl.",first);
+        Assert.StartsWith("HostAgentPrintJobsV1\\Job_",first);
         Assert.DoesNotContain(Queue,first);
         Assert.Equal(first,NamedPrinterJobReservation.NameFor(Target with {PrinterStableId=Queue.ToUpperInvariant(),JobFingerprint="recycled"}));
         Assert.NotEqual(first,NamedPrinterJobReservation.NameFor(Target with {JobId=JobId+1}));
         Assert.Null(NamedPrinterJobReservation.NameFor(Target with {PrinterStableId="bad, Job 10"}));
+    }
+
+    [Fact]
+    public void Reservation_descriptor_is_protected_exact_current_user_not_world_other_sid_or_unprotected()
+    {
+        var sid=new System.Security.Principal.SecurityIdentifier("S-1-5-21-1-2-3-1001");
+        var other=new System.Security.Principal.SecurityIdentifier("S-1-5-21-1-2-3-1002");
+        var bytes=NamedPrinterJobReservation.DescriptorFor(sid);
+        Assert.True(NamedPrinterJobReservation.DescriptorMatches(bytes,sid));
+        Assert.False(NamedPrinterJobReservation.DescriptorMatches(bytes,other));
+        foreach(var sddl in new[]{$"O:{sid}G:{sid}D:(A;;GA;;;{sid})",
+            $"O:{sid}G:{sid}D:P(A;;GA;;;{sid})(A;;GA;;;WD)",
+            $"O:{other}G:{other}D:P(A;;GA;;;{sid})",$"O:{sid}G:{sid}D:P(A;;GA;;;{other})"})
+        {
+            var raw=new System.Security.AccessControl.RawSecurityDescriptor(sddl);
+            var weak=new byte[raw.BinaryLength];raw.GetBinaryForm(weak,0);
+            Assert.False(NamedPrinterJobReservation.DescriptorMatches(weak,sid));
+        }
     }
 
     private sealed class FakeReservation:IPrinterJobReservationProvider
