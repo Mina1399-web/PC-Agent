@@ -28,6 +28,19 @@ try {
     }
     Pass-Beta 'PowerShell source parses and workflow files exist'
 
+    [xml]$runtimeProps = Get-Content -LiteralPath (Join-Path $root 'Directory.Build.props') -Raw
+    $sharedRuntimeNodes = @($runtimeProps.SelectNodes('/Project/PropertyGroup/RuntimeFrameworkVersion'))
+    Assert-Beta ($sharedRuntimeNodes.Count -eq 1) 'shared_runtime_pin_unique'
+    $sharedRuntime = [string]$sharedRuntimeNodes[0].InnerText
+    [xml]$incidentTests = Get-Content -LiteralPath (Join-Path $root 'tests/HostAgent.IncidentReportCenter.Tests/HostAgent.IncidentReportCenter.Tests.csproj') -Raw
+    Assert-Beta ($incidentTests.SelectNodes('/Project/PropertyGroup/RuntimeFrameworkVersion').Count -eq 0) 'incident_test_inherits_shared_runtime_pin'
+    $offlineAllowlist = Get-Content -LiteralPath (Join-Path $root 'tools/signing/OfflineNuGetAllowlist.json') -Raw | ConvertFrom-Json
+    foreach ($runtimeId in @('microsoft.netcore.app.runtime.win-x64','microsoft.windowsdesktop.app.runtime.win-x64','microsoft.aspnetcore.app.runtime.win-x64','microsoft.netcore.app.host.win-x64')) {
+        $runtimePins = @($offlineAllowlist.packages | Where-Object { $_.id -ieq $runtimeId -and $_.version -ceq $sharedRuntime })
+        Assert-Beta ($runtimePins.Count -eq 1) ('shared_runtime_pin_in_offline_allowlist_' + $runtimeId)
+    }
+    Pass-Beta 'Incident tests inherit the shared runtime and its pinned offline packs'
+
     $internal = Get-Content -LiteralPath $internalBuilderPath -Raw
     foreach ($term in @('HostAgent.InternalPrebeta','DriveType]::Fixed','GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)','SetAccessRuleProtection($true, $false)','GetAccessRules','beta_internal_output_acl_invalid')) { Assert-Beta ($internal.Contains($term,[StringComparison]::Ordinal)) ('internal_private_output_' + $term) }
     $safeParent = Join-Path ([IO.Path]::GetTempPath()) ('HostAgent-InternalBeta-Guard-' + [guid]::NewGuid().ToString('N'))
