@@ -52,7 +52,7 @@ function Assert-Common($Source){
     }
     $package=$xml.SelectSingleNode('/w:Wix/w:Package',$ns)
     $expectedPackageName=if($Source.Channel -ceq 'UnsignedBeta'){
-        if($Source.Version -ceq '1.2.8'){'Host Agent V1 1.2.8 Beta (Unsigned)'}elseif($Source.Version -ceq '1.2.20'){'Host Agent V1 1.2.20 Beta (Unsigned)'}elseif($Source.Version -ceq '1.2.21'){'Host Agent V1 1.2.21 Beta (Unsigned)'}elseif($Source.Version -ceq '1.2.22'){'Host Agent V1 1.2.22 Beta (Unsigned)'}else{throw 'installer_source_test_unexpected_beta_version'}
+        if($Source.Version -ceq '1.2.8'){'Host Agent V1 1.2.8 Beta (Unsigned)'}elseif($Source.Version -ceq '1.2.20'){'Host Agent V1 1.2.20 Beta (Unsigned)'}elseif($Source.Version -ceq '1.2.21'){'Host Agent V1 1.2.21 Beta (Unsigned)'}elseif($Source.Version -ceq '1.2.22'){'Host Agent V1 1.2.22 Beta (Unsigned)'}elseif($Source.Version -ceq '1.2.23'){'Host Agent V1 1.2.23 Beta (Unsigned)'}else{throw 'installer_source_test_unexpected_beta_version'}
     }else{'Host Agent V1'}
     Assert-Source ($package.Scope -ceq 'perMachine' -and $package.Version -ceq $Source.Version -and $package.GetAttribute('Name') -ceq $expectedPackageName -and $package.UpgradeCode -ceq 'E839C131-FD8D-45AA-927E-A2364BD39AE2') 'package_identity'
     $initialModeProperty=@($xml.SelectNodes('//w:Property[@Id="HOSTAGENT_INITIAL_MODE"]',$ns))
@@ -246,6 +246,12 @@ try{
     $beta122Upgrade=$beta122.Xml.SelectSingleNode('//w:MajorUpgrade',$beta122.Ns)
     Assert-Source ($beta122Upgrade.Schedule -ceq 'afterInstallInitialize' -and -not $beta122Upgrade.HasAttribute('AllowSameVersionUpgrades')) 'private_next_upgrade_transaction'
     Pass 'Private 1.2.22 MSI source preserves UpgradeCode, major-upgrade transaction and no same-version upgrade'
+    $beta123=Read-Source 'UnsignedBeta' '1.2.23';Assert-Common $beta123
+    $beta123Package=$beta123.Xml.SelectSingleNode('/w:Wix/w:Package',$beta123.Ns)
+    Assert-Source ($beta123Package.Version -ceq '1.2.23' -and $beta123Package.GetAttribute('Name') -ceq 'Host Agent V1 1.2.23 Beta (Unsigned)' -and $beta123Package.UpgradeCode -ceq $beta122Package.UpgradeCode) 'public_next_upgrade_identity'
+    $beta123Upgrade=$beta123.Xml.SelectSingleNode('//w:MajorUpgrade',$beta123.Ns)
+    Assert-Source ($beta123Upgrade.Schedule -ceq 'afterInstallInitialize' -and -not $beta123Upgrade.HasAttribute('AllowSameVersionUpgrades')) 'public_next_upgrade_transaction'
+    Pass 'Public 1.2.23 MSI source preserves UpgradeCode and requires major upgrade'
 
     Expect-Failure {Get-Source $fixture '1.2' $action 'SignedRelease'} 'release_version_invalid'
     Expect-Failure {Get-Source 'relative/package' '1.2.8' $action 'SignedRelease'} 'release_path_invalid'

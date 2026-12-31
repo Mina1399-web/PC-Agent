@@ -74,7 +74,7 @@ function Assert-PublicBetaReceipt([System.Collections.IDictionary]$receipt){
         [string]$receipt.workflowRunId -cnotmatch '^[1-9][0-9]*$' -or [string]$receipt.workflowRunAttempt -cnotmatch '^[1-9][0-9]*$'){Fail 'beta_install_receipt_invalid'}
     if($receipt.format -ne 1 -or $receipt.status -cne 'UNSIGNED_BETA_ARTIFACT_CANDIDATE' -or $receipt.channel -cne 'unsigned-beta' -or
         $receipt.signed -isnot [bool] -or $receipt.signed -or $receipt.prerelease -isnot [bool] -or -not $receipt.prerelease -or
-        $receipt.version -cne '1.2.20' -or $receipt.repository -cne 'Mina1399-web/PC-Agent' -or $receipt.installerExecuted -isnot [bool] -or $receipt.installerExecuted -or
+        $receipt.version -cne '1.2.23' -or $receipt.repository -cne 'Mina1399-web/PC-Agent' -or $receipt.installerExecuted -isnot [bool] -or $receipt.installerExecuted -or
         $receipt.sourceCommit -cnotmatch '^[a-f0-9]{40}$' -or $receipt.sourceTree -cnotmatch '^[a-f0-9]{40}$' -or
         $receipt.manifestSha256 -cnotmatch '^[A-Fa-f0-9]{64}$' -or $receipt.msiSha256 -cnotmatch '^[A-Fa-f0-9]{64}$' -or $receipt.zipSha256 -cnotmatch '^[A-Fa-f0-9]{64}$'){Fail 'beta_install_receipt_invalid'}
 }

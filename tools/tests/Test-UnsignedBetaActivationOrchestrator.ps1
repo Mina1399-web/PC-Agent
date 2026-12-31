@@ -14,7 +14,7 @@ function Pass([string]$Name){$script:passed++;"PASS $Name"}
 function ExpectFailure([scriptblock]$Test,[string]$Code){
     try{& $Test;throw 'missing_failure'}catch{if($_.Exception.Message -cne $Code){throw}}
 }
-$receipt=[ordered]@{format=1;status='UNSIGNED_BETA_ARTIFACT_CANDIDATE';channel='unsigned-beta';signed=$false;prerelease=$true;version='1.2.20';sourceRef='refs/heads/main';sourceCommit=('a'*40);sourceTree=('b'*40);repository='Mina1399-web/PC-Agent';workflow='HostAgent unsigned beta package';workflowRunId='123';workflowRunAttempt='1';manifestSha256=('C'*64);msiSha256=('D'*64);zipSha256=('E'*64);installerExecuted=$false}
+$receipt=[ordered]@{format=1;status='UNSIGNED_BETA_ARTIFACT_CANDIDATE';channel='unsigned-beta';signed=$false;prerelease=$true;version='1.2.23';sourceRef='refs/heads/main';sourceCommit=('a'*40);sourceTree=('b'*40);repository='Mina1399-web/PC-Agent';workflow='HostAgent unsigned beta package';workflowRunId='123';workflowRunAttempt='1';manifestSha256=('C'*64);msiSha256=('D'*64);zipSha256=('E'*64);installerExecuted=$false}
 Assert-PublicBetaReceipt $receipt;Pass 'Exact public beta receipt accepted'
 foreach($case in @(@{key='channel';value='internal-unsigned-prebeta'},@{key='signed';value=$true},@{key='version';value='1.2.19'},@{key='sourceRef';value='refs/heads/dev'},@{key='installerExecuted';value=$true},@{key='workflow';value='DEV'},@{key='repository';value='other/repo'})){
     $bad=@{};foreach($key in $receipt.Keys){$bad[$key]=$receipt[$key]};$bad[$case.key]=$case.value

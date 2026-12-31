@@ -83,7 +83,7 @@ $priorDotnetNoLogo = $env:DOTNET_NOLOGO
 $priorDotnetFirstRun = $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE
 try {
     $source = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..')).TrimEnd('\', '/')
-    Assert-UnsignedBetaPackageVersion -Version $Version -InternalLocal:$InternalLocal
+    Assert-UnsignedBetaPackageVersion -Version $Version -InternalLocal:$InternalLocal -OfflineDevVm:(-not $InternalLocal)
     if ($env:GITHUB_ACTIONS -or $env:RUNNER_ENVIRONMENT) { throw 'beta_offline_github_environment_forbidden' }
     $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
     $env:DOTNET_NOLOGO = '1'
