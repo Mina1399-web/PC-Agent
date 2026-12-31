@@ -94,6 +94,15 @@ try
         Console.WriteLine(JsonSerializer.Serialize(result));
         return result.Status == PolicyDiagnosticInspectionStatus.StableActiveContentOnly ? 0 : 1;
     }
+    if(args[0]=="inspect-policy-upgraded")
+    {
+        if(!CliApplication.IsUpgradedInspectionCommand(args,serviceResultPipe is not null))
+        { Console.Error.WriteLine("invalid_usage"); return 2; }
+        var result=PolicyDiagnosticInspection.InspectUpgraded(args[1],args[2],args[3],args[4],args[5],args[6],
+            operatorQuiescenceDeclared:true);
+        Console.WriteLine(JsonSerializer.Serialize(result));
+        return result.Status == PolicyDiagnosticInspectionStatus.StableUpgradedContentOnly ? 0 : 1;
+    }
     if(args[0]=="configure")
     {
         ulong requestedGeneration=0;
