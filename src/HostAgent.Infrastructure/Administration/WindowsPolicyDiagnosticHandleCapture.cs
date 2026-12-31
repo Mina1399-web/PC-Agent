@@ -115,6 +115,98 @@ internal static class WindowsPolicyDiagnosticHandleCapture
         }
     }
 
+    // Service-only fixed-path capture. The service cannot read the Helper's
+    // protected directory; its own V2 journal binds the full validated pair.
+    // The witness is distinct from a normal service-writable protected file.
+    internal static ServiceWriterWitnessCapture? TryCaptureServiceWriterWitness(SecurityIdentifier serviceSid)
+    {
+        if (!SecretWriterCommitWitness.IsInstalledServiceActor(serviceSid)) return null;
+        var held=new List<Held>();
+        try
+        {
+            var root=Path.GetFullPath(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData));
+            var drive=Path.GetPathRoot(root);
+            if(drive is not {Length:3}||drive[1]!=':'||drive[2]!='\\'||new DriveInfo(drive).DriveType!=DriveType.Fixed)return null;
+            var current=drive;held.Add(Open(current,true,null));
+            foreach(var segment in root[drive.Length..].Split('\\',StringSplitOptions.RemoveEmptyEntries))
+            {
+                current=Path.Combine(current,segment);held.Add(Open(current,true,null));
+            }
+            if(held.Count>16)return null;
+            var directory=Path.Combine(root,"HostAgent");
+            held.Add(Open(directory,true,serviceSid));
+            var service=Open(Path.Combine(directory,"service.json"),false,serviceSid);held.Add(service);
+            var identity=Open(Path.Combine(directory,"policy-install-identity.json"),false,serviceSid);held.Add(identity);
+            var journal=Open(Path.Combine(directory,"policy-generation.journal"),false,serviceSid);held.Add(journal);
+            var serviceBytes=ReadBounded(service,16_384).ToArray();
+            var identityBytes=ReadBounded(identity,2048).ToArray();
+            var journalBytes=ReadBounded(journal,PolicyGenerationJournalV2Codec.MaximumJournalBytes).ToArray();
+            var observation=SecretWriterCommitWitness.ObserveServiceState(serviceBytes,identityBytes,journalBytes,
+                PolicyDiagnosticInspection.ReadRegisteredInstalledVersion);
+            if(observation is null)return null;
+            // No caller-supplied path or operation ID: only the current validated
+            // committed installer operation determines the exact filename.
+            var witnessPath=Path.Combine(directory,"secret-install-commit-"+observation.InstallOperationId.ToString("N")+".json");
+            var witness=Open(witnessPath,false,null);held.Add(witness);
+            PolicyDiagnosticObjectStamp ObserveWitness(Held file)
+            {
+                var stamp=Observe(file.Path,file.Handle,false,null);
+                var descriptor=ReadDescriptor(file.Handle);
+                if(!ValidateCommitWitnessDescriptor(descriptor,serviceSid))
+                    throw new UnauthorizedAccessException("secret_witness_acl_invalid");
+                return stamp with {SecurityDescriptorSha256=Convert.ToHexString(SHA256.HashData(descriptor))};
+            }
+            var witnessStamp=ObserveWitness(witness);
+            if(witnessStamp with {SecurityDescriptorSha256=null} != witness.Stamp)return null;
+            var witnessBytes=ReadBounded(witness,2048).ToArray();
+            var installation=SecretWriterCommitWitness.Parse(witnessBytes,observation,DateTimeOffset.UtcNow);
+            if(installation is null||held.Any(x=>x.Stamp.VolumeSerial!=held[0].Stamp.VolumeSerial||x.Stamp.FileId==0)||
+                held.Select(x=>(x.Stamp.VolumeSerial,x.Stamp.FileId)).Distinct().Count()!=held.Count)return null;
+            var stable=ImmutableArray.CreateBuilder<PolicyDiagnosticObjectStamp>(held.Count);
+            foreach(var item in held)
+            {
+                bool isWitness=ReferenceEquals(item,witness);
+                var before=isWitness?witnessStamp:item.Stamp;
+                var after=isWitness?ObserveWitness(item):Observe(item.Path,item.Handle,item.Directory,item.Principal);
+                if(after!=before)return null;
+                using var reopened=Open(item.Path,item.Directory,item.Principal);
+                if((isWitness?ObserveWitness(reopened):reopened.Stamp)!=after)return null;
+                stable.Add(after);
+            }
+            using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            foreach(var content in new[]{serviceBytes,identityBytes,journalBytes,witnessBytes})
+                hash.AppendData(SHA256.HashData(content));
+            return new(installation,stable.MoveToImmutable(),Convert.ToHexString(hash.GetHashAndReset()));
+        }
+        catch(Exception){return null;}
+        finally{for(var index=held.Count-1;index>=0;index--)held[index].Dispose();}
+    }
+
+    internal static bool ValidateCommitWitnessDescriptor(byte[] bytes,SecurityIdentifier serviceSid)
+    {
+        try
+        {
+            var raw=new RawSecurityDescriptor(bytes,0);
+            var admins=new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid,null);
+            var system=new SecurityIdentifier(WellKnownSidType.LocalSystemSid,null);
+            var required=ControlFlags.DiscretionaryAclPresent|ControlFlags.DiscretionaryAclProtected;
+            if(serviceSid.Equals(admins)||serviceSid.Equals(system)||raw.Owner is null||!admins.Equals(raw.Owner)||
+                (raw.ControlFlags&required)!=required||raw.DiscretionaryAcl is not {Count:3} acl)return false;
+            var seen=new HashSet<SecurityIdentifier>();
+            foreach(var entry in acl)
+            {
+                if(entry is not CommonAce {IsCallback:false,AceQualifier:AceQualifier.AccessAllowed,AceFlags:AceFlags.None} ace||
+                    !seen.Add(ace.SecurityIdentifier))return false;
+                var requiredRights=ace.SecurityIdentifier.Equals(admins)||ace.SecurityIdentifier.Equals(system)
+                    ?FileSystemRights.FullControl:ace.SecurityIdentifier.Equals(serviceSid)
+                    ?FileSystemRights.ReadAndExecute|FileSystemRights.Synchronize:(FileSystemRights)0;
+                if(requiredRights==0||ace.AccessMask!=(int)requiredRights)return false;
+            }
+            return seen.SetEquals(new[]{admins,system,serviceSid});
+        }
+        catch(Exception){return false;}
+    }
+
     // Verify both installed binaries through the same no-follow handle primitive.
     // The paths are fixed by the x64 per-machine package, never supplied by the caller.
     internal static bool VerifyFixedInstalledBinaries(InstallerBinaryIdentity expected)
