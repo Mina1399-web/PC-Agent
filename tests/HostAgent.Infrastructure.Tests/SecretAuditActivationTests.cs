@@ -64,6 +64,38 @@ public sealed partial class SecretRecoveryMigrationTests
         Assert.Equal(1,await Count(connection,"SELECT COUNT(*) FROM secret_provision_audit_v1;"));
     }
 
+    [Fact]
+    public async Task Witnessed_initial_upgrade_allows_only_exact_independently_approved_preaudit_package()
+    {
+        await using var f=new Fixture();await f.Initialize();var proof=Activation();
+        await using var connection=await f.Open();
+        var prior=new PriorCommittedSecretWriter(PreAuditWriterBaseline.InternalPrebeta121,Guid.NewGuid());
+        var allowed=new ServiceWriterActivationEvidence(proof,prior,PolicyGenerationJournalV2RecordPurpose.Upgrade);
+        var bad=new[]
+        {
+            allowed with{Prior=prior with{Identity=prior.Identity with{ProductCode=Guid.NewGuid()}}},
+            allowed with{Prior=prior with{Identity=prior.Identity with{ServiceBinarySha256=new string('E',64)}}},
+            allowed with{Prior=prior with{Identity=prior.Identity with{HelperBinarySha256=new string('E',64)}}},
+            allowed with{Prior=prior with{OperationId=Guid.Empty}},
+            allowed with{Installation=proof with{ProductVersion=new Version(1,2,21)}},
+            allowed with{Installation=proof with{InstallOperationId=prior.OperationId}},
+            allowed with{Installation=proof with{Identity=proof.Identity with{ProductCode=prior.Identity.ProductCode}}},
+            allowed with{InstallPurpose=PolicyGenerationJournalV2RecordPurpose.LegacyMigration}
+        };
+        foreach(var unapproved in bad)
+        {
+            Assert.False(SqliteHostAgentStore.CommitWitnessedActivation(connection,()=>unapproved,default));
+            Assert.Equal(0,await Count(connection,"SELECT COUNT(*) FROM sqlite_master WHERE name GLOB 'hostagent_secret_activation_*';"));
+        }
+        Assert.True(SqliteHostAgentStore.CommitWitnessedActivation(connection,()=>allowed,default));
+        Assert.Equal(1,await Count(connection,"SELECT COUNT(*) FROM hostagent_secret_activation_v2;"));
+        Assert.Equal(1,await Count(connection,"SELECT COUNT(*) FROM secret_provision_audit_v1;"));
+        // Once activated, the baseline cannot authorize a different root.
+        var different=allowed with{Installation=Upgrade(proof,23)};
+        Assert.False(SqliteHostAgentStore.CommitWitnessedActivation(connection,()=>different,default));
+        Assert.Equal(0,await Count(connection,"SELECT COUNT(*) FROM hostagent_secret_activation_successor_v2;"));
+    }
+
     private static CommittedSecretWriterInstallation Activation()=>new(
         new InstallerBinaryIdentity(Guid.NewGuid(),new string('A',64),new string('B',64)),
         new Version(1,2,22),Guid.NewGuid(),new DateTimeOffset(2026,1,1,0,0,0,TimeSpan.Zero));

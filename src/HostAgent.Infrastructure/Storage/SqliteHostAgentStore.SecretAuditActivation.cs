@@ -124,8 +124,8 @@ public sealed partial class SqliteHostAgentStore
         }
         if(existing==0)
         {
-            // Only a validated FreshInstall may establish a root until an exact pre-audit baseline is approved.
-            if(evidence.InstallPurpose!=PolicyGenerationJournalV2RecordPurpose.FreshInstall||evidence.Prior is not null)
+            // Only a validated fresh install or exact approved pre-audit baseline may establish a root.
+            if(!PreAuditWriterBaseline.IsApprovedFirstActivation(evidence))
                 throw new InvalidDataException("secret_activation_initial_baseline_unverified");
             await StageSecretAuditActivationAsync(connection,transaction,evidence.Installation,token);
         }
