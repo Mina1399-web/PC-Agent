@@ -147,7 +147,13 @@ public static partial class PolicyDiagnosticInspection
         { return new(PolicyDiagnosticInspectionStatus.CaptureUnverified); }
     }
 
-    private static bool VerifyInstalledIdentity(InstallerBinaryIdentity expected)
+    private static bool VerifyInstalledIdentity(InstallerBinaryIdentity expected) =>
+        ReadRegisteredInstalledVersion(expected) is not null;
+
+    // Query only the exact machine-registered product and independently verify
+    // its fixed service/helper binaries and configured service image paths.
+    // This is registered-state evidence; it never proves msiexec exit success.
+    internal static Version? ReadRegisteredInstalledVersion(InstallerBinaryIdentity expected)
     {
         // Related-products enumeration is bounded: exactly one product, installed in
         // machine context. Ambiguity or advertised-only products are not evidence.
@@ -155,13 +161,19 @@ public static partial class PolicyDiagnosticInspection
         if (MsiEnumRelatedProductsW(ProductUpgradeCode, 0, 0, product) != Success ||
             !Guid.TryParseExact(product.ToString(), "B", out var found) || found != expected.ProductCode ||
             MsiEnumRelatedProductsW(ProductUpgradeCode, 0, 1, new StringBuilder(39)) != NoMoreItems)
-            return false;
+            return null;
         var state = new StringBuilder(8);
         uint capacity = (uint)state.Capacity;
         if (MsiGetProductInfoExW(found.ToString("B"), null, MachineContext, "State", state, ref capacity) != Success ||
             state.ToString() != "5")
-            return false;
-        return WindowsPolicyDiagnosticHandleCapture.VerifyFixedInstalledBinaries(expected);
+            return null;
+        var versionText = new StringBuilder(32);
+        uint versionCapacity = (uint)versionText.Capacity;
+        if (MsiGetProductInfoExW(found.ToString("B"), null, MachineContext, "VersionString", versionText, ref versionCapacity) != Success ||
+            !Version.TryParse(versionText.ToString(), out var version) || version.Build < 0 || version.Revision != -1 ||
+            version.Major > 255 || version.Minor > 255 || version.Build > 65535 || versionText.ToString() != version.ToString(3))
+            return null;
+        return WindowsPolicyDiagnosticHandleCapture.VerifyFixedInstalledBinaries(expected) ? version : null;
     }
 
     [DllImport("msi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]

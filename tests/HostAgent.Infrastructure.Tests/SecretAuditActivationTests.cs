@@ -176,6 +176,30 @@ public sealed partial class SecretRecoveryMigrationTests
     }
 
     [Fact]
+    public async Task Earlier_inert_singleton_only_shape_is_unsupported_not_silently_adopted()
+    {
+        await using var f=new Fixture();await f.Initialize();var first=Activation();var second=Upgrade(first,23);
+        await using var c=await f.Open();
+        await using(var tx=c.BeginTransaction(deferred:false))
+        {await SqliteHostAgentStore.StageSecretAuditActivationAsync(c,tx,first,default);tx.Commit();}
+        // Construct the exact previously source-only shape. No real installation
+        // ever activated this schema; the first supported writer requires the full chain.
+        await Execute(c,"DROP TRIGGER hostagent_secret_activation_successor_no_update_v2;");
+        await Execute(c,"DROP TRIGGER hostagent_secret_activation_successor_no_delete_v2;");
+        await Execute(c,"DROP TABLE hostagent_secret_activation_successor_v2;");
+        await using(var check=c.BeginTransaction(deferred:false))
+        {
+            Assert.False(await SqliteHostAgentStore.MatchesSecretAuditActivationAsync(c,check,first,default));
+            await Assert.ThrowsAsync<InvalidDataException>(async()=>await SqliteHostAgentStore.StageSecretAuditActivationSuccessorAsync(c,check,first,second,default));
+            await Assert.ThrowsAsync<InvalidDataException>(async()=>await SqliteHostAgentStore.StageSecretAuditActivationAsync(c,check,second,default));
+            check.Commit();
+        }
+        Assert.Equal(1,await Count(c,"SELECT COUNT(*) FROM hostagent_secret_activation_v2;"));
+        Assert.Equal(1,await Count(c,"SELECT COUNT(*) FROM secret_provision_audit_v1;"));
+        Assert.Equal(3,await Count(c,"SELECT COUNT(*) FROM sqlite_master WHERE name GLOB 'hostagent_secret_activation_*';"));
+    }
+
+    [Fact]
     public async Task Trusted_observation_gate_reads_exact_protected_receipt_without_migration()
     {
         await using var f=new Fixture();await f.Initialize();var proof=Activation();

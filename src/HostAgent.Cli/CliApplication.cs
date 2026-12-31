@@ -28,6 +28,7 @@ public sealed class CliApplication(Func<byte[],CancellationToken,ValueTask<byte[
           Example: configure Shadow off off
           Type exactly: APPLY Shadow off off
           configure retry-start <policy-generation>  (verify Active generation, start only missing services)
+          observe-writer-installation  (read-only registered installation evidence; not activation)
           inspect-policy-fresh <product-guid> <service-sha256> <helper-sha256> --quiescent  (read-only acceptance evidence; external quiescence required)
           inspect-policy-active <product-guid> <service-sha256> <helper-sha256> <expected-generation> --quiescent  (read-only post-configure evidence; external quiescence required)
           inspect-policy-recorded <product-guid> <service-sha256> <helper-sha256> --quiescent  (recorded observation only; independent quiescence required; not authority)

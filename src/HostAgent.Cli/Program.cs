@@ -72,6 +72,16 @@ if(!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
 {Console.Error.WriteLine(CliAccessMessages.AdministratorRequired);return 1;}
 try
 {
+    if(args[0]=="observe-writer-installation")
+    {
+        if(serviceResultPipe is not null||args.Length!=1){Console.Error.WriteLine("invalid_usage");return 2;}
+        var observed=SecretRegisteredWriterObserver.Observe();
+        if(observed is null){Console.Error.WriteLine("registered_writer_unverified");return 1;}
+        Console.WriteLine(JsonSerializer.Serialize(new{status="registered_writer_observed",productCode=observed.ProductCode.ToString("D"),
+            productVersion=observed.ProductVersion.ToString(3),serviceSha256=observed.ServiceSha256,helperSha256=observed.HelperSha256,
+            installOperationId=observed.InstallOperationId.ToString("D")}));
+        return 0;
+    }
     if(args[0]=="inspect-policy-recorded")
     {
         if(!CliApplication.IsRecordedEpochInspectionCommand(args,serviceResultPipe is not null))

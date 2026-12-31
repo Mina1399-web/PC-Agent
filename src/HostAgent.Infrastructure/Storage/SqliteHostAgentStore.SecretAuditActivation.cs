@@ -14,6 +14,11 @@ internal sealed record CommittedSecretWriterInstallation(InstallerBinaryIdentity
 
 public sealed partial class SqliteHostAgentStore
 {
+    // First production activation must create this complete schema. The earlier
+    // inert development-only singleton contract was never registered or installed;
+    // a singleton-only database is not a supported activated production store.
+    // Refuse rather than adopt/repair it; real upgrades append only to this
+    // complete chain and preserve the original receipt and audit.
     private static readonly (string Name,string Sql)[] ActivationSchema =
     [
         ("hostagent_secret_activation_v2", """
