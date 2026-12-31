@@ -36,7 +36,7 @@ internal sealed class WindowsTpmBitLockerProvider : IWindowsTpmBitLockerProvider
     {
         using var search = new ManagementObjectSearcher(
             @"\\.\root\CIMV2\Security\MicrosoftVolumeEncryption",
-            "SELECT DriveLetter FROM Win32_EncryptableVolume",
+            "SELECT DeviceID, DriveLetter FROM Win32_EncryptableVolume",
             new System.Management.EnumerationOptions { Timeout = QueryTimeout, ReturnImmediately = true, Rewindable = false });
         using var results = search.Get();
         var rows = new List<BitLockerVolumeProperties>();
@@ -49,11 +49,21 @@ internal sealed class WindowsTpmBitLockerProvider : IWindowsTpmBitLockerProvider
                 var driveLetter = ReadDriveLetter(volume["DriveLetter"]);
                 try
                 {
-                    using var protection = volume.InvokeMethod("GetProtectionStatus", null,
+                    // Projected WMI objects can lack __PATH; bind the documented local key
+                    // explicitly before invoking only the two read-only status methods.
+                    var relativePath = BuildLocalVolumePath(volume["DeviceID"]);
+                    if (relativePath is null)
+                    {
+                        rows.Add(new(driveLetter, null, null, null, null, null, "status_query_failed"));
+                        continue;
+                    }
+                    using var target = new ManagementObject(search.Scope, new ManagementPath(relativePath),
+                        new ObjectGetOptions { Timeout = QueryTimeout });
+                    using var protection = target.InvokeMethod("GetProtectionStatus", null,
                         new InvokeMethodOptions { Timeout = QueryTimeout });
-                    using var conversionInput = volume.GetMethodParameters("GetConversionStatus");
+                    using var conversionInput = target.GetMethodParameters("GetConversionStatus");
                     conversionInput["PrecisionFactor"] = 0u;
-                    using var conversion = volume.InvokeMethod("GetConversionStatus", conversionInput,
+                    using var conversion = target.InvokeMethod("GetConversionStatus", conversionInput,
                         new InvokeMethodOptions { Timeout = QueryTimeout });
                     rows.Add(new(driveLetter, ReadUInt32(protection?["ReturnValue"]),
                         ReadUInt32(protection?["ProtectionStatus"]), ReadUInt32(conversion?["ReturnValue"]),
@@ -67,6 +77,18 @@ internal sealed class WindowsTpmBitLockerProvider : IWindowsTpmBitLockerProvider
             }
         }
         return (rows, truncated);
+    }
+
+    internal static string? BuildLocalVolumePath(object? value)
+    {
+        const string prefix = @"\\?\Volume";
+        if (value is not string key || !key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            || !key.EndsWith(@"\", StringComparison.Ordinal) || key.Length != prefix.Length + 39
+            || !Guid.TryParseExact(key.AsSpan(prefix.Length, 38), "B", out var id) || id == Guid.Empty)
+            return null;
+        // Only a validated GUID volume name from the fixed local provider is accepted;
+        // never include it in telemetry, logs or a remote namespace.
+        return "Win32_EncryptableVolume.DeviceID=\"" + key.Replace(@"\", @"\\", StringComparison.Ordinal) + "\"";
     }
 
     private static uint? ReadUInt32(object? value) => value switch

@@ -185,6 +185,188 @@ public sealed class WindowsTpmBitLockerStatusTests
         Assert.Throws<InvalidDataException>(() => ViewProtocol.Request("tpm-bitlocker-status", new { volume = "C:" }));
     }
 
+    [Theory]
+    [InlineData(0u, 1u, 1u, 1u)]
+    [InlineData(0u, 1u, 2u, 2u)]
+    [InlineData(0u, 2u, 2u, null)]
+    [InlineData(0u, 1u, 0u, null)]
+    [InlineData(0u, 1u, 3u, null)]
+    [InlineData(0x8028400Fu, 1u, 2u, null)]
+    public void TBS_abi_accepts_only_documented_success_and_version(uint status, uint structureVersion,
+        uint version, uint? expected) =>
+        Assert.Equal(expected, WindowsTbsDeviceInfoReader.ProjectVersion(status, structureVersion, version));
+
+    [Theory]
+    [InlineData(1u, "1.2")]
+    [InlineData(2u, "2.0")]
+    public async Task TBS_fallback_reports_only_version_and_keeps_WMI_authoritative(uint version, string spec)
+    {
+        var unavailable = new FakeProvider { TpmError = new UnauthorizedAccessException() };
+        var (fallback, _) = await new WindowsTpmBitLockerStatusReader(unavailable, () => version).ReadAsync(Now);
+        Assert.Equal(TpmStatusEvidence.TbsSource, fallback.Source);
+        Assert.Equal("partial", fallback.State);
+        Assert.Equal(TpmStatusEvidence.TbsVersionOnlyReason, fallback.Reason);
+        Assert.Equal(spec, fallback.SpecVersion);
+        Assert.Null(fallback.Enabled);
+        Assert.Null(fallback.Activated);
+        Assert.Null(fallback.Owned);
+
+        var cache = new TpmBitLockerStatusCache();
+        cache.Publish((fallback, WindowsTpmBitLockerStatusReader.BitLockerUnavailable(Now, "read_timeout")), default);
+        Assert.Equal(TpmStatusEvidence.TbsSource, cache.Read(Now).Tpm.Source);
+        Assert.Equal(spec, cache.Read(Now).Tpm.SpecVersion);
+        Assert.Null(cache.Read(Now.AddMinutes(16)).Tpm.SpecVersion);
+
+        var available = new FakeProvider { TpmRows = [new(true, false, false, "2.0, WMI")] };
+        var (wmi, _) = await new WindowsTpmBitLockerStatusReader(available, () => version).ReadAsync(Now);
+        Assert.Equal(TpmStatusEvidence.WmiSource, wmi.Source);
+        Assert.Equal("available", wmi.State);
+        Assert.Equal("2.0, WMI", wmi.SpecVersion);
+        Assert.True(wmi.Enabled);
+    }
+
+    [Fact]
+    public async Task Invalid_TBS_version_or_access_denial_does_not_replace_WMI_failure()
+    {
+        var provider = new FakeProvider { TpmError = new UnauthorizedAccessException() };
+        foreach (var fallback in new Func<uint?>[] { () => 99, () => throw new UnauthorizedAccessException() })
+        {
+            var (tpm, _) = await new WindowsTpmBitLockerStatusReader(provider, fallback).ReadAsync(Now);
+            Assert.Equal(TpmStatusEvidence.WmiSource, tpm.Source);
+            Assert.Equal("access_denied", tpm.State);
+            Assert.Null(tpm.SpecVersion);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Stalled_WMI_source_preserves_other_source_and_does_not_accumulate_workers(bool stallTpm)
+    {
+        using var release = new ManualResetEventSlim(false);
+        var provider = new BlockingProvider(stallTpm, release);
+        var reader = new WindowsTpmBitLockerStatusReader(provider, () => 2u, TimeSpan.FromMilliseconds(500));
+        try
+        {
+            var (tpm, bitLocker) = await reader.ReadAsync(Now);
+            if (stallTpm)
+            {
+                Assert.Equal(TpmStatusEvidence.TbsSource, tpm.Source);
+                Assert.Equal("2.0", tpm.SpecVersion);
+                Assert.Equal("available", bitLocker.State);
+            }
+            else
+            {
+                Assert.Equal("available", tpm.State);
+                Assert.Equal(TpmStatusEvidence.WmiSource, tpm.Source);
+                Assert.Equal("read_timeout", bitLocker.Reason);
+            }
+
+            var second = await reader.ReadAsync(Now);
+            Assert.Equal(1, stallTpm ? provider.TpmCalls : provider.BitLockerCalls);
+            if (stallTpm) Assert.Equal("2.0", second.Tpm.SpecVersion);
+            else Assert.Equal("busy", second.BitLocker.Reason);
+        }
+        finally
+        {
+            release.Set();
+            Assert.True(provider.Completed.Wait(TimeSpan.FromSeconds(3)));
+            provider.Completed.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task Stalled_TBS_does_not_discard_WMI_or_start_duplicate_native_workers()
+    {
+        using var release = new ManualResetEventSlim(false);
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        var provider = new FakeProvider
+        {
+            TpmRows = [new(true, true, true, "2.0")],
+            BitLocker = ([new("C:", 0, 1, 0, 1, 100)], false)
+        };
+        var reader = new WindowsTpmBitLockerStatusReader(provider, () =>
+        {
+            Interlocked.Increment(ref calls);
+            release.Wait();
+            finished.TrySetResult();
+            return 2u;
+        }, TimeSpan.FromMilliseconds(500));
+
+        try
+        {
+            var first = await reader.ReadAsync(Now);
+            var second = await reader.ReadAsync(Now);
+            Assert.Equal(1, Volatile.Read(ref calls));
+            Assert.Equal("available", first.Tpm.State);
+            Assert.Equal("available", first.BitLocker.State);
+            Assert.Equal(TpmStatusEvidence.WmiSource, second.Tpm.Source);
+            Assert.Equal("available", second.BitLocker.State);
+        }
+        finally
+        {
+            release.Set();
+            await finished.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        }
+    }
+
+    private sealed class BlockingProvider(bool stallTpm, ManualResetEventSlim release) : IWindowsTpmBitLockerProvider
+    {
+        private int tpmCalls, bitLockerCalls;
+        public int TpmCalls => Volatile.Read(ref tpmCalls);
+        public int BitLockerCalls => Volatile.Read(ref bitLockerCalls);
+        public ManualResetEventSlim Completed { get; } = new(false);
+        public IReadOnlyList<TpmStatusProperties> ReadTpm()
+        {
+            Interlocked.Increment(ref tpmCalls);
+            if (stallTpm) { release.Wait(); Completed.Set(); }
+            return [new(true, true, true, "2.0")];
+        }
+        public (IReadOnlyList<BitLockerVolumeProperties> Volumes, bool Truncated) ReadBitLocker(int maximumVolumes)
+        {
+            Interlocked.Increment(ref bitLockerCalls);
+            if (!stallTpm) { release.Wait(); Completed.Set(); }
+            return ([new("C:", 0, 1, 0, 1, 100)], false);
+        }
+    }
+
+    [Fact]
+    public void Bind_local_enumerated_volume_key_to_fixed_relative_WMI_path()
+    {
+        const string key = @"\\?\Volume{12345678-9abc-4def-8123-456789abcdef}\";
+        var path = WindowsTpmBitLockerProvider.BuildLocalVolumePath(key);
+        Assert.Equal("Win32_EncryptableVolume.DeviceID=\"\\\\\\\\?\\\\Volume{12345678-9abc-4def-8123-456789abcdef}\\\\\"", path);
+        var parsed = new System.Management.ManagementPath(path);
+        Assert.True(parsed.IsInstance);
+        Assert.Equal("Win32_EncryptableVolume", parsed.ClassName);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(@"\\foreign\Volume{12345678-9abc-4def-8123-456789abcdef}\")]
+    [InlineData(@"\\?\Volume{00000000-0000-0000-0000-000000000000}\")]
+    [InlineData(@"C:\")]
+    [InlineData(@"\\?\Volume{12345678-9abc-4def-8123-456789abcdef}\extra")]
+    public void Reject_unknown_or_nonlocal_volume_keys(string? key) =>
+        Assert.Null(WindowsTpmBitLockerProvider.BuildLocalVolumePath(key));
+
+    [Fact]
+    public async Task Invalid_BitLocker_WMI_object_cannot_discard_independent_TPM_result()
+    {
+        var provider = new FakeProvider
+        {
+            TpmRows = [new(true, true, false, "2.0")],
+            BitLockerError = new InvalidOperationException()
+        };
+        var (tpm, bitLocker) = await new WindowsTpmBitLockerStatusReader(provider).ReadAsync(Now);
+        Assert.Equal("available", tpm.State);
+        Assert.Equal("unavailable", bitLocker.State);
+        Assert.Equal("status_query_failed", bitLocker.Reason);
+        Assert.Empty(bitLocker.Volumes);
+    }
+
     private sealed class FakeProvider : IWindowsTpmBitLockerProvider
     {
         public IReadOnlyList<TpmStatusProperties> TpmRows { get; init; } = [];

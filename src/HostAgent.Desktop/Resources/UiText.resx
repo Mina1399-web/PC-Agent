@@ -2273,6 +2273,7 @@ Quarantine folder: {1}</value></data>
   <data name="TpmEvidenceUnavailable" xml:space="preserve"><value>No TPM reading is available.</value></data>
   <data name="TpmStatusAvailable" xml:space="preserve"><value>Windows returned the displayed TPM fields. This is not a security rating.</value></data>
   <data name="TpmStatusPartial" xml:space="preserve"><value>Windows returned only some TPM fields.</value></data>
+  <data name="TpmStatusVersionOnly" xml:space="preserve"><value>TPM version only (Windows TBS); readiness is unknown.</value></data>
   <data name="TpmStatusUnknown" xml:space="preserve"><value>The TPM state could not be confirmed.</value></data>
   <data name="TpmStatusUnavailable" xml:space="preserve"><value>TPM status is unavailable.</value></data>
   <data name="TpmStatusUnsupported" xml:space="preserve"><value>This Windows installation does not provide the TPM status source.</value></data>

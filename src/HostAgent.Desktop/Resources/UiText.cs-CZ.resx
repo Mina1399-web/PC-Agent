@@ -2270,6 +2270,7 @@ Složka karantény: {1}</value></data>
   <data name="TpmEvidenceUnavailable" xml:space="preserve"><value>Údaj o TPM není k dispozici.</value></data>
   <data name="TpmStatusAvailable" xml:space="preserve"><value>Windows vrátil zobrazené údaje TPM. Nejde o hodnocení zabezpečení.</value></data>
   <data name="TpmStatusPartial" xml:space="preserve"><value>Windows vrátil jen některé údaje TPM.</value></data>
+  <data name="TpmStatusVersionOnly" xml:space="preserve"><value>Pouze verze TPM (Windows TBS); připravenost není ověřena.</value></data>
   <data name="TpmStatusUnknown" xml:space="preserve"><value>Stav TPM se nepodařilo potvrdit.</value></data>
   <data name="TpmStatusUnavailable" xml:space="preserve"><value>Stav TPM není dostupný.</value></data>
   <data name="TpmStatusUnsupported" xml:space="preserve"><value>Tato instalace Windows neposkytuje zdroj stavu TPM.</value></data>

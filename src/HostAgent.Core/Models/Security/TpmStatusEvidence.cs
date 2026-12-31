@@ -5,6 +5,8 @@ public sealed record TpmStatusEvidence(
     bool? Enabled, bool? Activated, bool? Owned, string? SpecVersion)
 {
     public const string WmiSource = @"root\CIMV2\Security\MicrosoftTpm\Win32_Tpm";
+    public const string TbsSource = "windows.tbs_device_info";
+    public const string TbsVersionOnlyReason = "version_only";
     public static readonly TimeSpan MaximumAge = TimeSpan.FromMinutes(15);
 }
 

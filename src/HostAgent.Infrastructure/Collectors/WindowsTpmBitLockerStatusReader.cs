@@ -11,54 +11,99 @@ internal sealed record BitLockerVolumeProperties(string? DriveLetter, uint? Prot
 public sealed class WindowsTpmBitLockerStatusReader
 {
     private const int MaximumVolumes = 64;
-    private static readonly TimeSpan MaximumReadWait = TimeSpan.FromSeconds(8);
+    private static readonly TimeSpan DefaultReadWait = TimeSpan.FromSeconds(8);
     private readonly object _gate = new();
     private readonly IWindowsTpmBitLockerProvider _provider;
-    private Task<(TpmStatusEvidence Tpm, BitLockerStatusEvidence BitLocker)>? _pending;
+    private readonly Func<uint?> _readTbsVersion;
+    private readonly TimeSpan _readWait;
+    private Task<TpmStatusEvidence>? _pendingTpm;
+    private Task<BitLockerStatusEvidence>? _pendingBitLocker;
+    private Task<TpmStatusEvidence?>? _pendingTbs;
 
-    public WindowsTpmBitLockerStatusReader() : this(new WindowsTpmBitLockerProvider()) { }
+    public WindowsTpmBitLockerStatusReader() : this(new WindowsTpmBitLockerProvider(),
+        WindowsTbsDeviceInfoReader.ReadVersion) { }
 
-    internal WindowsTpmBitLockerStatusReader(IWindowsTpmBitLockerProvider provider) =>
+    internal WindowsTpmBitLockerStatusReader(IWindowsTpmBitLockerProvider provider,
+        Func<uint?>? readTbsVersion = null, TimeSpan? readWait = null)
+    {
         _provider = provider ?? throw new ArgumentNullException(nameof(provider));
+        _readTbsVersion = readTbsVersion ?? (() => null);
+        _readWait = readWait ?? DefaultReadWait;
+    }
 
     public async ValueTask<(TpmStatusEvidence Tpm, BitLockerStatusEvidence BitLocker)> ReadAsync(
         DateTimeOffset observedAtUtc, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        Task<(TpmStatusEvidence Tpm, BitLockerStatusEvidence BitLocker)> pending;
+        Task<TpmStatusEvidence>? tpm;
+        Task<BitLockerStatusEvidence>? bitLocker;
+        Task<TpmStatusEvidence?>? tbs;
         lock (_gate)
         {
-            if (_pending is { IsCompleted: false }) return Busy(observedAtUtc);
-            pending = _pending = Task.Run(() => Read(observedAtUtc));
+            // Independent, single-flight bounded sources: a stalled WMI provider must
+            // not erase a result from another source or accumulate native workers.
+            tpm = StartIfIdle(ref _pendingTpm, () => ReadTpm(observedAtUtc));
+            bitLocker = StartIfIdle(ref _pendingBitLocker, () => ReadBitLocker(observedAtUtc));
+            tbs = StartIfIdle(ref _pendingTbs, () => ReadTbs(observedAtUtc));
         }
-        try { return await pending.WaitAsync(MaximumReadWait, cancellationToken).ConfigureAwait(false); }
-        catch (TimeoutException) { return TimedOut(observedAtUtc); }
+
+        var tpmWait = AwaitSource(tpm, TpmUnavailable(observedAtUtc, "busy"),
+            TpmUnavailable(observedAtUtc, "read_timeout"), cancellationToken);
+        var bitLockerWait = AwaitSource(bitLocker, BitLockerUnavailable(observedAtUtc, "busy"),
+            BitLockerUnavailable(observedAtUtc, "read_timeout"), cancellationToken);
+        var tbsWait = AwaitSource<TpmStatusEvidence?>(tbs, null, null, cancellationToken);
+        await Task.WhenAll(tpmWait, bitLockerWait, tbsWait).ConfigureAwait(false);
+        var wmi = await tpmWait.ConfigureAwait(false);
+        var fallback = await tbsWait.ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        return (wmi.State is "available" or "partial" ? wmi : fallback ?? wmi,
+            await bitLockerWait.ConfigureAwait(false));
     }
 
-    public (TpmStatusEvidence Tpm, BitLockerStatusEvidence BitLocker) Read(DateTimeOffset observedAtUtc)
+    public (TpmStatusEvidence Tpm, BitLockerStatusEvidence BitLocker) Read(DateTimeOffset observedAtUtc) =>
+        ReadAsync(observedAtUtc).AsTask().GetAwaiter().GetResult();
+
+    private static Task<T>? StartIfIdle<T>(ref Task<T>? pending, Func<T> read)
     {
-        TpmStatusEvidence tpm;
-        try { tpm = ProjectTpm(observedAtUtc, _provider.ReadTpm()); }
-        catch (Exception error) when (IsReadFailure(error)) { tpm = TpmUnavailable(observedAtUtc, FailureReason(error)); }
-        BitLockerStatusEvidence bitLocker;
+        if (pending is { IsCompleted: false }) return null;
+        return pending = Task.Run(read);
+    }
+
+    private async Task<T> AwaitSource<T>(Task<T>? task, T busy, T timeout, CancellationToken token)
+    {
+        if (task is null) return busy;
+        try { return await task.WaitAsync(_readWait, token).ConfigureAwait(false); }
+        catch (TimeoutException) { return timeout; }
+    }
+
+    private TpmStatusEvidence ReadTpm(DateTimeOffset at)
+    {
+        try { return ProjectTpm(at, _provider.ReadTpm()); }
+        catch (Exception error) when (IsReadFailure(error)) { return TpmUnavailable(at, FailureReason(error)); }
+    }
+
+    private BitLockerStatusEvidence ReadBitLocker(DateTimeOffset at)
+    {
         try
         {
             var read = _provider.ReadBitLocker(MaximumVolumes);
-            bitLocker = ProjectBitLocker(observedAtUtc, read.Volumes, read.Truncated);
+            return ProjectBitLocker(at, read.Volumes, read.Truncated);
         }
-        catch (Exception error) when (IsReadFailure(error))
-        {
-            bitLocker = BitLockerUnavailable(observedAtUtc, FailureReason(error));
-        }
-        return (tpm, bitLocker);
+        catch (Exception error) when (IsReadFailure(error)) { return BitLockerUnavailable(at, FailureReason(error)); }
     }
 
-    private static (TpmStatusEvidence Tpm, BitLockerStatusEvidence BitLocker) Busy(DateTimeOffset at) =>
-        (TpmUnavailable(at, "busy"), BitLockerUnavailable(at, "busy"));
+    private TpmStatusEvidence? ReadTbs(DateTimeOffset at)
+    {
+        try { return ProjectTbsVersion(at, _readTbsVersion()); }
+        catch (Exception error) when (IsReadFailure(error)) { return null; }
+    }
 
-    private static (TpmStatusEvidence Tpm, BitLockerStatusEvidence BitLocker) TimedOut(DateTimeOffset at) =>
-        (TpmUnavailable(at, "read_timeout"), BitLockerUnavailable(at, "read_timeout"));
-
+    internal static TpmStatusEvidence? ProjectTbsVersion(DateTimeOffset at, uint? version)
+    {
+        var spec = version switch { 1u => "1.2", 2u => "2.0", _ => null };
+        return spec is null ? null : new(TpmStatusEvidence.TbsSource, "partial", at,
+            TpmStatusEvidence.TbsVersionOnlyReason, null, null, null, spec);
+    }
     internal static TpmStatusEvidence ProjectTpm(DateTimeOffset observedAtUtc, IReadOnlyList<TpmStatusProperties> rows)
     {
         if (rows.Count == 0) return TpmUnavailable(observedAtUtc, "status_instance_missing");
@@ -128,7 +173,7 @@ public sealed class WindowsTpmBitLockerStatusReader
     }
 
     internal static bool IsReadFailure(Exception error) => error is ManagementException or COMException
-        or UnauthorizedAccessException or System.Security.SecurityException or IOException;
+        or UnauthorizedAccessException or System.Security.SecurityException or IOException or InvalidOperationException;
 
     private static bool? ReadBoolean(object? value) => value switch
     {
