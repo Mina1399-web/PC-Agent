@@ -1722,6 +1722,7 @@ If the name is now used by another value, Host Agent will leave it unchanged. Co
   <data name="MaintenanceReason_file_too_large" xml:space="preserve"><value>The file exceeds the per-file size limit.</value></data>
   <data name="PreviewTechnicalDetails" xml:space="preserve"><value>Technical details</value></data>
   <data name="PreviewDeveloperTechnicalDetails" xml:space="preserve"><value>Preview ID: {0}; scope volume: {1}; result code: {2}.</value></data>
+  <data name="SelectedFolderPreviewTechnicalDetails" xml:space="preserve"><value>Preview ID (selection): {0}; scope volume: {1}; selected-folder identity: {2}; result code: {3}.</value></data>
   <data name="MaintenanceReason_quarantine_lock_unavailable" xml:space="preserve"><value>The quarantine lock could not be acquired.</value></data>
   <data name="RecursiveScope" xml:space="preserve"><value>including subfolders</value></data>
   <data name="MaintenanceReason_verification_failed" xml:space="preserve"><value>The file identity could not be verified.</value></data>

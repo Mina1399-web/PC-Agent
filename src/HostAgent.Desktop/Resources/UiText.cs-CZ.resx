@@ -1719,6 +1719,7 @@ Pokud je název obsazen jinou hodnotou, HostAgent jej nepřepíše. Pokračovat?
   <data name="MaintenanceReason_file_too_large" xml:space="preserve"><value>Soubor překračuje limit velikosti.</value></data>
   <data name="PreviewTechnicalDetails" xml:space="preserve"><value>Technické podrobnosti</value></data>
   <data name="PreviewDeveloperTechnicalDetails" xml:space="preserve"><value>ID náhledu: {0}; ID svazku: {1}; kód výsledku: {2}.</value></data>
+  <data name="SelectedFolderPreviewTechnicalDetails" xml:space="preserve"><value>ID náhledu (výběru): {0}; ID svazku: {1}; identita vybrané složky: {2}; kód výsledku: {3}.</value></data>
   <data name="MaintenanceReason_quarantine_lock_unavailable" xml:space="preserve"><value>Nelze získat zámek karantény.</value></data>
   <data name="RecursiveScope" xml:space="preserve"><value>včetně podsložek</value></data>
   <data name="MaintenanceReason_verification_failed" xml:space="preserve"><value>Nepodařilo se ověřit identitu souboru.</value></data>

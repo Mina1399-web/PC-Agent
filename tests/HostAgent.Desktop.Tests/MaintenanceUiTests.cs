@@ -102,6 +102,57 @@ public sealed class MaintenanceUiTests
     }
 
     [Fact]
+    public async Task Developer_selected_folder_preview_shows_only_current_bound_folder_identity_and_watermark()
+    {
+        using var first = new Fixture();
+        using var second = new Fixture();
+        first.File("first.tmp", "synthetic payload");
+        second.File("second.tmp", "synthetic payload");
+        var language = TestLocalization.Czech();
+        await RunSta(() =>
+        {
+            var window = new MaintenanceWindow(Controller(Snapshot("Confirmation")), first.SelectedService("Confirmation"),
+                language, developerMode: () => true);
+            try
+            {
+                window.Show();
+                Click(window, "MaintenancePreviewButton");
+                PumpUntil(() => window.CurrentPreview is { Items.Count: 1 });
+                var original = window.CurrentPreview!;
+                Assert.False(string.IsNullOrEmpty(original.ScopeIdentity));
+                var details = (TextBlock)window.FindName("MaintenancePreviewTechnicalDetails");
+                var expander = (Expander)window.FindName("MaintenancePreviewTechnicalExpander");
+                Assert.False(expander.IsExpanded);
+                foreach (var culture in new[] { "en", "de", "cs-CZ" })
+                {
+                    language.SelectLanguage(culture);
+                    Assert.Equal(language.Text("SelectedFolderPreviewTechnicalDetails", original.Id,
+                        original.ScopeVolumeId?.ToString("X8") ?? language.Text("Unknown"), original.ScopeIdentity!, original.Code), details.Text);
+                }
+                var change = window.ApplySelectedFolderAsync(second.Source);
+                PumpUntil(() => change.IsCompleted);
+                change.GetAwaiter().GetResult();
+                Assert.Null(window.CurrentPreview);
+                Assert.Empty(details.Text);
+                Assert.Equal(Visibility.Collapsed, expander.Visibility);
+                Click(window, "MaintenancePreviewButton");
+                PumpUntil(() => window.CurrentPreview is { Items.Count: 1 });
+                var current = window.CurrentPreview!;
+                Assert.NotEqual(original.Id, current.Id);
+                Assert.NotEqual(original.ScopeIdentity, current.ScopeIdentity);
+                Assert.Contains(current.Id, details.Text);
+                Assert.Contains(current.ScopeIdentity!, details.Text);
+                Assert.DoesNotContain(original.Id, details.Text);
+                Assert.DoesNotContain(original.ScopeIdentity!, details.Text);
+                Assert.False(expander.IsExpanded);
+                Assert.True(System.IO.File.Exists(Path.Combine(first.Source, "first.tmp")));
+                Assert.True(System.IO.File.Exists(Path.Combine(second.Source, "second.tmp")));
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
     public async Task Developer_preview_technical_details_start_collapsed_with_localized_name()
     {
         using var fixture = new Fixture();
