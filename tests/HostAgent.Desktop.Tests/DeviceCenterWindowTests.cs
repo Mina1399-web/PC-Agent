@@ -7,6 +7,8 @@ using System.Windows.Controls;
 using HostAgent.DeviceControlCenter.Diagnostics;
 using HostAgent.DeviceControlCenter.Localization;
 using HostAgent.DeviceControlCenter.Models;
+using HostAgent.DeviceControlCenter.Services;
+using HostAgent.DeviceControlCenter.Providers.Live;
 using HostAgent.Desktop;
 using Xunit;
 
@@ -1128,6 +1130,157 @@ public sealed class DeviceCenterWindowTests
             }
             finally { window.Close(); }
         }, TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task Printer_job_selector_uses_exact_delegated_target_and_denial_never_prompts()
+    {
+        await StaTest.RunAsync(() =>
+        {
+            var now = DateTimeOffset.UtcNow;
+            var submitted = now.AddMinutes(-1);
+            var job = new PrintJobRecord { JobId = 42, IdentityFingerprint = "job-fp", SubmittedAt = submitted,
+                State = PrintJobState.Normal, IsOwnedByCurrentUser = false };
+            var printer = Printer("office", "Office printer", true, job) with { JobCount = 1, MeasuredAt = now };
+            var baseline = SnapshotWithPrinters(printer);
+            var snapshot = baseline with { Printers = new PrinterSnapshot { MeasuredAt = now, Source = "fake-printer", SpoolerRunning = true, Printers = [printer] } };
+            var preparations = 0; var confirmations = 0;
+            var localization = new DeviceCenterLocalization("en");
+            var actions = new DeviceCenterWindowActions(
+                _ => Task.FromResult(SettingsResult()), (_, _, _, _) => Task.FromResult(SettingsResult()), _ => true,
+                _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()),
+                _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()),
+                PreparePrinterJob: (data, target, action, token) =>
+                {
+                    preparations++;
+                    Assert.Same(snapshot.Printers, data);
+                    Assert.Equal(new PrinterJobControlTarget("office", "fp-office", 42, "job-fp", submitted), target);
+                    Assert.Equal(PrinterJobControlAction.Pause, action);
+                    return Task.FromResult(new PrinterJobPreparation(new OperationResult(OperationOutcome.Rejected,
+                        "ActionPrinterJobPaused", "office#42", now, "ErrAccessDenied"), null));
+                }, ConfirmPrinterJob: _ => { confirmations++; return true; });
+            var window = new DeviceCenterWindow(_ => Task.FromResult(snapshot), localization, actions);
+            window.Show();
+            try
+            {
+                var pause = Assert.IsType<Button>(window.FindName("PrinterPauseJobButton"));
+                var resume = Assert.IsType<Button>(window.FindName("PrinterResumeJobButton"));
+                Assert.False(pause.IsEnabled);
+                Assert.IsType<Button>(window.FindName("LoadRefreshButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var selector = Assert.IsType<ComboBox>(window.FindName("PrinterJobSelector"));
+                selector.SelectedIndex = 0;
+                Assert.True(pause.IsEnabled); Assert.False(resume.IsEnabled);
+                pause.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.Equal(1, preparations); Assert.Equal(0, confirmations);
+                Assert.Contains(localization.Text("ErrAccessDenied"), Text(window, "PrintersOperationStatusText"));
+            }
+            finally { window.Close(); }
+        }, TimeSpan.FromSeconds(10));
+    }
+
+    [Theory]
+    [InlineData("confirm", 1)]
+    [InlineData("decline", 0)]
+    [InlineData("selection", 0)]
+    [InlineData("close", 0)]
+    public async Task Printer_job_ui_retains_exact_fake_handle_across_consent_and_revokes_on_close(string decision, int expectedWrites)
+    {
+        await StaTest.RunTaskAsync(async () =>
+        {
+            var now = DateTimeOffset.UtcNow;
+            var submitted = now.AddMinutes(-1);
+            var job = new PrintJobRecord { JobId = 42, IdentityFingerprint = "job-fp", SubmittedAt = submitted,
+                State = PrintJobState.Normal, IsOwnedByCurrentUser = false };
+            var printer = Printer("office", "Office printer", true, job) with { JobCount = 1, MeasuredAt = now };
+            var baseline = SnapshotWithPrinters(printer);
+            var snapshot = baseline with { Printers = new PrinterSnapshot { MeasuredAt = now, Source = "fake-printer", SpoolerRunning = true, Printers = [printer] } };
+            var native = new TestPrinterPermissionNative(submitted);
+            var service = new PrinterJobControl(new PrinterJobPermissionContract(native, () => true, new TestPrinterReservation()));
+            var localization = new DeviceCenterLocalization("en");
+            var confirmations = 0;
+            DeviceCenterWindow? window = null;
+            var actions = new DeviceCenterWindowActions(
+                _ => Task.FromResult(SettingsResult()), (_, _, _, _) => Task.FromResult(SettingsResult()), _ => true,
+                _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()),
+                _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()),
+                PreparePrinterJob: service.PrepareAsync, ConfirmPrinterJob: message =>
+                {
+                    confirmations++;
+                    Assert.Contains("office", message, StringComparison.Ordinal);
+                    Assert.Contains("42", message, StringComparison.Ordinal);
+                    Assert.Equal(0, native.Writes);
+                    Assert.Equal(1, native.Opens);
+                    if (decision == "selection") Assert.IsType<ComboBox>(window!.FindName("PrinterJobSelector")).SelectedIndex = -1;
+                    if (decision == "close") window!.Close();
+                    return decision != "decline";
+                });
+            window = new DeviceCenterWindow(_ => Task.FromResult(snapshot), localization, actions);
+            window.Show();
+            try
+            {
+                await window.RefreshAsync();
+                var selector = Assert.IsType<ComboBox>(window.FindName("PrinterJobSelector"));
+                selector.SelectedIndex = 0;
+                var pause = Assert.IsType<Button>(window.FindName("PrinterPauseJobButton"));
+                Assert.True(pause.IsEnabled);
+                pause.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                while (native.Disposals < (expectedWrites == 1 ? 3 : 1) ||
+                    decision != "close" && !selector.IsEnabled)
+                    await Task.Delay(10, timeout.Token);
+                Assert.Equal(1, confirmations);
+                Assert.Equal(expectedWrites, native.Writes);
+                if (expectedWrites == 1)
+                {
+                    Assert.Equal(1, native.WrittenHandle);
+                    Assert.Contains(localization.Text("OpConfirmed"), Text(window, "PrintersOperationStatusText"));
+                }
+            }
+            finally { if (window.IsVisible) window.Close(); }
+        }, TimeSpan.FromSeconds(10));
+    }
+
+    private sealed class TestPrinterPermissionNative(DateTimeOffset submitted) : IPrinterJobPermissionNative
+    {
+        private PrintJobState _state = PrintJobState.Normal;
+        internal int Opens, Writes, Disposals, WrittenHandle;
+        public string? InteractiveActor() => "test-interactive-actor";
+        public string? ReadQueueFingerprint(string queue) => "fp-office";
+        public PrinterJobHandleResult OpenJob(string queue, int jobId) => new(new TestHandle(this, Interlocked.Increment(ref Opens), submitted));
+        private sealed class TestHandle(TestPrinterPermissionNative owner, int id, DateTimeOffset submittedAt) : IPrinterJobPermissionHandle
+        {
+            public PrinterNativeJob? Read() => new("office", 42, "job-fp", submittedAt, owner._state);
+            public PrintNativeWriteResult Set(PrinterJobControlAction action)
+            {
+                owner.WrittenHandle = id;
+                owner._state = PrintJobState.Paused;
+                Interlocked.Increment(ref owner.Writes);
+                return PrintNativeWriteResult.Accepted;
+            }
+            public void Dispose() => Interlocked.Increment(ref owner.Disposals);
+        }
+    }
+
+    private sealed class TestPrinterReservation : IPrinterJobReservationProvider
+    {
+        public PrinterJobReservation TryAcquire(PrinterJobControlTarget target) => new(new Lease());
+        private sealed class Lease : IDisposable { public void Dispose() {} }
+    }
+
+    [Fact]
+    public void Printer_policy_requires_explicit_fresh_authenticated_status_fields()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var approved = new MainWindow.PrinterPolicyStatus(now, "Confirmation", false, false, false);
+        Assert.True(MainWindow.IsPrinterPolicyApproved(approved, now));
+        Assert.False(MainWindow.IsPrinterPolicyApproved(null, now));
+        Assert.False(MainWindow.IsPrinterPolicyApproved(approved with { Mode = "Shadow" }, now));
+        Assert.False(MainWindow.IsPrinterPolicyApproved(approved with { ReadOnly = true }, now));
+        Assert.False(MainWindow.IsPrinterPolicyApproved(approved with { KillSwitch = true }, now));
+        Assert.False(MainWindow.IsPrinterPolicyApproved(approved with { KillSwitch = null }, now));
+        Assert.False(MainWindow.IsPrinterPolicyApproved(approved with { Degraded = true }, now));
+        Assert.False(MainWindow.IsPrinterPolicyApproved(approved with { GeneratedAtUtc = now.AddSeconds(-31) }, now));
+        Assert.False(MainWindow.IsPrinterPolicyApproved(approved with { GeneratedAtUtc = now.AddSeconds(1) }, now));
     }
 
     private static PrinterRecord Printer(

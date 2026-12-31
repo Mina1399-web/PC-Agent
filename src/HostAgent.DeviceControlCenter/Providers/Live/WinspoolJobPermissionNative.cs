@@ -6,7 +6,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace HostAgent.DeviceControlCenter.Providers.Live;
 
-// Inert native adapter, not registered with Desktop or existing provider.
+// Native adapter is reachable only through the retained-job control contract.
 // MS-RPRN job-object handle name: "<printer>, Job <id>"; GetJob/SetJob
 // accept a job-object handle with matching JobId. Win32 wrapper support
 // and actual Windows permission/readback remain a separate practical gate.
@@ -37,7 +37,7 @@ internal sealed class WinspoolJobPermissionNative:IPrinterJobPermissionNative
             using var currentThread=WindowsIdentity.GetCurrent(ifImpersonating:true);
             if(currentThread is not null)return null; // never use borrowed/system impersonation
             using var process=Process.GetCurrentProcess();
-            if(process.SessionId==0)return null;
+            if(process.SessionId<=0||!IsActiveSession(process.SessionId))return null;
             using var identity=WindowsIdentity.GetCurrent(TokenAccessLevels.Query);
             if(identity.User is not {} sid||!identity.IsAuthenticated||identity.IsSystem)return null;
             var principal=new WindowsPrincipal(identity);
@@ -52,6 +52,21 @@ internal sealed class WinspoolJobPermissionNative:IPrinterJobPermissionNative
         }
         catch(Exception){return null;}
     }
+
+    // WTSConnectState (8) returns WTS_CONNECTSTATE_CLASS; only WTSActive (0)
+    // is an actively connected logged-in session. Disconnected/unknown fails closed.
+    private static bool IsActiveSession(int sessionId)
+    {
+        IntPtr buffer = IntPtr.Zero;
+        try
+        {
+            return WTSQuerySessionInformationW(IntPtr.Zero, (uint)sessionId, 8, out buffer, out var bytes) &&
+                buffer != IntPtr.Zero && bytes == sizeof(int) && IsActiveSessionState(Marshal.ReadInt32(buffer), bytes);
+        }
+        finally { if (buffer != IntPtr.Zero) WTSFreeMemory(buffer); }
+    }
+
+    internal static bool IsActiveSessionState(int state, uint bytes) => bytes == sizeof(int) && state == 0;
 
     public string? ReadQueueFingerprint(string queue)
     {
@@ -257,6 +272,11 @@ internal sealed class WinspoolJobPermissionNative:IPrinterJobPermissionNative
     [DllImport("winspool.drv",CharSet=CharSet.Unicode,ExactSpelling=true,SetLastError=true)]
     [return:MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetJobW(SafePrinterHandle handle,uint jobId,uint level,IntPtr buffer,uint command);
+    [DllImport("wtsapi32.dll",CharSet=CharSet.Unicode,ExactSpelling=true,SetLastError=true)]
+    [return:MarshalAs(UnmanagedType.Bool)]
+    private static extern bool WTSQuerySessionInformationW(IntPtr server,uint sessionId,int informationClass,out IntPtr buffer,out uint bytesReturned);
+    [DllImport("wtsapi32.dll",ExactSpelling=true)]
+    private static extern void WTSFreeMemory(IntPtr buffer);
     [DllImport("advapi32.dll",EntryPoint="GetTokenInformation",ExactSpelling=true,SetLastError=true)]
     [return:MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetTokenElevation(SafeAccessTokenHandle token,int informationClass,out int value,int bytes,out int needed);

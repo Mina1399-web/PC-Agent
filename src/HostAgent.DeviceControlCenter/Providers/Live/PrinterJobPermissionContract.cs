@@ -1,10 +1,11 @@
+using System.Diagnostics;
 using HostAgent.DeviceControlCenter.Models;
 
 namespace HostAgent.DeviceControlCenter.Providers.Live;
 
-// Inert source contract; no existing provider/UI registration. A future caller
-// must use the authenticated interactive Desktop process and its actual live
-// policy gate. The native interface is testable without running the spooler.
+// Retained-job permission contract. Desktop composition uses the actual
+// authenticated interactive process and a fresh authenticated service policy
+// gate. The native interface is testable without running the spooler.
 internal enum PrintJobPermissionStatus
 {
     ReadyForConfirmation, ConfirmationRequired, Denied, StaleIdentity, Unavailable,
@@ -134,6 +135,18 @@ internal sealed class PrinterJobPermissionContract
             PrintJobPermissionStatus.Cancelled:PrintJobPermissionStatus.Unavailable,SystemMayHaveChanged:wrote);
     }
 
+    // Window/connection lifetime can end while the user is considering consent.
+    // Consume only the exact pending reference; never dispatch or release a
+    // native lease on this caller thread.
+    internal void Abandon(PrinterJobPermissionTicket ticket)
+    {
+        lock (_state)
+        {
+            if (_active is not { } session || !ReferenceEquals(ticket, session.Ticket) || session.ConsentSubmitted) return;
+            session.ConsentSubmitted = true;
+            session.Consent.TrySetResult(null);
+        }
+    }
     private void RunSession(Session session,PrinterJobControlTarget target,PrinterJobControlAction action,
         DateTimeOffset measuredAt)
     {
@@ -180,8 +193,24 @@ internal sealed class PrinterJobPermissionContract
         }
         // Blocking only this dedicated native worker, never the UI. Retain the
         // exact job object and OS-visible reservation while user considers it.
-        try{execution=session.Consent.Task.WaitAsync(_ticketLifetime).GetAwaiter().GetResult();}
-        catch(TimeoutException){session.Consent.TrySetResult(null);return new(PrintJobPermissionStatus.StaleIdentity);}
+        var waitStarted = Stopwatch.GetTimestamp();
+        while (true)
+        {
+            var remaining = _ticketLifetime - Stopwatch.GetElapsedTime(waitStarted);
+            if (remaining <= TimeSpan.Zero)
+            { session.Consent.TrySetResult(null); return new(PrintJobPermissionStatus.StaleIdentity); }
+            // Cancel the retained lease on actual session disconnect/logoff even
+            // if a modal confirmation is still open; do not query/spam the spooler.
+            if (!string.Equals(actor, _native.InteractiveActor(), StringComparison.Ordinal))
+            { session.Consent.TrySetResult(null); return new(PrintJobPermissionStatus.Denied); }
+            try
+            {
+                execution = session.Consent.Task.WaitAsync(remaining < TimeSpan.FromMilliseconds(250)
+                    ? remaining : TimeSpan.FromMilliseconds(250)).GetAwaiter().GetResult();
+                break;
+            }
+            catch (TimeoutException) { }
+        }
         if(execution is null)return new(PrintJobPermissionStatus.Cancelled);
         return ExecuteBound(ticket,actor,handle,execution);
     }

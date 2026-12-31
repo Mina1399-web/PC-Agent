@@ -20,10 +20,14 @@ public sealed partial class WindowsPrinterProvider
     }
 
     public Task<OperationResult> PauseJobAsync(string printerFullName, string? expectedJobFingerprint, int jobId, bool confirmed, CancellationToken cancellationToken) =>
-        ExecuteJobActionAsync("ActionPrinterJobPaused", printerFullName, expectedJobFingerprint, jobId, confirmed, JobAction.Pause, cancellationToken);
+        LegacyJobControlDenied("ActionPrinterJobPaused", printerFullName, jobId);
 
     public Task<OperationResult> ResumeJobAsync(string printerFullName, string? expectedJobFingerprint, int jobId, bool confirmed, CancellationToken cancellationToken) =>
-        ExecuteJobActionAsync("ActionPrinterJobResumed", printerFullName, expectedJobFingerprint, jobId, confirmed, JobAction.Resume, cancellationToken);
+        LegacyJobControlDenied("ActionPrinterJobResumed", printerFullName, jobId);
+
+    private Task<OperationResult> LegacyJobControlDenied(string action, string printer, int jobId) =>
+        Task.FromResult(new OperationResult(OperationOutcome.ConfirmationRequired, action, $"{printer}#{jobId}",
+            timeProvider.GetUtcNow(), "ErrConfirmationRequired"));
 
     public Task<OperationResult> CancelJobAsync(string printerFullName, string? expectedJobFingerprint, int jobId, bool confirmed, CancellationToken cancellationToken) =>
         ExecuteJobActionAsync("ActionPrinterJobCancelled", printerFullName, expectedJobFingerprint, jobId, confirmed, JobAction.Cancel, cancellationToken);
@@ -230,6 +234,10 @@ public sealed partial class WindowsPrinterProvider
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        // Legacy implementation is restricted to its original Cancel scope.
+        // Pause/resume require the retained-job permission contract, never this path.
+        if (action != JobAction.Cancel)
+            return new OperationWriteAttempt(OperationOutcome.Rejected, "ErrConfirmationRequired");
         if (string.IsNullOrWhiteSpace(expectedPrinterFingerprint) ||
             string.IsNullOrWhiteSpace(expectedJobFingerprint) ||
             jobId <= 0)
@@ -291,26 +299,8 @@ public sealed partial class WindowsPrinterProvider
                 return new OperationWriteAttempt(OperationOutcome.Rejected, "ErrJobAlreadyCompleted");
             }
 
-            if (action == JobAction.Resume && currentJobState != PrintJobState.Paused)
-            {
-                return new OperationWriteAttempt(OperationOutcome.Rejected, "ErrJobNotResumable");
-            }
-
             actionStarted = true;
-            switch (action)
-            {
-                case JobAction.Pause:
-                    job.Pause();
-                    break;
-                case JobAction.Resume:
-                    job.Resume();
-                    break;
-                case JobAction.Cancel:
-                    job.Cancel();
-                    break;
-                default:
-                    return new OperationWriteAttempt(OperationOutcome.Rejected, "ErrUnsupportedAction");
-            }
+            job.Cancel();
 
             return new OperationWriteAttempt(OperationOutcome.Accepted);
         }

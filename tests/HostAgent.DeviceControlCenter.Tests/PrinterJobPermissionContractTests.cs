@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using HostAgent.DeviceControlCenter.Models;
 using HostAgent.DeviceControlCenter.Providers.Live;
+using HostAgent.DeviceControlCenter.Services;
 using Xunit;
 
 namespace HostAgent.DeviceControlCenter.Tests;
@@ -50,6 +51,63 @@ public sealed class PrinterJobPermissionContractTests
         Assert.Equal(3,fake.Disposals);Assert.True(result.SystemMayHaveChanged);
         Assert.Equal(PrintJobPermissionStatus.Denied,(await c.ExecuteAsync(ticket,true,default)).Status);
         Assert.Equal(1,fake.Writes);
+    }
+
+    [Fact]
+    public async Task Public_consent_lease_preserves_exact_target_and_cannot_replay()
+    {
+        var fake = new Fake(); var control = new PrinterJobControl(Contract(fake));
+        Assert.True(PrinterJobControl.CanRequest(Snapshot(), Target, PrinterJobControlAction.Pause, Now));
+        var preparation = await control.PrepareAsync(Snapshot(), Target, PrinterJobControlAction.Pause, default);
+        Assert.Equal(OperationOutcome.ConfirmationRequired, preparation.Result.Outcome);
+        await using var prepared = Assert.IsType<PreparedPrinterJob>(preparation.Prepared);
+        Assert.Equal(Target, prepared.Target); Assert.Equal(0, fake.Writes);
+        Assert.Equal(OperationOutcome.Confirmed, (await prepared.CompleteAsync(true, default)).Outcome);
+        Assert.Equal(OperationOutcome.Rejected, (await prepared.CompleteAsync(true, default)).Outcome);
+        Assert.Equal(1, fake.Writes);
+    }
+
+    [Fact]
+    public async Task Public_consent_lease_disposal_and_window_cancel_never_write()
+    {
+        var fake = new Fake(); var control = new PrinterJobControl(Contract(fake));
+        var first = await control.PrepareAsync(Snapshot(), Target, PrinterJobControlAction.Pause, default);
+        var lease = Assert.IsType<PreparedPrinterJob>(first.Prepared);
+        await lease.DisposeAsync();
+        Assert.Equal(OperationOutcome.Rejected, (await lease.CompleteAsync(true, default)).Outcome);
+        using var lifetime = new CancellationTokenSource();
+        var second = await control.PrepareAsync(Snapshot(), Target, PrinterJobControlAction.Pause, lifetime.Token);
+        await using var active = Assert.IsType<PreparedPrinterJob>(second.Prepared);
+        lifetime.Cancel();
+        Assert.NotEqual(OperationOutcome.Confirmed, (await active.CompleteAsync(true, default)).Outcome);
+        Assert.Equal(0, fake.Writes);
+    }
+
+    [Fact]
+    public async Task Disconnected_actor_revokes_retained_job_while_waiting_for_consent()
+    {
+        var fake = new Fake(); var c = Contract(fake);
+        var ticket = await Prepare(c);
+        fake.Actor = null;
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        while (Volatile.Read(ref fake.Disposals) == 0) await Task.Delay(20, limit.Token);
+        Assert.Equal(PrintJobPermissionStatus.Denied, (await c.ExecuteAsync(ticket, true, default)).Status);
+        Assert.Equal(0, fake.Writes);
+        Assert.True(WinspoolJobPermissionNative.IsActiveSessionState(0, 4));
+        Assert.False(WinspoolJobPermissionNative.IsActiveSessionState(4, 4));
+        Assert.False(WinspoolJobPermissionNative.IsActiveSessionState(0, 0));
+    }
+
+    [Fact]
+    public async Task Legacy_username_based_pause_resume_cannot_dispatch_even_when_confirmed()
+    {
+        var provider = new WindowsPrinterProvider();
+        var pause = await provider.PauseJobAsync(Queue, Fingerprint, JobId, true, default);
+        var resume = await provider.ResumeJobAsync(Queue, Fingerprint, JobId, true, default);
+        Assert.All(new[] { pause, resume }, result => {
+            Assert.Equal(OperationOutcome.ConfirmationRequired, result.Outcome);
+            Assert.False(result.SystemMayHaveChanged);
+        });
     }
 
     [Fact]
