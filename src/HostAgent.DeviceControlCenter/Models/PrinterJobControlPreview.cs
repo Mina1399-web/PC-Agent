@@ -166,7 +166,20 @@ public sealed record PrinterJobControlPreview
         PrinterJobControlTarget? target,
         PrinterJobControlAction action,
         DateTimeOffset evaluatedAt,
-        TimeSpan maxSnapshotAge)
+        TimeSpan maxSnapshotAge) =>
+        CreateCore(snapshot,target,action,evaluatedAt,maxSnapshotAge,requireOwner:true);
+
+    // Non-authoritative candidate only. Do not equate submitter string with
+    // ownership or authorization. The separate current-user native job-handle
+    // proof must pass before any permission-bound confirmation is issued.
+    internal static PrinterJobControlPreview CreateForWindowsPermissionCandidate(
+        PrinterSnapshot? snapshot,PrinterJobControlTarget? target,PrinterJobControlAction action,
+        DateTimeOffset evaluatedAt,TimeSpan maxSnapshotAge) =>
+        CreateCore(snapshot,target,action,evaluatedAt,maxSnapshotAge,requireOwner:false);
+
+    private static PrinterJobControlPreview CreateCore(
+        PrinterSnapshot? snapshot,PrinterJobControlTarget? target,PrinterJobControlAction action,
+        DateTimeOffset evaluatedAt,TimeSpan maxSnapshotAge,bool requireOwner)
     {
         var reasons = new List<PrinterJobControlReasonCode>(MaxReasons);
 
@@ -381,7 +394,7 @@ public sealed record PrinterJobControlPreview
                                 if (!string.IsNullOrWhiteSpace(selectedJob.LimitationCode))
                                     AddReason(PrinterJobControlReasonCode.ConflictingEvidence);
 
-                                if (!selectedJob.IsOwnedByCurrentUser)
+                                if (requireOwner && !selectedJob.IsOwnedByCurrentUser)
                                 {
                                     AddReason(PrinterJobControlReasonCode.ForeignJob);
                                 }
