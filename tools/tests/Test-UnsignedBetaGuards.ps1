@@ -29,7 +29,7 @@ try {
     Pass-Beta 'PowerShell source parses and workflow files exist'
 
     $internal = Get-Content -LiteralPath $internalBuilderPath -Raw
-    foreach ($term in @('HostAgent.InternalPrebeta','DriveType]::Fixed','SetAccessRuleProtection($true, $false)','GetAccessRules','beta_internal_output_acl_invalid')) { Assert-Beta ($internal.Contains($term,[StringComparison]::Ordinal)) ('internal_private_output_' + $term) }
+    foreach ($term in @('HostAgent.InternalPrebeta','DriveType]::Fixed','GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)','SetAccessRuleProtection($true, $false)','GetAccessRules','beta_internal_output_acl_invalid')) { Assert-Beta ($internal.Contains($term,[StringComparison]::Ordinal)) ('internal_private_output_' + $term) }
     $safeParent = Join-Path ([IO.Path]::GetTempPath()) ('HostAgent-InternalBeta-Guard-' + [guid]::NewGuid().ToString('N'))
     $null = New-Item -ItemType Directory -Path $safeParent
     try {
@@ -43,6 +43,8 @@ try {
         $allowedSids = @([Security.Principal.WindowsIdentity]::GetCurrent().User.Value,'S-1-5-18','S-1-5-32-544')
         $observedSids = @($privateRules | ForEach-Object { $_.IdentityReference.Value } | Sort-Object)
         Assert-Beta ($privateOwner -eq [Security.Principal.WindowsIdentity]::GetCurrent().User -and $privateAcl.AreAccessRulesProtected -and $privateRules.Count -eq 3 -and (@($observedSids) -join '|') -ceq (@($allowedSids | Sort-Object) -join '|')) 'internal_output_acl_is_private'
+        $gateResult = New-InternalUnsignedBetaGateResult -Commit ('a' * 40) -Tree ('b' * 40) -MainRef ('a' * 40)
+        Assert-Beta ($gateResult.artifactUpload -is [bool] -and -not $gateResult.artifactUpload -and $gateResult.releasePublication -is [bool] -and -not $gateResult.releasePublication -and -not $gateResult.artifactBuilt) 'internal_gate_result_is_typed_local_only'
         $accepted = Assert-InternalUnsignedBetaOutputPath -Path (Join-Path $privateRoot 'candidate') -SourceRoot $root -LocalAppDataPath $safeParent
         Assert-Beta ($accepted -ceq (Join-Path $privateRoot 'candidate')) 'internal_output_child_accepted'
         $outsideRejected = $false
@@ -69,7 +71,7 @@ try {
 
     $checks = Get-Content -LiteralPath (Join-Path $root 'tools/Test-UnsignedBetaChecks.ps1') -Raw
     foreach ($term in @('workflow_dispatch','refs/heads/main','windows-review','Analyze (actions)','Analyze (csharp)','Analyze (python)','ls-remote','unsigned-beta-artifact','can_admins_bypass','deployment-branch-policies','head_branch','main','Mina1399-web')) { Assert-Beta ($checks.Contains($term,[StringComparison]::Ordinal)) ('required_exact_main_check_' + $term) }
-    Assert-Beta ($checks -match '\[switch\]\$InternalLocal' -and $checks -match 'Get-Command gh' -and $checks -match 'auth token --hostname github.com' -and $checks -match 'beta_gate_internal_local_on_hosted' -and $checks -match 'beta_gate_internal_main_branch_required') 'internal_local_preflight_requires_authenticated_exact_main'
+    Assert-Beta ($checks -match '\[switch\]\$InternalLocal' -and $checks -match "MachineName -cne 'MINAPC'" -and $checks -match 'Get-Command gh' -and $checks -match 'auth token --hostname github.com' -and $checks -match 'beta_gate_internal_local_on_hosted' -and $checks -match 'beta_gate_internal_main_branch_required' -and $checks -match 'New-InternalUnsignedBetaGateResult') 'internal_local_preflight_requires_minapc_and_authenticated_exact_main'
     $builder = Get-Content -LiteralPath $builderPath -Raw
     $restoreIndex = $builder.IndexOf("& dotnet restore (Join-Path `$source 'HostAgent.sln')", [StringComparison]::Ordinal)
     $publishIndex = $builder.IndexOf("Build-Review.ps1", [StringComparison]::Ordinal)
@@ -82,7 +84,7 @@ try {
 
     $offlineBuilder = Get-Content -LiteralPath $offlineBuilderPath -Raw
     Assert-Beta ($offlineBuilder -match "ParameterSetName = 'InternalLocal'" -and $offlineBuilder -match '\[switch\]\$InternalLocal' -and $offlineBuilder -match 'Get-InternalUnsignedBetaRoot' -and $offlineBuilder -match 'Assert-OfflinePackagePath') 'internal_local_channel_is_explicit_and_private_path_bound'
-    Assert-Beta ($offlineBuilder -match 'Test-UnsignedBetaChecks\.ps1' -and $offlineBuilder -match 'Copy-OfflineNuGetSourceSnapshot' -and $offlineBuilder -match 'Assert-OfflineRestoredPackages' -and $offlineBuilder -match '--source \$verifiedNugetSource' -and $offlineBuilder -match '--no-restore') 'internal_channel_uses_pinned_offline_restore_and_publish'
+    Assert-Beta ($offlineBuilder -match "MachineName -cne 'MINAPC'" -and $offlineBuilder -match 'Test-UnsignedBetaChecks\.ps1' -and $offlineBuilder -match 'Copy-OfflineNuGetSourceSnapshot' -and $offlineBuilder -match 'Assert-OfflineRestoredPackages' -and $offlineBuilder -match '--source \$verifiedNugetSource' -and $offlineBuilder -match '--no-restore') 'internal_channel_uses_pinned_offline_restore_and_publish'
     Assert-Beta ($offlineBuilder -match "channel = 'internal-unsigned-prebeta'" -and $offlineBuilder -match "distribution = 'local-only'" -and $offlineBuilder -match '\$packageValidation\.productCode' -and $offlineBuilder -match '\$packageValidation\.upgradeCode' -and $offlineBuilder -match '\$packageValidation\.productVersion') 'internal_receipt_binds_local_scope_and_msi_identity'
     Assert-Beta ($offlineBuilder -match 'Get-OfflineDevVmEvidence' -and $offlineBuilder -match 'else \{\s*\$vm = Get-OfflineDevVmEvidence' -and $offlineBuilder -notmatch '(?i)upload-artifact|gh release create|New-Release') 'internal_mode_skips_only_vm_identity_without_publication_path'
     Pass-Beta 'Internal mode reuses pinned offline dependency validation and keeps normal offline VM gate as default'
@@ -104,7 +106,7 @@ try {
 
     $source = Get-Content -LiteralPath $sourcePath -Raw
     $installerCheck = Get-Content -LiteralPath $installerCheckPath -Raw
-    Assert-Beta ($installerCheck -match 'release_installer_identity_invalid' -and $installerCheck -match 'SELECT DISTINCT .UpgradeCode. FROM .Upgrade.' -and $installerCheck -match 'productCode=\$productCodeText' -and $installerCheck -match 'upgradeCode=\$upgradeCodeText' -and $installerCheck -match 'productVersion=\$productVersionText') 'artifact_inspection_reports_actual_product_identity'
+    Assert-Beta ($installerCheck -match 'release_installer_identity_invalid' -and $installerCheck -match "Property.*UpgradeCode" -and $installerCheck -match 'SELECT DISTINCT .UpgradeCode. FROM .Upgrade.' -and $installerCheck -match 'foreach\(\$upgradeRow in \$upgradeTableRows\)' -and $installerCheck -match 'productCode=\$productCodeText' -and $installerCheck -match 'upgradeCode=\$upgradeCodeText' -and $installerCheck -match 'productVersion=\$productVersionText') 'artifact_inspection_reports_and_crosschecks_actual_product_identity'
     Assert-Beta ($source -match "'UnsignedBeta'" -and $source -match 'HOSTAGENT_INSTALL_ACK' -and $source -match 'UNSIGNED PRE-RELEASE BETA') 'installer_beta_acknowledgement'
     Assert-Beta ($installerCheck -match '\[switch\]\$UnsignedBeta' -and $installerCheck -match 'release_installer_beta_requires_artifact_only') 'installer_validation_is_artifact_only'
     Assert-Beta (Test-Path -LiteralPath (Join-Path $root '.github/ISSUE_TEMPLATE/hostagent-beta-feedback.yml') -PathType Leaf) 'feedback_form_exists'

@@ -9,7 +9,9 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 try {
     if ($InternalLocal) {
+        if ([Environment]::MachineName -cne 'MINAPC') { throw 'beta_gate_internal_machine_required' }
         if ($env:GITHUB_ACTIONS -ceq 'true') { throw 'beta_gate_internal_local_on_hosted' }
+        Import-Module (Join-Path $PSScriptRoot 'InternalUnsignedBeta.psm1') -Force
     } elseif ($env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or $env:GITHUB_REF -cne 'refs/heads/main' -or $env:GITHUB_REPOSITORY -cne 'Mina1399-web/PC-Agent') { throw 'beta_gate_context_invalid' }
     if ($Commit -cnotmatch '^[a-f0-9]{40}$' -or (& git -C $Repository rev-parse HEAD).Trim() -cne $Commit -or (& git -C $Repository status --porcelain)) { throw 'beta_gate_source_dirty' }
     $tree = (& git -C $Repository rev-parse 'HEAD^{tree}').Trim()
@@ -52,7 +54,7 @@ try {
         if ($latest.Count -ne 1 -or $latest[0].app.slug -cne 'github-actions' -or $latest[0].head_sha -cne $Commit -or $latest[0].status -cne 'completed' -or $latest[0].conclusion -cne 'success') { throw ('beta_gate_check_not_green_' + ($required -replace '[^a-z]+','_')) }
     }
     if ($InternalLocal) {
-        @{ status='PASS'; channel='internal-local'; sourceCommit=$Commit; sourceTree=$tree; mainRef=$main; artifactUpload=false; releasePublication=false; requiredWorkflows=@('Public review build','CodeQL Advanced'); requiredChecks=@('windows-review','Analyze (actions)','Analyze (csharp)','Analyze (python)'); artifactBuilt=$false } | ConvertTo-Json -Compress
+        (New-InternalUnsignedBetaGateResult -Commit $Commit -Tree $tree -MainRef $main) | ConvertTo-Json -Compress
     } else {
         @{ status='PASS'; sourceCommit=$Commit; sourceTree=$tree; mainRef=$main; environment='unsigned-beta-artifact'; environmentReviewer='Mina1399-web'; adminBypass=$false; deploymentBranches=@('main'); requiredWorkflows=@('Public review build','CodeQL Advanced'); requiredChecks=@('windows-review','Analyze (actions)','Analyze (csharp)','Analyze (python)'); artifactBuilt=$false } | ConvertTo-Json -Compress
     }

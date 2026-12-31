@@ -44,8 +44,9 @@ function Set-InternalBetaDirectoryProtection {
 
 function Get-InternalUnsignedBetaRoot {
     [CmdletBinding()]
-    param([string]$LocalAppDataPath = $env:LOCALAPPDATA)
+    param([string]$LocalAppDataPath)
 
+    if ([string]::IsNullOrWhiteSpace($LocalAppDataPath)) { $LocalAppDataPath = [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData) }
     if ([string]::IsNullOrWhiteSpace($LocalAppDataPath) -or -not [IO.Path]::IsPathFullyQualified($LocalAppDataPath)) { throw 'beta_internal_profile_path_invalid' }
     $profileRoot = [IO.Path]::GetFullPath($LocalAppDataPath).TrimEnd('\', '/')
     $driveRoot = [IO.Path]::GetPathRoot($profileRoot)
@@ -104,4 +105,16 @@ function Assert-InternalUnsignedBetaOutputPath {
     return $full
 }
 
-Export-ModuleMember -Function Get-InternalUnsignedBetaRoot, Assert-InternalUnsignedBetaOutputPath
+function New-InternalUnsignedBetaGateResult {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Commit, [Parameter(Mandatory)][string]$Tree, [Parameter(Mandatory)][string]$MainRef)
+    return [ordered]@{
+        status = 'PASS'; channel = 'internal-local'; sourceCommit = $Commit; sourceTree = $Tree; mainRef = $MainRef
+        artifactUpload = $false; releasePublication = $false
+        requiredWorkflows = @('Public review build', 'CodeQL Advanced')
+        requiredChecks = @('windows-review', 'Analyze (actions)', 'Analyze (csharp)', 'Analyze (python)')
+        artifactBuilt = $false
+    }
+}
+
+Export-ModuleMember -Function Get-InternalUnsignedBetaRoot, Assert-InternalUnsignedBetaOutputPath, New-InternalUnsignedBetaGateResult

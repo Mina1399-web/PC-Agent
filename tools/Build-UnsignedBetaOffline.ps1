@@ -96,7 +96,7 @@ try {
 
     $vm = $null
     if ($InternalLocal) {
-        if (-not [OperatingSystem]::IsWindows() -or $env:GITHUB_ACTIONS -ceq 'true' -or -not [string]::IsNullOrWhiteSpace($env:RUNNER_ENVIRONMENT) -or
+        if (-not [OperatingSystem]::IsWindows() -or [Environment]::MachineName -cne 'MINAPC' -or $env:GITHUB_ACTIONS -ceq 'true' -or -not [string]::IsNullOrWhiteSpace($env:RUNNER_ENVIRONMENT) -or
             (& git -C $source branch --show-current).Trim() -cne 'main') { throw 'beta_internal_context_invalid' }
         Import-Module (Join-Path $PSScriptRoot 'InternalUnsignedBeta.psm1') -Force
         $internalRoot = Get-InternalUnsignedBetaRoot

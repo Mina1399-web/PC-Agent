@@ -93,12 +93,14 @@ function Rows([string]$sql,[int]$columns) {
     } finally { $null=$view.Close() }
 }
 $productCodeRows=@(Rows 'SELECT `Value` FROM `Property` WHERE `Property`=''ProductCode''' 1)
-$upgradeCodeRows=@(Rows 'SELECT DISTINCT `UpgradeCode` FROM `Upgrade`' 1)
+$upgradeCodeRows=@(Rows 'SELECT `Value` FROM `Property` WHERE `Property`=''UpgradeCode''' 1)
+$upgradeTableRows=@(Rows 'SELECT DISTINCT `UpgradeCode` FROM `Upgrade`' 1)
 $productVersionRows=@(Rows 'SELECT `Value` FROM `Property` WHERE `Property`=''ProductVersion''' 1)
 [guid]$productCode=[guid]::Empty;[guid]$upgradeCode=[guid]::Empty
 if($productCodeRows.Count -ne 1 -or -not [guid]::TryParse($productCodeRows[0][0],[ref]$productCode) -or $productCode -eq [guid]::Empty -or
-    $upgradeCodeRows.Count -ne 1 -or -not [guid]::TryParse($upgradeCodeRows[0][0],[ref]$upgradeCode) -or $upgradeCode -eq [guid]::Empty -or
+    $upgradeCodeRows.Count -ne 1 -or -not [guid]::TryParse($upgradeCodeRows[0][0],[ref]$upgradeCode) -or $upgradeCode -eq [guid]::Empty -or $upgradeTableRows.Count -lt 1 -or
     $productVersionRows.Count -ne 1 -or $productVersionRows[0][0] -notmatch '^\d+\.\d+\.\d+$') { throw 'release_installer_identity_invalid' }
+foreach($upgradeRow in $upgradeTableRows){[guid]$tableCode=[guid]::Empty;if(-not [guid]::TryParse($upgradeRow[0],[ref]$tableCode) -or $tableCode -ne $upgradeCode){throw 'release_installer_identity_invalid'}}
 $productCodeText=$productCode.ToString('B').ToUpperInvariant()
 $upgradeCodeText=$upgradeCode.ToString('B').ToUpperInvariant()
 $productVersionText=$productVersionRows[0][0]
