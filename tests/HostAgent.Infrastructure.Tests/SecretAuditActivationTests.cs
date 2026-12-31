@@ -199,6 +199,55 @@ public sealed partial class SecretRecoveryMigrationTests
         Assert.True(await SqliteHostAgentStore.MatchesSecretAuditActivationAsync(c,read,proof,default));
     }
 
+    [Fact]
+    public async Task Upgrade_preflight_reads_absence_then_exact_latest_activation_and_refuses_mismatch()
+    {
+        await using var f=new Fixture();await f.Initialize();var proof=Activation();
+        var observed=new SecretRegisteredWriterObservation(proof.Identity.ProductCode,proof.ProductVersion,
+            proof.Identity.ServiceBinarySha256,proof.Identity.HelperBinarySha256,proof.InstallOperationId,
+            PolicyGenerationJournalV2RecordPurpose.Upgrade,proof.CommittedAtUtc.AddMinutes(-1),null);
+        await using var c=await f.Open();
+        await using(var read=c.BeginTransaction(deferred:true))
+            Assert.Equal(SecretUpgradeActivationState.NoActivation,await SqliteHostAgentStore.InspectUpgradeActivationAsync(c,read,observed,default));
+        await using(var tx=c.BeginTransaction(deferred:false))
+        {await SqliteHostAgentStore.StageSecretAuditActivationAsync(c,tx,proof,default);tx.Commit();}
+        await using(var read=c.BeginTransaction(deferred:true))
+        {
+            Assert.Equal(SecretUpgradeActivationState.Activated,await SqliteHostAgentStore.InspectUpgradeActivationAsync(c,read,observed,default));
+            Assert.Equal(SecretUpgradeActivationState.Unverified,await SqliteHostAgentStore.InspectUpgradeActivationAsync(c,read,observed with{InstallOperationId=Guid.NewGuid()},default));
+            Assert.Equal(SecretUpgradeActivationState.Unverified,await SqliteHostAgentStore.InspectUpgradeActivationAsync(c,read,observed with{InstallerPreflightAtUtc=proof.CommittedAtUtc.AddMinutes(1)},default));
+        }
+        var successor=Upgrade(proof,23);
+        await using(var tx=c.BeginTransaction(deferred:false))
+        {await SqliteHostAgentStore.StageSecretAuditActivationSuccessorAsync(c,tx,proof,successor,default);tx.Commit();}
+        await using(var read=c.BeginTransaction(deferred:true))
+            Assert.Equal(SecretUpgradeActivationState.Unverified,await SqliteHostAgentStore.InspectUpgradeActivationAsync(c,read,observed,default));
+    }
+
+    [Fact]
+    public async Task Upgrade_preflight_rejects_recovery_v2_without_matching_activation()
+    {
+        await using var f=new Fixture();await f.Initialize();await f.Migrate();var proof=Activation();
+        var observed=new SecretRegisteredWriterObservation(proof.Identity.ProductCode,new Version(1,2,21),proof.Identity.ServiceBinarySha256,
+            proof.Identity.HelperBinarySha256,proof.InstallOperationId,PolicyGenerationJournalV2RecordPurpose.Upgrade,proof.CommittedAtUtc,null);
+        await using var c=await f.Open();await using var read=c.BeginTransaction(deferred:true);
+        Assert.Equal(SecretUpgradeActivationState.Unverified,await SqliteHostAgentStore.InspectUpgradeActivationAsync(c,read,observed,default));
+    }
+    [Theory]
+    [InlineData(21,22,(int)SecretUpgradeActivationState.NoActivation,"preaudit-baseline")]
+    [InlineData(22,23,(int)SecretUpgradeActivationState.Activated,"activated-upgrade")]
+    [InlineData(22,23,(int)SecretUpgradeActivationState.NoActivation,null)]
+    [InlineData(21,22,(int)SecretUpgradeActivationState.Activated,null)]
+    [InlineData(22,23,(int)SecretUpgradeActivationState.Unverified,null)]
+    [InlineData(22,22,(int)SecretUpgradeActivationState.Activated,null)]
+    [InlineData(22,21,(int)SecretUpgradeActivationState.Activated,null)]
+    [InlineData(22,24,(int)SecretUpgradeActivationState.Activated,null)]
+    public void Upgrade_routes_only_exact_supported_versions(int current,int next,int activation,string? route)
+    {
+        var observed=new SecretRegisteredWriterObservation(Guid.NewGuid(),new Version(1,2,current),new string('A',64),new string('B',64),Guid.NewGuid(),
+            PolicyGenerationJournalV2RecordPurpose.FreshInstall,DateTimeOffset.UtcNow,null);
+        Assert.Equal(route,SecretRegisteredWriterObserver.ClassifyUpgrade(observed,new Version(1,2,next),(SecretUpgradeActivationState)activation)?.Route);
+    }
     private static CommittedSecretWriterInstallation Upgrade(CommittedSecretWriterInstallation previous, int build) => new(
         new InstallerBinaryIdentity(Guid.NewGuid(), new string('C',64), new string('D',64)),
         new Version(previous.ProductVersion.Major, previous.ProductVersion.Minor, build), Guid.NewGuid(), previous.CommittedAtUtc.AddMinutes(1));

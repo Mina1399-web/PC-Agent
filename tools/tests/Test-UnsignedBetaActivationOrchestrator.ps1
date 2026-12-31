@@ -4,7 +4,7 @@ $path=Join-Path $PSScriptRoot '../Install-UnsignedBeta.ps1'
 $tokens=$null;$errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile((Resolve-Path $path),[ref]$tokens,[ref]$errors)
 if($errors.Count){throw 'orchestrator_ast_invalid'}
-foreach($name in 'Fail','Get-StreamHash','Read-PinnedJson','Assert-PublicBetaReceipt','Assert-StageRelativePath','Assert-PreAuditObservation','New-PreAuditBaselineRecord','Assert-PreAuditBaselineRecord','Convert-ClosedJsonObject','Convert-CanonicalUtc','Convert-CanonicalOperation','Assert-BootEvidence','New-PendingRebootRecord','Assert-CurrentInstallObservation','Assert-PendingRebootCompletion','Assert-InternalBetaReceipt','Assert-InternalBetaPath','Assert-InternalBetaManifestReceipt'){
+foreach($name in 'Fail','Get-StreamHash','Read-PinnedJson','Assert-PublicBetaReceipt','Assert-StageRelativePath','Assert-PreAuditObservation','Assert-UpgradePreflight','New-PreAuditBaselineRecord','Assert-PreAuditBaselineRecord','Convert-ClosedJsonObject','Convert-CanonicalUtc','Convert-CanonicalOperation','Assert-BootEvidence','New-PendingRebootRecord','Assert-CurrentInstallObservation','Assert-PendingRebootCompletion','Assert-InternalBetaReceipt','Assert-InternalBetaPath','Assert-InternalBetaManifestReceipt'){
     $definition=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name},$true))
     if($definition.Count -ne 1){throw 'orchestrator_function_missing'}
     . ([scriptblock]::Create($definition[0].Extent.Text))
@@ -112,4 +112,10 @@ Pass 'Both installation and pending completion share a protected fixed lock held
 $freshCheck=$source.IndexOf('observe-fresh-installation',[StringComparison]::Ordinal)
 if($freshCheck -lt 0 -or $freshCheck -gt $start -or $source.IndexOf("'fresh_install_observed'",[StringComparison]::Ordinal) -gt $start){throw 'fresh_preflight_order_invalid'}
 Pass 'Fresh branch requires independent closed CLI absence result before any MSI launch'
+$upgrade=[ordered]@{status='registered_writer_observed';activationRoute='activated-upgrade';productCode='11111111-2222-3333-4444-555555555555';productVersion='1.2.22';serviceSha256=('A'*64);helperSha256=('B'*64);installOperationId='11111111-2222-3333-4444-555555555556';installPurpose='Upgrade';installerPreflightAtUtc='2026-12-31T12:00:00.0000000+00:00';priorOperationId='11111111-2222-3333-4444-555555555557'}
+$upgradeTarget=@{productCode='11111111-2222-3333-4444-555555555558';productVersion='1.2.23'}
+if((Assert-UpgradePreflight $upgrade $upgradeTarget) -cne 'activated-upgrade'){throw 'upgrade_route_invalid'};Pass 'Activated upgrade requires exact observed newer version'
+$upgrade.activationRoute='preaudit-baseline';ExpectFailure {Assert-UpgradePreflight $upgrade $upgradeTarget} 'beta_install_upgrade_source_not_approved';Pass 'Refuse preaudit route for already activated version'
+$upgrade.activationRoute='activated-upgrade';$upgradeTarget.productVersion='1.2.22';ExpectFailure {Assert-UpgradePreflight $upgrade $upgradeTarget} 'beta_install_upgrade_source_not_approved';Pass 'Refuse equal version'
+if($source.IndexOf('observe-writer-upgrade',[StringComparison]::Ordinal) -gt $start -or $source.IndexOf('Assert-UpgradePreflight $prior',[StringComparison]::Ordinal) -gt $start){throw 'upgrade_preflight_order_invalid'};Pass 'Upgrade preflight precedes MSI launch'
 "$passed pure/source checks passed; no MSI or live receipt creation."

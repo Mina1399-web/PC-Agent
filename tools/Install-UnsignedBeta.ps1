@@ -215,6 +215,19 @@ function Write-CommitWitness([System.Collections.IDictionary]$Observation,[strin
     $proof=[IO.File]::Open($path,'Open','Read','Read')
     try{if($proof.Length -ne $bytes.Length -or (Get-StreamHash $proof) -cne [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))){Fail 'beta_install_witness_unverified'}}finally{$proof.Dispose()}
 }
+function Assert-UpgradePreflight([System.Collections.IDictionary]$Observation,[System.Collections.IDictionary]$Target){
+    $required=@('status','activationRoute','productCode','productVersion','serviceSha256','helperSha256','installOperationId','installPurpose','installerPreflightAtUtc','priorOperationId')
+    if((@($Observation.Keys|Sort-Object)-join '|') -cne (@($required|Sort-Object)-join '|') -or $Observation.status -cne 'registered_writer_observed' -or
+        $Observation.productVersion -cnotmatch '^1\.2\.(21|22)$' -or $Observation.serviceSha256 -cnotmatch '^[A-F0-9]{64}$' -or $Observation.helperSha256 -cnotmatch '^[A-F0-9]{64}$' -or
+        $Observation.installPurpose -cnotin @('FreshInstall','Upgrade','LegacyMigration') -or [version]$Target.productVersion -le [version]$Observation.productVersion){Fail 'beta_install_upgrade_source_not_approved'}
+    $product=Convert-CanonicalOperation $Observation.productCode;$null=Convert-CanonicalOperation $Observation.installOperationId
+    $null=Convert-CanonicalUtc $Observation.installerPreflightAtUtc
+    if($null -ne $Observation.priorOperationId){$null=Convert-CanonicalOperation $Observation.priorOperationId}
+    if($product -ceq $Target.productCode){Fail 'beta_install_upgrade_source_not_approved'}
+    if($Observation.activationRoute -ceq 'preaudit-baseline' -and $Observation.productVersion -ceq '1.2.21'){return 'preaudit-baseline'}
+    if($Observation.activationRoute -ceq 'activated-upgrade' -and $Observation.productVersion -ceq '1.2.22' -and $Target.productVersion -ceq '1.2.23'){return 'activated-upgrade'}
+    Fail 'beta_install_upgrade_source_not_approved'
+}
 function Assert-PreAuditObservation([System.Collections.IDictionary]$Observation){
     $operation=[guid]::Empty
     if($Observation.status -cne 'registered_writer_observed' -or
@@ -451,15 +464,15 @@ try{
     if(Test-Path -LiteralPath $pendingPath){Fail 'beta_install_pending_reboot_exists'}
     $priorOperation=$null
     if((Test-Path -LiteralPath $policyDirectory) -or (Test-Path -LiteralPath $helperPolicyDirectory)){
-        # First-release supported migration is deliberately restricted to the exact
-        # verified pre-audit internal baseline. No downgrade or implicit data reset.
-        if([string]::IsNullOrWhiteSpace($PreAuditBaselinePackagePath)){Fail 'beta_install_upgrade_source_not_approved'}
-        $LASTEXITCODE=0;$priorOutput=@(& (Join-Path $stage 'Cli/HostAgent.Cli.exe') observe-writer-installation)
-        if($LASTEXITCODE -ne 0 -or $priorOutput.Count -ne 1){Fail 'beta_install_preaudit_baseline_unverified'}
+        $LASTEXITCODE=0;$priorOutput=@(& (Join-Path $stage 'Cli/HostAgent.Cli.exe') observe-writer-upgrade $receipt.version)
+        if($LASTEXITCODE -ne 0 -or $priorOutput.Count -ne 1){Fail 'beta_install_upgrade_source_not_approved'}
         $prior=Convert-ClosedJsonObject $priorOutput[0]
-        $null=Assert-PreAuditObservation $prior
-        if([version]$receipt.version -le [version]$prior.productVersion){Fail 'beta_install_downgrade_refused'}
-        Write-PreAuditBaselineWitness $prior $policyDirectory $PreAuditBaselinePackagePath
+        $route=Assert-UpgradePreflight $prior $target
+        if($route -ceq 'preaudit-baseline'){
+            if([string]::IsNullOrWhiteSpace($PreAuditBaselinePackagePath)){Fail 'beta_install_upgrade_source_not_approved'}
+            $null=Assert-PreAuditObservation $prior
+            Write-PreAuditBaselineWitness $prior $policyDirectory $PreAuditBaselinePackagePath
+        }elseif(-not [string]::IsNullOrWhiteSpace($PreAuditBaselinePackagePath)){Fail 'beta_install_upgrade_source_not_approved'}
         $priorOperation=Convert-CanonicalOperation $prior.installOperationId
     }else{
         if(-not [string]::IsNullOrWhiteSpace($PreAuditBaselinePackagePath)){Fail 'beta_install_preaudit_baseline_unverified'}

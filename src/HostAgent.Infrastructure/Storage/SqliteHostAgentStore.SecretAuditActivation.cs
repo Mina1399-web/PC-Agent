@@ -237,6 +237,59 @@ public sealed partial class SqliteHostAgentStore
         catch (Exception) { return false; }
     }
 
+    // No create, migration, write transaction or activation on the preflight path.
+    // The caller has pinned the existing protected DB and its WAL/SHM by handle.
+    internal static SecretUpgradeActivationState ReadUpgradeActivation(string databasePath,SecretRegisteredWriterObservation observed)
+    {
+        try
+        {
+            using var connection=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=databasePath,
+                Mode=SqliteOpenMode.ReadOnly,Cache=SqliteCacheMode.Private,Pooling=false,DefaultTimeout=3}.ToString());
+            connection.Open();
+            using(var queryOnly=connection.CreateCommand()){queryOnly.CommandText="PRAGMA query_only=ON;";queryOnly.CommandTimeout=3;queryOnly.ExecuteNonQuery();}
+            using var transaction=connection.BeginTransaction(deferred:true);
+            return InspectUpgradeActivationAsync(connection,transaction,observed,CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        }
+        catch(Exception){return SecretUpgradeActivationState.Unverified;}
+    }
+
+    internal static async ValueTask<SecretUpgradeActivationState> InspectUpgradeActivationAsync(SqliteConnection connection,
+        SqliteTransaction transaction,SecretRegisteredWriterObservation observed,CancellationToken token)
+    {
+        try
+        {
+            await using var query=connection.CreateCommand();query.Transaction=transaction;query.CommandTimeout=3;
+            query.CommandText="SELECT COUNT(*) FROM sqlite_master WHERE name GLOB 'hostagent_secret_activation_*';";
+            var count=Convert.ToInt32(await query.ExecuteScalarAsync(token));
+            if(count==0)return await IsPreAuditSchemaAsync(connection,transaction,token) ? SecretUpgradeActivationState.NoActivation : SecretUpgradeActivationState.Unverified;
+            var chain=await ReadActivationChainAsync(connection,transaction,token);
+            var latest=chain[^1].Installation;
+            return latest.Identity==new InstallerBinaryIdentity(observed.ProductCode,observed.ServiceSha256,observed.HelperSha256)&&
+                latest.ProductVersion==observed.ProductVersion&&latest.InstallOperationId==observed.InstallOperationId&&
+                latest.CommittedAtUtc>=observed.InstallerPreflightAtUtc&&latest.CommittedAtUtc<=DateTimeOffset.UtcNow
+                ?SecretUpgradeActivationState.Activated:SecretUpgradeActivationState.Unverified;
+        }
+        catch(Exception){return SecretUpgradeActivationState.Unverified;}
+    }
+    private static async ValueTask<bool> IsPreAuditSchemaAsync(SqliteConnection connection,SqliteTransaction transaction,CancellationToken token)
+    {
+        var expected=SecretAuditSchema.ToDictionary(item=>item.Name,item=>NormalizeSecretAuditSql(item.Sql),StringComparer.Ordinal);
+        var seen=new HashSet<string>(StringComparer.Ordinal);
+        await using(var query=connection.CreateCommand())
+        {
+            query.Transaction=transaction;query.CommandTimeout=3;
+            query.CommandText="SELECT name,sql FROM sqlite_master WHERE name GLOB 'secret_provision_audit_*';";
+            await using var reader=await query.ExecuteReaderAsync(token);
+            while(await reader.ReadAsync(token))
+                if(reader.IsDBNull(1)||!seen.Add(reader.GetString(0))||!expected.TryGetValue(reader.GetString(0),out var sql)||
+                    !string.Equals(NormalizeSecretAuditSql(reader.GetString(1)),sql,StringComparison.Ordinal))return false;
+        }
+        if(seen.Count==0)return true;
+        if(seen.Count!=expected.Count)return false;
+        await using var version=connection.CreateCommand();version.Transaction=transaction;version.CommandTimeout=3;
+        version.CommandText="SELECT COUNT(*) FROM secret_provision_audit_meta_v1 WHERE singleton=1 AND version=1;";
+        return Convert.ToInt32(await version.ExecuteScalarAsync(token))==1;
+    }
     private static async ValueTask<List<ActivationEntry>> ReadActivationChainAsync(SqliteConnection connection,
         SqliteTransaction transaction, CancellationToken token)
     {

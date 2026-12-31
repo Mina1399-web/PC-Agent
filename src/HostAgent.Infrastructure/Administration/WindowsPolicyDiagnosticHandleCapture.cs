@@ -367,10 +367,53 @@ internal static class WindowsPolicyDiagnosticHandleCapture
         catch { handle.Dispose(); throw; }
     }
 
-    private static Held Open(string path, bool directory, SecurityIdentifier? principal)
+    // Used only by the admin upgrade preflight while holding the existing policy
+    // mutex. Retain all fixed-path handles (no delete sharing), validate owner,
+    // DACL, reparse/hardlink/path identity, then recheck after the read transaction.
+    // Require existing WAL/SHM: a read-only SQLite connection must not create
+    // sidecars in the live data directory. No rollback journal is allowed.
+    internal static SecretUpgradeActivationState ReadProtectedUpgradeActivation(SecurityIdentifier serviceSid,
+        Func<string,SecretUpgradeActivationState> read)
+    {
+        var held=new List<Held>();
+        try
+        {
+            var root=Path.GetFullPath(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData));
+            var drive=Path.GetPathRoot(root);
+            if(drive is not {Length:3}||drive[1]!=':'||drive[2]!='\\'||new DriveInfo(drive).DriveType!=DriveType.Fixed)return SecretUpgradeActivationState.Unverified;
+            var current=drive;held.Add(Open(current,true,null));
+            foreach(var segment in root[drive.Length..].Split('\\',StringSplitOptions.RemoveEmptyEntries))
+            {current=Path.Combine(current,segment);held.Add(Open(current,true,null));}
+            if(held.Count>16)return SecretUpgradeActivationState.Unverified;
+            var directory=Path.Combine(root,"HostAgent");held.Add(Open(directory,true,serviceSid));
+            var path=Path.Combine(directory,"host-agent.db");
+            foreach(var file in new[]{path,path+"-wal",path+"-shm"})held.Add(Open(file,false,serviceSid,allowConcurrentFileWrites:true));
+            using(var journal=OpenOptionalMarker(path+"-journal",serviceSid))if(journal is not null)return SecretUpgradeActivationState.Unverified;
+            if(held.Any(x=>x.Stamp.VolumeSerial!=held[0].Stamp.VolumeSerial||x.Stamp.FileId==0)||
+                held.Select(x=>(x.Stamp.VolumeSerial,x.Stamp.FileId)).Distinct().Count()!=held.Count)return SecretUpgradeActivationState.Unverified;
+            var result=read(path);
+            foreach(var item in held)
+            {
+                // Telemetry may append concurrently. Identity and ACL, not data
+                // length/timestamps, must remain identical; SQLite owns the snapshot.
+                var stamp=Observe(item.Path,item.Handle,item.Directory,item.Principal);
+                using var reopened=Open(item.Path,item.Directory,item.Principal,allowConcurrentFileWrites:!item.Directory);
+                if(!SameIdentity(item.Stamp,stamp)||!SameIdentity(stamp,reopened.Stamp))return SecretUpgradeActivationState.Unverified;
+            }
+            using(var journal=OpenOptionalMarker(path+"-journal",serviceSid))if(journal is not null)return SecretUpgradeActivationState.Unverified;
+            return result;
+        }
+        catch(Exception){return SecretUpgradeActivationState.Unverified;}
+        finally{foreach(var item in held)item.Dispose();}
+    }
+
+    private static bool SameIdentity(PolicyDiagnosticObjectStamp first,PolicyDiagnosticObjectStamp second)=>
+        first.VolumeSerial==second.VolumeSerial&&first.FileId==second.FileId&&first.Attributes==second.Attributes&&
+        first.SecurityDescriptorSha256==second.SecurityDescriptorSha256;
+    private static Held Open(string path, bool directory, SecurityIdentifier? principal, bool allowConcurrentFileWrites = false)
     {
         var handle = CreateFileW(path, directory ? ReadAttributes | (principal is null ? 0u : ReadControl) : GenericRead | ReadControl,
-            directory ? FileShare.ReadWrite : FileShare.Read, IntPtr.Zero,
+            directory || allowConcurrentFileWrites ? FileShare.ReadWrite : FileShare.Read, IntPtr.Zero,
             OpenExisting, OpenReparsePoint | (directory ? BackupSemantics : 0u), IntPtr.Zero);
         if (handle.IsInvalid)
         {

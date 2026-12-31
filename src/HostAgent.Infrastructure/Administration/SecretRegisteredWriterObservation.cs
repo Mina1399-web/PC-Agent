@@ -1,4 +1,5 @@
 using System.Security.Principal;
+using HostAgent.Infrastructure.Storage;
 
 namespace HostAgent.Infrastructure.Administration;
 
@@ -7,6 +8,9 @@ namespace HostAgent.Infrastructure.Administration;
 public sealed record SecretRegisteredWriterObservation(Guid ProductCode, Version ProductVersion,
     string ServiceSha256, string HelperSha256, Guid InstallOperationId, PolicyGenerationJournalV2RecordPurpose InstallPurpose,
     DateTimeOffset InstallerPreflightAtUtc, Guid? PriorOperationId);
+
+internal enum SecretUpgradeActivationState { Unverified, NoActivation, Activated }
+public sealed record SecretUpgradePreflightResult(string Route,SecretRegisteredWriterObservation Installation);
 
 public static class SecretRegisteredWriterObserver
 {
@@ -31,6 +35,37 @@ public static class SecretRegisteredWriterObserver
         catch(Exception) { return null; }
     }
 
+    public static SecretUpgradePreflightResult? ObserveUpgrade(Version target)
+    {
+        try
+        {
+            if(!OperatingSystem.IsWindows()||!Environment.Is64BitProcess)return null;
+            using var user=WindowsIdentity.GetCurrent();
+            if(!new WindowsPrincipal(user).IsInRole(WindowsBuiltInRole.Administrator))return null;
+            var sid=(SecurityIdentifier)new NTAccount("NT SERVICE","HostAgent").Translate(typeof(SecurityIdentifier));
+            var directory=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"HostAgent");
+            var result=PolicyGenerationTransactionMutex.TryAcquire(directory,sid,TimeSpan.FromSeconds(5));
+            using var lease=result.Lease;
+            if(result.Status!=PolicyGenerationTransactionLockStatus.Acquired||lease is null||lease.WasAbandoned)return null;
+            SecretRegisteredWriterObservation? ObserveCurrent()=>Capture(()=>WindowsPolicyDiagnosticHandleCapture.TryCaptureForHelper(sid),PolicyDiagnosticInspection.ReadRegisteredInstalledVersion);
+            var current=ObserveCurrent();
+            if(current is null||target<=current.ProductVersion)return null;
+            var activation=WindowsPolicyDiagnosticHandleCapture.ReadProtectedUpgradeActivation(sid,path=>SqliteHostAgentStore.ReadUpgradeActivation(path,current));
+            if(ObserveCurrent()!=current)return null;
+            return ClassifyUpgrade(current,target,activation);
+        }
+        catch(Exception){return null;}
+    }
+
+    internal static SecretUpgradePreflightResult? ClassifyUpgrade(SecretRegisteredWriterObservation current,Version target,SecretUpgradeActivationState activation)
+    {
+        // Explicit release lanes. The exact pre-audit package hashes are checked
+        // independently by the wrapper, before its protected proof is created.
+        if(target!=new Version(1,2,22)&&target!=new Version(1,2,23)||target<=current.ProductVersion)return null;
+        if(activation==SecretUpgradeActivationState.NoActivation&&current.ProductVersion==new Version(1,2,21))return new("preaudit-baseline",current);
+        if(activation==SecretUpgradeActivationState.Activated&&current.ProductVersion==new Version(1,2,22)&&target==new Version(1,2,23))return new("activated-upgrade",current);
+        return null;
+    }
     internal static SecretRegisteredWriterObservation? Capture(Func<HelperProtectedPolicyCapture?> take,
         Func<InstallerBinaryIdentity,Version?> readRegisteredVersion)
     {
