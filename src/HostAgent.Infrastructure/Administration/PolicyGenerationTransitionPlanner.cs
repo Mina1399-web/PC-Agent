@@ -64,7 +64,7 @@ public static class PolicyGenerationTransitionPlanner
         string approverSid)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(approverSid);
-        _ = new SecurityIdentifier(approverSid);
+        var verifiedApproverSid = new SecurityIdentifier(approverSid).Value;
         var transition = Plan(current, service, helper, target);
         if (transition.Status == PolicyGenerationTransitionPlanStatus.Rejected) return transition;
 
@@ -73,14 +73,14 @@ public static class PolicyGenerationTransitionPlanner
             EnablePushover = enablePushover,
             EnableHeartbeat = enableHeartbeat
         };
-        // A service-only same-mode notification change must not alter or reserialize Helper
-        // authorization. Add the requesting approver only when the mode transition itself
-        // changes the privileged Helper projection.
+        // A confirmed entry into Confirmation enrolls only the authenticated caller.
+        // Shadow has no active approvers, and a legacy Shadow list must not be
+        // implicitly reactivated. Same-mode configuration preserves Helper bytes.
         var desiredHelper = transition.Status == PolicyGenerationTransitionPlanStatus.Planned
             ? (transition.Helper ?? helper) with
             {
-                ApproverSids = (transition.Helper ?? helper).ApproverSids.Append(approverSid)
-                    .Distinct(StringComparer.Ordinal).ToArray()
+                ApproverSids = target == OperatingMode.Shadow
+                    ? Array.Empty<string>() : new[] { verifiedApproverSid }
             }
             : helper;
         if (transition.Status == PolicyGenerationTransitionPlanStatus.Planned)
