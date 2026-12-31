@@ -92,6 +92,16 @@ function Rows([string]$sql,[int]$columns) {
         }
     } finally { $null=$view.Close() }
 }
+$productCodeRows=@(Rows 'SELECT `Value` FROM `Property` WHERE `Property`=''ProductCode''' 1)
+$upgradeCodeRows=@(Rows 'SELECT DISTINCT `UpgradeCode` FROM `Upgrade`' 1)
+$productVersionRows=@(Rows 'SELECT `Value` FROM `Property` WHERE `Property`=''ProductVersion''' 1)
+[guid]$productCode=[guid]::Empty;[guid]$upgradeCode=[guid]::Empty
+if($productCodeRows.Count -ne 1 -or -not [guid]::TryParse($productCodeRows[0][0],[ref]$productCode) -or $productCode -eq [guid]::Empty -or
+    $upgradeCodeRows.Count -ne 1 -or -not [guid]::TryParse($upgradeCodeRows[0][0],[ref]$upgradeCode) -or $upgradeCode -eq [guid]::Empty -or
+    $productVersionRows.Count -ne 1 -or $productVersionRows[0][0] -notmatch '^\d+\.\d+\.\d+$') { throw 'release_installer_identity_invalid' }
+$productCodeText=$productCode.ToString('B').ToUpperInvariant()
+$upgradeCodeText=$upgradeCode.ToString('B').ToUpperInvariant()
+$productVersionText=$productVersionRows[0][0]
 $initialMode=@(Rows 'SELECT `Property`,`Value` FROM `Property` WHERE `Property`=''HOSTAGENT_INITIAL_MODE''' 2)
 $secureInitialMode=@(Rows 'SELECT `Value` FROM `Property` WHERE `Property`=''SecureCustomProperties''' 1)
 $initialModeCondition=@(Rows 'SELECT `Condition`,`Description` FROM `LaunchCondition`' 2 | Where-Object { $_[0] -ceq 'REMOVE~="ALL" OR HOSTAGENT_INITIAL_MODE="Shadow" OR HOSTAGENT_INITIAL_MODE="Confirmation"' })
@@ -268,4 +278,4 @@ $devIdentityStatus=if($ArtifactOnly){'NOTRUN'}elseif($devGuard -and $devMatches)
 $shortcuts=@(Rows 'SELECT `Name`,`Directory_` FROM `Shortcut`' 2)
 $desktopShortcuts=@($shortcuts | Where-Object { $_[0].Split('|')[-1] -eq 'Host Agent' -and $_[1] -eq 'ProgramMenuFolder' })
 if($installedPaths -contains 'Desktop/HostAgent.Desktop.exe' -and ($desktopShortcuts.Count -ne 1 -or @($shortcuts|Where-Object {$_[1] -match 'Startup'}).Count -ne 0)){throw 'release_installer_desktop_shortcut'}
-@{valid=$true;monitorAccount=$monitor[0][1];helperAccount=$helper[0][1];serviceCount=2;bootstrapIsSystemDeferred=$true;precopyValidationIsSystemDeferred=$true;counterReadTransactionGuarded=$true;uninstallPreservesData=$true;recoveryServiceCount=$recovery.Count;fileCount=$files.Count;installedPaths=$installedPaths;existingServicesGuarded=$guarded;devVmGuard=$devGuard;devVmIdentityMatches=$devMatches;devVmIdentityStatus=$devIdentityStatus;artifactOnly=[bool]$ArtifactOnly;submissionPreview=[bool]$SubmissionPreview;unsignedBeta=[bool]$UnsignedBeta;desktopShortcutCount=$desktopShortcuts.Count;perUserAutostart=$true} | ConvertTo-Json -Compress
+@{valid=$true;productCode=$productCodeText;upgradeCode=$upgradeCodeText;productVersion=$productVersionText;monitorAccount=$monitor[0][1];helperAccount=$helper[0][1];serviceCount=2;bootstrapIsSystemDeferred=$true;precopyValidationIsSystemDeferred=$true;counterReadTransactionGuarded=$true;uninstallPreservesData=$true;recoveryServiceCount=$recovery.Count;fileCount=$files.Count;installedPaths=$installedPaths;existingServicesGuarded=$guarded;devVmGuard=$devGuard;devVmIdentityMatches=$devMatches;devVmIdentityStatus=$devIdentityStatus;artifactOnly=[bool]$ArtifactOnly;submissionPreview=[bool]$SubmissionPreview;unsignedBeta=[bool]$UnsignedBeta;desktopShortcutCount=$desktopShortcuts.Count;perUserAutostart=$true} | ConvertTo-Json -Compress

@@ -5,7 +5,8 @@ param(
     [Parameter(Mandatory)][string]$ExpectedSourceTree,
     [Parameter(Mandatory)][string]$ExpectedManifestSha256,
     [string]$ArchivePath,
-    [switch]$OfflineDevVm
+    [switch]$OfflineDevVm,
+    [switch]$InternalLocal
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -36,6 +37,7 @@ try {
     Assert-UniqueBetaJsonProperties $document.RootElement
     $json = [Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json -AsHashtable
     $document.Dispose()
+    if ($OfflineDevVm -and $InternalLocal) { throw 'beta_validation_mode_conflict' }
     if ($OfflineDevVm) {
         $expectedKeys = @('format','channel','signed','prerelease','version','buildMode','sourceCommit','sourceTree','sdkVersion','dependencyInventorySha256','nugetAllowlistSha256','nugetSourcePackageCount','nugetRestoredPackageCount','toolPins','files')
         if (@($json.Keys | Sort-Object) -join '|' -cne (@($expectedKeys | Sort-Object) -join '|') -or
@@ -93,6 +95,18 @@ try {
             (Get-FileHash -LiteralPath $allowlistPath -Algorithm SHA256).Hash -cne $json.nugetAllowlistSha256.ToUpperInvariant()) {
             throw 'beta_manifest_nuget_allowlist_hash_invalid'
         }
+    } elseif ($InternalLocal) {
+        $expectedKeys = @('format','channel','distribution','signed','prerelease','version','buildMode','sourceCommit','sourceTree','sdkVersion','dependencyInventorySha256','nugetHashProvider','nugetAllowlistSha256','nugetSourcePackageCount','nugetRestoredPackageCount','toolPins','files')
+        if (@($json.Keys | Sort-Object) -join '|' -cne (@($expectedKeys | Sort-Object) -join '|') -or
+            $json.format -ne 3 -or $json.channel -cne 'internal-unsigned-prebeta' -or $json.distribution -cne 'local-only' -or $json.buildMode -cne 'internal-local-offline' -or
+            $json.signed -ne $false -or $json.prerelease -ne $true -or $json.version -cne '1.2.20' -or
+            $json.sourceCommit -cne $ExpectedSourceCommit -or $json.sourceTree -cne $ExpectedSourceTree -or
+            $json.sdkVersion -cne '10.0.401' -or $json.dependencyInventorySha256 -notmatch '^[A-F0-9]{64}$' -or
+            $json.nugetAllowlistSha256 -notmatch '^[A-F0-9]{64}$' -or $json.nugetSourcePackageCount -lt 1 -or
+            $json.nugetRestoredPackageCount -lt 1 -or $null -eq $json.nugetHashProvider -or $null -eq $json.toolPins) { throw 'beta_manifest_internal_identity_invalid' }
+        $allowlistPath = Join-Path $root 'tools/signing/OfflineNuGetAllowlist.json'
+        if (-not (Test-Path -LiteralPath $allowlistPath -PathType Leaf) -or
+            (Get-FileHash -LiteralPath $allowlistPath -Algorithm SHA256).Hash -cne $json.nugetAllowlistSha256.ToUpperInvariant()) { throw 'beta_manifest_nuget_allowlist_hash_invalid' }
     } else {
         $expectedKeys = @('format','channel','signed','prerelease','version','repository','sourceRef','sourceCommit','sourceTree','workflow','workflowRunId','workflowRunAttempt','files')
         if (@($json.Keys | Sort-Object) -join '|' -cne (@($expectedKeys | Sort-Object) -join '|') -or
@@ -139,10 +153,15 @@ try {
     }
     if (@($expected.Keys | Where-Object { $_ -match '^docs/legal/wix-source-[a-f0-9]{40}\.zip$' }).Count -ne 1) { throw 'beta_wix_source_missing' }
     $readme = Get-Content -LiteralPath (Join-Path $root 'README-FIRST.txt') -Raw
-    if ($readme -notmatch '1\.2\.20 beta' -or $readme -notmatch 'UNSIGNED PRE-RELEASE' -or $readme -notmatch 'Do not disable or bypass Windows protections' -or $readme -notmatch 'HOSTAGENT_INSTALL_ACK=YES') { throw 'beta_disclosure_invalid' }
+    if ($InternalLocal) {
+        if ($readme -notmatch '1\.2\.20' -or $readme -notmatch 'INTERNAL UNSIGNED PREBETA' -or $readme -notmatch 'not approved for public distribution' -or
+            $readme -notmatch 'Do not bypass Windows protections' -or $readme -notmatch 'HOSTAGENT_INSTALL_ACK=YES') { throw 'beta_disclosure_invalid' }
+    } elseif ($readme -notmatch '1\.2\.20 beta' -or $readme -notmatch 'UNSIGNED PRE-RELEASE' -or $readme -notmatch 'Do not disable or bypass Windows protections' -or $readme -notmatch 'HOSTAGENT_INSTALL_ACK=YES') { throw 'beta_disclosure_invalid' }
     if ((Get-AuthenticodeSignature -LiteralPath (Join-Path $root 'HostAgent.msi')).Status -ne 'NotSigned') { throw 'beta_unsigned_state_invalid' }
     $inspection = (& (Join-Path $PSScriptRoot 'Test-Installer.ps1') -PackagePath $root -ArtifactOnly -UnsignedBeta | Out-String) | ConvertFrom-Json
-    if (-not $inspection.valid -or $inspection.devVmGuard -or $inspection.devVmIdentityStatus -cne 'NOTRUN' -or -not $inspection.unsignedBeta) { throw 'beta_installer_tables_invalid' }
+    if (-not $inspection.valid -or $inspection.devVmGuard -or $inspection.devVmIdentityStatus -cne 'NOTRUN' -or -not $inspection.unsignedBeta -or
+        $inspection.productCode -notmatch '^\{[A-F0-9-]{36}\}$' -or $inspection.upgradeCode -cne '{E839C131-FD8D-45AA-927E-A2364BD39AE2}' -or
+        $inspection.productVersion -cne $json.version) { throw 'beta_installer_tables_invalid' }
     $installedPayload = @($json.files | Where-Object { $_.path -ceq 'LICENSE' -or $_.path -cmatch '^(Service|Helper|Cli|Desktop|docs)/' } | ForEach-Object { $_.path })
     $actualInstalled = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($path in $inspection.installedPaths) { if (-not $actualInstalled.Add($path)) { throw 'beta_installer_payload_mismatch' } }
@@ -179,7 +198,8 @@ try {
             if ($null -ne $archiveStream) { $archiveStream.Dispose() }
         }
     }
-    $result = [ordered]@{ status='PASS'; channel='unsigned-beta'; version=$json.version; sourceCommit=$json.sourceCommit; sourceTree=$json.sourceTree; files=$expected.Count; manifestSha256=$ExpectedManifestSha256.ToUpperInvariant(); archiveChecked=[bool]$ArchivePath; installerExecuted=$false }
+    $resultChannel = if ($InternalLocal) { 'internal-unsigned-prebeta' } else { 'unsigned-beta' }
+    $result = [ordered]@{ status='PASS'; channel=$resultChannel; distribution=$(if($InternalLocal){'local-only'}else{'workflow-artifact'}); version=$json.version; sourceCommit=$json.sourceCommit; sourceTree=$json.sourceTree; productCode=$inspection.productCode; upgradeCode=$inspection.upgradeCode; productVersion=$inspection.productVersion; files=$expected.Count; manifestSha256=$ExpectedManifestSha256.ToUpperInvariant(); archiveChecked=[bool]$ArchivePath; installerExecuted=$false }
     if ($OfflineDevVm) { $result.buildMode = 'offline-dev-vm' }
     $result | ConvertTo-Json -Compress
     exit 0

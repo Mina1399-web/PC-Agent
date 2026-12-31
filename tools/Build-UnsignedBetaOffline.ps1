@@ -1,9 +1,9 @@
 #requires -Version 7.0
 <#
 .SYNOPSIS
-Builds an unsigned 1.2.20 beta package locally in the approved DEV VM.
+Builds an unsigned 1.2.20 package in the approved DEV VM, or in a distinct local-only prebeta mode.
 .DESCRIPTION
-By default this is a distinct offline package build path. It verifies the real VM identity, exact clean source commit/tree, pinned installer inputs, local NuGet feed, and a pre-existing ACL-restricted output root. Restore is limited to that local feed. The separate RestoreOnly parameter set verifies the same VM/source and pinned NuGet restore inputs, then exits before WiX or package generation. Neither mode installs or executes the MSI, signs files, uploads artifacts, creates releases, or relies on or spoofs GitHub Actions identity.
+The default FullBuild path verifies the real DEV VM identity, exact clean source commit/tree, pinned installer inputs, local NuGet feed, and a pre-existing ACL-restricted output root. InternalLocal is a separate owner-controlled MinaPC path under a protected local profile directory; it retains exact-source/CI, SDK, NuGet allowlist/content-hash, WiX/DTF and MSI validation but emits a local-only receipt and never uploads or publishes. RestoreOnly verifies the same VM/source and pinned NuGet restore inputs, then exits before WiX or package generation. No mode installs or executes the MSI or signs files.
 .PARAMETER OutputRoot
 Existing local fixed-volume directory, owned by the current VM account, with a protected DACL granting FullControl only to that account, SYSTEM, and BUILTIN\Administrators.
 .PARAMETER PackagePath
@@ -22,31 +22,40 @@ Exact reviewed Git commit expected for this build.
 Exact Git tree for ExpectedSourceCommit.
 .PARAMETER RestoreOnly
 Run the pinned offline restore and verify its assets, without building or creating package artifacts.
+.PARAMETER InternalLocal
+Build the pinned unsigned package into a new child of the protected current-user local prebeta directory. The VM-only identity check is not used in this explicit local mode; all dependency and installer checks remain.
 #>
 [CmdletBinding(DefaultParameterSetName = 'FullBuild')]
 param(
     [Parameter(Mandatory, ParameterSetName = 'FullBuild')]
     [Parameter(Mandatory, ParameterSetName = 'RestoreOnly')]
+    [Parameter(Mandatory, ParameterSetName = 'InternalLocal')]
     [string]$PackagePath,
     [Parameter(Mandatory, ParameterSetName = 'FullBuild')]
     [Parameter(Mandatory, ParameterSetName = 'RestoreOnly')]
+    [Parameter(Mandatory, ParameterSetName = 'InternalLocal')]
     [string]$OutputRoot,
-    [Parameter(Mandatory, ParameterSetName = 'FullBuild')][string]$WixToolPackagePath,
-    [Parameter(Mandatory, ParameterSetName = 'FullBuild')][string]$WixSdkPackagePath,
-    [Parameter(Mandatory, ParameterSetName = 'FullBuild')][string]$WixUtilExtensionPackagePath,
-    [Parameter(Mandatory, ParameterSetName = 'FullBuild')][string]$DtfRoot,
-    [Parameter(Mandatory, ParameterSetName = 'FullBuild')][string]$WixSourceArchive,
+    [Parameter(Mandatory, ParameterSetName = 'FullBuild')][Parameter(Mandatory, ParameterSetName = 'InternalLocal')][string]$WixToolPackagePath,
+    [Parameter(Mandatory, ParameterSetName = 'FullBuild')][Parameter(Mandatory, ParameterSetName = 'InternalLocal')][string]$WixSdkPackagePath,
+    [Parameter(Mandatory, ParameterSetName = 'FullBuild')][Parameter(Mandatory, ParameterSetName = 'InternalLocal')][string]$WixUtilExtensionPackagePath,
+    [Parameter(Mandatory, ParameterSetName = 'FullBuild')][Parameter(Mandatory, ParameterSetName = 'InternalLocal')][string]$DtfRoot,
+    [Parameter(Mandatory, ParameterSetName = 'FullBuild')][Parameter(Mandatory, ParameterSetName = 'InternalLocal')][string]$WixSourceArchive,
     [Parameter(Mandatory, ParameterSetName = 'FullBuild')]
     [Parameter(Mandatory, ParameterSetName = 'RestoreOnly')]
+    [Parameter(Mandatory, ParameterSetName = 'InternalLocal')]
     [string]$OfflineNuGetSource,
     [Parameter(Mandatory, ParameterSetName = 'FullBuild')]
     [Parameter(Mandatory, ParameterSetName = 'RestoreOnly')]
+    [Parameter(Mandatory, ParameterSetName = 'InternalLocal')]
     [string]$ExpectedSourceCommit,
     [Parameter(Mandatory, ParameterSetName = 'FullBuild')]
     [Parameter(Mandatory, ParameterSetName = 'RestoreOnly')]
+    [Parameter(Mandatory, ParameterSetName = 'InternalLocal')]
     [string]$ExpectedSourceTree,
     [Parameter(Mandatory, ParameterSetName = 'RestoreOnly')]
     [switch]$RestoreOnly,
+    [Parameter(Mandatory, ParameterSetName = 'InternalLocal')]
+    [switch]$InternalLocal,
     [string]$Version = '1.2.20'
 )
 $ErrorActionPreference = 'Stop'
@@ -79,12 +88,24 @@ try {
     $env:DOTNET_NOLOGO = '1'
     $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE = '1'
 
-    $vm = Get-OfflineDevVmEvidence
     $currentSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     $sourceState = Get-OfflineSourceState -SourceRoot $source
     $commit = $sourceState.Commit
     $tree = $sourceState.Tree
     Assert-OfflineSourceIdentity -ExpectedCommit $ExpectedSourceCommit -ExpectedTree $ExpectedSourceTree -ActualCommit $commit -ActualTree $tree -Status $sourceState.Status
+
+    $vm = $null
+    if ($InternalLocal) {
+        if (-not [OperatingSystem]::IsWindows() -or $env:GITHUB_ACTIONS -ceq 'true' -or -not [string]::IsNullOrWhiteSpace($env:RUNNER_ENVIRONMENT) -or
+            (& git -C $source branch --show-current).Trim() -cne 'main') { throw 'beta_internal_context_invalid' }
+        Import-Module (Join-Path $PSScriptRoot 'InternalUnsignedBeta.psm1') -Force
+        $internalRoot = Get-InternalUnsignedBetaRoot
+        if ([IO.Path]::GetFullPath($OutputRoot).TrimEnd('\', '/') -cne $internalRoot.TrimEnd('\', '/')) { throw 'beta_internal_output_path_invalid' }
+        & (Join-Path $PSScriptRoot 'Test-UnsignedBetaChecks.ps1') -Repository $source -Commit $commit -InternalLocal
+        if ($LASTEXITCODE -ne 0) { throw 'beta_internal_source_checks_failed' }
+    } else {
+        $vm = Get-OfflineDevVmEvidence
+    }
 
     Assert-OfflineRestrictedDirectory -LiteralPath $OutputRoot -CurrentSid $currentSid -RequireProtectedDacl
     Assert-OfflinePackagePath -PackagePath $PackagePath -OutputRoot $OutputRoot -SourcePath $source
@@ -268,7 +289,17 @@ try {
     $null = New-Item -ItemType Directory -Path $pinFolder
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'signing/SubmissionInputs.psd1') -Destination $pinFolder
     Copy-Item -LiteralPath $nugetAllowlistPath -Destination $pinFolder
-    $readme = @"
+    $readme = if ($InternalLocal) { @"
+Host Agent 1.2.20 — INTERNAL UNSIGNED PREBETA
+
+This package is for owner-controlled local validation only. It is not approved for public distribution or redistribution. It is unsigned; do not bypass Windows protections, security policy, Smart App Control, Defender, Code Integrity or UAC. If Windows blocks it, stop and preserve the block evidence.
+
+Verify this receipt and all package hashes before use. Installation is per-machine and requires ordinary Windows Installer/UAC authorization and the existing explicit HOSTAGENT_INSTALL_ACK=YES acknowledgement. Neither this local build channel nor its receipt authorizes installation.
+
+Source commit: $commit
+Source tree:  $tree
+Build mode:   internal-local-offline
+"@ } else { @"
 Host Agent 1.2.20 beta — UNSIGNED PRE-RELEASE
 
 This is an experimental volunteer-test build. It is not a stable release and has not been digitally signed. Windows may show an unknown-publisher warning or block the application. Do not disable or bypass Windows protections, security policy, Smart App Control, Defender, Code Integrity or UAC. If Windows blocks it, stop and use the feedback link on the official release page.
@@ -280,7 +311,7 @@ Source tree:  $tree
 Build mode:   offline-dev-vm
 
 This local artifact has not been published or approved for installation. Treat the adjacent receipt as local source/artifact evidence only.
-"@
+"@ }
     [IO.File]::WriteAllText((Join-Path $PackagePath 'README-FIRST.txt'), $readme, [Text.UTF8Encoding]::new($false))
 
     $stage = 'manifest'
@@ -289,42 +320,78 @@ This local artifact has not been published or approved for installation. Treat t
         [ordered]@{ path = [IO.Path]::GetRelativePath($PackagePath, $file.FullName).Replace('\', '/'); length = $file.Length; sha256 = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash }
     })
     $manifestPath = Join-Path $PackagePath 'manifest.json'
-    $manifest = [ordered]@{
-        format = 2; channel = 'unsigned-beta'; signed = $false; prerelease = $true; version = $Version
-        buildMode = 'offline-dev-vm'; sourceCommit = $commit; sourceTree = $tree
-        sdkVersion = $dotnetVersion; dependencyInventorySha256 = [string]$inventory.sha256
-        nugetHashProvider = $nugetHashProvider.Evidence
-        nugetAllowlistSha256 = $nugetAllowlistSha; nugetSourcePackageCount = [int]$nugetSourceInventory.PackageCount
-        nugetRestoredPackageCount = [int]$restoreInventory.PackageCount; toolPins = $toolPins; files = $files
-    } | ConvertTo-Json -Depth 8
+    if ($InternalLocal) {
+        $manifest = [ordered]@{
+            format = 3; channel = 'internal-unsigned-prebeta'; distribution = 'local-only'; signed = $false; prerelease = $true; version = $Version
+            buildMode = 'internal-local-offline'; sourceCommit = $commit; sourceTree = $tree
+            sdkVersion = $dotnetVersion; dependencyInventorySha256 = [string]$inventory.sha256
+            nugetHashProvider = $nugetHashProvider.Evidence
+            nugetAllowlistSha256 = $nugetAllowlistSha; nugetSourcePackageCount = [int]$nugetSourceInventory.PackageCount
+            nugetRestoredPackageCount = [int]$restoreInventory.PackageCount; toolPins = $toolPins; files = $files
+        } | ConvertTo-Json -Depth 8
+    } else {
+        $manifest = [ordered]@{
+            format = 2; channel = 'unsigned-beta'; signed = $false; prerelease = $true; version = $Version
+            buildMode = 'offline-dev-vm'; sourceCommit = $commit; sourceTree = $tree
+            sdkVersion = $dotnetVersion; dependencyInventorySha256 = [string]$inventory.sha256
+            nugetHashProvider = $nugetHashProvider.Evidence
+            nugetAllowlistSha256 = $nugetAllowlistSha; nugetSourcePackageCount = [int]$nugetSourceInventory.PackageCount
+            nugetRestoredPackageCount = [int]$restoreInventory.PackageCount; toolPins = $toolPins; files = $files
+        } | ConvertTo-Json -Depth 8
+    }
     [IO.File]::WriteAllText($manifestPath, $manifest, [Text.UTF8Encoding]::new($false))
     $manifestSha = (Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash
 
     $stage = 'artifact_validation'
-    & (Join-Path $PSScriptRoot 'Test-UnsignedBeta.ps1') -PackagePath $PackagePath -ExpectedSourceCommit $commit -ExpectedSourceTree $tree -ExpectedManifestSha256 $manifestSha -OfflineDevVm
+    $validatorArgs = @{ PackagePath = $PackagePath; ExpectedSourceCommit = $commit; ExpectedSourceTree = $tree; ExpectedManifestSha256 = $manifestSha }
+    if ($InternalLocal) { $validatorArgs.InternalLocal = $true } else { $validatorArgs.OfflineDevVm = $true }
+    $packageValidationOutput = (& (Join-Path $PSScriptRoot 'Test-UnsignedBeta.ps1') @validatorArgs | Out-String)
     if ($LASTEXITCODE -ne 0) { throw 'beta_artifact_validation_failed' }
+    $packageValidation = $packageValidationOutput | ConvertFrom-Json
     $stage = 'archive'
     [IO.Compression.ZipFile]::CreateFromDirectory($PackagePath, ($PackagePath + '.zip'), [IO.Compression.CompressionLevel]::Optimal, $false)
-    & (Join-Path $PSScriptRoot 'Test-UnsignedBeta.ps1') -PackagePath $PackagePath -ExpectedSourceCommit $commit -ExpectedSourceTree $tree -ExpectedManifestSha256 $manifestSha -ArchivePath ($PackagePath + '.zip') -OfflineDevVm
+    $archiveValidatorArgs = $validatorArgs.Clone()
+    $archiveValidatorArgs.ArchivePath = $PackagePath + '.zip'
+    $archiveValidationOutput = (& (Join-Path $PSScriptRoot 'Test-UnsignedBeta.ps1') @archiveValidatorArgs | Out-String)
     if ($LASTEXITCODE -ne 0) { throw 'beta_archive_validation_failed' }
+    $archiveValidation = $archiveValidationOutput | ConvertFrom-Json
+    if ($archiveValidation.productCode -cne $packageValidation.productCode -or $archiveValidation.upgradeCode -cne $packageValidation.upgradeCode -or
+        $archiveValidation.productVersion -cne $packageValidation.productVersion) { throw 'beta_archive_identity_mismatch' }
 
     $stage = 'receipt'
-    $receipt = [ordered]@{
-        format = 2; status = 'UNSIGNED_BETA_ARTIFACT_CANDIDATE'; channel = 'unsigned-beta'; buildMode = 'offline-dev-vm'; signed = $false; prerelease = $true
-        version = $Version; sourceCommit = $commit; sourceTree = $tree; sdkVersion = $dotnetVersion
-        wixRuntime = [ordered]@{ dotnetRoot = $wixRuntime.DotNetRoot; framework = $wixRuntime.Framework; runtimeVersion = $wixRuntime.RuntimeVersion; rollForward = $wixRuntime.RollForward }
-        verifiedVm = [ordered]@{ computerName = $vm.ComputerName; model = $vm.Model; productUuid = $vm.ProductUuid; guestServiceStatus = $vm.VBoxServiceStatus; elevated = [bool]$vm.IsAdministrator }
-        dependencyInventorySha256 = [string]$inventory.sha256; nugetHashProvider = $nugetHashProvider.Evidence; nugetAllowlistSha256 = $nugetAllowlistSha
-        nugetSourcePackageCount = [int]$nugetSourceInventory.PackageCount; nugetRestoredPackageCount = [int]$restoreInventory.PackageCount; manifestSha256 = $manifestSha
-        msiSha256 = (Get-FileHash -LiteralPath (Join-Path $PackagePath 'HostAgent.msi') -Algorithm SHA256).Hash
-        zipSha256 = (Get-FileHash -LiteralPath ($PackagePath + '.zip') -Algorithm SHA256).Hash
-        installerExecuted = $false; uploaded = $false; released = $false; signedArtifact = $false
+    if ($InternalLocal) {
+        $receipt = [ordered]@{
+            format = 3; status = 'INTERNAL_UNSIGNED_PREBETA_CANDIDATE'; channel = 'internal-unsigned-prebeta'; distribution = 'local-only'; buildMode = 'internal-local-offline'; signed = $false; prerelease = $true
+            version = $Version; sourceCommit = $commit; sourceTree = $tree; sdkVersion = $dotnetVersion
+            wixRuntime = [ordered]@{ dotnetRoot = $wixRuntime.DotNetRoot; framework = $wixRuntime.Framework; runtimeVersion = $wixRuntime.RuntimeVersion; rollForward = $wixRuntime.RollForward }
+            dependencyInventorySha256 = [string]$inventory.sha256; nugetHashProvider = $nugetHashProvider.Evidence; nugetAllowlistSha256 = $nugetAllowlistSha
+            nugetSourcePackageCount = [int]$nugetSourceInventory.PackageCount; nugetRestoredPackageCount = [int]$restoreInventory.PackageCount
+            productCode = $packageValidation.productCode; upgradeCode = $packageValidation.upgradeCode; productVersion = $packageValidation.productVersion
+            toolPins = $toolPins; manifestSha256 = $manifestSha
+            msiSha256 = (Get-FileHash -LiteralPath (Join-Path $PackagePath 'HostAgent.msi') -Algorithm SHA256).Hash
+            zipSha256 = (Get-FileHash -LiteralPath ($PackagePath + '.zip') -Algorithm SHA256).Hash
+            installerExecuted = $false; uploaded = $false; released = $false; signedArtifact = $false
+        }
+    } else {
+        $receipt = [ordered]@{
+            format = 2; status = 'UNSIGNED_BETA_ARTIFACT_CANDIDATE'; channel = 'unsigned-beta'; buildMode = 'offline-dev-vm'; signed = $false; prerelease = $true
+            version = $Version; sourceCommit = $commit; sourceTree = $tree; sdkVersion = $dotnetVersion
+            wixRuntime = [ordered]@{ dotnetRoot = $wixRuntime.DotNetRoot; framework = $wixRuntime.Framework; runtimeVersion = $wixRuntime.RuntimeVersion; rollForward = $wixRuntime.RollForward }
+            verifiedVm = [ordered]@{ computerName = $vm.ComputerName; model = $vm.Model; productUuid = $vm.ProductUuid; guestServiceStatus = $vm.VBoxServiceStatus; elevated = [bool]$vm.IsAdministrator }
+            dependencyInventorySha256 = [string]$inventory.sha256; nugetHashProvider = $nugetHashProvider.Evidence; nugetAllowlistSha256 = $nugetAllowlistSha
+            nugetSourcePackageCount = [int]$nugetSourceInventory.PackageCount; nugetRestoredPackageCount = [int]$restoreInventory.PackageCount; manifestSha256 = $manifestSha
+            productCode = $packageValidation.productCode; upgradeCode = $packageValidation.upgradeCode; productVersion = $packageValidation.productVersion
+            msiSha256 = (Get-FileHash -LiteralPath (Join-Path $PackagePath 'HostAgent.msi') -Algorithm SHA256).Hash
+            zipSha256 = (Get-FileHash -LiteralPath ($PackagePath + '.zip') -Algorithm SHA256).Hash
+            installerExecuted = $false; uploaded = $false; released = $false; signedArtifact = $false
+        }
     }
     $receiptPath = $PackagePath + '-receipt.json'
     [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
     $receiptSha = (Get-FileHash -LiteralPath $receiptPath -Algorithm SHA256).Hash
     $null = Assert-OfflineSourceIdentityStable -ExpectedCommit $commit -ExpectedTree $tree -IdentityReader { Get-OfflineSourceState -SourceRoot $source }
-    [ordered]@{ status = $receipt.status; buildMode = $receipt.buildMode; version = $Version; sourceCommit = $commit; sourceTree = $tree; sdkVersion = $dotnetVersion; wixRuntime = $receipt.wixRuntime; verifiedVm = $receipt.verifiedVm; dependencyInventorySha256 = $receipt.dependencyInventorySha256; nugetAllowlistSha256 = $receipt.nugetAllowlistSha256; nugetSourcePackageCount = $receipt.nugetSourcePackageCount; nugetRestoredPackageCount = $receipt.nugetRestoredPackageCount; manifestSha256 = $manifestSha; msiSha256 = $receipt.msiSha256; zipSha256 = $receipt.zipSha256; receiptPath = $receiptPath; receiptSha256 = $receiptSha; installerExecuted = $false; uploaded = $false; released = $false } | ConvertTo-Json -Compress
+    $vmSummary = if ($InternalLocal) { $null } else { $receipt.verifiedVm }
+    [ordered]@{ status = $receipt.status; channel = $receipt.channel; distribution = if ($InternalLocal) { 'local-only' } else { 'offline-dev-vm' }; buildMode = $receipt.buildMode; version = $Version; sourceCommit = $commit; sourceTree = $tree; productCode = $receipt.productCode; upgradeCode = $receipt.upgradeCode; productVersion = $receipt.productVersion; sdkVersion = $dotnetVersion; wixRuntime = $receipt.wixRuntime; verifiedVm = $vmSummary; dependencyInventorySha256 = $receipt.dependencyInventorySha256; nugetAllowlistSha256 = $receipt.nugetAllowlistSha256; nugetSourcePackageCount = $receipt.nugetSourcePackageCount; nugetRestoredPackageCount = $receipt.nugetRestoredPackageCount; manifestSha256 = $manifestSha; msiSha256 = $receipt.msiSha256; zipSha256 = $receipt.zipSha256; receiptPath = $receiptPath; receiptSha256 = $receiptSha; installerExecuted = $false; uploaded = $false; released = $false } | ConvertTo-Json -Compress
 } catch {
     if ($_.Exception.GetType().FullName -ceq 'HostAgent.OfflineBuild.OfflineNuGetSnapshotException' -and
         $null -ne $_.Exception.Lease -and $_.Exception.Lease.RetainWork) { $preserveLockedWork = $true }
