@@ -10,6 +10,17 @@ public sealed class AdminPipeServer(string name,SecurityIdentifier owner,Securit
     Func<byte[],CancellationToken,ValueTask<byte[]>> dispatch,TimeSpan timeout,Action<string>? reportRejection=null,
     Action<PipeServerDiagnostic>? reportDiagnostic=null)
 {
+    private readonly Func<AuthenticatedAdminActor, byte[], CancellationToken, ValueTask<byte[]>>? _authenticatedDispatch;
+
+    // Only the server creates an authenticated context from the admitted pipe client's token.
+    // Existing public dispatch remains available for operations that do not consume actor metadata.
+    internal AdminPipeServer(string name, SecurityIdentifier owner, SecurityIdentifier allowedRole,
+        Func<AuthenticatedAdminActor, byte[], CancellationToken, ValueTask<byte[]>> authenticatedDispatch,
+        TimeSpan timeout, Action<string>? reportRejection = null,
+        Action<PipeServerDiagnostic>? reportDiagnostic = null)
+        : this(name, owner, allowedRole, (_, _) => throw new InvalidOperationException("authenticated_dispatch_required"),
+            timeout, reportRejection, reportDiagnostic)
+        => _authenticatedDispatch = authenticatedDispatch ?? throw new ArgumentNullException(nameof(authenticatedDispatch));
     public async Task ServeOnceAsync(CancellationToken token)
     {
         var started=Stopwatch.GetTimestamp();byte[]? payload=null;var phase="endpoint_validation";
@@ -35,13 +46,14 @@ public sealed class AdminPipeServer(string name,SecurityIdentifier owner,Securit
             // read. Consume only a bounded frame before checking the token;
             // parsing and dispatch remain strictly after authorization.
             phase="request_frame";payload=await HelperProtocol.ReadFrameAsync(pipe,deadline.Token);
-            var authorized=false;
+            SecurityIdentifier? authorizedSid=null;
             PipeStreamImpersonationWorker authorize=()=>
             {
                 phase="token_query";
                 using var identity=WindowsIdentity.GetCurrent(true);
                 phase="role_check";
-                authorized=identity?.User is{} sid && (sid.Equals(allowedRole)||new WindowsPrincipal(identity).IsInRole(allowedRole));
+                if(identity?.User is{} sid && (sid.Equals(allowedRole)||new WindowsPrincipal(identity).IsInRole(allowedRole)))
+                    authorizedSid=sid;
             };
             // A cold callback must resolve/JIT its identity types under the
             // service token. Identification cannot load assemblies from disk.
@@ -49,14 +61,16 @@ public sealed class AdminPipeServer(string name,SecurityIdentifier owner,Securit
             System.Runtime.CompilerServices.RuntimeHelpers.PrepareDelegate(authorize);
             phase="impersonation";
             pipe.RunAsClient(authorize);
-            if(!authorized)
+            if(authorizedSid is null)
             {
                 SafeReportRejection("control_unauthorized");
                 SafeReportDiagnostic(new("client_authorization","unauthorized",ElapsedMilliseconds(started)));
                 return;
             }
             phase="dispatch";
-            var response=await dispatch(payload,deadline.Token);
+            var response=_authenticatedDispatch is { } authenticated
+                ? await authenticated(new AuthenticatedAdminActor(authorizedSid),payload,deadline.Token)
+                : await dispatch(payload,deadline.Token);
             phase="response_frame";
             await HelperProtocol.WriteFrameAsync(pipe,response,deadline.Token);
             phase="completed";
@@ -91,6 +105,8 @@ public sealed class AdminPipeServer(string name,SecurityIdentifier owner,Securit
         _=>"unexpected"
     };
 }
+// No public wire field, role assertion, secret value or credential content.
+internal sealed record AuthenticatedAdminActor(SecurityIdentifier Sid);
 public sealed record PipeServerDiagnostic(string Stage,string Kind,long ElapsedMilliseconds);
 public sealed class AdminPipeClient(string name,SecurityIdentifier owner,TimeSpan timeout)
 {
