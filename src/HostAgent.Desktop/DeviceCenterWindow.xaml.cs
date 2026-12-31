@@ -51,6 +51,9 @@ public partial class DeviceCenterWindow : Window
         BluetoothSettingsButton.Content = T("BluetoothOpenSettings");
         PrintersSettingsButton.Content = T("PrintersOpenSettings");
         PrintersQueueText.Text = T("NoSnapshotYet");
+        PrinterPauseJobButton.Content = T("PrintersPauseJob");
+        PrinterResumeJobButton.Content = T("PrintersResumeJob");
+        System.Windows.Automation.AutomationProperties.SetName(PrinterJobSelector, T("PrintersJobs"));
         DisplaySettingsButton.Content = T("MonitorsOpenDisplaySettings");
         DisplaySwitchButton.Content = T("MonitorsOpenDisplaySwitch");
         PeripheralsSettingsButton.Content = T("PeripheralsOpenSettings");
@@ -436,6 +439,7 @@ public partial class DeviceCenterWindow : Window
         UpdateAudioMuteActionEnabled(enabled);
         UpdateAudioVolumeActionEnabled(enabled);
         UpdateBluetoothRadioActionEnabled(enabled);
+        UpdatePrinterJobActionEnabled(enabled);
         AudioSettingsButton.IsEnabled = enabled;
         BluetoothSettingsButton.IsEnabled = enabled;
         PrintersSettingsButton.IsEnabled = enabled;
@@ -591,6 +595,7 @@ public partial class DeviceCenterWindow : Window
     {
         var generation = ++_viewGeneration;
         _refreshInProgress = true;
+        UpdatePrinterJobActionEnabled();
         UpdateAudioMuteActionEnabled();
         UpdateAudioVolumeActionEnabled();
         UpdateBluetoothRadioActionEnabled();
@@ -628,6 +633,7 @@ public partial class DeviceCenterWindow : Window
                 UpdateAudioMuteActionEnabled();
                 UpdateAudioVolumeActionEnabled();
                 UpdateBluetoothRadioActionEnabled();
+                UpdatePrinterJobActionEnabled();
             }
         }
     }
@@ -652,6 +658,7 @@ public partial class DeviceCenterWindow : Window
             snapshot.Printers.LimitationCode,
             snapshot.Printers.Printers.Cast<DeviceRecord>().Concat(snapshot.Printers.Scanners).ToArray(), snapshot);
         RenderPrinterQueue(snapshot.Printers);
+        RenderPrinterJobChoices(snapshot.Printers);
         RenderSection("Monitors", SectionCodes.Monitors, snapshot.Monitors.MeasuredAt, snapshot.Monitors.Source,
             snapshot.Monitors.LimitationCode, snapshot.Monitors.Monitors.Cast<DeviceRecord>().ToArray(), snapshot);
         RenderSection("Peripherals", SectionCodes.Peripherals, snapshot.Peripherals.MeasuredAt, snapshot.Peripherals.Source,
