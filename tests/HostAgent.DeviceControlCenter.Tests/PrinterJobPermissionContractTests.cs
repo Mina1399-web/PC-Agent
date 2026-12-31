@@ -21,8 +21,8 @@ public sealed class PrinterJobPermissionContractTests
         return TestSnapshots.Printers([TestSnapshots.Printer(Queue,jobCount:1,jobs:[job])],[]);
     }
     private static PrinterNativeJob Job(PrintJobState state=PrintJobState.Normal)=>new(Queue,JobId,Fingerprint,Submitted,state);
-    private static PrinterJobPermissionContract Contract(Fake backend,Func<bool>? gate=null,TimeProvider? clock=null,TimeSpan? timeout=null)=>
-        new(backend,gate??(()=>true),clock??new FixedTimeProvider(Now),timeout);
+    private static PrinterJobPermissionContract Contract(Fake backend,Func<bool>? gate=null,TimeProvider? clock=null,TimeSpan? timeout=null,IPrinterJobReservationProvider? reservations=null,TimeSpan? ticketLifetime=null)=>
+        new(backend,gate??(()=>true),reservations??new FakeReservation(),clock??new FixedTimeProvider(Now),timeout,ticketLifetime);
     private static async Task<PrinterJobPermissionTicket> Prepare(PrinterJobPermissionContract c,PrintJobState state=PrintJobState.Normal,
         PrinterJobControlAction action=PrinterJobControlAction.Pause)
     {
@@ -46,7 +46,7 @@ public sealed class PrinterJobPermissionContractTests
         Assert.Equal(PrintJobPermissionStatus.Denied,(await c.ExecuteAsync(forged,true,default)).Status);
         var result=await c.ExecuteAsync(ticket,true,default);
         Assert.Equal(PrintJobPermissionStatus.Verified,result.Status);
-        Assert.Equal(final,fake.Current!.State);Assert.Equal(1,fake.Writes);Assert.Equal(3,fake.Opens);
+        Assert.Equal(final,fake.Current!.State);Assert.Equal(1,fake.Writes);Assert.Equal(1,fake.WriteHandle);Assert.Equal(3,fake.Opens);
         Assert.Equal(3,fake.Disposals);Assert.True(result.SystemMayHaveChanged);
         Assert.Equal(PrintJobPermissionStatus.Denied,(await c.ExecuteAsync(ticket,true,default)).Status);
         Assert.Equal(1,fake.Writes);
@@ -101,10 +101,21 @@ public sealed class PrinterJobPermissionContractTests
     }
 
     [Fact]
+    public async Task Identical_metadata_replacement_invalidates_retained_object_before_dispatch()
+    {
+        var fake=new Fake();var c=Contract(fake);var ticket=await Prepare(c);
+        // Same queue/id/time/hash and state; the original OS object disappeared.
+        fake.ObjectGeneration++;
+        var result=await c.ExecuteAsync(ticket,true,default);
+        Assert.Equal(PrintJobPermissionStatus.StaleIdentity,result.Status);
+        Assert.Equal(0,fake.Writes);Assert.Equal(1,fake.Opens);Assert.Equal(1,fake.Disposals);
+    }
+
+    [Fact]
     public async Task Final_same_handle_metadata_change_blocks_reused_id()
     {
         var fake=new Fake();var c=Contract(fake);var ticket=await Prepare(c);
-        fake.BeforeRead=(n)=>{if(n==3)fake.Current=Job() with {Fingerprint="reused-id"};};
+        fake.BeforeRead=(n)=>{if(n==4)fake.Current=Job() with {Fingerprint="reused-id"};};
         var r=await c.ExecuteAsync(ticket,true,default);
         Assert.Equal(PrintJobPermissionStatus.StaleIdentity,r.Status);Assert.Equal(0,fake.Writes);
     }
@@ -122,7 +133,7 @@ public sealed class PrinterJobPermissionContractTests
             case "unknown":fake.WriteResult=PrintNativeWriteResult.Uncertain;break;
             case "mismatch":fake.ApplyWrite=false;break;
             case "disappear":fake.AfterWrite=()=>fake.Current=null;break;
-            case "independent":fake.BeforeRead=n=>{if(n==5)fake.Current=Job() with {Fingerprint="other"};};break;
+            case "independent":fake.BeforeRead=n=>{if(n==6)fake.Current=Job() with {Fingerprint="other"};};break;
         }
         var r=await c.ExecuteAsync(ticket,true,default);
         Assert.Equal(PrintJobPermissionStatus.Uncertain,r.Status);Assert.True(r.SystemMayHaveChanged);
@@ -213,6 +224,96 @@ public sealed class PrinterJobPermissionContractTests
         Assert.Equal(PrintJobState.Error,WinspoolJobPermissionNative.ReadState(1|2));
     }
 
+    [Fact]
+    public async Task Unanswered_confirmation_expires_and_disposes_retained_handle_and_reservation()
+    {
+        var shared=new FakeReservation();var fake=new Fake();
+        var c=Contract(fake,reservations:shared,ticketLifetime:TimeSpan.FromMilliseconds(80));
+        var ticket=await Prepare(c);
+        Assert.True(shared.IsHeld);Assert.Equal(0,fake.Disposals);
+        Assert.True(SpinWait.SpinUntil(()=>!shared.IsHeld&&Volatile.Read(ref fake.Disposals)==1,TimeSpan.FromSeconds(3)));
+        var r=await c.ExecuteAsync(ticket,true,default);
+        Assert.Contains(r.Status,new[]{PrintJobPermissionStatus.Denied,PrintJobPermissionStatus.StaleIdentity});
+        Assert.Equal(0,fake.Writes);
+    }
+
+    [Fact]
+    public async Task Preparation_timeout_does_not_publish_late_ticket_or_release_native_lease_early()
+    {
+        var shared=new FakeReservation();var fake=new Fake();
+        var c=Contract(fake,timeout:TimeSpan.FromMilliseconds(200),reservations:shared);
+        using var entered=new ManualResetEventSlim();using var release=new ManualResetEventSlim();
+        fake.BeforeRead=n=>{if(n==1){entered.Set();release.Wait(TimeSpan.FromSeconds(5));}};
+        var pending=c.PrepareAsync(Snapshot(),Target,PrinterJobControlAction.Pause,default);
+        try
+        {
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(3)));
+            var r=await pending.WaitAsync(TimeSpan.FromSeconds(3));
+            Assert.Equal(PrintJobPermissionStatus.Unavailable,r.Status);Assert.Null(r.Ticket);Assert.True(shared.IsHeld);
+            Assert.Equal(PrintJobPermissionStatus.Busy,(await c.PrepareAsync(Snapshot(),Target,PrinterJobControlAction.Pause,default)).Status);
+        }
+        finally{release.Set();}
+        Assert.True(SpinWait.SpinUntil(()=>!shared.IsHeld&&Volatile.Read(ref fake.Disposals)==1,TimeSpan.FromSeconds(3)));
+        Assert.Equal(0,fake.Writes);
+    }
+
+    [Fact]
+    public async Task Shared_reservation_blocks_two_independent_contracts_before_native_open()
+    {
+        var shared=new FakeReservation();var a=new Fake();var b=new Fake();
+        var c1=Contract(a,reservations:shared,timeout:TimeSpan.FromSeconds(3));
+        var c2=Contract(b,reservations:shared,timeout:TimeSpan.FromSeconds(3));
+        var t1=await Prepare(c1);
+        Assert.Equal(PrintJobPermissionStatus.Busy,(await c2.PrepareAsync(Snapshot(),Target,PrinterJobControlAction.Pause,default)).Status);
+        Assert.Equal(0,b.Opens);
+        using var entered=new ManualResetEventSlim();using var release=new ManualResetEventSlim();
+        a.BeforeWrite=()=>{entered.Set();release.Wait(TimeSpan.FromSeconds(5));};
+        var running=c1.ExecuteAsync(t1,true,default);
+        try
+        {
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(2)));
+            Assert.Equal(PrintJobPermissionStatus.Busy,(await c2.PrepareAsync(Snapshot(),Target,PrinterJobControlAction.Pause,default)).Status);
+            Assert.Equal(0,b.Opens);Assert.Equal(0,b.Writes);
+        }
+        finally{release.Set();}
+        Assert.Equal(PrintJobPermissionStatus.Verified,(await running).Status);
+        var next=await Prepare(c2); Assert.Equal(PrintJobPermissionStatus.ConfirmationRequired,(await c2.ExecuteAsync(next,false,default)).Status);
+    }
+
+    [Fact]
+    public async Task Inaccessible_reservation_does_not_open_or_write()
+    {
+        var backend=new Fake();var provider=new FakeReservation{Unavailable=true};var c=Contract(backend,reservations:provider);
+        Assert.Equal(PrintJobPermissionStatus.Unavailable,(await c.PrepareAsync(Snapshot(),Target,PrinterJobControlAction.Pause,default)).Status);
+        Assert.Equal(0,backend.Opens);Assert.Equal(0,backend.Writes);
+    }
+
+    [Fact]
+    public void Reservation_name_is_os_global_queue_job_key_not_fingerprint_or_raw_name()
+    {
+        var first=NamedPrinterJobReservation.NameFor(Target);
+        Assert.StartsWith("Global\\HostAgent.PrintJobControl.",first);
+        Assert.DoesNotContain(Queue,first);
+        Assert.Equal(first,NamedPrinterJobReservation.NameFor(Target with {PrinterStableId=Queue.ToUpperInvariant(),JobFingerprint="recycled"}));
+        Assert.NotEqual(first,NamedPrinterJobReservation.NameFor(Target with {JobId=JobId+1}));
+        Assert.Null(NamedPrinterJobReservation.NameFor(Target with {PrinterStableId="bad, Job 10"}));
+    }
+
+    private sealed class FakeReservation:IPrinterJobReservationProvider
+    {
+        private int _held;
+        internal bool IsHeld=>Volatile.Read(ref _held)!=0;
+        internal bool Unavailable;
+        public PrinterJobReservation TryAcquire(PrinterJobControlTarget target)
+        {
+            if(Unavailable)return new(null);
+            if(Interlocked.CompareExchange(ref _held,1,0)!=0)return new(null,true);
+            return new(new Lease(this));
+        }
+        private sealed class Lease(FakeReservation owner):IDisposable
+        {public void Dispose()=>Interlocked.Exchange(ref owner._held,0);}
+    }
+
     private sealed class AdjustableClock(DateTimeOffset now):TimeProvider
     {
         internal DateTimeOffset Now=now;
@@ -226,19 +327,19 @@ public sealed class PrinterJobPermissionContractTests
         internal PrinterNativeJob? Current=Job();
         internal bool DenyOpen,ApplyWrite=true;
         internal PrintNativeWriteResult WriteResult=PrintNativeWriteResult.Accepted;
-        internal int Opens,Writes,Reads,Disposals;
+        internal int Opens,Writes,Reads,Disposals,WriteHandle,ObjectGeneration;
         internal Action<int>? BeforeRead;
         internal Action? BeforeWrite,AfterWrite;
         public string? InteractiveActor()=>Actor;
         public string? ReadQueueFingerprint(string queue)=>QueueFingerprint;
         public PrinterJobHandleResult OpenJob(string queue,int id)
-        {Interlocked.Increment(ref Opens);return DenyOpen?new(null,true):new(new Handle(this));}
-        private sealed class Handle(Fake f):IPrinterJobPermissionHandle
+        {var idNumber=Interlocked.Increment(ref Opens);return DenyOpen?new(null,true):new(new Handle(this,idNumber,ObjectGeneration));}
+        private sealed class Handle(Fake f,int handleId,int generation):IPrinterJobPermissionHandle
         {
-            public PrinterNativeJob? Read(){var n=Interlocked.Increment(ref f.Reads);f.BeforeRead?.Invoke(n);return f.Current;}
+            public PrinterNativeJob? Read(){var n=Interlocked.Increment(ref f.Reads);f.BeforeRead?.Invoke(n);return generation==f.ObjectGeneration?f.Current:null;}
             public PrintNativeWriteResult Set(PrinterJobControlAction action)
             {
-                Interlocked.Increment(ref f.Writes);f.BeforeWrite?.Invoke();
+                Interlocked.Increment(ref f.Writes);f.WriteHandle=handleId;f.BeforeWrite?.Invoke();
                 if(f.WriteResult==PrintNativeWriteResult.Accepted&&f.ApplyWrite&&f.Current is {} job)
                     f.Current=job with {State=action==PrinterJobControlAction.Pause?PrintJobState.Paused:PrintJobState.Normal};
                 f.AfterWrite?.Invoke();return f.WriteResult;
