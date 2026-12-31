@@ -2523,4 +2523,16 @@ Quarantine folder: {1}</value></data>
   <data name="OrbitPowerPreviewReadbackTimeout" xml:space="preserve"><value>Readback: {0} is now {1}.</value></data>
   <data name="OrbitPowerControlCancelPending" xml:space="preserve"><value>Request cancellation</value></data>
   <data name="OrbitPowerPreviewActivePlan" xml:space="preserve"><value>Active plan for this setting: {0}</value></data>
+  <data name="ReadNvmeOsStatus" xml:space="preserve"><value>Read Windows NVMe status</value></data>
+  <data name="NvmeOsStatusNotRead" xml:space="preserve"><value>Windows NVMe status not read.</value></data>
+  <data name="NvmeOsStatusReading" xml:space="preserve"><value>Reading Windows storage status…</value></data>
+  <data name="NvmeOsStatusSource" xml:space="preserve"><value>Windows storage status (MSFT_Disk; OS disk, not SMART).</value></data>
+  <data name="NvmeOsStatusUnknown" xml:space="preserve"><value>Current Windows NVMe status is unknown or unavailable.</value></data>
+  <data name="NvmeOsStatusNoDisk" xml:space="preserve"><value>No NVMe OS disk was reported by Windows.</value></data>
+  <data name="NvmeOsStatusObserved" xml:space="preserve"><value>Observed at: {0}</value></data>
+  <data name="NvmeOsStatusDisk" xml:space="preserve"><value>OS disk {0}: {1}; Windows operational codes: {2}.</value></data>
+  <data name="NvmeOsHealthHealthy" xml:space="preserve"><value>Healthy according to Windows</value></data>
+  <data name="NvmeOsHealthWarning" xml:space="preserve"><value>Warning according to Windows</value></data>
+  <data name="NvmeOsHealthUnhealthy" xml:space="preserve"><value>Unhealthy according to Windows</value></data>
+  <data name="NvmeOsHealthUnknown" xml:space="preserve"><value>Unknown</value></data>
 </root>

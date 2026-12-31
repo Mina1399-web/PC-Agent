@@ -211,6 +211,8 @@
       </Expander>
       <Button x:Name="SmartReadButton" Content="{DynamicResource Loc.ReadSmartPrediction}" Click="SmartClick" HorizontalAlignment="Left" Margin="0,10,0,4"/>
       <TextBlock x:Name="SmartResultText" Text="{DynamicResource Loc.SmartNotRead}" TextWrapping="Wrap"/>
+      <Button x:Name="NvmeOsStatusReadButton" Content="{DynamicResource Loc.ReadNvmeOsStatus}" Click="NvmeOsStatusClick" HorizontalAlignment="Left" Margin="0,10,0,4"/>
+      <TextBlock x:Name="NvmeOsStatusResultText" Text="{DynamicResource Loc.NvmeOsStatusNotRead}" TextWrapping="Wrap"/>
      </StackPanel></Border>
      <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="{DynamicResource Loc.ProcessLoadHeading}" Style="{StaticResource SectionTitle}"/>
       <ComboBox x:Name="ProcessRankingChoice" SelectedIndex="0" HorizontalAlignment="Left" Margin="0,0,0,8"
