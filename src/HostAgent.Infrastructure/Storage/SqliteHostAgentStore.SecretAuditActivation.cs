@@ -63,6 +63,81 @@ public sealed partial class SqliteHostAgentStore
             """)
     ];
 
+    // Production candidate boundary: no caller supplies a receipt, identity, file
+    // path, success flag or preflight result. Keep the existing thread-affine policy
+    // lease throughout fresh observations and the protected FULL SQLite commit.
+    // Called only by the installed service, never an installer custom action.
+    internal bool TryActivateWitnessedInstallation(System.Security.Principal.SecurityIdentifier serviceSid,CancellationToken token)
+    {
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            if(!SecretWriterCommitWitness.IsInstalledServiceActor(serviceSid))return false;
+            var directory=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"HostAgent");
+            if(!string.Equals(_databasePath,Path.Combine(directory,"host-agent.db"),StringComparison.OrdinalIgnoreCase))return false;
+            var result=PolicyGenerationTransactionMutex.TryAcquire(directory,serviceSid,TimeSpan.FromSeconds(5));
+            using var lease=result.Lease;
+            if(result.Status!=PolicyGenerationTransactionLockStatus.Acquired||lease is null||lease.WasAbandoned)return false;
+            token.ThrowIfCancellationRequested();
+            // The async SQLite APIs run on this synchronous service worker; do not
+            // yield ownership of the mutex or acquire it from a DB transaction.
+            using var connection=OpenSecretAuditConnectionAsync(serviceSid,token).AsTask().GetAwaiter().GetResult();
+            return CommitWitnessedActivation(connection,()=>SecretWriterCommitWitness.ObserveEvidenceUnderPolicyLock(serviceSid),token);
+        }
+        catch(Exception){return false;}
+    }
+
+    // Same transaction boundary used by isolated SQLite fixtures. The production
+    // caller above is the only one that binds this to the real protected database.
+    internal static bool CommitWitnessedActivation(SqliteConnection connection,
+        Func<ServiceWriterActivationEvidence?> observe,CancellationToken token)
+    {
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            var before=observe();
+            if(before is null)return false;
+            using var transaction=connection.BeginTransaction(deferred:false);
+            StageWitnessedActivationAsync(connection,transaction,before,token).AsTask().GetAwaiter().GetResult();
+            token.ThrowIfCancellationRequested();
+            // Revalidate the exact current operation, registered images, protected
+            // witness and predecessor while the policy lease and transaction are
+            // still held. Changed or unavailable evidence rolls everything back.
+            if(observe()!=before)return false;
+            token.ThrowIfCancellationRequested();
+            transaction.Commit();
+            return true;
+        }
+        catch(Exception){return false;}
+    }
+
+    private static async ValueTask StageWitnessedActivationAsync(SqliteConnection connection,SqliteTransaction transaction,
+        ServiceWriterActivationEvidence evidence,CancellationToken token)
+    {
+        ValidateActivationEvidence(evidence.Installation);
+        int existing;
+        await using(var query=connection.CreateCommand())
+        {
+            query.Transaction=transaction;query.CommandTimeout=3;
+            query.CommandText="SELECT COUNT(*) FROM sqlite_master WHERE name GLOB 'hostagent_secret_activation_*';";
+            existing=Convert.ToInt32(await query.ExecuteScalarAsync(token));
+        }
+        if(existing==0)
+            await StageSecretAuditActivationAsync(connection,transaction,evidence.Installation,token);
+        else
+        {
+            // Validate the entire chain before idempotence or append. A source
+            // predecessor is proved by the installed V2 policy journal, not by
+            // assuming that any distinct, higher version may inherit the audit.
+            var entries=await ReadActivationChainAsync(connection,transaction,token);
+            var latest=entries[^1].Installation;
+            if(latest==evidence.Installation)return;
+            if(evidence.Prior is not { } prior||prior.Identity!=latest.Identity||prior.OperationId!=latest.InstallOperationId)
+                throw new InvalidDataException("secret_activation_predecessor_unverified");
+            await StageSecretAuditActivationSuccessorAsync(connection,transaction,latest,evidence.Installation,token);
+        }
+    }
+
     // Stage once, in the caller's existing protected FULL immediate transaction.
     // No implicit commit, credential change, live installation lookup or production
     // consumer. V2 without a matching receipt is NOT active. Existing activation

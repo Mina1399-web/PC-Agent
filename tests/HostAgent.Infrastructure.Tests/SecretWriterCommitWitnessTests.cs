@@ -35,6 +35,21 @@ public sealed partial class PolicyGenerationJournalV2Tests
     }
 
     [Fact]
+    public void Service_witness_predecessor_comes_from_exact_validated_prior_install_commit()
+    {
+        var fresh=StableDiagnosticCapture().Content;
+        Assert.NotNull(SecretWriterCommitWitness.ObserveServiceState(fresh.Service.ToArray(),fresh.Identity.ToArray(),fresh.Journal.ToArray(),
+            _=>new Version(1,2,22),out var noPrior));
+        Assert.Null(noPrior);
+        var upgraded=DiagnosticUpgradedContent("committed");
+        Assert.NotNull(SecretWriterCommitWitness.ObserveServiceState(upgraded.Service.ToArray(),upgraded.Identity.ToArray(),upgraded.Journal.ToArray(),
+            _=>new Version(1,2,23),out var prior));
+        var chain=PolicyGenerationJournalV2FileStore.DecodeVersioned(upgraded.Journal.ToArray()).Version2Chain!;
+        var previous=chain.Records.First(record=>record.RecordPurpose==PolicyGenerationJournalV2RecordPurpose.InstallerCommit);
+        Assert.NotNull(prior);Assert.Equal(previous.TargetIdentity,prior.Identity);Assert.Equal(previous.CorrelationId,prior.OperationId);
+    }
+
+    [Fact]
     public void Service_witness_exact_schema_binding_and_time()
     {
         var capture=StableDiagnosticCapture();

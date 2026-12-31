@@ -9,8 +9,10 @@ using HostAgent.Infrastructure.Storage;
 
 namespace HostAgent.Infrastructure.Administration;
 
+internal sealed record PriorCommittedSecretWriter(InstallerBinaryIdentity Identity,Guid OperationId);
+internal sealed record ServiceWriterActivationEvidence(CommittedSecretWriterInstallation Installation,PriorCommittedSecretWriter? Prior);
 internal sealed record ServiceWriterWitnessCapture(CommittedSecretWriterInstallation Installation,
-    ImmutableArray<PolicyDiagnosticObjectStamp> Stamps, string ContentSha256);
+    ImmutableArray<PolicyDiagnosticObjectStamp> Stamps, string ContentSha256,PriorCommittedSecretWriter? Prior=null);
 
 // Only a service-owned, fixed-location observation may provide this evidence.
 // The installer witnessed a successful MSI exit; the service independently binds
@@ -34,8 +36,11 @@ internal static class SecretWriterCommitWitness
     // Synchronous only: the caller keeps the existing thread-affine policy
     // transaction lease while observing/committing, never across an await.
     internal static CommittedSecretWriterInstallation? ObserveUnderPolicyLock(SecurityIdentifier serviceSid) =>
+        ObserveEvidenceUnderPolicyLock(serviceSid)?.Installation;
+
+    internal static ServiceWriterActivationEvidence? ObserveEvidenceUnderPolicyLock(SecurityIdentifier serviceSid) =>
         IsInstalledServiceActor(serviceSid)
-            ? MatchStable(() => WindowsPolicyDiagnosticHandleCapture.TryCaptureServiceWriterWitness(serviceSid))
+            ? MatchStableEvidence(() => WindowsPolicyDiagnosticHandleCapture.TryCaptureServiceWriterWitness(serviceSid))
             : null;
 
     internal static bool IsInstalledServiceActor(SecurityIdentifier serviceSid)
@@ -52,21 +57,29 @@ internal static class SecretWriterCommitWitness
         catch(Exception){return false;}
     }
 
-    internal static CommittedSecretWriterInstallation? MatchStable(Func<ServiceWriterWitnessCapture?> capture)
+    internal static CommittedSecretWriterInstallation? MatchStable(Func<ServiceWriterWitnessCapture?> capture) =>
+        MatchStableEvidence(capture)?.Installation;
+
+    internal static ServiceWriterActivationEvidence? MatchStableEvidence(Func<ServiceWriterWitnessCapture?> capture)
     {
         try
         {
             var first=capture();var second=capture();
             return first is not null&&second is not null&&first.Installation==second.Installation&&
-                first.ContentSha256==second.ContentSha256&&first.Stamps.AsSpan().SequenceEqual(second.Stamps.AsSpan())
-                ?second.Installation:null;
+                first.Prior==second.Prior&&first.ContentSha256==second.ContentSha256&&first.Stamps.AsSpan().SequenceEqual(second.Stamps.AsSpan())
+                ?new(second.Installation,second.Prior):null;
         }
         catch(Exception){return null;}
     }
 
     internal static SecretRegisteredWriterObservation? ObserveServiceState(byte[] serviceBytes,byte[] identityBytes,byte[] journalBytes,
-        Func<InstallerBinaryIdentity,Version?> readVersion)
+        Func<InstallerBinaryIdentity,Version?> readVersion) =>
+        ObserveServiceState(serviceBytes,identityBytes,journalBytes,readVersion,out _);
+
+    internal static SecretRegisteredWriterObservation? ObserveServiceState(byte[] serviceBytes,byte[] identityBytes,byte[] journalBytes,
+        Func<InstallerBinaryIdentity,Version?> readVersion,out PriorCommittedSecretWriter? prior)
     {
+        prior=null;
         try
         {
             var identity=InstalledPolicyIdentityFile.ParseCaptured(identityBytes);
@@ -100,9 +113,20 @@ internal static class SecretWriterCommitWitness
             var pending=chain.Records.SingleOrDefault(record=>record.JournalSequence==commit.ReferencedJournalSequence);
             if(pending is not { RecordKind:PolicyGenerationJournalV2RecordKind.PendingInstaller }||
                 pending.RecordPurpose is not (PolicyGenerationJournalV2RecordPurpose.FreshInstall or PolicyGenerationJournalV2RecordPurpose.Upgrade or PolicyGenerationJournalV2RecordPurpose.LegacyMigration)||
-                pending.CorrelationId!=commit.CorrelationId||pending.TargetIdentity!=identity)return null;
+                pending.CorrelationId!=commit.CorrelationId||pending.TargetIdentity!=identity||pending.SourceIdentity!=commit.SourceIdentity)return null;
             var version=readVersion(identity);
             if(version is null||version.Build<0||version.Revision!=-1||version.Major>255||version.Minor>255||version.Build>65535)return null;
+            // Only the latest prior installer commit to the actual upgrade source
+            // can be the previous activated writer. A missing prior commit is
+            // admissible only for a first activation, never for a successor.
+            if(pending.SourceIdentity is { } source)
+            {
+                var predecessor=chain.Records.LastOrDefault(record=>record.JournalSequence<pending.JournalSequence&&
+                    record.RecordKind==PolicyGenerationJournalV2RecordKind.Active&&
+                    record.RecordPurpose==PolicyGenerationJournalV2RecordPurpose.InstallerCommit&&record.TargetIdentity==source);
+                if(predecessor is not null&&predecessor.CorrelationId!=Guid.Empty)
+                    prior=new(source,predecessor.CorrelationId);
+            }
             return new(identity.ProductCode,version,identity.ServiceBinarySha256,identity.HelperBinarySha256,commit.CorrelationId);
         }
         catch(Exception){return null;}

@@ -7,6 +7,58 @@ namespace HostAgent.Infrastructure.Tests;
 
 public sealed partial class SecretRecoveryMigrationTests
 {
+    [Fact]
+    public async Task Witnessed_activation_first_commit_and_idempotence_are_atomic()
+    {
+        await using var f=new Fixture();await f.Initialize();var proof=Activation();
+        await using var connection=await f.Open();
+        var evidence=new ServiceWriterActivationEvidence(proof,null);
+        var calls=0;
+        Assert.False(SqliteHostAgentStore.CommitWitnessedActivation(connection,()=>++calls==1?evidence:null,default));
+        Assert.Equal(0,await Count(connection,"SELECT COUNT(*) FROM sqlite_master WHERE name GLOB 'hostagent_secret_activation_*';"));
+        Assert.True(SqliteHostAgentStore.CommitWitnessedActivation(connection,()=>evidence,default));
+        Assert.True(SqliteHostAgentStore.CommitWitnessedActivation(connection,()=>evidence,default));
+        Assert.Equal(1,await Count(connection,"SELECT COUNT(*) FROM hostagent_secret_activation_v2;"));
+        Assert.Equal(0,await Count(connection,"SELECT COUNT(*) FROM hostagent_secret_activation_successor_v2;"));
+        Assert.Equal(1,await Count(connection,"SELECT COUNT(*) FROM secret_provision_audit_v1;"));
+    }
+
+    [Fact]
+    public async Task Witnessed_successor_requires_exact_prior_operation_and_fresh_second_observation()
+    {
+        await using var f=new Fixture();await f.Initialize();var first=Activation();var second=Upgrade(first,23);
+        await using var connection=await f.Open();
+        var initial=new ServiceWriterActivationEvidence(first,null);
+        Assert.True(SqliteHostAgentStore.CommitWitnessedActivation(connection,()=>initial,default));
+        var correct=new ServiceWriterActivationEvidence(second,new(first.Identity,first.InstallOperationId));
+        Assert.False(SqliteHostAgentStore.CommitWitnessedActivation(connection,()=>correct with{Prior=null},default));
+        Assert.False(SqliteHostAgentStore.CommitWitnessedActivation(connection,()=>correct with{Prior=new(first.Identity,Guid.NewGuid())},default));
+        Assert.False(SqliteHostAgentStore.CommitWitnessedActivation(connection,()=>correct with{Prior=new(second.Identity,first.InstallOperationId)},default));
+        var calls=0;
+        Assert.False(SqliteHostAgentStore.CommitWitnessedActivation(connection,()=>++calls==1?correct:initial,default));
+        Assert.Equal(0,await Count(connection,"SELECT COUNT(*) FROM hostagent_secret_activation_successor_v2;"));
+        Assert.True(SqliteHostAgentStore.CommitWitnessedActivation(connection,()=>correct,default));
+        Assert.True(SqliteHostAgentStore.CommitWitnessedActivation(connection,()=>correct,default));
+        Assert.False(SqliteHostAgentStore.CommitWitnessedActivation(connection,()=>initial,default));
+        Assert.Equal(1,await Count(connection,"SELECT COUNT(*) FROM hostagent_secret_activation_successor_v2;"));
+        Assert.Equal(1,await Count(connection,"SELECT COUNT(*) FROM secret_provision_audit_v1;"));
+    }
+
+    [Fact]
+    public async Task Witnessed_activation_no_evidence_cancellation_and_partial_schema_refuse()
+    {
+        await using var f=new Fixture();await f.Initialize();var proof=Activation();
+        await using var connection=await f.Open();
+        var evidence=new ServiceWriterActivationEvidence(proof,null);
+        using var cancelled=new CancellationTokenSource();cancelled.Cancel();
+        Assert.False(SqliteHostAgentStore.CommitWitnessedActivation(connection,()=>throw new InvalidOperationException(),cancelled.Token));
+        Assert.False(SqliteHostAgentStore.CommitWitnessedActivation(connection,()=>null,default));
+        await Execute(connection,"CREATE TABLE hostagent_secret_activation_unrecognized(id INTEGER);");
+        Assert.False(SqliteHostAgentStore.CommitWitnessedActivation(connection,()=>evidence,default));
+        Assert.Equal(1,await Count(connection,"SELECT COUNT(*) FROM sqlite_master WHERE name GLOB 'hostagent_secret_activation_*';"));
+        Assert.Equal(1,await Count(connection,"SELECT COUNT(*) FROM secret_provision_audit_v1;"));
+    }
+
     private static CommittedSecretWriterInstallation Activation()=>new(
         new InstallerBinaryIdentity(Guid.NewGuid(),new string('A',64),new string('B',64)),
         new Version(1,2,22),Guid.NewGuid(),new DateTimeOffset(2026,1,1,0,0,0,TimeSpan.Zero));
