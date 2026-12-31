@@ -10,9 +10,11 @@ using HostAgent.Infrastructure.Storage;
 namespace HostAgent.Infrastructure.Administration;
 
 internal sealed record PriorCommittedSecretWriter(InstallerBinaryIdentity Identity,Guid OperationId);
-internal sealed record ServiceWriterActivationEvidence(CommittedSecretWriterInstallation Installation,PriorCommittedSecretWriter? Prior);
+internal sealed record ServiceWriterActivationEvidence(CommittedSecretWriterInstallation Installation,PriorCommittedSecretWriter? Prior,
+    PolicyGenerationJournalV2RecordPurpose InstallPurpose);
 internal sealed record ServiceWriterWitnessCapture(CommittedSecretWriterInstallation Installation,
-    ImmutableArray<PolicyDiagnosticObjectStamp> Stamps, string ContentSha256,PriorCommittedSecretWriter? Prior=null);
+    ImmutableArray<PolicyDiagnosticObjectStamp> Stamps, string ContentSha256,PriorCommittedSecretWriter? Prior,
+    PolicyGenerationJournalV2RecordPurpose InstallPurpose);
 
 // Only a service-owned, fixed-location observation may provide this evidence.
 // The installer witnessed a successful MSI exit; the service independently binds
@@ -66,20 +68,20 @@ internal static class SecretWriterCommitWitness
         {
             var first=capture();var second=capture();
             return first is not null&&second is not null&&first.Installation==second.Installation&&
-                first.Prior==second.Prior&&first.ContentSha256==second.ContentSha256&&first.Stamps.AsSpan().SequenceEqual(second.Stamps.AsSpan())
-                ?new(second.Installation,second.Prior):null;
+                first.Prior==second.Prior&&first.InstallPurpose==second.InstallPurpose&&first.ContentSha256==second.ContentSha256&&first.Stamps.AsSpan().SequenceEqual(second.Stamps.AsSpan())
+                ?new(second.Installation,second.Prior,second.InstallPurpose):null;
         }
         catch(Exception){return null;}
     }
 
     internal static SecretRegisteredWriterObservation? ObserveServiceState(byte[] serviceBytes,byte[] identityBytes,byte[] journalBytes,
         Func<InstallerBinaryIdentity,Version?> readVersion) =>
-        ObserveServiceState(serviceBytes,identityBytes,journalBytes,readVersion,out _);
+        ObserveServiceState(serviceBytes,identityBytes,journalBytes,readVersion,out _,out _);
 
     internal static SecretRegisteredWriterObservation? ObserveServiceState(byte[] serviceBytes,byte[] identityBytes,byte[] journalBytes,
-        Func<InstallerBinaryIdentity,Version?> readVersion,out PriorCommittedSecretWriter? prior)
+        Func<InstallerBinaryIdentity,Version?> readVersion,out PriorCommittedSecretWriter? prior,out PolicyGenerationJournalV2RecordPurpose purpose)
     {
-        prior=null;
+        prior=null;purpose=default;
         try
         {
             var identity=InstalledPolicyIdentityFile.ParseCaptured(identityBytes);
@@ -127,6 +129,7 @@ internal static class SecretWriterCommitWitness
                 if(predecessor is not null&&predecessor.CorrelationId!=Guid.Empty)
                     prior=new(source,predecessor.CorrelationId);
             }
+            purpose=pending.RecordPurpose;
             return new(identity.ProductCode,version,identity.ServiceBinarySha256,identity.HelperBinarySha256,commit.CorrelationId);
         }
         catch(Exception){return null;}

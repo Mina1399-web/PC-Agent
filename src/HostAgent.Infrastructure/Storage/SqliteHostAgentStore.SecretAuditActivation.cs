@@ -123,7 +123,12 @@ public sealed partial class SqliteHostAgentStore
             existing=Convert.ToInt32(await query.ExecuteScalarAsync(token));
         }
         if(existing==0)
+        {
+            // Only a validated FreshInstall may establish a root until an exact pre-audit baseline is approved.
+            if(evidence.InstallPurpose!=PolicyGenerationJournalV2RecordPurpose.FreshInstall||evidence.Prior is not null)
+                throw new InvalidDataException("secret_activation_initial_baseline_unverified");
             await StageSecretAuditActivationAsync(connection,transaction,evidence.Installation,token);
+        }
         else
         {
             // Validate the entire chain before idempotence or append. A source
@@ -132,7 +137,7 @@ public sealed partial class SqliteHostAgentStore
             var entries=await ReadActivationChainAsync(connection,transaction,token);
             var latest=entries[^1].Installation;
             if(latest==evidence.Installation)return;
-            if(evidence.Prior is not { } prior||prior.Identity!=latest.Identity||prior.OperationId!=latest.InstallOperationId)
+            if(evidence.InstallPurpose!=PolicyGenerationJournalV2RecordPurpose.Upgrade||evidence.Prior is not { } prior||prior.Identity!=latest.Identity||prior.OperationId!=latest.InstallOperationId)
                 throw new InvalidDataException("secret_activation_predecessor_unverified");
             await StageSecretAuditActivationSuccessorAsync(connection,transaction,latest,evidence.Installation,token);
         }

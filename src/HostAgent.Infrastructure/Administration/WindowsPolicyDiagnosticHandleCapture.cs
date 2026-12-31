@@ -142,7 +142,7 @@ internal static class WindowsPolicyDiagnosticHandleCapture
             var identityBytes=ReadBounded(identity,2048).ToArray();
             var journalBytes=ReadBounded(journal,PolicyGenerationJournalV2Codec.MaximumJournalBytes).ToArray();
             var observation=SecretWriterCommitWitness.ObserveServiceState(serviceBytes,identityBytes,journalBytes,
-                PolicyDiagnosticInspection.ReadRegisteredInstalledVersion,out var prior);
+                PolicyDiagnosticInspection.ReadRegisteredInstalledVersion,out var prior,out var purpose);
             if(observation is null)return null;
             // No caller-supplied path or operation ID: only the current validated
             // committed installer operation determines the exact filename.
@@ -176,7 +176,7 @@ internal static class WindowsPolicyDiagnosticHandleCapture
             using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             foreach(var content in new[]{serviceBytes,identityBytes,journalBytes,witnessBytes})
                 hash.AppendData(SHA256.HashData(content));
-            return new(installation,stable.MoveToImmutable(),Convert.ToHexString(hash.GetHashAndReset()),prior);
+            return new(installation,stable.MoveToImmutable(),Convert.ToHexString(hash.GetHashAndReset()),prior,purpose);
         }
         catch(Exception){return null;}
         finally{for(var index=held.Count-1;index>=0;index--)held[index].Dispose();}

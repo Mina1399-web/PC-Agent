@@ -12,7 +12,7 @@ public sealed partial class SecretRecoveryMigrationTests
     {
         await using var f=new Fixture();await f.Initialize();var proof=Activation();
         await using var connection=await f.Open();
-        var evidence=new ServiceWriterActivationEvidence(proof,null);
+        var evidence=new ServiceWriterActivationEvidence(proof,null,PolicyGenerationJournalV2RecordPurpose.FreshInstall);
         var calls=0;
         Assert.False(SqliteHostAgentStore.CommitWitnessedActivation(connection,()=>++calls==1?evidence:null,default));
         Assert.Equal(0,await Count(connection,"SELECT COUNT(*) FROM sqlite_master WHERE name GLOB 'hostagent_secret_activation_*';"));
@@ -28,9 +28,9 @@ public sealed partial class SecretRecoveryMigrationTests
     {
         await using var f=new Fixture();await f.Initialize();var first=Activation();var second=Upgrade(first,23);
         await using var connection=await f.Open();
-        var initial=new ServiceWriterActivationEvidence(first,null);
+        var initial=new ServiceWriterActivationEvidence(first,null,PolicyGenerationJournalV2RecordPurpose.FreshInstall);
         Assert.True(SqliteHostAgentStore.CommitWitnessedActivation(connection,()=>initial,default));
-        var correct=new ServiceWriterActivationEvidence(second,new(first.Identity,first.InstallOperationId));
+        var correct=new ServiceWriterActivationEvidence(second,new(first.Identity,first.InstallOperationId),PolicyGenerationJournalV2RecordPurpose.Upgrade);
         Assert.False(SqliteHostAgentStore.CommitWitnessedActivation(connection,()=>correct with{Prior=null},default));
         Assert.False(SqliteHostAgentStore.CommitWitnessedActivation(connection,()=>correct with{Prior=new(first.Identity,Guid.NewGuid())},default));
         Assert.False(SqliteHostAgentStore.CommitWitnessedActivation(connection,()=>correct with{Prior=new(second.Identity,first.InstallOperationId)},default));
@@ -49,10 +49,15 @@ public sealed partial class SecretRecoveryMigrationTests
     {
         await using var f=new Fixture();await f.Initialize();var proof=Activation();
         await using var connection=await f.Open();
-        var evidence=new ServiceWriterActivationEvidence(proof,null);
+        var evidence=new ServiceWriterActivationEvidence(proof,null,PolicyGenerationJournalV2RecordPurpose.FreshInstall);
         using var cancelled=new CancellationTokenSource();cancelled.Cancel();
         Assert.False(SqliteHostAgentStore.CommitWitnessedActivation(connection,()=>throw new InvalidOperationException(),cancelled.Token));
         Assert.False(SqliteHostAgentStore.CommitWitnessedActivation(connection,()=>null,default));
+        // An upgrade/legacy migration with a missing chain cannot establish a new root.
+        Assert.False(SqliteHostAgentStore.CommitWitnessedActivation(connection,()=>evidence with{InstallPurpose=PolicyGenerationJournalV2RecordPurpose.Upgrade},default));
+        Assert.False(SqliteHostAgentStore.CommitWitnessedActivation(connection,()=>evidence with{InstallPurpose=PolicyGenerationJournalV2RecordPurpose.LegacyMigration},default));
+        Assert.False(SqliteHostAgentStore.CommitWitnessedActivation(connection,()=>evidence with{Prior=new(proof.Identity,Guid.NewGuid())},default));
+        Assert.Equal(0,await Count(connection,"SELECT COUNT(*) FROM sqlite_master WHERE name GLOB 'hostagent_secret_activation_*';"));
         await Execute(connection,"CREATE TABLE hostagent_secret_activation_unrecognized(id INTEGER);");
         Assert.False(SqliteHostAgentStore.CommitWitnessedActivation(connection,()=>evidence,default));
         Assert.Equal(1,await Count(connection,"SELECT COUNT(*) FROM sqlite_master WHERE name GLOB 'hostagent_secret_activation_*';"));

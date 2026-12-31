@@ -39,14 +39,14 @@ public sealed partial class PolicyGenerationJournalV2Tests
     {
         var fresh=StableDiagnosticCapture().Content;
         Assert.NotNull(SecretWriterCommitWitness.ObserveServiceState(fresh.Service.ToArray(),fresh.Identity.ToArray(),fresh.Journal.ToArray(),
-            _=>new Version(1,2,22),out var noPrior));
-        Assert.Null(noPrior);
+            _=>new Version(1,2,22),out var noPrior,out var freshPurpose));
+        Assert.Null(noPrior);Assert.Equal(PolicyGenerationJournalV2RecordPurpose.FreshInstall,freshPurpose);
         var upgraded=DiagnosticUpgradedContent("committed");
         Assert.NotNull(SecretWriterCommitWitness.ObserveServiceState(upgraded.Service.ToArray(),upgraded.Identity.ToArray(),upgraded.Journal.ToArray(),
-            _=>new Version(1,2,23),out var prior));
+            _=>new Version(1,2,23),out var prior,out var upgradePurpose));
         var chain=PolicyGenerationJournalV2FileStore.DecodeVersioned(upgraded.Journal.ToArray()).Version2Chain!;
         var previous=chain.Records.First(record=>record.RecordPurpose==PolicyGenerationJournalV2RecordPurpose.InstallerCommit);
-        Assert.NotNull(prior);Assert.Equal(previous.TargetIdentity,prior.Identity);Assert.Equal(previous.CorrelationId,prior.OperationId);
+        Assert.NotNull(prior);Assert.Equal(PolicyGenerationJournalV2RecordPurpose.Upgrade,upgradePurpose);Assert.Equal(previous.TargetIdentity,prior.Identity);Assert.Equal(previous.CorrelationId,prior.OperationId);
     }
 
     [Fact]
@@ -114,7 +114,7 @@ public sealed partial class PolicyGenerationJournalV2Tests
         var installation=new HostAgent.Infrastructure.Storage.CommittedSecretWriterInstallation(
             new(expected.ProductCode,expected.ServiceSha256,expected.HelperSha256),expected.ProductVersion,expected.InstallOperationId,
             new DateTimeOffset(2026,12,31,20,0,0,TimeSpan.Zero));
-        var first=new ServiceWriterWitnessCapture(installation,[sample.Before.Service],"same");
+        var first=new ServiceWriterWitnessCapture(installation,[sample.Before.Service],"same",null,PolicyGenerationJournalV2RecordPurpose.FreshInstall);
         Assert.Equal(installation,SecretWriterCommitWitness.MatchStable(()=>first));
         var count=0;
         Assert.Null(SecretWriterCommitWitness.MatchStable(()=>++count==1?first:first with{ContentSha256="different"}));
