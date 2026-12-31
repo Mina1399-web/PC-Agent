@@ -109,6 +109,22 @@ public sealed partial class SqliteHostAgentStore
         catch(Exception){return false;}
     }
 
+    // Source-only trusted observer gate. The supplied tuple must come from an
+    // independently established post-install observation, not the command body.
+    // Open the existing protected store under the service identity and compare
+    // the exact receipt and V2 schema without migration or mutation.
+    internal async ValueTask<bool> HasExactSecretAuditActivationAsync(CommittedSecretWriterInstallation installation,
+        System.Security.Principal.SecurityIdentifier serviceSid,CancellationToken token)
+    {
+        try
+        {
+            await using var connection=await OpenSecretAuditConnectionAsync(serviceSid,token);
+            await using var transaction=connection.BeginTransaction(deferred:false);
+            return await MatchesSecretAuditActivationAsync(connection,transaction,installation,token);
+        }
+        catch(Exception){return false;}
+    }
+
     private static void ValidateActivationEvidence(CommittedSecretWriterInstallation installation)
     {
         if(installation?.Identity is not {} id||id.ProductCode==Guid.Empty||

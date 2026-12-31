@@ -8,7 +8,7 @@ namespace HostAgent.Infrastructure.Administration;
 internal enum SecretCommandOperation { Set, Recover }
 internal sealed record SecretCommandScope(SecretCommandOperation Operation,SecretName Name,Guid? OriginalCorrelationId);
 internal sealed record SecretCommandConfirmation(AuthenticatedAdminActor Actor,SecretCommandScope Scope);
-internal enum SecretCommandStatus { Invalid, Busy, AuditUnavailable, Blocked, Indeterminate, Verified, RecoveryVerified, RecoveryNotVerified }
+internal enum SecretCommandStatus { Invalid, Busy, AuditUnavailable, Blocked, Indeterminate, Verified, RecoveryVerified, RecoveryNotVerified, ActivationRequired }
 internal sealed record SecretCommandReply(SecretCommandStatus Status,Guid? CorrelationId=null);
 
 // Test-only server-issued confirmation contract; no credential is accepted or stored here.
@@ -77,18 +77,36 @@ internal sealed class SecretCommandDispatcher : IDisposable
     private readonly ISecretProvisionAuditV2 _provision;
     private readonly ISecretRecoveryAuditV2 _recovery;
     private readonly SecurityIdentifier _serviceSid;
+    private readonly ISecretCommandActivationGate _activation;
     private readonly Func<SecretName,string,CancellationToken,ValueTask> _writeVerified;
     private readonly Func<SecretName,string,CancellationToken,bool> _verifyExisting;
     private readonly Func<DateTimeOffset> _utcNow;
     private readonly Dictionary<SecretName,SemaphoreSlim> _gates=Enum.GetValues<SecretName>().ToDictionary(x=>x,_=>new SemaphoreSlim(1,1));
 
     internal SecretCommandDispatcher(SecretCommandChallengeBook challenges,ISecretProvisionAuditV2 provision,
-        ISecretRecoveryAuditV2 recovery,SecurityIdentifier serviceSid,
+        ISecretRecoveryAuditV2 recovery,SecurityIdentifier serviceSid,ISecretCommandActivationGate activation,
         Func<SecretName,string,CancellationToken,ValueTask> writeVerified,
         Func<SecretName,string,CancellationToken,bool> verifyExisting,Func<DateTimeOffset> utcNow)
     {
-        _challenges=challenges;_provision=provision;_recovery=recovery;_serviceSid=serviceSid;
+        _challenges=challenges;_provision=provision;_recovery=recovery;_serviceSid=serviceSid;_activation=activation??throw new ArgumentNullException(nameof(activation));
         _writeVerified=writeVerified;_verifyExisting=verifyExisting;_utcNow=utcNow;
+    }
+
+    internal async ValueTask<Guid?> IssueChallengeAsync(AuthenticatedAdminActor actor,SecretCommandScope scope,CancellationToken token)
+    {
+        if(actor?.Sid is null||!await ActiveAsync(token))return null;
+        return _challenges.Issue(actor,scope);
+    }
+
+    private async ValueTask<bool> ActiveAsync(CancellationToken token)
+    {
+        try{return !token.IsCancellationRequested&&await _activation.IsActiveAsync(token)&&!token.IsCancellationRequested;}
+        catch(Exception){return false;}
+    }
+
+    private async ValueTask RequireActiveAsync(CancellationToken token)
+    {
+        if(!await ActiveAsync(token))throw new InvalidOperationException("secret_activation_required");
     }
 
     internal async ValueTask<SecretCommandReply> ExecuteAsync(AuthenticatedAdminActor actor,SecretCommandScope scope,
@@ -106,6 +124,7 @@ internal sealed class SecretCommandDispatcher : IDisposable
         catch(OperationCanceledException){return new(SecretCommandStatus.Invalid);}
         try
         {
+            if(!await ActiveAsync(token))return new(SecretCommandStatus.ActivationRequired);
             return confirmation.Scope.Operation==SecretCommandOperation.Set
                 ?await SetAsync(confirmation,maskedValue,token)
                 :await RecoverAsync(confirmation,maskedValue,token);
@@ -116,7 +135,7 @@ internal sealed class SecretCommandDispatcher : IDisposable
     private async ValueTask<SecretCommandReply> SetAsync(SecretCommandConfirmation confirmed,string value,CancellationToken token)
     {
         var coordinator=new SecretProvisionCoordinator(new ProvisionV2Adapter(_provision),_serviceSid,
-            (name,cancel)=>_writeVerified(name,value,cancel));
+            async (name,cancel)=>{await RequireActiveAsync(cancel);await _writeVerified(name,value,cancel);await RequireActiveAsync(cancel);});
         var result=await coordinator.AttemptAsync(confirmed.Actor,confirmed.Scope.Name,confirmed.Scope.Name,token);
         var status=result.Status switch
         {
@@ -150,8 +169,10 @@ internal sealed class SecretCommandDispatcher : IDisposable
         try
         {
             token.ThrowIfCancellationRequested();
+            await RequireActiveAsync(token);
             verification=_verifyExisting(confirmed.Scope.Name,value,token)
                 ?SecretRecoveryVerification.VerifiedExistingValue:SecretRecoveryVerification.NotVerified;
+            await RequireActiveAsync(token);
             token.ThrowIfCancellationRequested();
         }
         catch(Exception)

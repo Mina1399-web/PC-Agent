@@ -101,4 +101,24 @@ public sealed partial class SecretRecoveryMigrationTests
         await using var read=c.BeginTransaction(deferred:false);
         Assert.True(await SqliteHostAgentStore.MatchesSecretAuditActivationAsync(c,read,proof,default));
     }
+
+    [Fact]
+    public async Task Trusted_observation_gate_reads_exact_protected_receipt_without_migration()
+    {
+        await using var f=new Fixture();await f.Initialize();var proof=Activation();
+        CommittedSecretWriterInstallation? observed=proof;
+        var gate=new ObservedSecretCommandActivationGate(f.Store,f.Sid,_=>ValueTask.FromResult<CommittedSecretWriterInstallation?>(observed));
+        Assert.False(await gate.IsActiveAsync(default));
+        await using(var c=await f.Open())
+        {
+            Assert.Equal(0,await Count(c,"SELECT COUNT(*) FROM sqlite_master WHERE name='secret_provision_audit_meta_v2';"));
+            await using var tx=c.BeginTransaction(deferred:false);
+            await SqliteHostAgentStore.StageSecretAuditActivationAsync(c,tx,proof,default);tx.Commit();
+        }
+        Assert.True(await gate.IsActiveAsync(default));
+        observed=proof with {InstallOperationId=Guid.NewGuid()};
+        Assert.False(await gate.IsActiveAsync(default));
+        observed=null;Assert.False(await gate.IsActiveAsync(default));
+        Assert.False(await gate.IsActiveAsync(new CancellationToken(true)));
+    }
 }

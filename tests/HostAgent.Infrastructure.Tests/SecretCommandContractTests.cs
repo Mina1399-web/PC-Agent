@@ -6,7 +6,7 @@ using Xunit;
 
 namespace HostAgent.Infrastructure.Tests;
 
-public sealed class SecretCommandContractTests
+public sealed partial class SecretCommandContractTests
 {
     private static readonly AuthenticatedAdminActor Actor=new(new SecurityIdentifier("S-1-5-21-1-2-3-1001"));
     private static readonly AuthenticatedAdminActor Other=new(new SecurityIdentifier("S-1-5-21-1-2-3-1002"));
@@ -56,7 +56,7 @@ public sealed class SecretCommandContractTests
     public async Task Set_requires_confirmation_and_only_reports_verified_after_durable_receipt()
     {
         var fake=new Audit();var book=new SecretCommandChallengeBook(()=>Now);
-        using var d=new SecretCommandDispatcher(book,fake,fake,Service,(name,value,ct)=>
+        using var d=new SecretCommandDispatcher(book,fake,fake,Service,new Gate(),(name,value,ct)=>
         {Assert.Equal(Synthetic,value);fake.Calls.Add("write");return ValueTask.CompletedTask;},
             (_,_,_)=>throw new InvalidOperationException(),()=>Now);
         Assert.Equal(SecretCommandStatus.Invalid,(await d.ExecuteAsync(Actor,Set,Guid.NewGuid(),"SET PushoverToken",Synthetic,default)).Status);
@@ -75,7 +75,7 @@ public sealed class SecretCommandContractTests
         var fake=new Audit();var book=new SecretCommandChallengeBook(()=>Now);
         var entered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var finish=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var d=new SecretCommandDispatcher(book,fake,fake,Service,async (_,_,ct)=>
+        using var d=new SecretCommandDispatcher(book,fake,fake,Service,new Gate(),async (_,_,ct)=>
         {entered.SetResult();await finish.Task.WaitAsync(ct);},(_,_,_)=>false,()=>Now);
         var first=d.ExecuteAsync(Actor,Set,book.Issue(Actor,Set)!.Value,"SET PushoverToken",Synthetic,default).AsTask();
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -99,7 +99,7 @@ public sealed class SecretCommandContractTests
         var original=new SecretProvisionIntent(Guid.NewGuid(),Other.Sid,Set.Name,Now.AddSeconds(-1));
         fake.Unresolved=new(original,SecretProvisionTerminal.Indeterminate);
         var scope=new SecretCommandScope(SecretCommandOperation.Recover,Set.Name,original.CorrelationId);
-        using var d=new SecretCommandDispatcher(book,fake,fake,Service,(_,_,_)=>throw new InvalidOperationException(),
+        using var d=new SecretCommandDispatcher(book,fake,fake,Service,new Gate(),(_,_,_)=>throw new InvalidOperationException(),
             (name,value,ct)=>{Assert.Equal(Synthetic,value);Assert.Equal(Set.Name,name);fake.Calls.Add("readback");return verified;},()=>Now);
         var result=await d.ExecuteAsync(Actor,scope,book.Issue(Actor,scope)!.Value,SecretCommandChallengeBook.ExpectedPhrase(scope)!,Synthetic,default);
         Assert.Equal((SecretCommandStatus)status,result.Status);Assert.Equal(original.CorrelationId,result.CorrelationId);
@@ -116,7 +116,7 @@ public sealed class SecretCommandContractTests
         var original=new SecretProvisionIntent(Guid.NewGuid(),Other.Sid,Set.Name,Now.AddSeconds(-1));
         fake.Unresolved=new(original,null);
         var scope=new SecretCommandScope(SecretCommandOperation.Recover,Set.Name,original.CorrelationId);
-        using var d=new SecretCommandDispatcher(book,fake,fake,Service,(_,_,_)=>throw new InvalidOperationException(),
+        using var d=new SecretCommandDispatcher(book,fake,fake,Service,new Gate(),(_,_,_)=>throw new InvalidOperationException(),
             (_,_,_)=>{fake.Calls.Add("readback");throw new OperationCanceledException();},()=>Now);
         var challenge=book.Issue(Actor,scope)!.Value;
         var phrase=SecretCommandChallengeBook.ExpectedPhrase(scope)!;
@@ -134,8 +134,9 @@ public sealed class SecretCommandContractTests
         internal SecretRecoveryReceipt? Receipt;
         internal UnresolvedSecretProvision? Unresolved;
         internal bool Finish=true;
+        internal Action? BeforeProvisionBegin;
         public ValueTask<bool> TryBeginAsync(SecretProvisionIntent intent,SecurityIdentifier sid,CancellationToken token)
-        {Assert.Equal(Service,sid);Calls.Add("begin");Provision=intent;return ValueTask.FromResult(true);}
+        {Assert.Equal(Service,sid);Calls.Add("begin");Provision=intent;BeforeProvisionBegin?.Invoke();return ValueTask.FromResult(true);}
         public ValueTask<bool> TryFinishAsync(SecretProvisionIntent intent,SecretProvisionTerminal terminal,DateTimeOffset at,SecurityIdentifier sid,CancellationToken token)
         {Assert.Equal(Provision,intent);Assert.Equal(Service,sid);Calls.Add("finish");return ValueTask.FromResult(Finish);}
         public ValueTask<UnresolvedSecretProvision?> ReadUnresolvedAsync(Guid id,SecretName name,SecurityIdentifier sid,CancellationToken token)

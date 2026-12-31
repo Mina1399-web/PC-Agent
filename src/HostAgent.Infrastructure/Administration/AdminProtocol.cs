@@ -39,6 +39,9 @@ public static class AdminProtocol
                     _=Proposal(body,"validation",80,["validation"]);break;
                 case "execute":
                     _=Execution(body);break;
+                case "secret-command-challenge":
+                case "secret-command-execute":
+                    _=SecretCommandWire.Parse(command,body);break;
                 case "secret-set":
                     HelperProtocol.Exact(body,"name","value");
                     var name=body.GetProperty("name").GetString();
