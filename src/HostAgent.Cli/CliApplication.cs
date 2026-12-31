@@ -21,7 +21,7 @@ public sealed class CliApplication(Func<byte[],CancellationToken,ValueTask<byte[
         Host Agent V1 local operator CLI (run as administrator except --help)
           --help
           status [--verbose] | incidents | incident <incident-id>
-          secret-set <PushoverToken|PushoverUser|HeartbeatUrl>  (masked prompt)
+          secret-set <PushoverToken|PushoverUser|HeartbeatUrl>  (type SET <name>, then masked prompt; verified readback)
           configure <Shadow|Confirmation> <on|off> <on|off>  (Pushover, then heartbeat)
           Example: configure Confirmation off off
           Type exactly: APPLY Confirmation off off
@@ -58,6 +58,7 @@ public sealed class CliApplication(Func<byte[],CancellationToken,ValueTask<byte[
     public async ValueTask<int> RunAsync(string[] args,CancellationToken token)
     {
         byte[]? payload=null;
+        var secretSendAttempted=false;
         Guid? expectedExecutionRequestId=null;
         try
         {
@@ -80,6 +81,9 @@ public sealed class CliApplication(Func<byte[],CancellationToken,ValueTask<byte[
                     payload=AdminProtocol.Request("incident",new{incidentId=incidentId.ToString("N")});break;
                 case "secret-set" when args.Length==2:
                     if(!Enum.TryParse<SecretName>(args[1],false,out var name)||!Enum.IsDefined(name)||name.ToString()!=args[1])return Invalid();
+                    var exactSecretConfirmation="SET "+name;
+                    if(!string.Equals(await confirm(exactSecretConfirmation,token),exactSecretConfirmation,StringComparison.Ordinal))
+                    {await output.WriteLineAsync("secret_confirmation_cancelled");return 1;}
                     var value=await readSecret(token);
                     if(string.IsNullOrWhiteSpace(value)){await output.WriteLineAsync("secret_input_cancelled");return 1;}
                     payload=AdminProtocol.Request("secret-set",new{name=name.ToString(),value});break;
@@ -140,6 +144,7 @@ public sealed class CliApplication(Func<byte[],CancellationToken,ValueTask<byte[
                     break;
                 default:return Invalid();
             }
+            secretSendAttempted=args[0]=="secret-set";
             using var result=JsonDocument.Parse(await send(payload,token),new JsonDocumentOptions{MaxDepth=12});
             var response=result.RootElement;
             var ok=response.GetProperty("ok").GetBoolean();
@@ -189,12 +194,19 @@ public sealed class CliApplication(Func<byte[],CancellationToken,ValueTask<byte[
                 _savedProposal=request.RequestId;_savedRequest=request;
             }
             // Secret operations expose only fixed codes, even if a transport returns unexpected data.
-            if(args[0]=="secret-set")await output.WriteLineAsync(ok?"secret_saved":"secret_save_failed");
+            if(args[0]=="secret-set")
+            {
+                var code=response.TryGetProperty("code",out var field)&&field.ValueKind==JsonValueKind.String?field.GetString():null;
+                var verified=ok&&code=="secret_saved_verified";
+                await output.WriteLineAsync(verified?"secret_saved_verified":
+                    !ok&&(code is "control_unavailable" or "control_identity_mismatch")?"secret_save_failed":"secret_write_indeterminate");
+                return verified?0:1;
+            }
             else await output.WriteLineAsync(response.GetRawText());
             return ok?0:1;
         }
-        catch(OperationCanceledException) when(token.IsCancellationRequested){await output.WriteLineAsync("operator_cancelled");return 1;}
-        catch{await output.WriteLineAsync("operator_action_failed");return 1;}
+        catch(OperationCanceledException) when(token.IsCancellationRequested){await output.WriteLineAsync(secretSendAttempted?"secret_write_indeterminate":"operator_cancelled");return 1;}
+        catch{await output.WriteLineAsync(secretSendAttempted?"secret_write_indeterminate":"operator_action_failed");return 1;}
         finally{if(payload is not null)CryptographicOperations.ZeroMemory(payload);}
     }
     private SecurityIdentifier Identity()=>directoryIdentity??new(WellKnownSidType.LocalSystemSid,null);

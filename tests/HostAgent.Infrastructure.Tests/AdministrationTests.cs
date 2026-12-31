@@ -57,6 +57,42 @@ public sealed class AdministrationTests
         Assert.False(json.RootElement.GetProperty("ok").GetBoolean());Assert.Equal(0,calls);
         Assert.Equal("control_unauthorized",rejection);
     }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Authenticated_admin_context_is_exact_client_sid_not_allowed_role(bool group)
+    {
+        using var identity=WindowsIdentity.GetCurrent();var sid=identity.User!;
+        var role=group?new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid,null):sid;
+        Assert.True(new WindowsPrincipal(identity).IsInRole(role));
+        var name="HostAgent-admin-actor-"+Guid.NewGuid().ToString("N");var calls=0;
+        using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        AuthenticatedAdminActor? received=null;
+        var serving=new AdminPipeServer(name,sid,role,(actor,bytes,token)=>
+        {calls++;received=actor;Assert.Equal("status",AdminProtocol.Parse(bytes).Command);
+            return ValueTask.FromResult(AdminProtocol.Reply(true,"ready"));},TimeSpan.FromSeconds(3)).ServeOnceAsync(deadline.Token);
+        var result=await new AdminPipeClient(name,sid,TimeSpan.FromSeconds(2)).SendAsync(AdminProtocol.Request("status",new{}),deadline.Token);
+        await serving;using var json=JsonDocument.Parse(result);
+        Assert.True(json.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal(1,calls);Assert.Equal(sid,received?.Sid);
+        Assert.DoesNotContain(sid.Value,json.RootElement.GetRawText());
+    }
+
+    [Fact]
+    public async Task Authenticated_admin_context_is_never_delivered_on_role_denial()
+    {
+        using var identity=WindowsIdentity.GetCurrent();var sid=identity.User!;
+        var admin=new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid,null);
+        var role=new WindowsPrincipal(identity).IsInRole(admin)?new SecurityIdentifier("S-1-5-21-1-2-3-9999"):admin;
+        var name="HostAgent-admin-actor-denied-"+Guid.NewGuid().ToString("N");var calls=0;string? rejection=null;
+        using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(4));
+        var serving=new AdminPipeServer(name,sid,role,(_,_,_)=>
+        {calls++;return ValueTask.FromResult(AdminProtocol.Reply(true,"unexpected"));},TimeSpan.FromSeconds(1),code=>rejection=code).ServeOnceAsync(deadline.Token);
+        var result=await new AdminPipeClient(name,sid,TimeSpan.FromSeconds(1)).SendAsync(AdminProtocol.Request("status",new{}),deadline.Token);
+        await serving;using var json=JsonDocument.Parse(result);
+        Assert.False(json.RootElement.GetProperty("ok").GetBoolean());Assert.Equal(0,calls);
+        Assert.Equal("control_unauthorized",rejection);
+    }
     // Defect: administrative envelope accepts unknown commands/fields or duplicate keys.
     [Theory]
     [InlineData("{\"version\":2,\"command\":\"status\",\"body\":{}}")]

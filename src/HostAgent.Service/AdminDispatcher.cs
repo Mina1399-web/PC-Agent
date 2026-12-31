@@ -58,7 +58,7 @@ public sealed class AdminDispatcher(IHostAgentStore store,RemediationCoordinator
                     });
                 case "secret-set":
                     await writeSecret(Enum.Parse<SecretName>(body.GetProperty("name").GetString()!),body.GetProperty("value").GetString()!,token);
-                    return AdminProtocol.Reply(true,"secret_saved");
+                    return AdminProtocol.Reply(true,"secret_saved_verified");
                 case "propose":
                     var incident=await store.ReadIncidentSummaryAsync(body.GetProperty("incidentId").GetString()!,token);
                     if(incident is null)return AdminProtocol.Reply(false,"incident_not_found");
@@ -74,6 +74,7 @@ public sealed class AdminDispatcher(IHostAgentStore store,RemediationCoordinator
                 default:return AdminProtocol.Reply(false,"control_request_rejected");
             }
         }
+        catch(SecretWriteIndeterminateException){return AdminProtocol.Reply(false,"secret_write_indeterminate");}
         catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
         catch{return AdminProtocol.Reply(false,"control_request_rejected");}
     }

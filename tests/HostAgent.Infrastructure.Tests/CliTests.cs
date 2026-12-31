@@ -315,11 +315,44 @@ public sealed class CliTests
         var app=new CliApplication((bytes,_)=>{
             calls++;var request=AdminProtocol.Parse(bytes);Assert.Equal("secret-set",request.Command);
             Assert.Equal("synthetic-input-only",request.Body.GetProperty("value").GetString());
-            return ValueTask.FromResult(AdminProtocol.Reply(true,"secret_saved"));
-        },_=>ValueTask.FromResult<string?>("synthetic-input-only"),(_,_)=>ValueTask.FromResult<string?>(null),
+            return ValueTask.FromResult(AdminProtocol.Reply(true,"secret_saved_verified"));
+        },_=>ValueTask.FromResult<string?>("synthetic-input-only"),(exact,_)=>ValueTask.FromResult<string?>(exact),
             (_,_)=>throw new InvalidOperationException(),output,Path.GetTempPath());
         Assert.Equal(0,await app.RunAsync(["secret-set","PushoverUser"],default));
         Assert.Equal(1,calls);Assert.DoesNotContain("synthetic-input-only",output.ToString());
+    }
+    [Theory]
+    [InlineData(null)]
+    [InlineData("SET HeartbeatUrl")]
+    [InlineData("set PushoverUser")]
+    public async Task Secret_confirmation_is_exact_and_precedes_masked_input(string? answer)
+    {
+        var reads=0;var sends=0;var output=new StringWriter();
+        var app=new CliApplication((_,_)=>{sends++;throw new InvalidOperationException();},
+            _=>{reads++;throw new InvalidOperationException();},(exact,_)=>
+            {Assert.Equal("SET PushoverUser",exact);return ValueTask.FromResult(answer);},
+            (_,_)=>throw new InvalidOperationException(),output,Path.GetTempPath());
+        Assert.Equal(1,await app.RunAsync(["secret-set","PushoverUser"],default));
+        Assert.Equal(0,reads); Assert.Equal(0,sends);
+        Assert.Contains("secret_confirmation_cancelled",output.ToString());
+    }
+
+    [Theory]
+    [InlineData(true,"secret_saved")]
+    [InlineData(false,"secret_write_indeterminate")]
+    [InlineData(false,"control_outcome_uncertain")]
+    [InlineData(true,"unexpected")]
+    public async Task Secret_unverified_or_uncertain_response_is_not_success(bool ok,string code)
+    {
+        var sends=0;var reads=0;var output=new StringWriter();
+        var app=new CliApplication((_,_)=>{sends++;return ValueTask.FromResult(AdminProtocol.Reply(ok,code,new{value="synthetic-not-echoed"}));},
+            _=>{reads++;return ValueTask.FromResult<string?>("synthetic-input-only");},(exact,_)=>ValueTask.FromResult<string?>(exact),
+            (_,_)=>throw new InvalidOperationException(),output,Path.GetTempPath());
+        Assert.Equal(1,await app.RunAsync(["secret-set","PushoverUser"],default));
+        Assert.Equal(1,reads);Assert.Equal(1,sends);
+        Assert.Contains("secret_write_indeterminate",output.ToString());
+        Assert.DoesNotContain("synthetic-not-echoed",output.ToString());
+        Assert.DoesNotContain("synthetic-input-only",output.ToString());
     }
     // Defect: proposal is not persisted or approval happens before explicit exact-request confirmation.
     [Fact]
