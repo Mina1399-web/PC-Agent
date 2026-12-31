@@ -1485,18 +1485,22 @@ public partial class SituationSubsystemView : UserControl
         if (showMap) Map.Visibility = Visibility.Visible;
         else SubsystemList.Visibility = Visibility.Visible;
         if (focusedIndex >= 0) destination[focusedIndex].Focus();
+        // The center and orbit areas share auto-sized rows in map mode;
+        // recommendations and translated text may grow beyond the minimum.
+        // List mode keeps the same center card at full width outside Map.
+        var centerParent = showMap ? Map : OrbitLayout;
+        if (!ReferenceEquals(Center.Parent, centerParent))
+        {
+            var centerFocus = Center.IsKeyboardFocusWithin ? Keyboard.FocusedElement : null;
+            ((Panel)Center.Parent).Children.Remove(Center);
+            Grid.SetRow(Center, showMap ? 1 : 0);
+            Grid.SetColumn(Center, showMap ? 1 : 0);
+            centerParent.Children.Add(Center);
+            if (centerFocus is not null) Keyboard.Focus(centerFocus);
+        }
         Map.Visibility = MapHeading.Visibility = showMap ? Visibility.Visible : Visibility.Collapsed;
         SubsystemList.Visibility = ListHeading.Visibility = showMap ? Visibility.Collapsed : Visibility.Visible;
         SubsystemList.Columns = ActualWidth >= 360 ? 2 : 1;
-        // Reserve the map's middle cell for the center card. Keeping the card
-        // over the full map made its 120px cap collide with orbit labels at
-        // compact desktop sizes and wrapped the status into fragments.
-        Grid.SetRow(Center, showMap ? 1 : 0);
-        Grid.SetColumn(Center, showMap ? 1 : 0);
-        Grid.SetRowSpan(Center, showMap ? 1 : 3);
-        Grid.SetColumnSpan(Center, showMap ? 1 : 3);
-        Center.MaxWidth = double.PositiveInfinity;
-        Center.HorizontalAlignment = HorizontalAlignment.Stretch;
 
         // A side-by-side detail halves the map width. Keep both columns at
         // least as wide as the map-fit threshold so the center card does not
