@@ -9,6 +9,7 @@ param(
     [Parameter(Mandatory)][string]$ExpectedReceiptSha256,
     [string]$PreAuditBaselinePackagePath,
     [switch]$AcknowledgeBeta,
+    [switch]$CompletePending,
     [switch]$ValidateOnly
 )
 $ErrorActionPreference='Stop'
@@ -25,7 +26,31 @@ function Get-StreamHash([IO.Stream]$Stream){
     $Stream.Position=0;$sha=[Security.Cryptography.SHA256]::Create()
     try{[Convert]::ToHexString($sha.ComputeHash($Stream))}finally{$sha.Dispose();$Stream.Position=0}
 }
-function Read-PinnedJson([IO.Stream]$Stream,[string]$Expected,[long]$Maximum){
+function Convert-ClosedJsonObject([string]$Json){
+    # JsonElement preserves the exact UTC string across PowerShell versions;
+    # ConvertFrom-Json's default ISO-date conversion does not.
+    $options=[System.Text.Json.JsonDocumentOptions]::new();$options.MaxDepth=2
+    $doc=[System.Text.Json.JsonDocument]::Parse($Json,$options)
+    try{
+        if($doc.RootElement.ValueKind -ne [System.Text.Json.JsonValueKind]::Object){Fail 'beta_install_receipt_invalid'}
+        $result=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+        foreach($property in $doc.RootElement.EnumerateObject()){
+            if($result.ContainsKey($property.Name)){Fail 'beta_install_duplicate_property'}
+            $value=switch($property.Value.ValueKind){
+                'String'{$property.Value.GetString();break}
+                'Number'{[long]$number=0;if(-not $property.Value.TryGetInt64([ref]$number)){Fail 'beta_install_receipt_invalid'};$number;break}
+                'True'{$true;break}
+                'False'{$false;break}
+                'Null'{$null;break}
+                default{Fail 'beta_install_receipt_invalid'}
+            }
+            $result.Add($property.Name,$value)
+        }
+        return $result
+    }finally{$doc.Dispose()}
+}
+
+function Read-PinnedJson([IO.Stream]$Stream,[string]$Expected,[long]$Maximum,[switch]$ClosedObject){
     if($Expected -cnotmatch '^[A-Fa-f0-9]{64}$' -or $Stream.Length -lt 2 -or $Stream.Length -gt $Maximum -or
         (Get-StreamHash $Stream) -cne $Expected.ToUpperInvariant()){Fail 'beta_install_integrity_failed'}
     $streamReader=[IO.StreamReader]::new($Stream,[Text.UTF8Encoding]::new($false,$true),$false,4096,$true)
@@ -39,6 +64,7 @@ function Read-PinnedJson([IO.Stream]$Stream,[string]$Expected,[long]$Maximum){
         }elseif($element.ValueKind -eq [System.Text.Json.JsonValueKind]::Array){foreach($child in $element.EnumerateArray()){Assert-Unique $child}}
     }
     try{Assert-Unique $document.RootElement}finally{$document.Dispose()}
+    if($ClosedObject){return Convert-ClosedJsonObject $raw}
     return ($raw|ConvertFrom-Json -AsHashtable)
 }
 function Assert-PublicBetaReceipt([System.Collections.IDictionary]$receipt){
@@ -184,7 +210,7 @@ function Write-PreAuditBaselineWitness([System.Collections.IDictionary]$Observat
             if($existingAcl.GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Owner -bor [Security.AccessControl.AccessControlSections]::Access) -cne
                 $fileAcl.GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Owner -bor [Security.AccessControl.AccessControlSections]::Access)){Fail 'beta_install_preaudit_baseline_unverified'}
             $existing=[IO.File]::Open($path,'Open','Read','Read')
-            try{$prior=Read-PinnedJson $existing (Get-StreamHash $existing) 2048;Assert-PreAuditBaselineRecord $prior $record $now}finally{$existing.Dispose()}
+            try{$prior=Read-PinnedJson $existing (Get-StreamHash $existing) 2048 -ClosedObject;Assert-PreAuditBaselineRecord $prior $record $now}finally{$existing.Dispose()}
             return
         }
         $bytes=[Text.UTF8Encoding]::new($false).GetBytes(($record|ConvertTo-Json -Compress))
@@ -194,6 +220,98 @@ function Write-PreAuditBaselineWitness([System.Collections.IDictionary]$Observat
         try{if($proof.Length -ne $bytes.Length -or (Get-StreamHash $proof) -cne [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))){Fail 'beta_install_preaudit_baseline_unverified'}}finally{$proof.Dispose()}
     }finally{if($null -ne $msiStream){$msiStream.Dispose()};$manifestStream.Dispose()}
 }
+function Convert-CanonicalUtc([string]$Text){
+    $value=[DateTimeOffset]::MinValue
+    if(-not [DateTimeOffset]::TryParseExact($Text,'O',[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::None,[ref]$value) -or
+        $value.Offset -ne [TimeSpan]::Zero -or $value -le [DateTimeOffset]::UnixEpoch -or $value.ToString('O',[Globalization.CultureInfo]::InvariantCulture) -cne $Text){Fail 'beta_install_reboot_evidence_invalid'}
+    return $value
+}
+function Convert-CanonicalOperation([string]$Text){
+    $id=[guid]::Empty
+    if(-not [guid]::TryParseExact($Text,'D',[ref]$id) -or $id -eq [guid]::Empty -or $id.ToString('D') -cne $Text){Fail 'beta_install_reboot_evidence_invalid'}
+    return $id.ToString('D')
+}
+function Get-BootEvidence{
+    # Independent local boot event and OS boot time. Missing/ambiguous evidence
+    # fails closed rather than treating a resume, clock change or exit as reboot.
+    $event=Get-WinEvent -FilterHashtable @{LogName='System';ProviderName='Microsoft-Windows-Kernel-General';Id=12} -MaxEvents 1 -ErrorAction Stop
+    $os=Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
+    $boot=([DateTimeOffset]$os.LastBootUpTime).ToUniversalTime()
+    $eventTime=([DateTimeOffset]$event.TimeCreated).ToUniversalTime()
+    if([long]$event.RecordId -le 0 -or [Math]::Abs(($eventTime-$boot).TotalMinutes) -gt 15 -or $eventTime -gt [DateTimeOffset]::UtcNow -or $boot -gt [DateTimeOffset]::UtcNow){Fail 'beta_install_reboot_evidence_invalid'}
+    [ordered]@{bootRecordId=[string]$event.RecordId;bootAtUtc=$boot.ToString('O',[Globalization.CultureInfo]::InvariantCulture);bootEventAtUtc=$eventTime.ToString('O',[Globalization.CultureInfo]::InvariantCulture)}
+}
+function Assert-BootEvidence([System.Collections.IDictionary]$Boot){
+    [long]$record=0
+    if($Boot.bootRecordId -isnot [string] -or $Boot.bootRecordId -cnotmatch '^[1-9][0-9]*$' -or -not [long]::TryParse($Boot.bootRecordId,[ref]$record)){Fail 'beta_install_reboot_evidence_invalid'}
+    $at=Convert-CanonicalUtc $Boot.bootAtUtc;$event=Convert-CanonicalUtc $Boot.bootEventAtUtc
+    if([Math]::Abs(($event-$at).TotalMinutes) -gt 15){Fail 'beta_install_reboot_evidence_invalid'}
+    return $at
+}
+function New-InstallTarget([System.Collections.IDictionary]$Validated,[System.Collections.IDictionary]$Receipt,$Entries,[string]$ReceiptSha){
+    $product=[guid]$Validated.productCode
+    if($product -eq [guid]::Empty -or $ReceiptSha -cnotmatch '^[A-Fa-f0-9]{64}$'){Fail 'beta_install_reboot_evidence_invalid'}
+    [ordered]@{productCode=$product.ToString('D');productVersion=$Receipt.version;serviceSha256=$Entries['Service/HostAgent.Service.exe'].sha256.ToUpperInvariant();
+        helperSha256=$Entries['Helper/HostAgent.Helper.exe'].sha256.ToUpperInvariant();receiptSha256=$ReceiptSha.ToUpperInvariant();
+        msiSha256=$Receipt.msiSha256.ToUpperInvariant();manifestSha256=$Receipt.manifestSha256.ToUpperInvariant();zipSha256=$Receipt.zipSha256.ToUpperInvariant();
+        sourceCommit=$Receipt.sourceCommit;sourceTree=$Receipt.sourceTree}
+}
+function New-PendingRebootRecord([System.Collections.IDictionary]$Target,[string]$PriorOperation,[System.Collections.IDictionary]$Boot,[DateTimeOffset]$Started,[DateTimeOffset]$Exited){
+    $bootAt=Assert-BootEvidence $Boot
+    if($Started.Offset -ne [TimeSpan]::Zero -or $Exited.Offset -ne [TimeSpan]::Zero -or $Started -lt $bootAt -or $Started -gt $Exited){Fail 'beta_install_reboot_evidence_invalid'}
+    $priorId=if([string]::IsNullOrEmpty($PriorOperation)){$null}else{Convert-CanonicalOperation $PriorOperation}
+    $record=[ordered]@{format=1;purpose='hostagent-writer-msi-reboot-pending';exitCode=3010}
+    foreach($key in $Target.Keys){$record[$key]=$Target[$key]}
+    $record['priorOperationId']=$priorId
+    $record['installPurpose']=if($null -eq $priorId){'FreshInstall'}else{'Upgrade'}
+    foreach($key in $Boot.Keys){$record[$key]=$Boot[$key]}
+    $record['startedAtUtc']=$Started.ToString('O',[Globalization.CultureInfo]::InvariantCulture)
+    $record['exitedAtUtc']=$Exited.ToString('O',[Globalization.CultureInfo]::InvariantCulture)
+    return $record
+}
+function Assert-CurrentInstallObservation([System.Collections.IDictionary]$Observation,[System.Collections.IDictionary]$Target,[string]$PriorOperation,[DateTimeOffset]$Started,[DateTimeOffset]$Exited){
+    if($Observation.status -cne 'registered_writer_observed'){Fail 'beta_install_observation_invalid'}
+    foreach($key in 'productCode','productVersion','serviceSha256','helperSha256'){
+        if($Observation[$key] -cne $Target[$key]){Fail 'beta_install_observation_invalid'}
+    }
+    $operation=Convert-CanonicalOperation $Observation.installOperationId
+    $prior=if([string]::IsNullOrEmpty($PriorOperation)){$null}else{Convert-CanonicalOperation $PriorOperation}
+    $expected=if($null -eq $prior){'FreshInstall'}else{'Upgrade'}
+    $preflightAt=Convert-CanonicalUtc $Observation.installerPreflightAtUtc
+    if($Observation.installPurpose -cne $expected -or $Observation.priorOperationId -cne $prior -or $operation -ceq $prior -or
+        $preflightAt -lt $Started -or $preflightAt -gt $Exited){Fail 'beta_install_observation_invalid'}
+}
+function Assert-PendingRebootCompletion([System.Collections.IDictionary]$Record,[System.Collections.IDictionary]$Target,[System.Collections.IDictionary]$Boot,[DateTimeOffset]$Now,[System.Collections.IDictionary]$Observation){
+    $expected=@('format','purpose','exitCode')+@($Target.Keys)+@('priorOperationId','installPurpose','bootRecordId','bootAtUtc','bootEventAtUtc','startedAtUtc','exitedAtUtc')
+    if((@($Record.Keys|Sort-Object)-join '|') -cne (@($expected|Sort-Object)-join '|') -or $Record.format -ne 1 -or $Record.purpose -cne 'hostagent-writer-msi-reboot-pending' -or $Record.exitCode -ne 3010){Fail 'beta_install_reboot_evidence_invalid'}
+    foreach($key in $Target.Keys){if($Record[$key] -cne $Target[$key]){Fail 'beta_install_reboot_evidence_invalid'}}
+    $oldBoot=Assert-BootEvidence $Record;$newBoot=Assert-BootEvidence $Boot
+    $oldEvent=Convert-CanonicalUtc $Record.bootEventAtUtc;$newEvent=Convert-CanonicalUtc $Boot.bootEventAtUtc
+    $started=Convert-CanonicalUtc $Record.startedAtUtc;$exited=Convert-CanonicalUtc $Record.exitedAtUtc
+    $purpose=if([string]::IsNullOrEmpty($Record.priorOperationId)){'FreshInstall'}else{'Upgrade'}
+    if($Record.installPurpose -cne $purpose -or $oldBoot -gt $started -or $oldEvent -gt $started -or $started -gt $exited -or $exited -ge $newBoot -or
+        $newBoot -gt $Now -or $newEvent -le $exited -or $newEvent -gt $Now -or [long]$Boot.bootRecordId -le [long]$Record.bootRecordId){Fail 'beta_install_reboot_evidence_invalid'}
+    Assert-CurrentInstallObservation $Observation $Target $Record.priorOperationId $started $exited
+}
+function Write-PendingReboot([string]$Path,[System.Collections.IDictionary]$Record){
+    # Only called after this wrapper's own MSI process actually returns 3010.
+    # An admin/SYSTEM-only, fixed CreateNew record survives staging cleanup.
+    Assert-StageDirectory ([IO.Path]::GetDirectoryName($Path))
+    $bytes=[Text.UTF8Encoding]::new($false).GetBytes(($Record|ConvertTo-Json -Compress))
+    $stream=[IO.FileSystemAclExtensions]::Create([IO.FileInfo]::new($Path),[IO.FileMode]::CreateNew,[Security.AccessControl.FileSystemRights]::Write,[IO.FileShare]::None,4096,[IO.FileOptions]::WriteThrough,(New-StageFileSecurity))
+    try{$stream.Write($bytes,0,$bytes.Length);$stream.Flush($true)}finally{$stream.Dispose()}
+    $proof=[IO.File]::Open($Path,'Open','Read','Read')
+    try{if($proof.Length -ne $bytes.Length -or (Get-StreamHash $proof) -cne [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))){Fail 'beta_install_reboot_evidence_invalid'}}finally{$proof.Dispose()}
+}
+function Read-PendingReboot([string]$Path){
+    Assert-StageDirectory ([IO.Path]::GetDirectoryName($Path));Assert-PlainPath $Path
+    $acl=Get-Acl -LiteralPath $Path;$expected=New-StageFileSecurity
+    $sections=[Security.AccessControl.AccessControlSections]::Owner -bor [Security.AccessControl.AccessControlSections]::Access
+    if($acl.GetSecurityDescriptorSddlForm($sections) -cne $expected.GetSecurityDescriptorSddlForm($sections)){Fail 'beta_install_reboot_evidence_invalid'}
+    $stream=[IO.File]::Open($Path,'Open','Read','Read')
+    try{return Read-PinnedJson $stream (Get-StreamHash $stream) 8192 -ClosedObject}finally{$stream.Dispose()}
+}
+
 $stage=$null;$receiptLock=$null;$archiveLock=$null;$manifestLock=$null;$msiLock=$null;$stageRoot=$null
 try{
     if(-not $AcknowledgeBeta){Fail 'beta_install_ack_required'}
@@ -239,30 +357,55 @@ try{
     if($ValidateOnly){@{valid=$true;installerExecuted=$false;activationWitnessed=$false}|ConvertTo-Json -Compress;exit 0}
     $policyDirectory=Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'HostAgent'
     $helperPolicyDirectory=Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'HostAgent.Helper'
+    $target=New-InstallTarget $validated $receipt $entries $ExpectedReceiptSha256
+    $pendingPath=Join-Path $stageRoot ('pending-reboot-'+([guid]$target.productCode).ToString('N')+'.json')
+    if($CompletePending){
+        if(-not [string]::IsNullOrWhiteSpace($PreAuditBaselinePackagePath)){Fail 'beta_install_reboot_evidence_invalid'}
+        $pending=Read-PendingReboot $pendingPath
+        $boot=Get-BootEvidence
+        $LASTEXITCODE=0;$completionOutput=@(& (Join-Path $stage 'Cli/HostAgent.Cli.exe') observe-writer-installation)
+        if($LASTEXITCODE -ne 0 -or $completionOutput.Count -ne 1){Fail 'beta_install_observation_invalid'}
+        $completion=Convert-ClosedJsonObject $completionOutput[0]
+        Assert-PendingRebootCompletion $pending $target $boot ([DateTimeOffset]::UtcNow) $completion
+        Write-CommitWitness $completion $policyDirectory
+        # The protected pending receipt remains as evidence; never rerun MSI to
+        # manufacture a success and never overwrite an existing witness.
+        @{installed=$true;restartRequired=$false;activationWitnessed=$true;credentialsActivated=$false;completedPending=$true}|ConvertTo-Json -Compress
+        exit 0
+    }
+    if(Test-Path -LiteralPath $pendingPath){Fail 'beta_install_pending_reboot_exists'}
+    $priorOperation=$null
     if((Test-Path -LiteralPath $policyDirectory) -or (Test-Path -LiteralPath $helperPolicyDirectory)){
         # First-release supported migration is deliberately restricted to the exact
         # verified pre-audit internal baseline. No downgrade or implicit data reset.
         if([string]::IsNullOrWhiteSpace($PreAuditBaselinePackagePath)){Fail 'beta_install_upgrade_source_not_approved'}
         $LASTEXITCODE=0;$priorOutput=@(& (Join-Path $stage 'Cli/HostAgent.Cli.exe') observe-writer-installation)
         if($LASTEXITCODE -ne 0 -or $priorOutput.Count -ne 1){Fail 'beta_install_preaudit_baseline_unverified'}
-        $prior=$priorOutput[0]|ConvertFrom-Json -AsHashtable
+        $prior=Convert-ClosedJsonObject $priorOutput[0]
         $null=Assert-PreAuditObservation $prior
         if([version]$receipt.version -le [version]$prior.productVersion){Fail 'beta_install_downgrade_refused'}
         Write-PreAuditBaselineWitness $prior $policyDirectory $PreAuditBaselinePackagePath
+        $priorOperation=Convert-CanonicalOperation $prior.installOperationId
     }elseif(-not [string]::IsNullOrWhiteSpace($PreAuditBaselinePackagePath)){Fail 'beta_install_preaudit_baseline_unverified'}
 
     $msi=Join-Path $stage 'HostAgent.msi';$msiLock=[IO.File]::Open($msi,'Open','Read','Read')
     if((Get-StreamHash $msiLock) -cne $receipt.msiSha256.ToUpperInvariant()){Fail 'beta_install_integrity_failed'}
     # Ordinary administrator/Windows Installer flow only; no policy bypass or silent elevation.
+    $boot=Get-BootEvidence
+    $startedAt=[DateTimeOffset]::UtcNow
     $process=Start-Process -FilePath (Join-Path ([Environment]::GetFolderPath('System')) 'msiexec.exe') -ArgumentList @('/i',('"'+$msi+'"'),'HOSTAGENT_INSTALL_ACK=YES','/norestart') -Wait -PassThru
-    if($process.ExitCode -eq 3010){@{installed=$true;restartRequired=$true;activationWitnessed=$false}|ConvertTo-Json -Compress;exit 3010}
+    $exitedAt=[DateTimeOffset]::UtcNow
+    if($process.ExitCode -eq 3010){
+        $pending=New-PendingRebootRecord $target $priorOperation $boot $startedAt $exitedAt
+        Write-PendingReboot $pendingPath $pending
+        @{installed=$true;restartRequired=$true;activationWitnessed=$false;credentialsActivated=$false;completePendingRequired=$true}|ConvertTo-Json -Compress
+        exit 3010
+    }
     if($process.ExitCode -ne 0){Fail 'beta_install_msi_failed'}
     $LASTEXITCODE=0;$observationOutput=@(& (Join-Path $stage 'Cli/HostAgent.Cli.exe') observe-writer-installation)
     if($LASTEXITCODE -ne 0 -or $observationOutput.Count -ne 1){Fail 'beta_install_observation_invalid'}
-    $observation=$observationOutput[0]|ConvertFrom-Json -AsHashtable
-    if($observation.status -cne 'registered_writer_observed' -or [guid]$observation.productCode -ne [guid]$validated.productCode -or
-        $observation.productVersion -cne $receipt.version -or $observation.serviceSha256 -cne $entries['Service/HostAgent.Service.exe'].sha256.ToUpperInvariant() -or
-        $observation.helperSha256 -cne $entries['Helper/HostAgent.Helper.exe'].sha256.ToUpperInvariant()){Fail 'beta_install_observation_invalid'}
+    $observation=Convert-ClosedJsonObject $observationOutput[0]
+    Assert-CurrentInstallObservation $observation $target $priorOperation $startedAt $exitedAt
     Write-CommitWitness $observation (Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'HostAgent')
     # This proves only the protected installer witness, not credential activation.
     @{installed=$true;restartRequired=$false;activationWitnessed=$true;credentialsActivated=$false}|ConvertTo-Json -Compress

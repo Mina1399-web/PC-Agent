@@ -4,7 +4,7 @@ $path=Join-Path $PSScriptRoot '../Install-UnsignedBeta.ps1'
 $tokens=$null;$errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile((Resolve-Path $path),[ref]$tokens,[ref]$errors)
 if($errors.Count){throw 'orchestrator_ast_invalid'}
-foreach($name in 'Fail','Get-StreamHash','Read-PinnedJson','Assert-PublicBetaReceipt','Assert-StageRelativePath','Assert-PreAuditObservation','New-PreAuditBaselineRecord','Assert-PreAuditBaselineRecord'){
+foreach($name in 'Fail','Get-StreamHash','Read-PinnedJson','Assert-PublicBetaReceipt','Assert-StageRelativePath','Assert-PreAuditObservation','New-PreAuditBaselineRecord','Assert-PreAuditBaselineRecord','Convert-ClosedJsonObject','Convert-CanonicalUtc','Convert-CanonicalOperation','Assert-BootEvidence','New-PendingRebootRecord','Assert-CurrentInstallObservation','Assert-PendingRebootCompletion'){
     $definition=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name},$true))
     if($definition.Count -ne 1){throw 'orchestrator_function_missing'}
     . ([scriptblock]::Create($definition[0].Extent.Text))
@@ -43,6 +43,33 @@ foreach($field in 'msiSha256','manifestSha256','sourceCommit','sourceTree','obse
 }
 ExpectFailure {Assert-PreAuditBaselineRecord $baseline $baseline $now.AddSeconds(-1)} 'beta_install_preaudit_baseline_unverified';Pass 'Refuse future baseline'
 
+$target=[ordered]@{productCode='11111111-2222-3333-4444-555555555555';productVersion='1.2.23';serviceSha256=('A'*64);helperSha256=('B'*64);
+    receiptSha256=('C'*64);msiSha256=('D'*64);manifestSha256=('E'*64);zipSha256=('F'*64);sourceCommit=('a'*40);sourceTree=('b'*40)}
+$boot=[ordered]@{bootRecordId='100';bootAtUtc='2026-12-31T18:00:00.0000000+00:00';bootEventAtUtc='2026-12-31T18:00:02.0000000+00:00'}
+$next=[ordered]@{bootRecordId='150';bootAtUtc='2026-12-31T21:00:00.0000000+00:00';bootEventAtUtc='2026-12-31T21:00:02.0000000+00:00'}
+$startAt=[DateTimeOffset]::Parse('2026-12-31T19:00:00+00:00');$exitAt=$startAt.AddMinutes(2);$completeAt=[DateTimeOffset]::Parse('2026-12-31T21:05:00+00:00')
+$priorId='01234567-89ab-cdef-0123-456789abcdef'
+$record=New-PendingRebootRecord $target $priorId $boot $startAt $exitAt
+$observed=[ordered]@{status='registered_writer_observed';productCode=$target.productCode;productVersion=$target.productVersion;serviceSha256=$target.serviceSha256;helperSha256=$target.helperSha256;
+    installOperationId='99999999-2222-3333-4444-555555555555';installPurpose='Upgrade';installerPreflightAtUtc=$startAt.AddSeconds(5).ToString('O');priorOperationId=$priorId}
+Assert-PendingRebootCompletion $record $target $next $completeAt $observed;Pass 'Exact target, later boot, prior and preflight accept completion'
+$roundtrip=Convert-ClosedJsonObject ($record|ConvertTo-Json -Compress)
+Assert-PendingRebootCompletion $roundtrip $target $next $completeAt $observed;Pass 'Closed JSON roundtrip preserves exact UTC'
+ExpectFailure {Assert-PendingRebootCompletion $record $target $boot $completeAt $observed} 'beta_install_reboot_evidence_invalid';Pass 'Refuse same boot'
+$oldRecord=Convert-ClosedJsonObject ($next|ConvertTo-Json -Compress);$oldRecord.bootRecordId='100'
+ExpectFailure {Assert-PendingRebootCompletion $record $target $oldRecord $completeAt $observed} 'beta_install_reboot_evidence_invalid';Pass 'Refuse repeated boot event ID'
+foreach($field in 'productVersion','productCode','receiptSha256','manifestSha256','msiSha256','zipSha256','sourceCommit','sourceTree','exitCode','purpose','startedAtUtc','exitedAtUtc','installPurpose'){
+    $bad=Convert-ClosedJsonObject ($record|ConvertTo-Json -Compress);$bad[$field]='invalid'
+    ExpectFailure {Assert-PendingRebootCompletion $bad $target $next $completeAt $observed} 'beta_install_reboot_evidence_invalid';Pass ('Refuse pending '+$field)
+}
+foreach($field in 'productCode','productVersion','serviceSha256','helperSha256','installPurpose','priorOperationId','installerPreflightAtUtc','installOperationId'){
+    $bad=Convert-ClosedJsonObject ($observed|ConvertTo-Json -Compress);$bad[$field]=switch($field){'installerPreflightAtUtc'{$exitAt.AddSeconds(1).ToString('O')};'installOperationId'{$priorId};default{'invalid'}}
+    ExpectFailure {Assert-PendingRebootCompletion $record $target $next $completeAt $bad} 'beta_install_observation_invalid';Pass ('Refuse observed '+$field)
+}
+$fresh=New-PendingRebootRecord $target $null $boot $startAt $exitAt
+$freshObserved=Convert-ClosedJsonObject ($observed|ConvertTo-Json -Compress);$freshObserved.installPurpose='FreshInstall';$freshObserved.priorOperationId=$null
+Assert-PendingRebootCompletion $fresh $target $next $completeAt $freshObserved;Pass 'Fresh completion has no prior op'
+
 $source=Get-Content -LiteralPath $path -Raw
 $start=$source.IndexOf('$process=Start-Process',[StringComparison]::Ordinal)
 $reboot=$source.IndexOf('$process.ExitCode -eq 3010',[StringComparison]::Ordinal)
@@ -53,4 +80,6 @@ if(-not ($start -ge 0 -and $start -lt $reboot -and $reboot -lt $success -and $su
 Pass 'Actual process exit checked before observer and witness; reboot path separate'
 if(-not ($source.IndexOf('Write-PreAuditBaselineWitness $prior',[StringComparison]::Ordinal) -lt $start)){throw 'baseline_order_invalid'}
 Pass 'Prior package witness precedes MSI start'
+if(-not ($source.IndexOf('Write-PendingReboot $pendingPath',[StringComparison]::Ordinal) -gt $reboot -and $source.IndexOf('Write-CommitWitness $completion',[StringComparison]::Ordinal) -lt $start -and $source.IndexOf('Assert-PendingRebootCompletion $pending',[StringComparison]::Ordinal) -lt $source.IndexOf('Write-CommitWitness $completion',[StringComparison]::Ordinal))){throw 'pending_order_invalid'}
+Pass 'Pending 3010 record after exit and completion before any MSI launch'
 "$passed pure/source checks passed; no MSI or live receipt creation."
