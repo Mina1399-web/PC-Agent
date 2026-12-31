@@ -99,11 +99,14 @@ try {
         $expectedKeys = @('format','channel','distribution','signed','prerelease','version','buildMode','sourceCommit','sourceTree','sdkVersion','dependencyInventorySha256','nugetHashProvider','nugetAllowlistSha256','nugetSourcePackageCount','nugetRestoredPackageCount','toolPins','files')
         if (@($json.Keys | Sort-Object) -join '|' -cne (@($expectedKeys | Sort-Object) -join '|') -or
             $json.format -ne 3 -or $json.channel -cne 'internal-unsigned-prebeta' -or $json.distribution -cne 'local-only' -or $json.buildMode -cne 'internal-local-offline' -or
-            $json.signed -ne $false -or $json.prerelease -ne $true -or $json.version -cne '1.2.20' -or
+            $json.signed -isnot [bool] -or $json.signed -ne $false -or $json.prerelease -isnot [bool] -or $json.prerelease -ne $true -or $json.version -cne '1.2.20' -or
             $json.sourceCommit -cne $ExpectedSourceCommit -or $json.sourceTree -cne $ExpectedSourceTree -or
             $json.sdkVersion -cne '10.0.401' -or $json.dependencyInventorySha256 -notmatch '^[A-F0-9]{64}$' -or
-            $json.nugetAllowlistSha256 -notmatch '^[A-F0-9]{64}$' -or $json.nugetSourcePackageCount -lt 1 -or
-            $json.nugetRestoredPackageCount -lt 1 -or $null -eq $json.nugetHashProvider -or $null -eq $json.toolPins) { throw 'beta_manifest_internal_identity_invalid' }
+            $json.nugetAllowlistSha256 -notmatch '^[A-F0-9]{64}$' -or
+            ($json.nugetSourcePackageCount -isnot [int] -and $json.nugetSourcePackageCount -isnot [long]) -or
+            ($json.nugetRestoredPackageCount -isnot [int] -and $json.nugetRestoredPackageCount -isnot [long]) -or
+            $json.nugetSourcePackageCount -lt 1 -or $json.nugetRestoredPackageCount -lt 1 -or $json.nugetRestoredPackageCount -gt $json.nugetSourcePackageCount -or
+            $json.nugetHashProvider -isnot [Collections.IDictionary] -or $json.toolPins -isnot [Collections.IDictionary]) { throw 'beta_manifest_internal_identity_invalid' }
         $allowlistPath = Join-Path $root 'tools/signing/OfflineNuGetAllowlist.json'
         if (-not (Test-Path -LiteralPath $allowlistPath -PathType Leaf) -or
             (Get-FileHash -LiteralPath $allowlistPath -Algorithm SHA256).Hash -cne $json.nugetAllowlistSha256.ToUpperInvariant()) { throw 'beta_manifest_nuget_allowlist_hash_invalid' }
@@ -147,6 +150,15 @@ try {
         if ($relative -match '(^|/)(signing-input|\.git|bin|obj|secrets|docs/(signing|verification|plans|specs|security)|docs/releases)(/|$)' -or $file.Extension -match '^\.(pfx|key|pem|evtx|etl|trx|pdb)$') { throw 'beta_forbidden_payload' }
     }
     $null = Assert-UnsignedBetaDependencyInventory -PackageRoot $root -ManifestPaths ([string[]]$expected.Keys) -ExpectedSourceCommit $ExpectedSourceCommit
+    if ($InternalLocal) {
+        $referencePins = Import-PowerShellDataFile (Join-Path $PSScriptRoot 'signing/SubmissionInputs.psd1')
+        $referenceAllowlistPath = Join-Path $PSScriptRoot 'signing/OfflineNuGetAllowlist.json'
+        $referenceAllowlist = Get-Content -LiteralPath $referenceAllowlistPath -Raw | ConvertFrom-Json -AsHashtable
+        $referenceAllowlistSha256 = (Get-FileHash -LiteralPath $referenceAllowlistPath -Algorithm SHA256).Hash
+        $null = Assert-UnsignedBetaInternalProvenance -PackageRoot $root -Manifest $json -ManifestPaths ([string[]]$expected.Keys) `
+            -ExpectedSourceCommit $ExpectedSourceCommit -ExpectedToolPins $referencePins -ExpectedAllowlist $referenceAllowlist `
+            -ExpectedAllowlistSha256 $referenceAllowlistSha256
+    }
     foreach ($required in @('HostAgent.msi','README-FIRST.txt','LICENSE','manifest.json','docs/operations/unsigned-beta.md','docs/operations/privacy.md','docs/legal/distribution-components-2026-10-25.md','docs/legal/dependencies.md','Service/HostAgent.Service.exe','Helper/HostAgent.Helper.exe','Cli/HostAgent.Cli.exe','Desktop/HostAgent.Desktop.exe')) {
         if ($required -ceq 'manifest.json') { continue }
         if (-not $expected.ContainsKey($required)) { throw 'beta_required_file_missing' }

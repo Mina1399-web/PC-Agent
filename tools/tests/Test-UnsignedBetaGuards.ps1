@@ -100,6 +100,7 @@ try {
     Pass-Beta 'Validator distinguishes local-only internal manifests from hosted artifacts'
 
     $validationModule = Get-Content -LiteralPath $validationModulePath -Raw
+    Assert-Beta ($validator.Contains('Assert-UnsignedBetaInternalProvenance',[StringComparison]::Ordinal) -and $validationModule.Contains('Assert-UnsignedBetaInternalProvenance',[StringComparison]::Ordinal)) 'internal_validator_binds_tool_provider_and_inventory_evidence'
     foreach ($term in @('stream.Length -gt $MaximumBytes','beta_manifest_size_limit','Assert-UnsignedBetaArchiveEntry','beta_archive_path_invalid','beta_archive_directory_unexpected','Assert-UnsignedBetaDependencyInventory','beta_inventory_source_mismatch','beta_inventory_membership_invalid')) { Assert-Beta ($validationModule.Contains($term,[StringComparison]::Ordinal)) ('validation_module_' + $term) }
     foreach ($term in @('UnsignedBetaMaximumArchiveBytes','UnsignedBetaMaximumArchiveEntries','UnsignedBetaMaximumPathLength','Assert-UnsignedBetaManifestPath','Get-UnsignedBetaArchiveEntryCount','Assert-UnsignedBetaCentralDirectoryBounded','nameLength -gt $script:UnsignedBetaMaximumPathLength')) { Assert-Beta ($validationModule.Contains($term,[StringComparison]::Ordinal)) ('validation_module_bounded_archive_' + $term) }
     Pass-Beta 'Archive path length, central-directory metadata and entry-count bounds are checked before ZipArchive construction'

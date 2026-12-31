@@ -90,6 +90,74 @@ try {
     Assert-ValidationFailure { Assert-UnsignedBetaDependencyInventory -PackageRoot $temp -ManifestPaths ([string[]]@('docs/legal/dependency-inventory-2026-10-25.json','docs/legal/dependency-inventory-other.json')) -ExpectedSourceCommit $commit } 'beta_inventory_membership_invalid'
     Assert-ValidationFailure { Assert-UnsignedBetaDependencyInventory -PackageRoot $temp -ManifestPaths $inventoryPaths -ExpectedSourceCommit (('a' * 12) + ('b' * 28)) } 'beta_inventory_source_mismatch'
     Pass 'Rejects stale/duplicate inventory or a dependency list from a different source commit'
+
+    $internalRoot = Join-Path $temp 'internal-provenance'
+    $internalSigning = Join-Path $internalRoot 'tools/signing'
+    $internalLegal = Join-Path $internalRoot 'docs/legal'
+    $null = [IO.Directory]::CreateDirectory($internalSigning)
+    $null = [IO.Directory]::CreateDirectory($internalLegal)
+    $testAllowlist = [ordered]@{
+        format = 2; feed = 'https://api.nuget.org/v3/index.json'
+        hashProvider = [ordered]@{
+            implementation = 'NuGet.Packaging.PackageArchiveReader.GetContentHash'; sdkVersion = '10.0.401'
+            assemblies = @([ordered]@{ file = 'NuGet.Common.dll'; assemblyVersion = '7.9.0.0'; sha256 = ('A' * 64) })
+        }
+    }
+    $internalAllowlistPath = Join-Path $internalSigning 'OfflineNuGetAllowlist.json'
+    [IO.File]::WriteAllText($internalAllowlistPath, ($testAllowlist | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
+    $testToolPins = @{
+        WixVersion = '5.0.2'
+        WixToolPackage = @{ Id = 'wix'; Version = '5.0.2'; Sha256 = ('B' * 64); Assets = @(@{ Path = 'tools/wix.exe'; Sha256 = ('C' * 64) }) }
+        WixSdkPackage = @{ Id = 'wixtoolset.sdk'; Version = '5.0.2'; Sha256 = ('D' * 64); Assets = @(@{ Path = 'Sdk/Sdk.props'; Sha256 = ('E' * 64) }) }
+        WixUtilExtensionPackage = @{ Id = 'wixtoolset.util.wixext'; Version = '5.0.2'; Sha256 = ('F' * 64); Assets = @(@{ Path = 'wixext5/util.dll'; Sha256 = ('1' * 64) }) }
+        SfxCaSha256 = ('2' * 64); DtfAssemblySha256 = ('3' * 64)
+        DtfPackages = @(@{ Id = 'dtf'; Version = '5.0.2'; Sha256 = ('4' * 64) })
+        WixSourceCommit = ('5' * 40); WixSourceSha256 = ('6' * 64)
+    }
+    $manifestToolPins = [ordered]@{
+        wixVersion = $testToolPins.WixVersion
+        wixToolPackage = [ordered]@{ id = $testToolPins.WixToolPackage.Id; version = $testToolPins.WixToolPackage.Version; packageSha256 = $testToolPins.WixToolPackage.Sha256; assets = @([ordered]@{ path = $testToolPins.WixToolPackage.Assets[0].Path; sha256 = $testToolPins.WixToolPackage.Assets[0].Sha256 }) }
+        wixSdkPackage = [ordered]@{ id = $testToolPins.WixSdkPackage.Id; version = $testToolPins.WixSdkPackage.Version; packageSha256 = $testToolPins.WixSdkPackage.Sha256; assets = @([ordered]@{ path = $testToolPins.WixSdkPackage.Assets[0].Path; sha256 = $testToolPins.WixSdkPackage.Assets[0].Sha256 }) }
+        wixUtilExtensionPackage = [ordered]@{ id = $testToolPins.WixUtilExtensionPackage.Id; version = $testToolPins.WixUtilExtensionPackage.Version; packageSha256 = $testToolPins.WixUtilExtensionPackage.Sha256; assets = @([ordered]@{ path = $testToolPins.WixUtilExtensionPackage.Assets[0].Path; sha256 = $testToolPins.WixUtilExtensionPackage.Assets[0].Sha256 }) }
+        dtfPackageSfxCaSha256 = $testToolPins.SfxCaSha256; dtfWindowsInstallerSha256 = $testToolPins.DtfAssemblySha256
+        dtfPackageNugetHashes = @([ordered]@{ id = $testToolPins.DtfPackages[0].Id; version = $testToolPins.DtfPackages[0].Version; sha256 = $testToolPins.DtfPackages[0].Sha256 })
+        wixSourceCommit = $testToolPins.WixSourceCommit; wixSourceSha256 = $testToolPins.WixSourceSha256
+    }
+    $internalCommit = 'a' * 40
+    $internalInventoryName = 'dependency-inventory-' + $internalCommit.Substring(0,12) + '.json'
+    $internalInventoryPath = Join-Path $internalLegal $internalInventoryName
+    [IO.File]::WriteAllText($internalInventoryPath, ('{"sourceCommit":"' + $internalCommit + '"}'), [Text.UTF8Encoding]::new($false))
+    $internalManifest = [ordered]@{
+        sdkVersion = '10.0.401'; dependencyInventorySha256 = (Get-FileHash -LiteralPath $internalInventoryPath -Algorithm SHA256).Hash
+        nugetAllowlistSha256 = (Get-FileHash -LiteralPath $internalAllowlistPath -Algorithm SHA256).Hash
+        nugetHashProvider = $testAllowlist.hashProvider; toolPins = $manifestToolPins
+    }
+    $internalPaths = [string[]]@('tools/signing/OfflineNuGetAllowlist.json',('docs/legal/' + $internalInventoryName))
+    $internalProof = Assert-UnsignedBetaInternalProvenance -PackageRoot $internalRoot -Manifest $internalManifest -ManifestPaths $internalPaths `
+        -ExpectedSourceCommit $internalCommit -ExpectedToolPins $testToolPins -ExpectedAllowlist $testAllowlist `
+        -ExpectedAllowlistSha256 $internalManifest.nugetAllowlistSha256
+    Assert-Validation ($internalProof.ToolPinsValidated -and $internalProof.NuGetHashProviderValidated -and $internalProof.DependencyInventoryValidated) 'internal_provenance_matches_pinned_inputs_and_payload'
+    Pass 'Binds internal tool/provider evidence and inventory hash to the actual included inputs'
+
+    $badInternalPins = ConvertFrom-Json -AsHashtable -InputObject ($manifestToolPins | ConvertTo-Json -Depth 8)
+    $badInternalPins.wixToolPackage.packageSha256 = 'F' * 64
+    $badInternalManifest = ConvertFrom-Json -AsHashtable -InputObject ($internalManifest | ConvertTo-Json -Depth 12)
+    $badInternalManifest.toolPins = $badInternalPins
+    Assert-ValidationFailure { Assert-UnsignedBetaInternalProvenance -PackageRoot $internalRoot -Manifest $badInternalManifest -ManifestPaths $internalPaths -ExpectedSourceCommit $internalCommit -ExpectedToolPins $testToolPins -ExpectedAllowlist $testAllowlist -ExpectedAllowlistSha256 $internalManifest.nugetAllowlistSha256 } 'beta_manifest_tool_pins_invalid'
+    Pass 'Rejects altered internal WiX pin evidence'
+
+    $badProvider = ConvertFrom-Json -AsHashtable -InputObject ($testAllowlist.hashProvider | ConvertTo-Json -Depth 8)
+    $badProvider.assemblies[0].sha256 = 'F' * 64
+    $badProviderManifest = ConvertFrom-Json -AsHashtable -InputObject ($internalManifest | ConvertTo-Json -Depth 12)
+    $badProviderManifest.nugetHashProvider = $badProvider
+    Assert-ValidationFailure { Assert-UnsignedBetaInternalProvenance -PackageRoot $internalRoot -Manifest $badProviderManifest -ManifestPaths $internalPaths -ExpectedSourceCommit $internalCommit -ExpectedToolPins $testToolPins -ExpectedAllowlist $testAllowlist -ExpectedAllowlistSha256 $internalManifest.nugetAllowlistSha256 } 'beta_manifest_nuget_hash_provider_invalid'
+    Pass 'Rejects altered SDK hash-provider assembly evidence'
+
+    $badInventoryManifest = ConvertFrom-Json -AsHashtable -InputObject ($internalManifest | ConvertTo-Json -Depth 12)
+    $badInventoryManifest.dependencyInventorySha256 = 'F' * 64
+    Assert-ValidationFailure { Assert-UnsignedBetaInternalProvenance -PackageRoot $internalRoot -Manifest $badInventoryManifest -ManifestPaths $internalPaths -ExpectedSourceCommit $internalCommit -ExpectedToolPins $testToolPins -ExpectedAllowlist $testAllowlist -ExpectedAllowlistSha256 $internalManifest.nugetAllowlistSha256 } 'beta_manifest_dependency_inventory_hash_invalid'
+    Pass 'Rejects a dependency inventory digest that does not match the included inventory'
+
     Write-Output ('UnsignedBetaValidationTests=' + $passed)
     exit 0
 } catch {

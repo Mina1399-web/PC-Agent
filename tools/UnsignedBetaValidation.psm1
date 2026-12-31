@@ -195,4 +195,85 @@ function Assert-UnsignedBetaDependencyInventory {
     return $names[0]
 }
 
-Export-ModuleMember -Function Read-UnsignedBetaManifestBytes, Assert-UnsignedBetaManifestPath, Assert-UnsignedBetaArchiveSize, Assert-UnsignedBetaCentralDirectoryBounded, Get-UnsignedBetaArchiveEntryCount, Read-UnsignedBetaArchiveEntryCountFromStream, Get-UnsignedBetaArchiveLimits, Assert-UnsignedBetaArchiveEntry, Assert-UnsignedBetaDependencyInventory
+function Assert-UnsignedBetaInternalProvenance {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$PackageRoot,
+        [Parameter(Mandatory)][Collections.IDictionary]$Manifest,
+        [Parameter(Mandatory)][string[]]$ManifestPaths,
+        [Parameter(Mandatory)][string]$ExpectedSourceCommit,
+        [Parameter(Mandatory)][Collections.IDictionary]$ExpectedToolPins,
+        [Parameter(Mandatory)][Collections.IDictionary]$ExpectedAllowlist,
+        [Parameter(Mandatory)][string]$ExpectedAllowlistSha256
+    )
+
+    $toolPins = $Manifest.toolPins
+    $expectedToolPinKeys = @('wixVersion','wixToolPackage','wixSdkPackage','wixUtilExtensionPackage','dtfPackageSfxCaSha256','dtfWindowsInstallerSha256','dtfPackageNugetHashes','wixSourceCommit','wixSourceSha256')
+    if ($toolPins -isnot [Collections.IDictionary] -or (@($toolPins.Keys | Sort-Object) -join '|') -cne (@($expectedToolPinKeys | Sort-Object) -join '|') -or
+        $toolPins.wixVersion -cne $ExpectedToolPins.WixVersion -or
+        $toolPins.dtfPackageSfxCaSha256 -cne $ExpectedToolPins.SfxCaSha256 -or
+        $toolPins.dtfWindowsInstallerSha256 -cne $ExpectedToolPins.DtfAssemblySha256 -or
+        $toolPins.wixSourceCommit -cne $ExpectedToolPins.WixSourceCommit -or
+        $toolPins.wixSourceSha256 -cne $ExpectedToolPins.WixSourceSha256) { throw 'beta_manifest_tool_pins_invalid' }
+    foreach ($spec in @(
+        @{ Manifest = $toolPins.wixToolPackage; Pin = $ExpectedToolPins.WixToolPackage },
+        @{ Manifest = $toolPins.wixSdkPackage; Pin = $ExpectedToolPins.WixSdkPackage },
+        @{ Manifest = $toolPins.wixUtilExtensionPackage; Pin = $ExpectedToolPins.WixUtilExtensionPackage }
+    )) {
+        $actual = $spec.Manifest
+        $expected = $spec.Pin
+        if ($actual -isnot [Collections.IDictionary] -or (@($actual.Keys | Sort-Object) -join '|') -cne 'assets|id|packageSha256|version' -or
+            $actual.id -cne $expected.Id -or $actual.version -cne $expected.Version -or $actual.packageSha256 -cne $expected.Sha256 -or
+            @($actual.assets).Count -ne @($expected.Assets).Count) { throw 'beta_manifest_tool_pins_invalid' }
+        $expectedAssets = @($expected.Assets | ForEach-Object { $_.Path + '|' + $_.Sha256 } | Sort-Object) -join "`n"
+        $actualAssets = @($actual.assets | ForEach-Object {
+            if ($_ -isnot [Collections.IDictionary] -or (@($_.Keys | Sort-Object) -join '|') -cne 'path|sha256') { throw 'beta_manifest_tool_pins_invalid' }
+            $_.path + '|' + $_.sha256
+        } | Sort-Object) -join "`n"
+        if ($actualAssets -cne $expectedAssets) { throw 'beta_manifest_tool_pins_invalid' }
+    }
+    $expectedDtfPins = @($ExpectedToolPins.DtfPackages | ForEach-Object { $_.Id + '|' + $_.Version + '|' + $_.Sha256 } | Sort-Object) -join "`n"
+    $manifestDtfPins = @($toolPins.dtfPackageNugetHashes)
+    foreach ($dtfPin in $manifestDtfPins) {
+        if ($dtfPin -isnot [Collections.IDictionary] -or (@($dtfPin.Keys | Sort-Object) -join '|') -cne 'id|sha256|version') { throw 'beta_manifest_tool_pins_invalid' }
+    }
+    $actualDtfPins = @($manifestDtfPins | ForEach-Object { $_.id + '|' + $_.version + '|' + $_.sha256 } | Sort-Object) -join "`n"
+    if ($actualDtfPins -cne $expectedDtfPins) { throw 'beta_manifest_tool_pins_invalid' }
+
+    $provider = $Manifest.nugetHashProvider
+    $expectedProvider = $ExpectedAllowlist.hashProvider
+    if ($provider -isnot [Collections.IDictionary] -or $expectedProvider -isnot [Collections.IDictionary] -or
+        (@($provider.Keys | Sort-Object) -join '|') -cne 'assemblies|implementation|sdkVersion' -or
+        $provider.implementation -cne $expectedProvider.implementation -or $provider.sdkVersion -cne $expectedProvider.sdkVersion -or
+        $provider.sdkVersion -cne $Manifest.sdkVersion -or @($provider.assemblies).Count -ne @($expectedProvider.assemblies).Count) {
+        throw 'beta_manifest_nuget_hash_provider_invalid'
+    }
+    foreach ($assembly in @($provider.assemblies)) {
+        if ($assembly -isnot [Collections.IDictionary] -or (@($assembly.Keys | Sort-Object) -join '|') -cne 'assemblyVersion|file|sha256' -or
+            $assembly.file -isnot [string] -or $assembly.assemblyVersion -isnot [string] -or $assembly.sha256 -cnotmatch '^[A-Fa-f0-9]{64}$') {
+            throw 'beta_manifest_nuget_hash_provider_invalid'
+        }
+    }
+    $expectedAssemblies = @($expectedProvider.assemblies | ForEach-Object { $_.file + '|' + $_.assemblyVersion + '|' + $_.sha256.ToUpperInvariant() } | Sort-Object) -join "`n"
+    $actualAssemblies = @($provider.assemblies | ForEach-Object { $_.file + '|' + $_.assemblyVersion + '|' + $_.sha256.ToUpperInvariant() } | Sort-Object) -join "`n"
+    if ($actualAssemblies -cne $expectedAssemblies) { throw 'beta_manifest_nuget_hash_provider_invalid' }
+
+    $root = [IO.Path]::GetFullPath($PackageRoot)
+    $allowlistPath = Join-Path $root 'tools/signing/OfflineNuGetAllowlist.json'
+    if (-not (Test-Path -LiteralPath $allowlistPath -PathType Leaf) -or
+        (Get-FileHash -LiteralPath $allowlistPath -Algorithm SHA256).Hash -cne $ExpectedAllowlistSha256.ToUpperInvariant() -or
+        $Manifest.nugetAllowlistSha256 -cne $ExpectedAllowlistSha256.ToUpperInvariant()) { throw 'beta_manifest_nuget_allowlist_hash_invalid' }
+
+    $inventoryName = 'docs/legal/dependency-inventory-' + $ExpectedSourceCommit.Substring(0,12) + '.json'
+    $inventoryRows = @($ManifestPaths | Where-Object { $_ -match '^docs/legal/dependency-inventory-.*\.json$' })
+    $inventoryPath = Join-Path $root $inventoryName
+    if ($inventoryRows.Count -ne 1 -or $inventoryRows[0] -cne $inventoryName -or
+        -not (Test-Path -LiteralPath $inventoryPath -PathType Leaf) -or
+        (Get-FileHash -LiteralPath $inventoryPath -Algorithm SHA256).Hash -cne ([string]$Manifest.dependencyInventorySha256).ToUpperInvariant()) {
+        throw 'beta_manifest_dependency_inventory_hash_invalid'
+    }
+    $null = Assert-UnsignedBetaDependencyInventory -PackageRoot $root -ManifestPaths $ManifestPaths -ExpectedSourceCommit $ExpectedSourceCommit
+    return [pscustomobject]@{ ToolPinsValidated = $true; NuGetHashProviderValidated = $true; DependencyInventoryValidated = $true }
+}
+
+Export-ModuleMember -Function Read-UnsignedBetaManifestBytes, Assert-UnsignedBetaManifestPath, Assert-UnsignedBetaArchiveSize, Assert-UnsignedBetaCentralDirectoryBounded, Get-UnsignedBetaArchiveEntryCount, Read-UnsignedBetaArchiveEntryCountFromStream, Get-UnsignedBetaArchiveLimits, Assert-UnsignedBetaArchiveEntry, Assert-UnsignedBetaDependencyInventory, Assert-UnsignedBetaInternalProvenance
