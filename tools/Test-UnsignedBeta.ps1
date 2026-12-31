@@ -6,12 +6,15 @@ param(
     [Parameter(Mandatory)][string]$ExpectedManifestSha256,
     [string]$ArchivePath,
     [switch]$OfflineDevVm,
-    [switch]$InternalLocal
+    [switch]$InternalLocal,
+    [string]$ExpectedVersion = '1.2.20'
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'UnsignedBetaValidation.psm1') -Force
 try {
+    if ($OfflineDevVm -and $InternalLocal) { throw 'beta_validation_mode_conflict' }
+    Assert-UnsignedBetaPackageVersion -Version $ExpectedVersion -InternalLocal:$InternalLocal
     foreach ($hash in @($ExpectedSourceCommit, $ExpectedSourceTree)) { if ($hash -cnotmatch '^[a-f0-9]{40}$') { throw 'beta_expected_source_invalid' } }
     if ($ExpectedManifestSha256 -cnotmatch '^[a-fA-F0-9]{64}$') { throw 'beta_expected_manifest_hash_invalid' }
     $root = [IO.Path]::GetFullPath($PackagePath).TrimEnd('\', '/')
@@ -37,7 +40,6 @@ try {
     Assert-UniqueBetaJsonProperties $document.RootElement
     $json = [Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json -AsHashtable
     $document.Dispose()
-    if ($OfflineDevVm -and $InternalLocal) { throw 'beta_validation_mode_conflict' }
     if ($OfflineDevVm) {
         $expectedKeys = @('format','channel','signed','prerelease','version','buildMode','sourceCommit','sourceTree','sdkVersion','dependencyInventorySha256','nugetAllowlistSha256','nugetSourcePackageCount','nugetRestoredPackageCount','toolPins','files')
         if (@($json.Keys | Sort-Object) -join '|' -cne (@($expectedKeys | Sort-Object) -join '|') -or
@@ -99,7 +101,7 @@ try {
         $expectedKeys = @('format','channel','distribution','signed','prerelease','version','buildMode','sourceCommit','sourceTree','sdkVersion','dependencyInventorySha256','nugetHashProvider','nugetAllowlistSha256','nugetSourcePackageCount','nugetRestoredPackageCount','toolPins','files')
         if (@($json.Keys | Sort-Object) -join '|' -cne (@($expectedKeys | Sort-Object) -join '|') -or
             $json.format -ne 3 -or $json.channel -cne 'internal-unsigned-prebeta' -or $json.distribution -cne 'local-only' -or $json.buildMode -cne 'internal-local-offline' -or
-            $json.signed -isnot [bool] -or $json.signed -ne $false -or $json.prerelease -isnot [bool] -or $json.prerelease -ne $true -or $json.version -cne '1.2.20' -or
+            $json.signed -isnot [bool] -or $json.signed -ne $false -or $json.prerelease -isnot [bool] -or $json.prerelease -ne $true -or $json.version -cne $ExpectedVersion -or
             $json.sourceCommit -cne $ExpectedSourceCommit -or $json.sourceTree -cne $ExpectedSourceTree -or
             $json.sdkVersion -cne '10.0.401' -or $json.dependencyInventorySha256 -notmatch '^[A-F0-9]{64}$' -or
             $json.nugetAllowlistSha256 -notmatch '^[A-F0-9]{64}$' -or
@@ -166,7 +168,7 @@ try {
     if (@($expected.Keys | Where-Object { $_ -match '^docs/legal/wix-source-[a-f0-9]{40}\.zip$' }).Count -ne 1) { throw 'beta_wix_source_missing' }
     $readme = Get-Content -LiteralPath (Join-Path $root 'README-FIRST.txt') -Raw
     if ($InternalLocal) {
-        if ($readme -notmatch '1\.2\.20' -or $readme -notmatch 'INTERNAL UNSIGNED PREBETA' -or $readme -notmatch 'not approved for public distribution' -or
+        if ($readme -cnotmatch ('(?m)^Host Agent ' + [regex]::Escape($ExpectedVersion) + ' — INTERNAL UNSIGNED PREBETA\r?$') -or $readme -notmatch 'not approved for public distribution' -or
             $readme -notmatch 'Do not bypass Windows protections' -or $readme -notmatch 'HOSTAGENT_INSTALL_ACK=YES') { throw 'beta_disclosure_invalid' }
     } elseif ($readme -notmatch '1\.2\.20 beta' -or $readme -notmatch 'UNSIGNED PRE-RELEASE' -or $readme -notmatch 'Do not disable or bypass Windows protections' -or $readme -notmatch 'HOSTAGENT_INSTALL_ACK=YES') { throw 'beta_disclosure_invalid' }
     if ((Get-AuthenticodeSignature -LiteralPath (Join-Path $root 'HostAgent.msi')).Status -ne 'NotSigned') { throw 'beta_unsigned_state_invalid' }

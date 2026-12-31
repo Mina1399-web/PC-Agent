@@ -111,6 +111,13 @@ try {
     Pass-Beta 'Validator rejects channel/source/hash/install-table mismatch and only inspects MSI'
     Assert-Beta ($validator -match '\[switch\]\$InternalLocal' -and $validator -match "internal-unsigned-prebeta" -and $validator -match "distribution -cne 'local-only'" -and $validator -match 'beta_validation_mode_conflict') 'validator_separates_internal_local_manifest'
     Pass-Beta 'Validator distinguishes local-only internal manifests from hosted artifacts'
+    Assert-Beta ($offlineBuilder.Contains('Assert-UnsignedBetaPackageVersion -Version $Version -InternalLocal:$InternalLocal',[StringComparison]::Ordinal) -and
+        $offlineBuilder.Contains('$validatorArgs.ExpectedVersion = $Version',[StringComparison]::Ordinal) -and
+        $validator.Contains('Assert-UnsignedBetaPackageVersion -Version $ExpectedVersion -InternalLocal:$InternalLocal',[StringComparison]::Ordinal) -and
+        $validator.Contains('$json.version -cne $ExpectedVersion',[StringComparison]::Ordinal) -and
+        $validator.Contains('[regex]::Escape($ExpectedVersion)',[StringComparison]::Ordinal) -and
+        $validator.Contains('$inspection.productVersion -cne $json.version',[StringComparison]::Ordinal)) 'internal_version_bound_to_manifest_readme_and_actual_msi'
+    Pass-Beta 'Private patch version is explicitly bound through builder, receipt validator, README and MSI identity'
 
     $validationModule = Get-Content -LiteralPath $validationModulePath -Raw
     Assert-Beta ($validator.Contains('Assert-UnsignedBetaInternalProvenance',[StringComparison]::Ordinal) -and $validationModule.Contains('Assert-UnsignedBetaInternalProvenance',[StringComparison]::Ordinal)) 'internal_validator_binds_tool_provider_and_inventory_evidence'

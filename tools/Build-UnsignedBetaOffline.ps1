@@ -61,6 +61,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'signing/OfflineUnsignedBeta.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'UnsignedBetaValidation.psm1') -Force
 
 function Get-OfflineSourceState {
     param([Parameter(Mandatory)][string]$SourceRoot)
@@ -82,7 +83,7 @@ $priorDotnetNoLogo = $env:DOTNET_NOLOGO
 $priorDotnetFirstRun = $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE
 try {
     $source = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..')).TrimEnd('\', '/')
-    if ($Version -cne '1.2.20') { throw 'beta_version_invalid' }
+    Assert-UnsignedBetaPackageVersion -Version $Version -InternalLocal:$InternalLocal
     if ($env:GITHUB_ACTIONS -or $env:RUNNER_ENVIRONMENT) { throw 'beta_offline_github_environment_forbidden' }
     $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
     $env:DOTNET_NOLOGO = '1'
@@ -291,7 +292,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'signing/SubmissionInputs.psd1') -Destination $pinFolder
     Copy-Item -LiteralPath $nugetAllowlistPath -Destination $pinFolder
     $readme = if ($InternalLocal) { @"
-Host Agent 1.2.20 — INTERNAL UNSIGNED PREBETA
+Host Agent $Version — INTERNAL UNSIGNED PREBETA
 
 This package is for owner-controlled local validation only. It is not approved for public distribution or redistribution. It is unsigned; do not bypass Windows protections, security policy, Smart App Control, Defender, Code Integrity or UAC. If Windows blocks it, stop and preserve the block evidence.
 
@@ -345,7 +346,7 @@ This local artifact has not been published or approved for installation. Treat t
 
     $stage = 'artifact_validation'
     $validatorArgs = @{ PackagePath = $PackagePath; ExpectedSourceCommit = $commit; ExpectedSourceTree = $tree; ExpectedManifestSha256 = $manifestSha }
-    if ($InternalLocal) { $validatorArgs.InternalLocal = $true } else { $validatorArgs.OfflineDevVm = $true }
+    if ($InternalLocal) { $validatorArgs.InternalLocal = $true; $validatorArgs.ExpectedVersion = $Version } else { $validatorArgs.OfflineDevVm = $true }
     $packageValidationOutput = (& (Join-Path $PSScriptRoot 'Test-UnsignedBeta.ps1') @validatorArgs | Out-String)
     if ($LASTEXITCODE -ne 0) { throw 'beta_artifact_validation_failed' }
     $packageValidation = $packageValidationOutput | ConvertFrom-Json
