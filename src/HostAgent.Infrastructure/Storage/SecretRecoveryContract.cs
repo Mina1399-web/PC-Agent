@@ -24,7 +24,7 @@ internal static class SecretRecoveryContract
     internal const int Version = 1;
 
     // Confirmation and actor are supplied by the future authenticated operator boundary,
-    // never deserialized from request text. A distinct authorized actor may recover an attempt.
+    // never deserialized from request text. The same or a distinct authorized actor may recover an attempt.
     internal static SecretRecoveryIntent? Plan(SecretProvisionIntent original, SecretProvisionTerminal? originalTerminal,
         AuthenticatedAdminActor authenticatedActor, SecretRecoveryRequest request, bool exactConfirmation)
     {

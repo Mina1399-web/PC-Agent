@@ -35,6 +35,18 @@ public sealed class SecretRecoveryContractTests
     }
 
     [Fact]
+    public void Recovery_plan_allows_same_actor_only_with_new_authenticated_confirmation()
+    {
+        var original=Original();var request=Request(original);var actor=new AuthenticatedAdminActor(OriginalActor);
+        Assert.Null(SecretRecoveryContract.Plan(original,null,actor,request,false));
+        var intent=SecretRecoveryContract.Plan(original,null,actor,request,true);
+        Assert.NotNull(intent);
+        Assert.Equal(OriginalActor,intent.RecoveryActorSid);
+        Assert.NotEqual(original.CorrelationId,intent.OperationId);
+        Assert.True(SecretRecoveryContract.IsResolvedByCommittedEvidence(1,original,null,[intent],[Receipt(intent)]));
+    }
+
+    [Fact]
     public void Recovery_plan_rejects_missing_confirmation_actor_and_wrong_target()
     {
         var original=Original();var request=Request(original);var actor=new AuthenticatedAdminActor(RecoveryActor);
