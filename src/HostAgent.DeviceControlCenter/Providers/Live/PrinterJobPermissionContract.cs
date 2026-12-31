@@ -26,8 +26,9 @@ internal interface IPrinterJobPermissionNative
     PrinterJobHandleResult OpenJob(string queue,int jobId);
 }
 
-// Only the adapter creates/retains one prepared reference. The caller cannot
-// fabricate authorization by providing a candidate preview or owner flag.
+// Only the adapter creates/retains one prepared reference and native job
+// object. The caller cannot fabricate authorization from the preview or owner
+// flag, or redirect confirmation to a newly opened, potentially recycled ID.
 internal sealed record PrinterJobPermissionTicket(PrinterJobControlTarget Target,
     PrinterJobControlAction Action,DateTimeOffset ExpiresAtUtc);
 internal sealed record PrinterJobPermissionResult(PrintJobPermissionStatus Status,
@@ -37,100 +38,172 @@ internal sealed class PrinterJobPermissionContract
 {
     private readonly IPrinterJobPermissionNative _native;
     private readonly Func<bool> _livePolicy;
+    private readonly IPrinterJobReservationProvider _reservations;
     private readonly TimeProvider _clock;
     private readonly TimeSpan _timeout;
+    private readonly TimeSpan _ticketLifetime;
     private readonly object _state=new();
-    private bool _busy;
     private DateTimeOffset? _highWater;
-    private PrinterJobPermissionTicket? _ticket;
-    private string? _actor;
+    private Session? _active;
     internal static readonly TimeSpan TicketLifetime=TimeSpan.FromSeconds(30);
     private static readonly TimeSpan SnapshotAge=TimeSpan.FromSeconds(30);
 
-    internal PrinterJobPermissionContract(IPrinterJobPermissionNative native,Func<bool> livePolicy,
-        TimeProvider? clock=null,TimeSpan? nativeTimeout=null)
+    internal PrinterJobPermissionContract(IPrinterJobPermissionNative native,Func<bool> livePolicy,IPrinterJobReservationProvider reservations,
+        TimeProvider? clock=null,TimeSpan? nativeTimeout=null,TimeSpan? ticketLifetime=null)
     {
         _native=native??throw new ArgumentNullException(nameof(native));
         _livePolicy=livePolicy??throw new ArgumentNullException(nameof(livePolicy));
+        _reservations=reservations??throw new ArgumentNullException(nameof(reservations));
         _clock=clock??TimeProvider.System;
         _timeout=nativeTimeout??TimeSpan.FromSeconds(5);
+        _ticketLifetime=ticketLifetime??TicketLifetime;
+        if(_ticketLifetime<=TimeSpan.Zero||_ticketLifetime>TicketLifetime)throw new ArgumentOutOfRangeException(nameof(ticketLifetime));
         if(_timeout<=TimeSpan.Zero||_timeout>TimeSpan.FromSeconds(30))throw new ArgumentOutOfRangeException(nameof(nativeTimeout));
     }
 
-    internal Task<PrinterJobPermissionResult> PrepareAsync(PrinterSnapshot? snapshot,PrinterJobControlTarget target,
+    internal async Task<PrinterJobPermissionResult> PrepareAsync(PrinterSnapshot? snapshot,PrinterJobControlTarget target,
         PrinterJobControlAction action,CancellationToken token)
     {
+        using var timeout=new CancellationTokenSource(_timeout);
+        using var linked=CancellationTokenSource.CreateLinkedTokenSource(timeout.Token,token);
+        var session=new Session(new DeadlineFence(linked.Token));
         lock(_state)
         {
-            if(_busy)return Task.FromResult(new PrinterJobPermissionResult(PrintJobPermissionStatus.Busy));
-            _ticket=null;_actor=null;
-            if(token.IsCancellationRequested)return Task.FromResult(new PrinterJobPermissionResult(PrintJobPermissionStatus.Cancelled));
-            if(!ReadClock(out var now))return Task.FromResult(new PrinterJobPermissionResult(PrintJobPermissionStatus.Unavailable));
+            if(_active is not null)return new(PrintJobPermissionStatus.Busy);
+            if(token.IsCancellationRequested)return new(PrintJobPermissionStatus.Cancelled);
+            if(!ReadClock(out var now))return new(PrintJobPermissionStatus.Unavailable);
             var preview=PrinterJobControlPreview.CreateForWindowsPermissionCandidate(snapshot,target,action,now,SnapshotAge);
             if(preview.Status!=PrinterJobControlPreviewStatus.Ready)
-                return Task.FromResult(new PrinterJobPermissionResult(preview.Status==PrinterJobControlPreviewStatus.NoChange
-                    ?PrintJobPermissionStatus.NoChange:PrintJobPermissionStatus.StaleIdentity));
-            if(!WinspoolJobPermissionNative.ValidQueueName(target.PrinterStableId))return Task.FromResult(new PrinterJobPermissionResult(PrintJobPermissionStatus.StaleIdentity));
-            _busy=true;
+                return new(preview.Status==PrinterJobControlPreviewStatus.NoChange
+                    ?PrintJobPermissionStatus.NoChange:PrintJobPermissionStatus.StaleIdentity);
+            if(!WinspoolJobPermissionNative.ValidQueueName(target.PrinterStableId))return new(PrintJobPermissionStatus.StaleIdentity);
+            _active=session;
         }
-        return RunAsync(fence=>PrepareCore(target,action,snapshot!.MeasuredAt,fence),token);
+        // One synchronous worker owns the OS-visible mutex and retained native
+        // job object from proof through consent, write, readback and cleanup.
+        // No UI thread wait, no job-content I/O, no releasing the mutex on an
+        // unrelated continuation thread.
+        _=Task.Run(()=>RunSession(session,target,action,snapshot!.MeasuredAt));
+        try
+        {
+            var result=await session.Ready.Task.WaitAsync(linked.Token).ConfigureAwait(false);
+            if(!linked.IsCancellationRequested)return result;
+        }
+        catch(OperationCanceledException){}
+        session.Preparation.Stop();
+        session.Consent.TrySetResult(null);
+        return new(token.IsCancellationRequested?PrintJobPermissionStatus.Cancelled:PrintJobPermissionStatus.Unavailable);
     }
 
-    internal Task<PrinterJobPermissionResult> ExecuteAsync(PrinterJobPermissionTicket ticket,bool confirmed,CancellationToken token)
+    internal async Task<PrinterJobPermissionResult> ExecuteAsync(PrinterJobPermissionTicket ticket,bool confirmed,CancellationToken token)
     {
-        string actor;
+        using var timeout=new CancellationTokenSource(_timeout);
+        using var linked=CancellationTokenSource.CreateLinkedTokenSource(timeout.Token,token);
+        var fence=new DeadlineFence(linked.Token);
+        Session session;
+        PrintJobPermissionStatus? refusal=null;
         lock(_state)
         {
-            if(_busy)return Task.FromResult(new PrinterJobPermissionResult(PrintJobPermissionStatus.Busy));
-            if(!ReferenceEquals(ticket,_ticket)||ticket is null||_actor is null)
-                return Task.FromResult(new PrinterJobPermissionResult(PrintJobPermissionStatus.Denied));
-            actor=_actor;_ticket=null;_actor=null; // one attempt, even declined or timed out
-            if(!confirmed)return Task.FromResult(new PrinterJobPermissionResult(PrintJobPermissionStatus.ConfirmationRequired));
-            if(token.IsCancellationRequested)return Task.FromResult(new PrinterJobPermissionResult(PrintJobPermissionStatus.Cancelled));
-            if(!ReadClock(out var now)||now>=ticket.ExpiresAtUtc)
-                return Task.FromResult(new PrinterJobPermissionResult(PrintJobPermissionStatus.StaleIdentity));
-            _busy=true;
+            if(_active is not {} active||ticket is null||!ReferenceEquals(ticket,active.Ticket)||active.ConsentSubmitted)
+                return new(PrintJobPermissionStatus.Denied);
+            session=active;session.ConsentSubmitted=true; // consume exact reference once
+            if(!confirmed)refusal=PrintJobPermissionStatus.ConfirmationRequired;
+            else if(token.IsCancellationRequested)refusal=PrintJobPermissionStatus.Cancelled;
+            else if(!ReadClock(out var now)||now>=ticket.ExpiresAtUtc)refusal=PrintJobPermissionStatus.StaleIdentity;
+            if(refusal is not null)session.Consent.TrySetResult(null);
+            else if(!session.Consent.TrySetResult(fence))return new(PrintJobPermissionStatus.StaleIdentity);
         }
-        return RunAsync(fence=>ExecuteCore(ticket,actor,fence),token);
+        if(refusal is not null)
+        {
+            // Decline/expiration never writes; let the worker close its bound
+            // object before a new operation acquires the reservation.
+            try{await session.Result.Task.WaitAsync(linked.Token).ConfigureAwait(false);}
+            catch(OperationCanceledException){}
+            return new(refusal.Value);
+        }
+        try
+        {
+            var result=await session.Result.Task.WaitAsync(linked.Token).ConfigureAwait(false);
+            if(!linked.IsCancellationRequested)return result;
+        }
+        catch(OperationCanceledException){}
+        var wrote=fence.Stop();
+        // Native work may still be in RPC or close; worker owns the lease until
+        // it really exits. Do not retry an uncertain operation.
+        return new(wrote?PrintJobPermissionStatus.Uncertain:token.IsCancellationRequested?
+            PrintJobPermissionStatus.Cancelled:PrintJobPermissionStatus.Unavailable,SystemMayHaveChanged:wrote);
     }
 
-    private PrinterJobPermissionResult PrepareCore(PrinterJobControlTarget target,PrinterJobControlAction action,
-        DateTimeOffset measuredAt,DeadlineFence fence)
+    private void RunSession(Session session,PrinterJobControlTarget target,PrinterJobControlAction action,
+        DateTimeOffset measuredAt)
     {
+        PrinterJobPermissionResult result=new(PrintJobPermissionStatus.Unavailable);
+        DeadlineFence? execution=null;
+        try { result=RunBound(session,target,action,measuredAt,out execution); }
+        catch(Exception)
+        { var wrote=execution?.Dispatched==true;result=new(wrote?PrintJobPermissionStatus.Uncertain:PrintJobPermissionStatus.Unavailable,SystemMayHaveChanged:wrote); }
+        finally
+        {
+            // RunBound's using scopes have exited, including RPC close/mutex release.
+            lock(_state){if(ReferenceEquals(_active,session))_active=null;}
+            session.Ready.TrySetResult(result);
+            session.Result.TrySetResult(result);
+        }
+    }
+
+    private PrinterJobPermissionResult RunBound(Session session,PrinterJobControlTarget target,PrinterJobControlAction action,
+        DateTimeOffset measuredAt,out DeadlineFence? execution)
+    {
+        execution=null;
+        var fence=session.Preparation;
         if(fence.Stopped||!PolicyAllows())return new(PrintJobPermissionStatus.Denied);
         var actor=_native.InteractiveActor();
         if(string.IsNullOrWhiteSpace(actor))return new(PrintJobPermissionStatus.Denied);
+        var reservation=_reservations.TryAcquire(target);
+        using var lease=reservation.Lease;
+        if(lease is null)return new(reservation.Busy?PrintJobPermissionStatus.Busy:PrintJobPermissionStatus.Unavailable);
         if(!QueueMatches(target)||fence.Stopped)return new(PrintJobPermissionStatus.StaleIdentity);
         var opened=_native.OpenJob(target.PrinterStableId!,target.JobId);
         using var handle=opened.Handle;
         if(handle is null)return new(opened.AccessDenied?PrintJobPermissionStatus.Denied:PrintJobPermissionStatus.Unavailable);
         var job=handle.Read();
         if(!Matches(target,job)||!ActionValid(action,job!.State))return new(PrintJobPermissionStatus.StaleIdentity);
-        if(!QueueMatches(target)||!string.Equals(actor,_native.InteractiveActor(),StringComparison.Ordinal)||
-            !PolicyAllows()||fence.Stopped)return new(PrintJobPermissionStatus.Denied);
+        if(!QueueMatches(target)||!ActorAndPolicyMatch(actor)||fence.Stopped)return new(PrintJobPermissionStatus.Denied);
+        PrinterJobPermissionTicket ticket;
         lock(_state)
         {
             if(!ReadClock(out var now)||now<measuredAt||now-measuredAt>SnapshotAge||!fence.TryPublish())
                 return new(PrintJobPermissionStatus.Unavailable);
-            var ticket=new PrinterJobPermissionTicket(target,action,now+TicketLifetime);
-            _ticket=ticket;_actor=actor;
-            return new(PrintJobPermissionStatus.ReadyForConfirmation,ticket);
+            ticket=new(target,action,now+_ticketLifetime);
+            session.Ticket=ticket;
+            session.Ready.TrySetResult(new(PrintJobPermissionStatus.ReadyForConfirmation,ticket));
         }
+        // Blocking only this dedicated native worker, never the UI. Retain the
+        // exact job object and OS-visible reservation while user considers it.
+        try{execution=session.Consent.Task.WaitAsync(_ticketLifetime).GetAwaiter().GetResult();}
+        catch(TimeoutException){session.Consent.TrySetResult(null);return new(PrintJobPermissionStatus.StaleIdentity);}
+        if(execution is null)return new(PrintJobPermissionStatus.Cancelled);
+        return ExecuteBound(ticket,actor,handle,execution);
     }
 
-    private PrinterJobPermissionResult ExecuteCore(PrinterJobPermissionTicket ticket,string actor,DeadlineFence fence)
+    private PrinterJobPermissionResult ExecuteBound(PrinterJobPermissionTicket ticket,string actor,
+        IPrinterJobPermissionHandle retained,DeadlineFence fence)
     {
         var target=ticket.Target;
         if(fence.Stopped||!ActorAndPolicyMatch(actor))return new(PrintJobPermissionStatus.Denied);
         if(!QueueMatches(target))return new(PrintJobPermissionStatus.StaleIdentity);
-        var opened=_native.OpenJob(target.PrinterStableId!,target.JobId);
-        using var handle=opened.Handle;
-        if(handle is null)return new(opened.AccessDenied?PrintJobPermissionStatus.Denied:PrintJobPermissionStatus.Unavailable);
-        var job=handle.Read();
+        var job=retained.Read();
         if(!Matches(target,job)||!ActionValid(ticket.Action,job!.State))return new(PrintJobPermissionStatus.StaleIdentity);
+        // Re-open job-specific rights to check the actual current Windows ACL.
+        // Never dispatch through this new handle: only the original object is
+        // bound to the user's ticket. A revoked right fails closed.
+        var opened=_native.OpenJob(target.PrinterStableId!,target.JobId);
+        using var freshPermission=opened.Handle;
+        if(freshPermission is null)return new(opened.AccessDenied?PrintJobPermissionStatus.Denied:PrintJobPermissionStatus.Unavailable);
+        var current=freshPermission.Read();
+        if(!Matches(target,current)||!ActionValid(ticket.Action,current!.State))return new(PrintJobPermissionStatus.StaleIdentity);
         if(!QueueMatches(target)||!ActorAndPolicyMatch(actor))return new(PrintJobPermissionStatus.Denied);
-        // Final metadata observation is from the exact handle used for SetJob.
-        var final=handle.Read();
+        var final=retained.Read();
         if(!Matches(target,final)||!ActionValid(ticket.Action,final!.State))return new(PrintJobPermissionStatus.StaleIdentity);
         if(!ActorAndPolicyMatch(actor))return new(PrintJobPermissionStatus.Denied);
         lock(_state)
@@ -138,12 +211,12 @@ internal sealed class PrinterJobPermissionContract
             if(!ReadClock(out var now)||now>=ticket.ExpiresAtUtc)return new(PrintJobPermissionStatus.StaleIdentity);
             if(!fence.TryDispatch())return new(PrintJobPermissionStatus.Cancelled);
         }
-        var written=handle.Set(ticket.Action);
+        var written=retained.Set(ticket.Action);
         if(written==PrintNativeWriteResult.Denied)return new(PrintJobPermissionStatus.Denied);
         if(written!=PrintNativeWriteResult.Accepted||fence.Stopped)return new(PrintJobPermissionStatus.Uncertain,SystemMayHaveChanged:true);
         // Same-handle observation plus independent new job handle and queue
         // fingerprint. Disappearance or ambiguous resume is not success.
-        var after=handle.Read();
+        var after=retained.Read();
         if(!Matches(target,after)||!ReadbackMatches(ticket.Action,after!.State)||
             !QueueMatches(target)||!ActorAndPolicyMatch(actor)||fence.Stopped)
             return new(PrintJobPermissionStatus.Uncertain,SystemMayHaveChanged:true);
@@ -156,47 +229,6 @@ internal sealed class PrinterJobPermissionContract
         return new(PrintJobPermissionStatus.Verified,SystemMayHaveChanged:true);
     }
 
-    private async Task<PrinterJobPermissionResult> RunAsync(Func<DeadlineFence,PrinterJobPermissionResult> work,CancellationToken token)
-    {
-        using var timeout=new CancellationTokenSource(_timeout);
-        using var linked=CancellationTokenSource.CreateLinkedTokenSource(timeout.Token,token);
-        var fence=new DeadlineFence(linked.Token);
-        var task=Task.Run(()=>
-        {
-            try { return work(fence); }
-            catch(Exception) { return new PrinterJobPermissionResult(fence.Dispatched?PrintJobPermissionStatus.Uncertain:
-                PrintJobPermissionStatus.Unavailable,SystemMayHaveChanged:fence.Dispatched); }
-        });
-        try
-        {
-            var result=await task.WaitAsync(linked.Token).ConfigureAwait(false);
-            if(linked.IsCancellationRequested)
-            {
-                var wrote=fence.Stop();
-                lock(_state){_ticket=null;_actor=null;}
-                return new(wrote?PrintJobPermissionStatus.Uncertain:token.IsCancellationRequested?
-                    PrintJobPermissionStatus.Cancelled:PrintJobPermissionStatus.Unavailable,SystemMayHaveChanged:wrote);
-            }
-            return result;
-        }
-        catch(OperationCanceledException)
-        {
-            var wrote=fence.Stop();
-            lock(_state){_ticket=null;_actor=null;}
-            return new(wrote?PrintJobPermissionStatus.Uncertain:token.IsCancellationRequested?
-                PrintJobPermissionStatus.Cancelled:PrintJobPermissionStatus.Unavailable,SystemMayHaveChanged:wrote);
-        }
-        finally
-        {
-            // A timed-out job may not be retried while RPC is in flight.
-            // Keep the reservation until both the waiter and native work exit.
-            if(task.IsCompleted)ReleaseBusy();
-            else _=task.ContinueWith(_=>ReleaseBusy(),CancellationToken.None,
-                TaskContinuationOptions.ExecuteSynchronously,TaskScheduler.Default);
-        }
-    }
-
-    private void ReleaseBusy(){lock(_state){_busy=false;}}
     private bool QueueMatches(PrinterJobControlTarget target)=>
         string.Equals(target.PrinterFingerprint,_native.ReadQueueFingerprint(target.PrinterStableId!),StringComparison.Ordinal);
     private bool PolicyAllows(){try{return _livePolicy();}catch{return false;}}
@@ -220,8 +252,18 @@ internal sealed class PrinterJobPermissionContract
     {
         try{now=_clock.GetUtcNow();}catch{now=default;return false;}
         if(now<=DateTimeOffset.UnixEpoch||now.Offset!=TimeSpan.Zero||now>DateTimeOffset.MaxValue-TicketLifetime||
-            (_highWater is { } high&&now<high)){_ticket=null;_actor=null;return false;}
+            (_highWater is { } high&&now<high))return false;
         _highWater=now;return true;
+    }
+
+    private sealed class Session(DeadlineFence preparation)
+    {
+        internal readonly DeadlineFence Preparation=preparation;
+        internal readonly TaskCompletionSource<PrinterJobPermissionResult> Ready=new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal readonly TaskCompletionSource<DeadlineFence?> Consent=new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal readonly TaskCompletionSource<PrinterJobPermissionResult> Result=new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal PrinterJobPermissionTicket? Ticket;
+        internal bool ConsentSubmitted;
     }
 
     // One lock establishes whether a dispatch might occur after caller timeout.
