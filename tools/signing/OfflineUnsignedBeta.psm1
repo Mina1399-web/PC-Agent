@@ -251,7 +251,7 @@ function Get-OfflineNupkgIdentity {
         $id = $document.SelectSingleNode('//*[local-name()="metadata"]/*[local-name()="id"]')
         $version = $document.SelectSingleNode('//*[local-name()="metadata"]/*[local-name()="version"]')
         if ($null -eq $id -or $null -eq $version -or $id.InnerText -cnotmatch '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$' -or
-            $version.InnerText -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$') {
+            $version.InnerText -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:[-+][A-Za-z0-9.-]+)?$') {
             throw 'beta_offline_nupkg_identity_invalid'
         }
         return [pscustomobject]@{ Id = $id.InnerText.ToLowerInvariant(); Version = $version.InnerText; Archive = $archive }
@@ -404,7 +404,7 @@ function Assert-OfflineNuGetSource {
         [string]$HashProvider.SdkVersion -cne [string]$Allowlist.hashProvider.sdkVersion) { throw 'beta_offline_nuget_allowlist_invalid' }
     $approved = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($pin in $Allowlist.packages) {
-        if ($pin.id -cnotmatch '^[a-z0-9][a-z0-9._-]{0,99}$' -or $pin.version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$' -or
+        if ($pin.id -cnotmatch '^[a-z0-9][a-z0-9._-]{0,99}$' -or $pin.version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:[-+][A-Za-z0-9.-]+)?$' -or
             $pin.archiveSha256 -cnotmatch '^[A-F0-9]{64}$' -or $pin.archiveSha512 -cnotmatch '^[A-Za-z0-9+/]{86}==$' -or
             $pin.nugetContentHash -cnotmatch '^[A-Za-z0-9+/]{86}==$') { throw 'beta_offline_nuget_allowlist_invalid' }
         $key = $pin.id.ToLowerInvariant() + '/' + [string]$pin.version
