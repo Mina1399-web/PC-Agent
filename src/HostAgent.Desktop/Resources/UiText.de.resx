@@ -1719,6 +1719,7 @@ Falls der Name bereits durch einen anderen Wert belegt ist, wird nichts übersch
   <data name="MaintenanceReason_file_too_large" xml:space="preserve"><value>Die Datei überschreitet die Größenbegrenzung.</value></data>
   <data name="PreviewTechnicalDetails" xml:space="preserve"><value>Technische Details</value></data>
   <data name="PreviewDeveloperTechnicalDetails" xml:space="preserve"><value>Vorschau-ID: {0}; Volume-ID des Bereichs: {1}; Ergebniscodes: {2}.</value></data>
+  <data name="SelectedFolderPreviewTechnicalDetails" xml:space="preserve"><value>Vorschau-ID (Auswahl): {0}; Volume-ID: {1}; Identität des ausgewählten Ordners: {2}; Ergebniscode: {3}.</value></data>
   <data name="MaintenanceReason_quarantine_lock_unavailable" xml:space="preserve"><value>Die Quarantänesperre konnte nicht erworben werden.</value></data>
   <data name="RecursiveScope" xml:space="preserve"><value>einschließlich Unterordnern</value></data>
   <data name="MaintenanceReason_verification_failed" xml:space="preserve"><value>Die Dateiidentität konnte nicht überprüft werden.</value></data>
@@ -2519,4 +2520,19 @@ Quarantäneordner: {1}</value></data>
   <data name="OrbitPowerPreviewReadbackTimeout" xml:space="preserve"><value>Rücklesung: {0} ist jetzt {1}.</value></data>
   <data name="OrbitPowerControlCancelPending" xml:space="preserve"><value>Abbruch anfordern</value></data>
   <data name="OrbitPowerPreviewActivePlan" xml:space="preserve"><value>Aktiver Plan für diese Einstellung: {0}</value></data>
+  <data name="ReadNvmeOsStatus" xml:space="preserve"><value>NVMe-Status von Windows lesen</value></data>
+  <data name="NvmeOsStatusNotRead" xml:space="preserve"><value>NVMe-Status von Windows noch nicht gelesen.</value></data>
+  <data name="NvmeOsStatusReading" xml:space="preserve"><value>Windows-Speicherstatus wird gelesen…</value></data>
+  <data name="NvmeOsStatusSource" xml:space="preserve"><value>Von Windows gemeldeter Speicherstatus (MSFT_Disk; OS-Datenträger, nicht SMART).</value></data>
+  <data name="NvmeOsStatusUnknown" xml:space="preserve"><value>Aktueller Windows-NVMe-Status ist unbekannt oder nicht verfügbar.</value></data>
+  <data name="NvmeOsStatusNoDisk" xml:space="preserve"><value>Windows meldet keinen NVMe-OS-Datenträger.</value></data>
+  <data name="NvmeOsStatusObserved" xml:space="preserve"><value>Beobachtet um: {0}</value></data>
+  <data name="NvmeOsStatusDisk" xml:space="preserve"><value>OS-Datenträger {0}: {1}; Windows-Betriebscodes: {2}.</value></data>
+  <data name="NvmeOsHealthHealthy" xml:space="preserve"><value>Laut Windows fehlerfrei</value></data>
+  <data name="NvmeOsHealthWarning" xml:space="preserve"><value>Warnung laut Windows</value></data>
+  <data name="NvmeOsHealthUnhealthy" xml:space="preserve"><value>Laut Windows fehlerhaft</value></data>
+  <data name="NvmeOsHealthUnknown" xml:space="preserve"><value>Unbekannt</value></data>
+  <data name="OrbitOutboundLoadedConfigurationStatus" xml:space="preserve"><value>Geladene Diensteinstellungen: Pushover: {0}; Heartbeat: {1}. Beobachtet: {2}.</value></data>
+  <data name="OrbitOutboundLoadedConfigurationUnknown" xml:space="preserve"><value>Geladene ausgehende Diensteinstellungen: unbekannt oder veraltet.</value></data>
+  <data name="OrbitOutboundLoadedConfigurationScope" xml:space="preserve"><value>Geladene Diensteinstellungen sind von den lokalen Einstellungen unten getrennt. Der Status der Zugangsdaten ist unbekannt; dies bestätigt weder Zustellung noch Sendeberechtigung.</value></data>
 </root>

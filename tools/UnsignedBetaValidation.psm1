@@ -6,12 +6,12 @@ $script:UnsignedBetaMaximumArchiveEntries = 12000
 $script:UnsignedBetaMaximumArchiveBytes = $script:UnsignedBetaMaximumPayloadBytes + $script:UnsignedBetaMaximumManifestBytes + ([long]$script:UnsignedBetaMaximumArchiveEntries * 4096)
 $script:UnsignedBetaMaximumPathLength = 240
 
-# Public and DEV beta stay pinned to 1.2.20. The only extra version is
-# the explicit private patch used for a supported 1.2.20 major upgrade.
+# Public and DEV beta stay pinned to 1.2.20. The explicit local-only
+# versions preserve historical validation and support the next private upgrade.
 function Assert-UnsignedBetaPackageVersion {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Version, [switch]$InternalLocal)
-    if ($Version -cne '1.2.20' -and (-not $InternalLocal -or $Version -cne '1.2.21')) {
+    if ($Version -cne '1.2.20' -and (-not $InternalLocal -or $Version -cnotin @('1.2.21','1.2.22'))) {
         throw 'beta_version_invalid'
     }
 }

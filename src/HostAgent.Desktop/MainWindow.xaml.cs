@@ -27,6 +27,8 @@ public partial class MainWindow:Window
 {
     private readonly DashboardController _controller;
     private readonly IDiskHealthReader _diskHealthReader;
+    private readonly INvmeOsStatusReader _nvmeOsStatusReader;
+    private NvmeOsStatusReport? _nvmeOsStatusReport;
     private readonly IProcessIdentityReadbackReader _processIdentityReadbackReader;
     private readonly Func<WindowsArea, WindowsInventory> _readWindowsInventory;
     private readonly IStartupEntryManager _startupEntryManager;
@@ -78,7 +80,8 @@ public partial class MainWindow:Window
     internal MainWindow(DashboardController controller, DesktopLocalization localization, IDiskHealthReader? diskHealthReader,
         Func<WindowsArea, WindowsInventory> readWindowsInventory, Func<bool>? confirmDeveloperMode=null,
         IProcessIdentityReadbackReader? processIdentityReadbackReader=null, Action<string>? launchExternalUri=null,
-        Func<DateTimeOffset>? utcNow=null, IStartupEntryManager? startupEntryManager=null, Func<string,bool>? confirmStartupChange=null)
+        Func<DateTimeOffset>? utcNow=null, IStartupEntryManager? startupEntryManager=null, Func<string,bool>? confirmStartupChange=null,
+        INvmeOsStatusReader? nvmeOsStatusReader=null)
     {
         Localization=localization;
         _confirmDeveloperMode=confirmDeveloperMode;
@@ -86,6 +89,7 @@ public partial class MainWindow:Window
         catch(Exception error) when(error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException or ArgumentException)
         {_desktopMode=DesktopMode.Standard;_modePreferenceUnavailable=true;}
         _diskHealthReader = diskHealthReader ?? new WindowsDiskHealthReader();
+        _nvmeOsStatusReader = nvmeOsStatusReader ?? new WindowsNvmeOsStatusReader();
         _processIdentityReadbackReader = processIdentityReadbackReader ?? new WindowsProcessIdentityReadbackReader();
         _readWindowsInventory=readWindowsInventory;
         _startupEntryManager=startupEntryManager??StartupEntryManager.Default;
@@ -149,7 +153,7 @@ public partial class MainWindow:Window
         menu.Items.Add(T("ExitDashboard"),null,(_,_)=>Dispatcher.Invoke(Close));
         _tray.ContextMenuStrip=menu;
         _tray.DoubleClick+=(_,_)=>Dispatcher.Invoke(ShowDashboard);
-        _timer.Tick+=async(_,_)=>await Refresh();
+        _timer.Tick+=async(_,_)=>{RenderNvmeOsStatus();await Refresh();};
         Loaded+=async(_,_)=>{_timer.Start();await Refresh();};
         Localization.Changed+=LanguageChanged;
         Closed+=(_,_)=>{Localization.Changed-=LanguageChanged;_timer.Stop();_closing.Cancel();_tray.Dispose();};
@@ -231,6 +235,7 @@ public partial class MainWindow:Window
         if(!_hasRefreshed)RenderHardwareInventory();
         if(_comparisonText is not null)ComparisonText.Text=_comparisonText();
         if(_smartText is not null)SmartResultText.Text=_smartText();
+        RenderNvmeOsStatus();
         RenderWindowsInventory();
         if(_windowsActionText is not null)WindowsActionStatus.Text=_windowsActionText();
         RenderDetail();
@@ -551,6 +556,55 @@ public partial class MainWindow:Window
         catch { _smartText = () => T("SmartPredictionUnavailable"); SmartResultText.Text = _smartText(); }
         finally { SmartReadButton.IsEnabled = true; }
     }
+    private async void NvmeOsStatusClick(object sender, RoutedEventArgs e)
+    {
+        if (!NvmeOsStatusReadButton.IsEnabled) return;
+        NvmeOsStatusReadButton.IsEnabled = false;
+        _nvmeOsStatusReport = null;
+        NvmeOsStatusResultText.Text = T("NvmeOsStatusReading");
+        try
+        {
+            var report = await _nvmeOsStatusReader.ReadAsync(_closing.Token);
+            if (!_closing.IsCancellationRequested) { _nvmeOsStatusReport = report; RenderNvmeOsStatus(); }
+        }
+        catch (OperationCanceledException) when (_closing.IsCancellationRequested) { }
+        catch
+        {
+            if (!_closing.IsCancellationRequested)
+            {
+                _nvmeOsStatusReport = new(NvmeOsStatus.Unknown, _utcNow(), []);
+                RenderNvmeOsStatus();
+            }
+        }
+        finally { if (!_closing.IsCancellationRequested) NvmeOsStatusReadButton.IsEnabled = true; }
+    }
+
+    private void RenderNvmeOsStatus()
+    {
+        if (_nvmeOsStatusReport is not { } report)
+        {
+            if (!NvmeOsStatusReadButton.IsEnabled) NvmeOsStatusResultText.Text = T("NvmeOsStatusReading");
+            return;
+        }
+        var source = T("NvmeOsStatusSource");
+        if (!report.IsCurrentAt(_utcNow()) || report.Status == NvmeOsStatus.Unknown)
+        {
+            NvmeOsStatusResultText.Text = source + Environment.NewLine + T("NvmeOsStatusUnknown");
+            return;
+        }
+        var observed = report.ObservedAtUtc.ToLocalTime().ToString("G", Localization.Culture);
+        var lines = report.Status == NvmeOsStatus.NoNvmeDisk ? T("NvmeOsStatusNoDisk") :
+            string.Join(Environment.NewLine, report.Disks.Select(row => T("NvmeOsStatusDisk", row.Number,
+                T(row.Health switch
+                {
+                    NvmeOsHealth.Healthy => "NvmeOsHealthHealthy",
+                    NvmeOsHealth.Warning => "NvmeOsHealthWarning",
+                    NvmeOsHealth.Unhealthy => "NvmeOsHealthUnhealthy",
+                    _ => "NvmeOsHealthUnknown"
+                }), string.Join(", ", row.OperationalCodes))));
+        NvmeOsStatusResultText.Text = source + Environment.NewLine + T("NvmeOsStatusObserved", observed) + Environment.NewLine + lines;
+    }
+
     private string DescribeDiskHealth(IReadOnlyList<ViewDiskHealth> rows,ViewDataState? state)
     {
         if(state is null)return T("SmartPredictionUnavailable");

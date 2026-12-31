@@ -84,6 +84,33 @@ public sealed class SituationSubsystemViewTests
     });
 
     [Theory]
+    [InlineData("en")]
+    [InlineData("cs-CZ")]
+    [InlineData("de")]
+    public Task Orbit_outbound_loaded_service_flags_are_separate_and_only_fresh_pair_is_shown(string language) => StaTest.RunAsync(() =>
+    {
+        var loc = new DesktopLocalization(new TranslationPreferences(language), CultureInfo.GetCultureInfo(language));
+        var view = new SituationSubsystemView();
+        var fresh = Snapshot() with { OutboundLoadedConfiguration = new(true, false, Now) };
+        view.Render(fresh, loc, Now);
+        Assert.Equal(loc.Text("OrbitOutboundLoadedConfigurationStatus", loc.Text("OrbitNotificationEnabled"),
+            loc.Text("OrbitNotificationDisabled"), Now.ToLocalTime().ToString("G", loc.Culture)),
+            Text(view, "OrbitOutboundLoadedConfigurationText"));
+        foreach (var unavailable in new ViewOutboundLoadedConfiguration?[]
+        {
+            null, new(true, null, Now), new(null, false, Now), new(true, false, default),
+            new(true, false, Now.AddMinutes(-4)), new(true, false, Now.AddSeconds(1)),
+            new(true, false, Now.ToOffset(TimeSpan.FromHours(1)))
+        })
+        {
+            view.Render(fresh with { OutboundLoadedConfiguration = unavailable }, loc, Now);
+            Assert.Equal(loc.Text("OrbitOutboundLoadedConfigurationUnknown"), Text(view, "OrbitOutboundLoadedConfigurationText"));
+        }
+        view.Render(fresh with { OutboundLoadedConfiguration = new(false, false, Now) }, loc, Now);
+        Assert.Equal(loc.Text("OrbitOutboundLoadedConfigurationStatus", loc.Text("OrbitNotificationDisabled"),
+            loc.Text("OrbitNotificationDisabled"), Now.ToLocalTime().ToString("G", loc.Culture)), Text(view, "OrbitOutboundLoadedConfigurationText"));
+    });
+    [Theory]
     [InlineData("en", "NotificationDeliveryHistoryAvailable", "NotificationDeliveryStateAcknowledged")]
     [InlineData("cs-CZ", "NotificationDeliveryHistoryAvailable", "NotificationDeliveryStateAcknowledged")]
     [InlineData("de", "NotificationDeliveryHistoryAvailable", "NotificationDeliveryStateAcknowledged")]

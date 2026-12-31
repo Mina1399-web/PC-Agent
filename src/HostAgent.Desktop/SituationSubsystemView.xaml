@@ -147,6 +147,8 @@
                         <StackPanel Margin="0,4,0,0">
                             <TextBlock Text="{DynamicResource Loc.OrbitNotificationPersistenceScope}"
                                        TextWrapping="Wrap" Style="{DynamicResource Caption}"/>
+                            <TextBlock x:Name="OrbitOutboundLoadedConfigurationText" Margin="0,6,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                            <TextBlock Text="{DynamicResource Loc.OrbitOutboundLoadedConfigurationScope}" TextWrapping="Wrap" Style="{DynamicResource Caption}" Margin="0,2,0,6"/>
                             <CheckBox x:Name="OrbitNotificationLocalPreference" Margin="0,6,0,0"
                                       Content="{DynamicResource Loc.OrbitNotificationLocalInApp}"
                                       Checked="NotificationPreferenceChanged" Unchecked="NotificationPreferenceChanged"/>

@@ -72,6 +72,14 @@ if(!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
 {Console.Error.WriteLine(CliAccessMessages.AdministratorRequired);return 1;}
 try
 {
+    if(args[0]=="inspect-policy-recorded")
+    {
+        if(!CliApplication.IsRecordedEpochInspectionCommand(args,serviceResultPipe is not null))
+        { Console.Error.WriteLine("invalid_usage"); return 2; }
+        var result=PolicyDiagnosticInspection.InspectRecordedEpoch(args[1],args[2],args[3],operatorQuiescenceDeclared:true);
+        Console.WriteLine(JsonSerializer.Serialize(result));
+        return CliApplication.RecordedEpochInspectionExitCode(result);
+    }
     var sid=(SecurityIdentifier)new NTAccount("NT SERVICE","HostAgent").Translate(typeof(SecurityIdentifier));
     var system=new SecurityIdentifier(WellKnownSidType.LocalSystemSid,null);
     var programData=Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);

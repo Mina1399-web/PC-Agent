@@ -30,6 +30,7 @@ public sealed class CliApplication(Func<byte[],CancellationToken,ValueTask<byte[
           configure retry-start <policy-generation>  (verify Active generation, start only missing services)
           inspect-policy-fresh <product-guid> <service-sha256> <helper-sha256> --quiescent  (read-only acceptance evidence; external quiescence required)
           inspect-policy-active <product-guid> <service-sha256> <helper-sha256> <expected-generation> --quiescent  (read-only post-configure evidence; external quiescence required)
+          inspect-policy-recorded <product-guid> <service-sha256> <helper-sha256> --quiescent  (recorded observation only; independent quiescence required; not authority)
           inspect-policy-upgraded <new-product-guid> <new-service-sha256> <new-helper-sha256> <prior-product-guid> <prior-service-sha256> <prior-helper-sha256> --quiescent  (read-only first-upgrade evidence; external quiescence required)
           network-probes <on|off>  (default off; gateway/1.1.1.1 ICMP and example.com DNS)
           allow-service <alias> <service-name> <comma-separated StartService,StopService,RestartService>
@@ -41,6 +42,16 @@ public sealed class CliApplication(Func<byte[],CancellationToken,ValueTask<byte[
           propose-and-review <incident-id> <operation> <alias> [request-guid | pid start-utc-ticks [request-guid]]
           kill-switch <on|off>  (interactive configuration, preserves outbound settings)
         """;
+    public static bool IsRecordedEpochInspectionCommand(string[] args, bool serviceResultPipe) =>
+        !serviceResultPipe && args.Length == 5 && args[0] == "inspect-policy-recorded" && args[4] == "--quiescent" &&
+        Guid.TryParseExact(args[1], "D", out var product) && product != Guid.Empty &&
+        IsSha256(args[2]) && IsSha256(args[3]);
+
+    private static bool IsSha256(string value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigit);
+
+    public static int RecordedEpochInspectionExitCode(PolicyDiagnosticEpochResult result) =>
+        result.Status == PolicyDiagnosticEpochStatus.StableRecordedCommitmentOnly &&
+        result.Format is 2 or 3 && result.RecordCount > 0 && result.Generation > 0 ? 0 : 1;
     public static bool IsUpgradedInspectionCommand(string[] args, bool serviceResultPipe) =>
         !serviceResultPipe && args.Length == 8 && args[0] == "inspect-policy-upgraded" && args[7] == "--quiescent";
 

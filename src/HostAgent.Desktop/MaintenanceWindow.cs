@@ -359,7 +359,10 @@ internal sealed class MaintenanceWindow : Window
         _previewTechnicalExpander.Header = T("PreviewTechnicalDetails");
         _previewTechnicalExpander.Visibility = developer ? Visibility.Visible : Visibility.Collapsed;
         _previewTechnicalDetails.Text = developer
-            ? T("PreviewDeveloperTechnicalDetails", preview.Id, preview.ScopeVolumeId?.ToString("X8") ?? T("Unknown"), preview.Code)
+            ? (_maintenance.IsSelectedDirectory
+                    ? T("SelectedFolderPreviewTechnicalDetails", preview.Id, preview.ScopeVolumeId?.ToString("X8") ?? T("Unknown"),
+                        preview.ScopeIdentity ?? T("Unknown"), preview.Code)
+                    : T("PreviewDeveloperTechnicalDetails", preview.Id, preview.ScopeVolumeId?.ToString("X8") ?? T("Unknown"), preview.Code))
             : string.Empty;
         var limits = preview.EligibilityLimits;
         var ageRule = limits.MinimumAgeDays == 0 ? T("NoMinimumAge") : T("MinimumAgeDays", limits.MinimumAgeDays);

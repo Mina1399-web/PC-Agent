@@ -852,6 +852,7 @@ public partial class SituationSubsystemView : UserControl
         RenderCenter(localization);
         RenderNotificationHistory();
         RenderNotificationSettings();
+        RenderOutboundLoadedConfiguration();
         RenderSelection();
         if (_recommendationSummary is { } recommendationSummary)
             RenderRecommendationSummary(recommendationSummary);
@@ -860,6 +861,22 @@ public partial class SituationSubsystemView : UserControl
         if (snapshotChanged && _selected == Subsystem.Network) RequestNetworkDiagnostics();
     }
 
+    private void RenderOutboundLoadedConfiguration()
+    {
+        if (_localization is not { } loc) return;
+        var loaded = _snapshot?.OutboundLoadedConfiguration;
+        if (loaded is not { EnablePushover: bool push, EnableHeartbeat: bool heartbeat } ||
+            loaded.SampledAtUtc == default || loaded.SampledAtUtc.Offset != TimeSpan.Zero ||
+            !ViewFreshness.IsFresh(loaded.SampledAtUtc, _now))
+        {
+            OrbitOutboundLoadedConfigurationText.Text = loc.Text("OrbitOutboundLoadedConfigurationUnknown");
+            return;
+        }
+        OrbitOutboundLoadedConfigurationText.Text = loc.Text("OrbitOutboundLoadedConfigurationStatus",
+            loc.Text(push ? "OrbitNotificationEnabled" : "OrbitNotificationDisabled"),
+            loc.Text(heartbeat ? "OrbitNotificationEnabled" : "OrbitNotificationDisabled"),
+            loaded.SampledAtUtc.ToLocalTime().ToString("G", loc.Culture));
+    }
     private void RenderNotificationHistory()
     {
         if (_localization is not { } loc) return;

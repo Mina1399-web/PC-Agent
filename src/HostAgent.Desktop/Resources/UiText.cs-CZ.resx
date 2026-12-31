@@ -1719,6 +1719,7 @@ Pokud je název obsazen jinou hodnotou, HostAgent jej nepřepíše. Pokračovat?
   <data name="MaintenanceReason_file_too_large" xml:space="preserve"><value>Soubor překračuje limit velikosti.</value></data>
   <data name="PreviewTechnicalDetails" xml:space="preserve"><value>Technické podrobnosti</value></data>
   <data name="PreviewDeveloperTechnicalDetails" xml:space="preserve"><value>ID náhledu: {0}; ID svazku: {1}; kód výsledku: {2}.</value></data>
+  <data name="SelectedFolderPreviewTechnicalDetails" xml:space="preserve"><value>ID náhledu (výběru): {0}; ID svazku: {1}; identita vybrané složky: {2}; kód výsledku: {3}.</value></data>
   <data name="MaintenanceReason_quarantine_lock_unavailable" xml:space="preserve"><value>Nelze získat zámek karantény.</value></data>
   <data name="RecursiveScope" xml:space="preserve"><value>včetně podsložek</value></data>
   <data name="MaintenanceReason_verification_failed" xml:space="preserve"><value>Nepodařilo se ověřit identitu souboru.</value></data>
@@ -2519,4 +2520,19 @@ Složka karantény: {1}</value></data>
   <data name="OrbitPowerPreviewReadbackTimeout" xml:space="preserve"><value>Ověřeno: {0} je nyní {1}.</value></data>
   <data name="OrbitPowerControlCancelPending" xml:space="preserve"><value>Požádat o zrušení</value></data>
   <data name="OrbitPowerPreviewActivePlan" xml:space="preserve"><value>Aktivní plán pro toto nastavení: {0}</value></data>
+  <data name="ReadNvmeOsStatus" xml:space="preserve"><value>Načíst stav NVMe podle Windows</value></data>
+  <data name="NvmeOsStatusNotRead" xml:space="preserve"><value>Stav NVMe podle Windows zatím nebyl načten.</value></data>
+  <data name="NvmeOsStatusReading" xml:space="preserve"><value>Načítání stavu úložiště podle Windows…</value></data>
+  <data name="NvmeOsStatusSource" xml:space="preserve"><value>Stav úložiště hlášený Windows (MSFT_Disk; disk OS, nikoli SMART).</value></data>
+  <data name="NvmeOsStatusUnknown" xml:space="preserve"><value>Aktuální stav NVMe podle Windows je neznámý nebo nedostupný.</value></data>
+  <data name="NvmeOsStatusNoDisk" xml:space="preserve"><value>Windows neohlásily žádný NVMe disk OS.</value></data>
+  <data name="NvmeOsStatusObserved" xml:space="preserve"><value>Čas pozorování: {0}</value></data>
+  <data name="NvmeOsStatusDisk" xml:space="preserve"><value>Disk OS {0}: {1}; provozní kódy Windows: {2}.</value></data>
+  <data name="NvmeOsHealthHealthy" xml:space="preserve"><value>V pořádku podle Windows</value></data>
+  <data name="NvmeOsHealthWarning" xml:space="preserve"><value>Varování podle Windows</value></data>
+  <data name="NvmeOsHealthUnhealthy" xml:space="preserve"><value>Chybný stav podle Windows</value></data>
+  <data name="NvmeOsHealthUnknown" xml:space="preserve"><value>Neznámý</value></data>
+  <data name="OrbitOutboundLoadedConfigurationStatus" xml:space="preserve"><value>Načtené nastavení služby: Pushover: {0}; Heartbeat: {1}. Pozorováno: {2}.</value></data>
+  <data name="OrbitOutboundLoadedConfigurationUnknown" xml:space="preserve"><value>Načtené nastavení odchozích kanálů služby: neznámé nebo zastaralé.</value></data>
+  <data name="OrbitOutboundLoadedConfigurationScope" xml:space="preserve"><value>Načtené nastavení služby je oddělené od místních předvoleb níže. Stav přihlašovacích údajů je neznámý; nejde o potvrzení doručení ani oprávnění odeslat.</value></data>
 </root>

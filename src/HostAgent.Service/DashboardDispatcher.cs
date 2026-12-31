@@ -119,6 +119,8 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                         health.Snapshot().Take(16).Select(x=>new ViewHealth(x.Component,x.Code,x.Degraded,x.Reasons)).ToArray(),MinuteMinimum(cpu),MinuteMinimum(memory))
                         {
                             NotificationDeliveryHistory = notificationDelivery,
+                            OutboundLoadedConfiguration = configuration.ConfigurationAvailable
+                                ? new(configuration.EnablePushover, configuration.EnableHeartbeat, now.ToUniversalTime()) : null,
                             KillSwitch=configuration.KillSwitch,
                             SupportsIncidentHistory=true,
                             DataState=new(cpuPoint.State,memoryPoint.State,uptimePoint.State,diskState,processState,serviceState,networkState),
