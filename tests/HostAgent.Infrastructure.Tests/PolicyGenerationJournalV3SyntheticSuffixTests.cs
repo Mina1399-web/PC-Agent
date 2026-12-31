@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.Text;
 using HostAgent.Infrastructure.Administration;
 using Xunit;
 
@@ -48,11 +50,13 @@ public sealed partial class PolicyGenerationJournalV2Tests
         var (frames, anchor, prepare) = V3SuffixFixture();
         var p = PolicyGenerationJournalV3SyntheticSuffix.Encode(prepare);
         var commit = V3Commit(prepare, p);
-        var otherPayload = CanonicalPolicy(TargetIdentity, FlatService(), FlatHelper());
+        var otherPayload = CanonicalPolicy(TargetIdentity, FlatService(killSwitch: true, collectionInterval: 90), FlatHelper(killSwitch: true));
+        var oppositePayload = CanonicalPolicy(TargetIdentity, FlatService(), FlatHelper());
         commit = change switch
         {
             "actor" => commit with { InitiatorSid = "S-1-5-19" },
-            "op" => commit with { Operation = V3SyntheticOperation.KillSwitchDisable },
+            "op" => commit with { Operation = V3SyntheticOperation.KillSwitchDisable, PayloadBase64 = Convert.ToBase64String(oppositePayload),
+                PayloadSha256 = PolicyGenerationJournalV3SyntheticSuffix.Hash(oppositePayload) },
             "correlation" => commit with { Correlation = Guid.NewGuid() },
             "generation" => commit with { PriorHighWater = commit.PriorHighWater + 1, TargetGeneration = commit.TargetGeneration + 1 },
             "prior" => commit with { PriorHighWater = commit.PriorHighWater + 1, PriorEffective = commit.PriorEffective + 1, TargetGeneration = commit.TargetGeneration + 1 },
@@ -90,6 +94,23 @@ public sealed partial class PolicyGenerationJournalV2Tests
             prepare with { FormatVersion = 2 }, prepare with { PayloadSha256 = Hash("wrong") },
             prepare with { PriorHighWater = ulong.MaxValue, TargetGeneration = 0 } })
             Assert.NotNull(Record.Exception(() => PolicyGenerationJournalV3SyntheticSuffix.Encode(invalid)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void V3_suffix_rejects_operation_payload_disagreement_even_with_valid_frame_checksum(bool enabled)
+    {
+        var (frames, anchor, initial) = V3SuffixFixture();
+        var record = V3Target(initial.Sequence, initial.PreviousSha256, initial.PriorEffective, initial.PriorHighWater,
+            initial.Correlation, initial.InitiatorSid, enabled);
+        var valid = PolicyGenerationJournalV3SyntheticSuffix.Encode(record);
+        var body = Encoding.UTF8.GetString(valid, 4, (int)BinaryPrimitives.ReadUInt32LittleEndian(valid));
+        var malformed = body.Replace(enabled ? "\"operation\":1" : "\"operation\":2", enabled ? "\"operation\":2" : "\"operation\":1");
+        Assert.NotEqual(body, malformed);
+        AssertV3Rejected(frames, anchor, [ReframeV3Anchor(Encoding.UTF8.GetBytes(malformed))]);
+        Assert.Throws<InvalidDataException>(() => PolicyGenerationJournalV3SyntheticSuffix.Encode(record with
+        { Operation = enabled ? V3SyntheticOperation.KillSwitchDisable : V3SyntheticOperation.KillSwitchEnable }));
     }
 
     private static void AssertV3Rejected(List<byte[]> frames, byte[] anchor, IReadOnlyList<byte[]> suffix)

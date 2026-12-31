@@ -69,7 +69,9 @@ internal static class PolicyGenerationJournalV3SyntheticSuffix
             throw Invalid();
         var payload = Convert.FromBase64String(record.PayloadBase64);
         if (payload.Length == 0 || payload.Length > PolicyGenerationJournalCodec.MaximumPayloadBytes ||
-            Convert.ToBase64String(payload) != record.PayloadBase64 || Hash(payload) != record.PayloadSha256) throw Invalid();
+            Convert.ToBase64String(payload) != record.PayloadBase64 || Hash(payload) != record.PayloadSha256 ||
+            !PolicyGenerationTransitionPlanner.TryReadKillSwitch(payload, out var switchValue) ||
+            switchValue != (record.Operation == V3SyntheticOperation.KillSwitchEnable)) throw Invalid();
     }
 
     internal static V3SyntheticState Validate(IReadOnlyList<byte[]> v2Frames, byte[] anchor, IReadOnlyList<byte[]> suffix)
