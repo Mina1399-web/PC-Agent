@@ -803,6 +803,22 @@ function Assert-OfflineRestoredPackages {
     return [pscustomobject]@{ PackageCount = $resolved.Count; PackageKeys = @($resolved.Keys | Sort-Object); PublishProjects = @($publishAssets.Keys | Sort-Object) }
 }
 
+# Keep the random 128-bit work identity while leaving enough path budget for
+# legacy Windows/MSBuild file APIs. Both locations remain under OutputRoot.
+function Get-OfflineWorkLayout {
+    param([Parameter(Mandatory)][string]$OutputRoot)
+    $work = Join-Path ([IO.Path]::GetFullPath($OutputRoot)) ('.haw-' + [guid]::NewGuid().ToString('N'))
+    return [pscustomobject]@{ Work = $work; NuGetPackages = (Join-Path $work 'p') }
+}
+
+function Test-OfflineWorkCleanupPath {
+    param([Parameter(Mandatory)][string]$OutputRoot, [Parameter(Mandatory)][string]$Work)
+    $fullRoot = [IO.Path]::GetFullPath($OutputRoot).TrimEnd('\', '/')
+    $fullWork = [IO.Path]::GetFullPath($Work)
+    return ([IO.Path]::GetDirectoryName($fullWork).TrimEnd('\', '/') -ieq $fullRoot -and
+        [IO.Path]::GetFileName($fullWork) -cmatch '^\.haw-[a-f0-9]{32}$')
+}
+
 function Assert-OfflinePackagePath {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$PackagePath, [Parameter(Mandatory)][string]$OutputRoot, [Parameter(Mandatory)][string]$SourcePath)
@@ -857,4 +873,4 @@ function Assert-OfflinePinnedDependencies {
     }
 }
 
-Export-ModuleMember -Function Assert-OfflineWixVersion, ConvertTo-OfflineWixRuntimeEvidence, Invoke-OfflineWixProcess, Assert-OfflineDevVmEvidence, Get-OfflineDevVmEvidence, Assert-OfflineSourceIdentity, Assert-OfflineSourceIdentityStable, Assert-OfflinePlainPath, Assert-OfflineLocalDirectory, Assert-OfflineLocalPath, Get-OfflineNuGetHashProvider, Get-OfflineNuGetPackageHashes, Test-OfflineNuGetPackageSigned, Assert-OfflineNuGetSource, Copy-OfflineNuGetSourceSnapshot, Assert-OfflineRestoredPackages, Assert-OfflineNupkg, Assert-OfflineRestrictedAclState, Assert-OfflineRestrictedDirectory, Assert-OfflinePackagePath, Assert-OfflinePinnedDependencies
+Export-ModuleMember -Function Assert-OfflineWixVersion, ConvertTo-OfflineWixRuntimeEvidence, Invoke-OfflineWixProcess, Assert-OfflineDevVmEvidence, Get-OfflineDevVmEvidence, Assert-OfflineSourceIdentity, Assert-OfflineSourceIdentityStable, Assert-OfflinePlainPath, Assert-OfflineLocalDirectory, Assert-OfflineLocalPath, Get-OfflineNuGetHashProvider, Get-OfflineNuGetPackageHashes, Test-OfflineNuGetPackageSigned, Assert-OfflineNuGetSource, Copy-OfflineNuGetSourceSnapshot, Assert-OfflineRestoredPackages, Assert-OfflineNupkg, Assert-OfflineRestrictedAclState, Assert-OfflineRestrictedDirectory, Get-OfflineWorkLayout, Test-OfflineWorkCleanupPath, Assert-OfflinePackagePath, Assert-OfflinePinnedDependencies
