@@ -12,6 +12,21 @@ using Xunit;
 namespace HostAgent.Infrastructure.Tests;
 public sealed class CliTests
 {
+    [Theory]
+    [InlineData("Confirmation")]
+    [InlineData("Shadow")]
+    public void Configure_help_examples_use_accepted_literal_flags_and_exact_confirmation(string mode)
+    {
+        var example = $"configure {mode} off off";
+        var lines = CliApplication.Usage.Split('\n').Select(line => line.Trim()).ToArray();
+        Assert.Contains("configure <Shadow|Confirmation> <on|off> <on|off>  (Pushover, then heartbeat)", lines);
+        Assert.Contains($"Example: {example}", lines);
+        Assert.Contains($"Type exactly: APPLY {mode} off off", lines);
+        Assert.True(OperatorConfiguration.IsValidConfigurationCommand(example.Split(' ')));
+        Assert.False(OperatorConfiguration.IsValidConfigurationCommand(["configure", mode, "pushover:off", "heartbeat:off"]));
+        Assert.False(OperatorConfiguration.IsValidConfigurationCommand(["configure", mode, "off", "heartbeat:off"]));
+    }
+
     [Fact]
     public async Task Service_proposal_preserves_the_desktop_request_correlation_id()
     {
