@@ -2532,4 +2532,7 @@ Složka karantény: {1}</value></data>
   <data name="NvmeOsHealthWarning" xml:space="preserve"><value>Varování podle Windows</value></data>
   <data name="NvmeOsHealthUnhealthy" xml:space="preserve"><value>Chybný stav podle Windows</value></data>
   <data name="NvmeOsHealthUnknown" xml:space="preserve"><value>Neznámý</value></data>
+  <data name="OrbitOutboundLoadedConfigurationStatus" xml:space="preserve"><value>Načtené nastavení služby: Pushover: {0}; Heartbeat: {1}. Pozorováno: {2}.</value></data>
+  <data name="OrbitOutboundLoadedConfigurationUnknown" xml:space="preserve"><value>Načtené nastavení odchozích kanálů služby: neznámé nebo zastaralé.</value></data>
+  <data name="OrbitOutboundLoadedConfigurationScope" xml:space="preserve"><value>Načtené nastavení služby je oddělené od místních předvoleb níže. Stav přihlašovacích údajů je neznámý; nejde o potvrzení doručení ani oprávnění odeslat.</value></data>
 </root>

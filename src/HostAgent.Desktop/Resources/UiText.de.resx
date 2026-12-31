@@ -2532,4 +2532,7 @@ Quarantäneordner: {1}</value></data>
   <data name="NvmeOsHealthWarning" xml:space="preserve"><value>Warnung laut Windows</value></data>
   <data name="NvmeOsHealthUnhealthy" xml:space="preserve"><value>Laut Windows fehlerhaft</value></data>
   <data name="NvmeOsHealthUnknown" xml:space="preserve"><value>Unbekannt</value></data>
+  <data name="OrbitOutboundLoadedConfigurationStatus" xml:space="preserve"><value>Geladene Diensteinstellungen: Pushover: {0}; Heartbeat: {1}. Beobachtet: {2}.</value></data>
+  <data name="OrbitOutboundLoadedConfigurationUnknown" xml:space="preserve"><value>Geladene ausgehende Diensteinstellungen: unbekannt oder veraltet.</value></data>
+  <data name="OrbitOutboundLoadedConfigurationScope" xml:space="preserve"><value>Geladene Diensteinstellungen sind von den lokalen Einstellungen unten getrennt. Der Status der Zugangsdaten ist unbekannt; dies bestätigt weder Zustellung noch Sendeberechtigung.</value></data>
 </root>

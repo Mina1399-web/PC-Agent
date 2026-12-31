@@ -95,6 +95,27 @@ public sealed class DashboardViewTests
         Assert.Empty(limited.GetProperty("BitLocker").GetProperty("Volumes").EnumerateArray());
     }
 
+    [Theory]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, true)]
+    public async Task Overview_exposes_only_loaded_outbound_flags_and_time(bool available, bool push, bool heartbeat)
+    {
+        var now = DateTimeOffset.Parse("2026-12-21T12:00:00Z");
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        var config = new ServiceConfiguration { ConfigurationAvailable=available, EnablePushover=push, EnableHeartbeat=heartbeat };
+        var dispatcher = new DashboardDispatcher(fixture.Store, config, new(), new FixedNow(now));
+        using var reply = JsonDocument.Parse(await dispatcher.DispatchAsync(ViewProtocol.Request("overview", new { }), default));
+        Assert.True(reply.RootElement.GetProperty("ok").GetBoolean());
+        var data = reply.RootElement.GetProperty("data");
+        Assert.Equal(available, data.TryGetProperty("OutboundLoadedConfiguration", out var status));
+        if (!available) return;
+        Assert.Equal(3, status.EnumerateObject().Count());
+        Assert.Equal(push, status.GetProperty("EnablePushover").GetBoolean());
+        Assert.Equal(heartbeat, status.GetProperty("EnableHeartbeat").GetBoolean());
+        Assert.Equal(now, status.GetProperty("SampledAtUtc").GetDateTimeOffset());
+    }
     private sealed class FixedNow(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;

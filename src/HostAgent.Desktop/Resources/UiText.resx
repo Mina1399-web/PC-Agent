@@ -2535,4 +2535,7 @@ Quarantine folder: {1}</value></data>
   <data name="NvmeOsHealthWarning" xml:space="preserve"><value>Warning according to Windows</value></data>
   <data name="NvmeOsHealthUnhealthy" xml:space="preserve"><value>Unhealthy according to Windows</value></data>
   <data name="NvmeOsHealthUnknown" xml:space="preserve"><value>Unknown</value></data>
+  <data name="OrbitOutboundLoadedConfigurationStatus" xml:space="preserve"><value>Service loaded settings: Pushover: {0}; Heartbeat: {1}. Observed: {2}.</value></data>
+  <data name="OrbitOutboundLoadedConfigurationUnknown" xml:space="preserve"><value>Service loaded outbound settings: unknown or stale.</value></data>
+  <data name="OrbitOutboundLoadedConfigurationScope" xml:space="preserve"><value>Loaded service configuration is separate from local preferences below. Credential status is unknown; this does not confirm delivery or permission to send.</value></data>
 </root>
