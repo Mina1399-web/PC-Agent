@@ -72,6 +72,12 @@ if(!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
 {Console.Error.WriteLine(CliAccessMessages.AdministratorRequired);return 1;}
 try
 {
+    if(args[0]=="observe-fresh-installation")
+    {
+        if(serviceResultPipe is not null||args.Length!=1){Console.Error.WriteLine("invalid_usage");return 2;}
+        if(!SecretFreshInstallPreflight.ProvesFreshInstall()){Console.Error.WriteLine("fresh_install_unverified");return 1;}
+        Console.WriteLine(JsonSerializer.Serialize(new{status="fresh_install_observed"}));return 0;
+    }
     if(args[0]=="observe-writer-installation")
     {
         if(serviceResultPipe is not null||args.Length!=1){Console.Error.WriteLine("invalid_usage");return 2;}

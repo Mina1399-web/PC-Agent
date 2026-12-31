@@ -147,6 +147,8 @@ public static partial class PolicyDiagnosticInspection
         { return new(PolicyDiagnosticInspectionStatus.CaptureUnverified); }
     }
 
+    internal static bool ProvesNoRelatedProduct() => MsiEnumRelatedProductsW(ProductUpgradeCode, 0, 0, new StringBuilder(39)) == NoMoreItems;
+
     private static bool VerifyInstalledIdentity(InstallerBinaryIdentity expected) =>
         ReadRegisteredInstalledVersion(expected) is not null;
 

@@ -109,4 +109,7 @@ $acquire=$source.IndexOf('$installLock=Enter-InstallSerialization $stageRoot',[S
 $release=$source.IndexOf('if($null -ne $installLock){$installLock.Dispose()}',[StringComparison]::Ordinal)
 if($acquire -lt 0 -or $acquire -gt $source.IndexOf('if($CompletePending){',[StringComparison]::Ordinal) -or $acquire -gt $start -or $release -lt $write -or $source -notmatch 'activation-install\.serial' -or -not $source.Contains('[IO.File]::Open($path,''Open'',''ReadWrite'',''None'')',[StringComparison]::Ordinal)){throw 'serialization_order_invalid'}
 Pass 'Both installation and pending completion share a protected fixed lock held through witness and cleanup'
+$freshCheck=$source.IndexOf('observe-fresh-installation',[StringComparison]::Ordinal)
+if($freshCheck -lt 0 -or $freshCheck -gt $start -or $source.IndexOf("'fresh_install_observed'",[StringComparison]::Ordinal) -gt $start){throw 'fresh_preflight_order_invalid'}
+Pass 'Fresh branch requires independent closed CLI absence result before any MSI launch'
 "$passed pure/source checks passed; no MSI or live receipt creation."

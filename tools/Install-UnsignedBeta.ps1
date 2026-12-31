@@ -461,7 +461,13 @@ try{
         if([version]$receipt.version -le [version]$prior.productVersion){Fail 'beta_install_downgrade_refused'}
         Write-PreAuditBaselineWitness $prior $policyDirectory $PreAuditBaselinePackagePath
         $priorOperation=Convert-CanonicalOperation $prior.installOperationId
-    }elseif(-not [string]::IsNullOrWhiteSpace($PreAuditBaselinePackagePath)){Fail 'beta_install_preaudit_baseline_unverified'}
+    }else{
+        if(-not [string]::IsNullOrWhiteSpace($PreAuditBaselinePackagePath)){Fail 'beta_install_preaudit_baseline_unverified'}
+        $LASTEXITCODE=0;$freshOutput=@(& (Join-Path $stage 'Cli/HostAgent.Cli.exe') observe-fresh-installation)
+        if($LASTEXITCODE -ne 0 -or $freshOutput.Count -ne 1){Fail 'beta_install_fresh_unverified'}
+        $fresh=Convert-ClosedJsonObject $freshOutput[0]
+        if($fresh.Keys.Count -ne 1 -or $fresh.status -cne 'fresh_install_observed'){Fail 'beta_install_fresh_unverified'}
+    }
 
     $msi=Join-Path $stage 'HostAgent.msi';$msiLock=[IO.File]::Open($msi,'Open','Read','Read')
     if((Get-StreamHash $msiLock) -cne $receipt.msiSha256.ToUpperInvariant()){Fail 'beta_install_integrity_failed'}
