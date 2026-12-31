@@ -1,4 +1,5 @@
 using System.Security.Principal;
+using HostAgent.Core.Contracts;
 using Microsoft.Data.Sqlite;
 
 namespace HostAgent.Infrastructure.Storage;
@@ -12,8 +13,11 @@ internal interface ISecretProvisionAuditV2
     ValueTask<bool> TryFinishAsync(SecretProvisionIntent intent,SecretProvisionTerminal terminal,DateTimeOffset atUtc,
         SecurityIdentifier serviceSid,CancellationToken token);
 }
+internal sealed record UnresolvedSecretProvision(SecretProvisionIntent Original,SecretProvisionTerminal? Terminal);
 internal interface ISecretRecoveryAuditV2
 {
+    ValueTask<UnresolvedSecretProvision?> ReadUnresolvedAsync(Guid correlationId,SecretName name,
+        SecurityIdentifier serviceSid,CancellationToken token);
     ValueTask<bool> TryBeginAsync(SecretRecoveryIntent intent,SecurityIdentifier serviceSid,CancellationToken token);
     ValueTask<bool> TryFinishAsync(SecretRecoveryIntent intent,SecretRecoveryReceipt receipt,SecurityIdentifier serviceSid,CancellationToken token);
 }
@@ -61,6 +65,36 @@ public sealed partial class SqliteHostAgentStore : ISecretProvisionAuditV2,ISecr
         command.Parameters.AddWithValue("$intentAt",intent.AtUtc.UtcTicks);
         command.Parameters.AddWithValue("$outcome",terminal==SecretProvisionTerminal.Verified?"verified":"indeterminate");
         return await CommitSingleAuditRowAsync(command,transaction,token);
+    }
+
+    // Closed lookup: original actor and time come only from the exact stored
+    // immutable intent, not the recovery operator. No implicit migration or claim.
+    async ValueTask<UnresolvedSecretProvision?> ISecretRecoveryAuditV2.ReadUnresolvedAsync(Guid correlationId,
+        SecretName name,SecurityIdentifier serviceSid,CancellationToken token)
+    {
+        if(correlationId==Guid.Empty||!Enum.IsDefined(name))return null;
+        await using var connection=await OpenSecretAuditConnectionAsync(serviceSid,token);
+        await using var transaction=connection.BeginTransaction(deferred:false);
+        await ValidateSecretRecoverySchemaV2Async(connection,transaction,token);
+        await using var command=connection.CreateCommand();command.Transaction=transaction;command.CommandTimeout=3;
+        command.CommandText="""
+            SELECT i.actor_sid,i.at_utc_ticks,t.outcome FROM secret_provision_audit_v1 AS i
+            LEFT JOIN secret_provision_audit_v1 AS t ON t.correlation_id=i.correlation_id AND t.phase='terminal'
+            WHERE i.correlation_id=$id AND i.secret_name=$name AND i.phase='intent'
+              AND (t.outcome IS NULL OR t.outcome='indeterminate')
+              AND NOT EXISTS (SELECT 1 FROM secret_provision_audit_recovery_v2 AS r
+                WHERE r.original_correlation_id=i.correlation_id AND r.phase='intent');
+            """;
+        command.Parameters.AddWithValue("$id",correlationId.ToString("D"));
+        command.Parameters.AddWithValue("$name",name.ToString());
+        await using var reader=await command.ExecuteReaderAsync(token);
+        if(!await reader.ReadAsync(token))return null;
+        var original=new SecretProvisionIntent(correlationId,new SecurityIdentifier(reader.GetString(0)),name,
+            new DateTimeOffset(reader.GetInt64(1),TimeSpan.Zero));
+        SecretProvisionTerminal? terminal=reader.IsDBNull(2)?null:SecretProvisionTerminal.Indeterminate;
+        ValidateSecretAuditIntent(original);
+        if(await reader.ReadAsync(token))throw new InvalidDataException("secret_recovery_original_ambiguous");
+        return new(original,terminal);
     }
 
     async ValueTask<bool> ISecretRecoveryAuditV2.TryBeginAsync(SecretRecoveryIntent intent,SecurityIdentifier serviceSid,CancellationToken token)

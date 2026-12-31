@@ -71,4 +71,25 @@ public sealed partial class SecretRecoveryMigrationTests
         await using var c=await f.Open();
         Assert.Equal(1,await Count(c,"SELECT COUNT(*) FROM secret_provision_audit_recovery_v2;"));
     }
+
+    [Fact]
+    public async Task Recovery_lookup_binds_exact_original_and_excludes_claimed_or_verified_intents()
+    {
+        await using var f=new Fixture();await f.Initialize();await f.Migrate();
+        var recovery=(ISecretRecoveryAuditV2)f.Store;
+        var provision=(ISecretProvisionAuditV2)f.Store;
+        Assert.Null(await recovery.ReadUnresolvedAsync(Guid.NewGuid(),f.Original.Name,f.Sid,default));
+        Assert.Null(await recovery.ReadUnresolvedAsync(f.Original.CorrelationId,SecretName.HeartbeatUrl,f.Sid,default));
+        var stored=await recovery.ReadUnresolvedAsync(f.Original.CorrelationId,f.Original.Name,f.Sid,default);
+        Assert.NotNull(stored);Assert.Equal(f.Original,stored.Original);Assert.Null(stored.Terminal);
+        Assert.True(await provision.TryFinishAsync(f.Original,SecretProvisionTerminal.Indeterminate,f.Original.AtUtc.AddSeconds(1),f.Sid,default));
+        stored=await recovery.ReadUnresolvedAsync(f.Original.CorrelationId,f.Original.Name,f.Sid,default);
+        Assert.Equal(SecretProvisionTerminal.Indeterminate,stored!.Terminal);
+        Assert.True(await recovery.TryBeginAsync(TypedRecoveryIntent(f.Original),f.Sid,default));
+        Assert.Null(await recovery.ReadUnresolvedAsync(f.Original.CorrelationId,f.Original.Name,f.Sid,default));
+        var verified=f.Original with {CorrelationId=Guid.NewGuid(),Name=SecretName.HeartbeatUrl};
+        Assert.True(await provision.TryBeginAsync(verified,f.Sid,default));
+        Assert.True(await provision.TryFinishAsync(verified,SecretProvisionTerminal.Verified,verified.AtUtc.AddSeconds(1),f.Sid,default));
+        Assert.Null(await recovery.ReadUnresolvedAsync(verified.CorrelationId,verified.Name,f.Sid,default));
+    }
 }
