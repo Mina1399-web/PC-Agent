@@ -105,4 +105,8 @@ if(-not ($source.IndexOf('Write-PreAuditBaselineWitness $prior',[StringCompariso
 Pass 'Prior package witness precedes MSI start'
 if(-not ($source.IndexOf('Write-PendingReboot $pendingPath',[StringComparison]::Ordinal) -gt $reboot -and $source.IndexOf('Write-CommitWitness $completion',[StringComparison]::Ordinal) -lt $start -and $source.IndexOf('Assert-PendingRebootCompletion $pending',[StringComparison]::Ordinal) -lt $source.IndexOf('Write-CommitWitness $completion',[StringComparison]::Ordinal))){throw 'pending_order_invalid'}
 Pass 'Pending 3010 record after exit and completion before any MSI launch'
+$acquire=$source.IndexOf('$installLock=Enter-InstallSerialization $stageRoot',[StringComparison]::Ordinal)
+$release=$source.IndexOf('if($null -ne $installLock){$installLock.Dispose()}',[StringComparison]::Ordinal)
+if($acquire -lt 0 -or $acquire -gt $source.IndexOf('if($CompletePending){',[StringComparison]::Ordinal) -or $acquire -gt $start -or $release -lt $write -or $source -notmatch 'activation-install\.serial' -or -not $source.Contains('[IO.File]::Open($path,''Open'',''ReadWrite'',''None'')',[StringComparison]::Ordinal)){throw 'serialization_order_invalid'}
+Pass 'Both installation and pending completion share a protected fixed lock held through witness and cleanup'
 "$passed pure/source checks passed; no MSI or live receipt creation."

@@ -154,6 +154,28 @@ function New-StageFileSecurity{
     foreach($sid in @($admin,$system)){$acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid,'FullControl','Allow'))}
     return $acl
 }
+function Enter-InstallSerialization([string]$Root){
+    # One protected machine-wide lock for every wrapper version and completion.
+    # Keep the fixed file; never delete/recreate an existing lock as recovery.
+    Assert-StageDirectory $Root
+    $path=Join-Path $Root 'activation-install.serial'
+    try {
+        $stream=[IO.FileSystemAclExtensions]::Create([IO.FileInfo]::new($path),[IO.FileMode]::CreateNew,([Security.AccessControl.FileSystemRights]::Read -bor [Security.AccessControl.FileSystemRights]::Write),[IO.FileShare]::None,4096,[IO.FileOptions]::None,(New-StageFileSecurity))
+        return $stream
+    }catch [IO.IOException]{
+        # Creation can fail because another wrapper holds the lock. Open only
+        # the same existing ACL-protected file, without any fallback creation.
+        try {
+            Assert-PlainPath $path
+            $acl=Get-Acl -LiteralPath $path;$expected=New-StageFileSecurity
+            $sections=[Security.AccessControl.AccessControlSections]::Owner -bor [Security.AccessControl.AccessControlSections]::Access
+            if($acl.GetSecurityDescriptorSddlForm($sections) -cne $expected.GetSecurityDescriptorSddlForm($sections)){Fail 'beta_install_serialization_unsafe'}
+            $stream=[IO.File]::Open($path,'Open','ReadWrite','None')
+            if($stream.Length -ne 0){$stream.Dispose();Fail 'beta_install_serialization_unsafe'}
+            return $stream
+        }catch {Fail 'beta_install_serialization_unavailable'}
+    }
+}
 function Copy-VerifiedFile([IO.Stream]$InputStream,[string]$OutputPath,[long]$Length,[string]$Expected){
     if($Length -lt 0 -or $Length -gt 1GB -or $InputStream.Length -ne $Length -or (Get-StreamHash $InputStream) -cne $Expected.ToUpperInvariant()){Fail 'beta_install_integrity_failed'}
     $output=[IO.FileSystemAclExtensions]::Create([IO.FileInfo]::new($OutputPath),[IO.FileMode]::CreateNew,[Security.AccessControl.FileSystemRights]::Write,[IO.FileShare]::None,65536,[IO.FileOptions]::WriteThrough,(New-StageFileSecurity))
@@ -355,7 +377,7 @@ function Read-PendingReboot([string]$Path){
     try{return Read-PinnedJson $stream (Get-StreamHash $stream) 8192 -ClosedObject}finally{$stream.Dispose()}
 }
 
-$stage=$null;$receiptLock=$null;$archiveLock=$null;$manifestLock=$null;$msiLock=$null;$stageRoot=$null
+$stage=$null;$receiptLock=$null;$archiveLock=$null;$manifestLock=$null;$msiLock=$null;$installLock=$null;$stageRoot=$null
 try{
     if(-not $AcknowledgeBeta){Fail 'beta_install_ack_required'}
     $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
@@ -379,6 +401,7 @@ try{
     if($manifest.files.Count -lt 1 -or $manifest.files.Count -gt 10000){Fail 'beta_install_manifest_invalid'}
     $stageRoot=Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'HostAgent.InstallStaging';Assert-PlainPath ([IO.Path]::GetDirectoryName($stageRoot))
     New-StageDirectory $stageRoot
+    $installLock=Enter-InstallSerialization $stageRoot
     $stage=Join-Path $stageRoot ([guid]::NewGuid().ToString('N'));New-StageDirectory $stage
     Copy-VerifiedFile $manifestLock (Join-Path $stage 'manifest.json') $manifestLock.Length $receipt.manifestSha256
     $entries=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::OrdinalIgnoreCase);[long]$total=0
@@ -472,4 +495,6 @@ try{
             try{Assert-PlainPath $resolved;Remove-Item -LiteralPath $resolved -Recurse -Force -ErrorAction SilentlyContinue}catch{}
         }
     }
+    if($null -ne $installLock){$installLock.Dispose()}
+
 }
