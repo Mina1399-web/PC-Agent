@@ -63,6 +63,9 @@ public sealed class ProtectedSecretStoreTests
     [Theory]
     [InlineData("different_ciphertext")]
     [InlineData("denied")]
+    [InlineData("invalid_data")]
+    [InlineData("unexpected")]
+    [InlineData("already_indeterminate")]
     [InlineData("cancelled")]
     public async Task Possible_secret_replacement_reports_indeterminate_without_retry_or_rollback(string scenario)
     {
@@ -78,6 +81,9 @@ public sealed class ProtectedSecretStoreTests
                 {
                     "different_ciphertext" => new byte[] {1,2,3},
                     "denied" => throw new UnauthorizedAccessException("synthetic-private-exception"),
+                    "invalid_data" => throw new InvalidDataException("synthetic-private-exception"),
+                    "unexpected" => throw new NotImplementedException("synthetic-private-exception"),
+                    "already_indeterminate" => throw new SecretWriteIndeterminateException(),
                     _ => CancelAndRead()
                 };
                 byte[] CancelAndRead()

@@ -1,6 +1,5 @@
 using HostAgent.Core.Contracts;
 using HostAgent.Infrastructure.Administration;
-using System.ComponentModel;
 using System.Security.Principal;
 using System.Security.Cryptography;
 using System.Runtime.InteropServices;
@@ -55,10 +54,9 @@ public sealed class ProtectedSecretStore(string directory, SecurityIdentifier id
             }
             finally { CryptographicOperations.ZeroMemory(decoded); }
         }
-        catch (Exception error) when (mayHaveMutated && error is not SecretWriteIndeterminateException &&
-            (error is IOException or InvalidDataException or UnauthorizedAccessException or CryptographicException or
-                OperationCanceledException or ArgumentException or InvalidOperationException or Win32Exception or
-                System.Security.SecurityException or NotSupportedException))
+        // Every exception after replacement may have begun is indeterminate, including
+        // existing indeterminate results, cancellation and unexpected readback failures.
+        catch (Exception) when (mayHaveMutated)
         { throw new SecretWriteIndeterminateException(); }
         finally
         {
@@ -67,8 +65,8 @@ public sealed class ProtectedSecretStore(string directory, SecurityIdentifier id
             if (File.Exists(temporary))
             {
                 try { File.Delete(temporary); }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-                { if (mayHaveMutated) throw new SecretWriteIndeterminateException(); else throw; }
+                catch (Exception) when (mayHaveMutated)
+                { throw new SecretWriteIndeterminateException(); }
             }
         }
     }
