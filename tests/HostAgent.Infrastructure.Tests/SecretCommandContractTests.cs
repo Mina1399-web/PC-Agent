@@ -110,7 +110,7 @@ public sealed class SecretCommandContractTests
     }
 
     [Fact]
-    public async Task Recovery_failure_after_claim_does_not_retry_write_or_finish()
+    public async Task Recovery_failure_after_claim_attempts_one_blocking_receipt_and_never_retries()
     {
         var fake=new Audit();var book=new SecretCommandChallengeBook(()=>Now);
         var original=new SecretProvisionIntent(Guid.NewGuid(),Other.Sid,Set.Name,Now.AddSeconds(-1));
@@ -122,8 +122,8 @@ public sealed class SecretCommandContractTests
         var phrase=SecretCommandChallengeBook.ExpectedPhrase(scope)!;
         Assert.Equal(SecretCommandStatus.Indeterminate,(await d.ExecuteAsync(Actor,scope,challenge,phrase,Synthetic,default)).Status);
         Assert.Equal(SecretCommandStatus.Invalid,(await d.ExecuteAsync(Actor,scope,challenge,phrase,Synthetic,default)).Status);
-        Assert.Equal(new[]{"lookup","claim","readback"},fake.Calls);
-        Assert.Null(fake.Receipt);
+        Assert.Equal(new[]{"lookup","claim","readback","receipt"},fake.Calls);
+        Assert.Equal(SecretRecoveryVerification.NotVerified,fake.Receipt!.Verification);
     }
 
     private sealed class Audit:ISecretProvisionAuditV2,ISecretRecoveryAuditV2

@@ -154,7 +154,21 @@ internal sealed class SecretCommandDispatcher : IDisposable
                 ?SecretRecoveryVerification.VerifiedExistingValue:SecretRecoveryVerification.NotVerified;
             token.ThrowIfCancellationRequested();
         }
-        catch(Exception){return new(SecretCommandStatus.Indeterminate,id);}
+        catch(Exception)
+        {
+            // The verification could have been interrupted; do not attest success.
+            // One bounded best-effort matching terminal remains blocking. If the
+            // commit is ambiguous, the original durable claim also blocks.
+            using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            try
+            {
+                var uncertain=new SecretRecoveryReceipt(intent.OperationId,intent.Original,intent.RecoveryActorSid,
+                    intent.AtUtc,_utcNow(),SecretRecoveryVerification.NotVerified);
+                _=await _recovery.TryFinishAsync(intent,uncertain,_serviceSid,timeout.Token);
+            }
+            catch(Exception){ /* Pending claim remains blocking; no retry. */ }
+            return new(SecretCommandStatus.Indeterminate,id);
+        }
         try
         {
             var receipt=new SecretRecoveryReceipt(intent.OperationId,intent.Original,intent.RecoveryActorSid,intent.AtUtc,
