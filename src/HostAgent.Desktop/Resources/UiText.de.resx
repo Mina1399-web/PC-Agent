@@ -2270,6 +2270,7 @@ Quarantäneordner: {1}</value></data>
   <data name="TpmEvidenceUnavailable" xml:space="preserve"><value>Es liegt kein TPM-Messwert vor.</value></data>
   <data name="TpmStatusAvailable" xml:space="preserve"><value>Windows hat die angezeigten TPM-Werte geliefert. Dies ist keine Sicherheitsbewertung.</value></data>
   <data name="TpmStatusPartial" xml:space="preserve"><value>Windows hat nur einige TPM-Werte geliefert.</value></data>
+  <data name="TpmStatusVersionOnly" xml:space="preserve"><value>Nur TPM-Version (Windows TBS); Bereitschaft ist unbekannt.</value></data>
   <data name="TpmStatusUnknown" xml:space="preserve"><value>Der TPM-Status konnte nicht bestätigt werden.</value></data>
   <data name="TpmStatusUnavailable" xml:space="preserve"><value>Der TPM-Status ist nicht verfügbar.</value></data>
   <data name="TpmStatusUnsupported" xml:space="preserve"><value>Diese Windows-Installation stellt keine TPM-Statusquelle bereit.</value></data>

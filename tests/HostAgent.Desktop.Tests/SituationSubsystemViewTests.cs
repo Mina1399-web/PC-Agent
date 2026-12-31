@@ -948,6 +948,18 @@ public sealed class SituationSubsystemViewTests
                     Text(view, "OrbitSecurityTpmDetailsText"));
 
                 view.SetSecuritySources(null, null, null, new(
+                    new(TpmStatusEvidence.TbsSource, "partial", Now, TpmStatusEvidence.TbsVersionOnlyReason, null, null, null, "2.0"),
+                    new(BitLockerStatusEvidence.WmiSource, "unsupported", Now, "unsupported", [])));
+                Assert.Contains(loc.Text("TpmStatusVersionOnly"), Text(view, "OrbitSecurityTpmStatusText"));
+                Assert.Contains(TpmStatusEvidence.TbsSource, Text(view, "OrbitSecurityTpmDetailsText"));
+                Assert.Contains("2.0", Text(view, "OrbitSecurityTpmDetailsText"));
+                view.SetSecuritySources(null, null, null, new(
+                    new(TpmStatusEvidence.TbsSource, "partial", Now, TpmStatusEvidence.TbsVersionOnlyReason, true, null, null, "2.0"),
+                    new(BitLockerStatusEvidence.WmiSource, "unsupported", Now, "unsupported", [])));
+                Assert.Contains(loc.Text("TpmStatusUnknown"), Text(view, "OrbitSecurityTpmStatusText"));
+                Assert.Equal(loc.Text("TpmEvidenceUnavailable"), Text(view, "OrbitSecurityTpmDetailsText"));
+
+                view.SetSecuritySources(null, null, null, new(
                     new(TpmStatusEvidence.WmiSource, "access_denied", Now, "access_denied", null, null, null, null),
                     new(BitLockerStatusEvidence.WmiSource, "unsupported", Now, "unsupported", [])));
                 Assert.Contains(loc.Text("TpmStatusAccessDenied"), Text(view, "OrbitSecurityTpmStatusText"));

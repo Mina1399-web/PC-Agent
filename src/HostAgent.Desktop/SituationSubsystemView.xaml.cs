@@ -2799,7 +2799,7 @@ public partial class SituationSubsystemView : UserControl
         var tpm = _tpmBitLockerStatus?.Tpm;
         var tpmState = TpmOrbitState(tpm, now);
         OrbitSecurityTpmStatusText.Text = loc.Text(TpmStatusKey(tpmState));
-        OrbitSecurityTpmDetailsText.Text = tpm is null
+        OrbitSecurityTpmDetailsText.Text = tpm is null || (tpm.Source == TpmStatusEvidence.TbsSource && tpmState != "version_only")
             ? loc.Text("TpmEvidenceUnavailable")
             : loc.Text("TpmEvidenceDetails", tpm.Source,
                 loc.Text(SecureBootEvidenceBooleanKey(tpm.Enabled)),
@@ -2838,6 +2838,10 @@ public partial class SituationSubsystemView : UserControl
         if (status.State == "access_denied" || status.Reason == "access_denied") return "access_denied";
         if (status.ObservedAtUtc is not { } observed) return status.State == "unknown" ? "unknown" : "unavailable";
         if (observed > now || now - observed > TpmStatusEvidence.MaximumAge) return "stale";
+        if (status.Source == TpmStatusEvidence.TbsSource)
+            return status.State == "partial" && status.Reason == TpmStatusEvidence.TbsVersionOnlyReason
+                && status.Enabled is null && status.Activated is null && status.Owned is null
+                && status.SpecVersion is "1.2" or "2.0" ? "version_only" : "unknown";
         if (status.Source != TpmStatusEvidence.WmiSource) return "unknown";
         return status.State is "available" or "partial" or "unknown" or "unsupported" ? status.State : "unavailable";
     }
@@ -2857,6 +2861,7 @@ public partial class SituationSubsystemView : UserControl
     {
         "available" => "TpmStatusAvailable",
         "partial" => "TpmStatusPartial",
+        "version_only" => "TpmStatusVersionOnly",
         "access_denied" => "TpmStatusAccessDenied",
         "unsupported" => "TpmStatusUnsupported",
         "stale" => "TpmStatusStale",
