@@ -794,6 +794,79 @@ public sealed class DeviceCenterWindowTests
         }, TimeSpan.FromSeconds(10));
     }
 
+    [Theory]
+    [InlineData("inactive", true)]
+    [InlineData("capture-incomplete", false)]
+    [InlineData("global-warning", false)]
+    [InlineData("unknown-endpoint", false)]
+    public async Task Benign_partial_audio_inventory_allows_only_verified_active_endpoint_controls(string scenario, bool eligible)
+    {
+        await StaTest.RunAsync(() =>
+        {
+            var now = DateTimeOffset.UtcNow;
+            var active = Endpoint("active", "active-fp", false, now) with
+                { IsDefault = true, SupportsSessionMixer = true, Volume = 0.74f };
+            var disabled = Endpoint("disabled", "disabled-fp", null, now) with
+                { EndpointState = AudioEndpointState.Disabled, Volume = null };
+            var unplugged = Endpoint("unplugged", "unplugged-fp", null, now) with
+                { EndpointState = AudioEndpointState.Unplugged, Volume = null };
+            var absent = Endpoint("absent", "absent-fp", null, now) with
+                { EndpointState = scenario == "unknown-endpoint" ? AudioEndpointState.Unknown : AudioEndpointState.NotPresent, Volume = null };
+            var baseline = SnapshotWithAudio(active, disabled, unplugged, absent);
+            var audio = AudioDiagnostics.Evaluate(baseline.Audio with
+            {
+                CaptureEndpointsComplete = scenario != "capture-incomplete",
+                Issues = scenario == "global-warning" ? [new DeviceIssue("IssueSourceUnavailable", IssueSeverity.Warning)] : [],
+            });
+            var snapshot = baseline with
+            {
+                Audio = audio,
+                Overview = OverviewBuilder.Build(audio, baseline.Bluetooth, baseline.Printers, baseline.Monitors, baseline.Peripherals, now),
+            };
+            Assert.Equal(DeviceStatus.Partial, snapshot.Overview.Sections.Single(item => item.SectionCode == SectionCodes.Audio).Status);
+            var writes = new List<(string Id, string? Fingerprint, float Volume)>();
+            var prompts = 0;
+            var window = new DeviceCenterWindow(_ => Task.FromResult(snapshot), new DeviceCenterLocalization("en"),
+                new DeviceCenterWindowActions(
+                    _ => Task.FromResult(SettingsResult()), (_, _, _, _) => Task.FromResult(SettingsResult()),
+                    _ => true, _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()),
+                    _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()),
+                    (id, fingerprint, volume, _) =>
+                    {
+                        writes.Add((id, fingerprint, volume));
+                        return Task.FromResult(new OperationResult(OperationOutcome.Confirmed, "ActionAudioVolumeSet", id,
+                            DateTimeOffset.UtcNow, ReadbackSummary: "0.73"));
+                    }, _ => { prompts++; return true; }));
+            window.Show();
+            try
+            {
+                Assert.IsType<Button>(window.FindName("LoadRefreshButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var selector = Assert.IsType<ComboBox>(window.FindName("AudioOutputSelector"));
+                selector.SelectedItem = audio.Endpoints[0];
+                var mute = Assert.IsType<Button>(window.FindName("AudioMuteButton"));
+                var volume = Assert.IsType<Button>(window.FindName("AudioApplyVolumeButton"));
+                Assert.Equal(eligible, mute.IsEnabled);
+                Assert.Equal(eligible, volume.IsEnabled);
+                if (eligible)
+                {
+                    Assert.IsType<Slider>(window.FindName("AudioVolumeSlider")).Value = 73d;
+                    volume.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Assert.Equal(1, prompts);
+                    Assert.Equal(("active", (string?)"active-fp", 0.73f), Assert.Single(writes));
+                }
+                else
+                {
+                    Assert.Empty(writes);
+                    Assert.Equal(0, prompts);
+                }
+                selector.SelectedItem = audio.Endpoints[1];
+                Assert.False(mute.IsEnabled);
+                Assert.False(volume.IsEnabled);
+            }
+            finally { window.Close(); }
+        }, TimeSpan.FromSeconds(10));
+    }
+
     private static OperationResult SettingsResult() => new(
         OperationOutcome.Accepted, "ActionOpenSystemDialog", null, DateTimeOffset.UtcNow, Detail: "system_dialog_opened");
 

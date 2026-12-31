@@ -499,13 +499,47 @@ public partial class DeviceCenterWindow : Window
         _ => "BluetoothRadioUnknown",
     };
 
+    // The overview intentionally counts disabled/disconnected endpoints as partial.
+    // That does not make an independently identified active playback endpoint unsafe.
+    // Allow only the specific, exhaustively enumerated benign partial case; actual
+    // source errors, unknown states and incomplete enumeration remain fail-closed.
+    private static bool HasQualifiedAudioSection(DeviceCenterSnapshot snapshot)
+    {
+        var summary = snapshot.Overview.Sections.SingleOrDefault(section => section.SectionCode == SectionCodes.Audio);
+        if (summary?.Status == DeviceStatus.Available) return true;
+        if (summary?.Status != DeviceStatus.Partial || !snapshot.Audio.EnumerationComplete ||
+            !string.IsNullOrWhiteSpace(snapshot.Audio.LimitationCode) ||
+            snapshot.Audio.Issues.Any(issue => issue.IsBlocking || issue.Severity != IssueSeverity.Info))
+            return false;
+
+        static bool IsExpectedInactive(AudioEndpointRecord endpoint) =>
+            endpoint.Status == DeviceStatus.Unavailable && endpoint.EndpointState is
+                AudioEndpointState.Disabled or AudioEndpointState.Unplugged or AudioEndpointState.NotPresent;
+
+        bool IsExpectedIssue(DeviceIssue issue)
+        {
+            if (issue.IsBlocking) return false;
+            if (issue.Severity == IssueSeverity.Info) return true;
+            if (issue.Severity != IssueSeverity.Warning) return false;
+            return snapshot.Audio.Endpoints.Any(endpoint =>
+                string.Equals(endpoint.Identity.StableId, issue.TargetId, StringComparison.Ordinal) &&
+                (IsExpectedInactive(endpoint) && (issue.Code is "IssueAudioEndpointDisabled" or "IssueAudioEndpointUnplugged" or "IssueSourceUnavailable") ||
+                 endpoint.EndpointState == AudioEndpointState.Active && endpoint.IsDefault && endpoint.Muted == true &&
+                 issue.Code == "IssueAudioDefaultOutputMuted"));
+        }
+
+        return snapshot.Audio.Endpoints.Any(IsExpectedInactive) &&
+            snapshot.Audio.Endpoints.All(endpoint =>
+                IsExpectedInactive(endpoint) ||
+                (endpoint.Status == DeviceStatus.Available && endpoint.EndpointState == AudioEndpointState.Active)) &&
+            summary.Issues.All(IsExpectedIssue);
+    }
     private static bool IsEligibleMuteTarget(
         DeviceCenterSnapshot snapshot,
         AudioEndpointRecord target,
         DateTimeOffset now)
     {
-        var summary = snapshot.Overview.Sections.SingleOrDefault(section => section.SectionCode == SectionCodes.Audio);
-        if (summary?.Status != DeviceStatus.Available ||
+        if (!HasQualifiedAudioSection(snapshot) ||
             !snapshot.Audio.PlaybackEndpointsComplete ||
             snapshot.Audio.ServiceStatus != AudioServiceStatus.Running ||
             target.Kind != AudioEndpointKind.Playback ||
@@ -534,8 +568,7 @@ public partial class DeviceCenterWindow : Window
         AudioEndpointRecord target,
         DateTimeOffset now)
     {
-        var summary = snapshot.Overview.Sections.SingleOrDefault(section => section.SectionCode == SectionCodes.Audio);
-        if (summary?.Status != DeviceStatus.Available || !snapshot.Audio.PlaybackEndpointsComplete ||
+        if (!HasQualifiedAudioSection(snapshot) || !snapshot.Audio.PlaybackEndpointsComplete ||
             snapshot.Audio.ServiceStatus != AudioServiceStatus.Running || target.Kind != AudioEndpointKind.Playback ||
             target.EndpointState != AudioEndpointState.Active || target.Status != DeviceStatus.Available ||
             target.Volume is not float volume || !float.IsFinite(volume) || volume is < 0f or > 1f ||
