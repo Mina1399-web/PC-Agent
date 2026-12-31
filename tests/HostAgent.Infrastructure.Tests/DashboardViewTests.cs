@@ -1,4 +1,6 @@
 using System.Reflection;
+using System.Security.Principal;
+using Microsoft.Extensions.DependencyInjection;
 using System.Text;
 using System.Text.Json;
 using HostAgent.Core.Dashboard;
@@ -8,6 +10,7 @@ using HostAgent.Core.Models.Telemetry;
 using HostAgent.Core.Models.Security;
 using HostAgent.Infrastructure.Dashboard;
 using HostAgent.Infrastructure.Administration;
+using HostAgent.Infrastructure.Security;
 using HostAgent.Infrastructure.Collectors;
 using HostAgent.Infrastructure.Pipes;
 using HostAgent.Service;
@@ -44,6 +47,52 @@ public sealed class DashboardViewTests
         Assert.False(data.TryGetProperty("TotalPercent", out _));
         Assert.False(data.TryGetProperty("AdapterPercent", out _));
         Assert.StartsWith(@"\GPU Engine(", data.GetProperty("Engines")[0].GetProperty("ProviderKey").GetString());
+    }
+
+    [Fact]
+    public async Task Production_registration_dispatches_samples_from_registered_gpu_and_tpm_bitlocker_caches()
+    {
+        await using var fixture = await OperatingModeTests.Fixture.Create();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IHostAgentStore>(fixture.Store);
+        services.AddSingleton(new ServiceConfiguration());
+        services.AddSingleton<AgentRuntimeHealth>();
+        services.AddSingleton<GpuEngineStatusCache>();
+        services.AddSingleton<TpmBitLockerStatusCache>();
+        ServiceAdministration.Add(services, WindowsIdentity.GetCurrent().User!);
+        // Resolve the production registration without starting either hosted pipe worker.
+        using var provider = services.BuildServiceProvider();
+        var dispatcher = provider.GetRequiredService<DashboardDispatcher>();
+        var gpu = provider.GetRequiredService<GpuEngineStatusCache>();
+        var security = provider.GetRequiredService<TpmBitLockerStatusCache>();
+        var now = DateTimeOffset.UtcNow.AddSeconds(-1);
+        gpu.Publish(new(WindowsGpuEngineCounterReader.Source, "available", now, null,
+            [new(@"\GPU Engine(pid_1_luid_0xA_eng_1)\Utilization Percentage", "available", null, 25.5)]), default);
+        security.Publish((new(TpmStatusEvidence.WmiSource, "available", now, null, true, true, false, "2.0"),
+            new(BitLockerStatusEvidence.WmiSource, "available", now, null,
+                [new("C:", "available", null, 1, 1, 100)])), default);
+
+        using var gpuReply = JsonDocument.Parse(await dispatcher.DispatchAsync(ViewProtocol.Request("gpu-engine-status", new { }), default));
+        Assert.True(gpuReply.RootElement.GetProperty("ok").GetBoolean());
+        var gpuData = gpuReply.RootElement.GetProperty("data");
+        Assert.Equal("available", gpuData.GetProperty("State").GetString());
+        Assert.Equal(25.5, gpuData.GetProperty("Engines")[0].GetProperty("UtilizationPercent").GetDouble());
+        using var securityReply = JsonDocument.Parse(await dispatcher.DispatchAsync(ViewProtocol.Request("tpm-bitlocker-status", new { }), default));
+        Assert.True(securityReply.RootElement.GetProperty("ok").GetBoolean());
+        var securityData = securityReply.RootElement.GetProperty("data");
+        Assert.Equal("available", securityData.GetProperty("Tpm").GetProperty("State").GetString());
+        Assert.Equal("available", securityData.GetProperty("BitLocker").GetProperty("State").GetString());
+        Assert.Single(securityData.GetProperty("BitLocker").GetProperty("Volumes").EnumerateArray());
+
+        // A later limited sample from the same registered singleton remains honest.
+        security.Publish((new(TpmStatusEvidence.WmiSource, "access_denied", now, "access_denied", null, null, null, null),
+            new(BitLockerStatusEvidence.WmiSource, "unavailable", now, "status_source_missing", [])), default);
+        using var limitedReply = JsonDocument.Parse(await dispatcher.DispatchAsync(ViewProtocol.Request("tpm-bitlocker-status", new { }), default));
+        var limited = limitedReply.RootElement.GetProperty("data");
+        Assert.Equal("access_denied", limited.GetProperty("Tpm").GetProperty("State").GetString());
+        Assert.Equal("unavailable", limited.GetProperty("BitLocker").GetProperty("State").GetString());
+        Assert.Empty(limited.GetProperty("BitLocker").GetProperty("Volumes").EnumerateArray());
     }
 
     private sealed class FixedNow(DateTimeOffset now) : TimeProvider
