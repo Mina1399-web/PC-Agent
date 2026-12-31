@@ -524,41 +524,104 @@ function Assert-OfflineRestoredPackages {
     $publishProjects = @('HostAgent.Service', 'HostAgent.Helper', 'HostAgent.Cli', 'HostAgent.Desktop')
     $publishAssets = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::OrdinalIgnoreCase)
     $sourceRootFull = [IO.Path]::GetFullPath($SourceRoot).TrimEnd('\', '/')
+    # Reviewed source identity allowlist, independent of restored output.
     $projectIdentityPaths = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
     foreach ($entry in @(
         @('HostAgent.Core/1.0.0', 'src/HostAgent.Core/HostAgent.Core.csproj'),
         @('HostAgent.Infrastructure/1.0.0', 'src/HostAgent.Infrastructure/HostAgent.Infrastructure.csproj'),
         @('HostAgent.Service/1.0.0', 'src/HostAgent.Service/HostAgent.Service.csproj'),
         @('HostAgent.Helper/1.0.0', 'src/HostAgent.Helper/HostAgent.Helper.csproj'),
-        @('HostAgent.Cli/1.0.0', 'src/HostAgent.Cli/HostAgent.Cli.csproj'),
-        @('HostAgent.Desktop/1.0.0', 'src/HostAgent.Desktop/HostAgent.Desktop.csproj'),
-        @('HostAgent.PowerDiagnostics/1.0.0', 'src/HostAgent.PowerDiagnostics/HostAgent.PowerDiagnostics.csproj'),
-        @('HostAgent.DeviceControlCenter/1.0.0', 'src/HostAgent.DeviceControlCenter/HostAgent.DeviceControlCenter.csproj'),
         @('HostAgent.Core.Tests/1.0.0', 'tests/HostAgent.Core.Tests/HostAgent.Core.Tests.csproj'),
-        @('HostAgent.Desktop.Tests/1.0.0', 'tests/HostAgent.Desktop.Tests/HostAgent.Desktop.Tests.csproj'),
         @('HostAgent.Infrastructure.Tests/1.0.0', 'tests/HostAgent.Infrastructure.Tests/HostAgent.Infrastructure.Tests.csproj'),
+        @('HostAgent.Cli/1.0.0', 'src/HostAgent.Cli/HostAgent.Cli.csproj'),
         @('HostAgent.PipeProbe/1.0.0', 'tests/HostAgent.PipeProbe/HostAgent.PipeProbe.csproj'),
-        @('HostAgent.DeviceControlCenter.Tests/1.0.0', 'tests/HostAgent.DeviceControlCenter.Tests/HostAgent.DeviceControlCenter.Tests.csproj')
+        @('HostAgent.Desktop/1.0.0', 'src/HostAgent.Desktop/HostAgent.Desktop.csproj'),
+        @('HostAgent.Desktop.Tests/1.0.0', 'tests/HostAgent.Desktop.Tests/HostAgent.Desktop.Tests.csproj'),
+        @('HostAgent.DeviceControlCenter/1.0.0', 'src/HostAgent.DeviceControlCenter/HostAgent.DeviceControlCenter.csproj'),
+        @('HostAgent.DeviceControlCenter.Tests/1.0.0', 'tests/HostAgent.DeviceControlCenter.Tests/HostAgent.DeviceControlCenter.Tests.csproj'),
+        @('IncidentReportCenter/1.0.0', 'src/HostAgent.IncidentReportCenter/IncidentReportCenter.csproj'),
+        @('HostAgent.IncidentReportCenter.Tests/1.0.0', 'tests/HostAgent.IncidentReportCenter.Tests/HostAgent.IncidentReportCenter.Tests.csproj'),
+        @('HostAgent.GuidedRecommendations/1.0.0', 'src/HostAgent.GuidedRecommendations/HostAgent.GuidedRecommendations.csproj'),
+        @('HostAgent.GuidedRecommendations.Tests/1.0.0', 'tests/HostAgent.GuidedRecommendations.Tests/HostAgent.GuidedRecommendations.Tests.csproj'),
+        @('HostAgent.GuidedRecommendations.Demo/1.0.0', 'tools/GuidedRecommendations.Demo/HostAgent.GuidedRecommendations.Demo.csproj'),
+        @('HostAgent.GuidedRecommendations.Dashboard/1.0.0', 'src/HostAgent.GuidedRecommendations.Dashboard/HostAgent.GuidedRecommendations.Dashboard.csproj'),
+        @('HostAgent.GuidedRecommendations.Dashboard.Tests/1.0.0', 'tests/HostAgent.GuidedRecommendations.Dashboard.Tests/HostAgent.GuidedRecommendations.Dashboard.Tests.csproj'),
+        @('HostAgent.NotificationCenter.Persistence/1.0.0', 'src/HostAgent.NotificationCenter.Persistence/HostAgent.NotificationCenter.Persistence.csproj'),
+        @('HostAgent.NotificationCenter/1.0.0', 'src/HostAgent.NotificationCenter/HostAgent.NotificationCenter.csproj'),
+        @('HostAgent.NotificationCenter.Persistence.Tests/1.0.0', 'tests/HostAgent.NotificationCenter.Persistence.Tests/HostAgent.NotificationCenter.Persistence.Tests.csproj'),
+        @('HostAgent.IncidentReportCenter.Dashboard/1.0.0', 'src/HostAgent.IncidentReportCenter.Dashboard/HostAgent.IncidentReportCenter.Dashboard.csproj'),
+        @('HostAgent.IncidentReportCenter.Dashboard.Tests/1.0.0', 'tests/HostAgent.IncidentReportCenter.Dashboard.Tests/HostAgent.IncidentReportCenter.Dashboard.Tests.csproj'),
+        @('HostAgent.PowerDiagnostics.Tests/1.0.0', 'tests/HostAgent.PowerDiagnostics.Tests/HostAgent.PowerDiagnostics.Tests.csproj'),
+        @('HostAgent.AutomationCenter.Tests/1.0.0', 'tests/HostAgent.AutomationCenter.Tests/HostAgent.AutomationCenter.Tests.csproj'),
+        @('HostAgent.AutomationCenter/1.0.0', 'src/HostAgent.AutomationCenter/HostAgent.AutomationCenter.csproj'),
+        @('HostAgent.PowerDiagnostics/1.0.0', 'src/HostAgent.PowerDiagnostics/HostAgent.PowerDiagnostics.csproj')
     )) { $projectIdentityPaths.Add($entry[0], $entry[1]) }
-    $projectIdentitiesByPath = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
-    foreach ($identity in $projectIdentityPaths.Keys) {
-        $identityName = $identity.Substring(0, $identity.LastIndexOf('/'))
-        $projectIdentitiesByPath.Add($projectIdentityPaths[$identity], $identityName)
+    $identityByPath = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
+    foreach ($identity in $projectIdentityPaths.Keys) { $identityByPath.Add($projectIdentityPaths[$identity], $identity) }
+    $solution = Join-Path $sourceRootFull 'HostAgent.sln'
+    Assert-OfflinePlainPath -LiteralPath $solution
+    $pending = [Collections.Generic.Queue[string]]::new()
+    $solutionRoots = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($line in Get-Content -LiteralPath $solution) {
+        if ($line -notmatch '^Project\(') { continue }
+        if ($line -cnotmatch '^Project\("\{(?<type>[^}]+)\}"\) = "(?<name>[^"]+)", "(?<path>[^"]+)", "\{[^}]+\}"$') { throw 'beta_offline_restore_source_graph_invalid' }
+        if ($Matches.type -ceq '2150E333-8FDC-42A3-9474-1A3956D46DE8') { continue }
+        $relative = $Matches.path.Replace('\','/')
+        if (-not $identityByPath.ContainsKey($relative) -or ($Matches.name + '/1.0.0') -cne $identityByPath[$relative] -or -not $solutionRoots.Add($relative)) { throw 'beta_offline_restore_source_graph_invalid' }
+        $pending.Enqueue($relative)
     }
-    $ownerProjectTargets = [Collections.Generic.Dictionary[string, string[]]]::new([StringComparer]::Ordinal)
-    $ownerProjectTargets.Add('src/HostAgent.Core/HostAgent.Core.csproj', [string[]]@())
-    $ownerProjectTargets.Add('src/HostAgent.Infrastructure/HostAgent.Infrastructure.csproj', @('HostAgent.Core/1.0.0'))
-    $ownerProjectTargets.Add('tests/HostAgent.Core.Tests/HostAgent.Core.Tests.csproj', @('HostAgent.Core/1.0.0'))
-    $ownerProjectTargets.Add('src/HostAgent.Service/HostAgent.Service.csproj', @('HostAgent.Core/1.0.0', 'HostAgent.Infrastructure/1.0.0'))
-    $ownerProjectTargets.Add('src/HostAgent.Helper/HostAgent.Helper.csproj', @('HostAgent.Infrastructure/1.0.0', 'HostAgent.Core/1.0.0'))
-    $ownerProjectTargets.Add('src/HostAgent.Cli/HostAgent.Cli.csproj', @('HostAgent.Infrastructure/1.0.0', 'HostAgent.Core/1.0.0'))
-    $ownerProjectTargets.Add('src/HostAgent.PowerDiagnostics/HostAgent.PowerDiagnostics.csproj', [string[]]@())
-    $ownerProjectTargets.Add('src/HostAgent.Desktop/HostAgent.Desktop.csproj', @('HostAgent.Infrastructure/1.0.0', 'HostAgent.Core/1.0.0', 'HostAgent.PowerDiagnostics/1.0.0', 'HostAgent.DeviceControlCenter/1.0.0'))
-    $ownerProjectTargets.Add('tests/HostAgent.PipeProbe/HostAgent.PipeProbe.csproj', @('HostAgent.Service/1.0.0', 'HostAgent.Desktop/1.0.0', 'HostAgent.Infrastructure/1.0.0', 'HostAgent.Core/1.0.0', 'HostAgent.PowerDiagnostics/1.0.0', 'HostAgent.DeviceControlCenter/1.0.0'))
-    $ownerProjectTargets.Add('tests/HostAgent.Desktop.Tests/HostAgent.Desktop.Tests.csproj', @('HostAgent.Desktop/1.0.0', 'HostAgent.Infrastructure/1.0.0', 'HostAgent.Core/1.0.0', 'HostAgent.PowerDiagnostics/1.0.0', 'HostAgent.DeviceControlCenter/1.0.0'))
-    $ownerProjectTargets.Add('tests/HostAgent.Infrastructure.Tests/HostAgent.Infrastructure.Tests.csproj', @('HostAgent.PipeProbe/1.0.0', 'HostAgent.Service/1.0.0', 'HostAgent.Helper/1.0.0', 'HostAgent.Cli/1.0.0', 'HostAgent.Desktop/1.0.0', 'HostAgent.Infrastructure/1.0.0', 'HostAgent.Core/1.0.0', 'HostAgent.PowerDiagnostics/1.0.0', 'HostAgent.DeviceControlCenter/1.0.0'))
-    $ownerProjectTargets.Add('tests/HostAgent.DeviceControlCenter.Tests/HostAgent.DeviceControlCenter.Tests.csproj', @('HostAgent.DeviceControlCenter/1.0.0'))
+    if ($pending.Count -eq 0) { throw 'beta_offline_restore_source_graph_invalid' }
+    $directReferences = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
+    $ownerByAssetsPath = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
+    while ($pending.Count -gt 0) {
+        $relative = $pending.Dequeue()
+        if ($directReferences.ContainsKey($relative)) { continue }
+        $path = Join-Path $sourceRootFull $relative
+        Assert-OfflinePlainPath -LiteralPath $path
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw 'beta_offline_restore_source_graph_invalid' }
+        $ownerByAssetsPath.Add([IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetDirectoryName($path)) 'obj/project.assets.json')), $relative)
+        $settings = [Xml.XmlReaderSettings]::new()
+        $settings.DtdProcessing = [Xml.DtdProcessing]::Prohibit
+        $settings.XmlResolver = $null
+        $reader = [Xml.XmlReader]::Create($path, $settings)
+        try {
+            $xml = [Xml.XmlDocument]::new()
+            $xml.XmlResolver = $null
+            $xml.Load($reader)
+        } finally { $reader.Dispose() }
+        $edges = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($reference in $xml.SelectNodes("//*[local-name()='ProjectReference']")) {
+            $include = $reference.GetAttribute('Include')
+            if ($reference.Attributes.Count -ne 1 -or $reference.HasChildNodes -or
+                $reference.ParentNode.LocalName -cne 'ItemGroup' -or $reference.ParentNode.Attributes.Count -ne 0 -or
+                $reference.ParentNode.ParentNode -ne $xml.DocumentElement -or
+                $include -cnotmatch '^[A-Za-z0-9._/\\-]+\.csproj$' -or [IO.Path]::IsPathRooted($include)) { throw 'beta_offline_restore_source_graph_invalid' }
+            $target = [IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetDirectoryName($path)) $include))
+            $targetRelative = [IO.Path]::GetRelativePath($sourceRootFull, $target).Replace('\','/')
+            if (-not $identityByPath.ContainsKey($targetRelative) -or -not $edges.Add($targetRelative)) { throw 'beta_offline_restore_source_graph_invalid' }
+            if ($include.Replace('\','/') -cne [IO.Path]::GetRelativePath([IO.Path]::GetDirectoryName($path), $target).Replace('\','/')) { throw 'beta_offline_restore_source_graph_invalid' }
+            Assert-OfflinePlainPath -LiteralPath $target
+            $pending.Enqueue($targetRelative)
+        }
+        $directReferences.Add($relative, $edges)
+    }
+    $ownerProjectTargets = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
+    foreach ($owner in $directReferences.Keys) {
+        $closure = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        $pending = [Collections.Generic.Queue[string]]::new()
+        foreach ($edge in $directReferences[$owner]) { $pending.Enqueue($edge) }
+        while ($pending.Count -gt 0) {
+            $edge = $pending.Dequeue()
+            if ($edge -ceq $owner) { throw 'beta_offline_restore_source_graph_invalid' }
+            if ($closure.Add($identityByPath[$edge])) {
+                foreach ($child in $directReferences[$edge]) { $pending.Enqueue($child) }
+            }
+        }
+        $ownerProjectTargets.Add($owner, $closure)
+    }
+    $seenOwners = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($file in $assetsFiles) {
+        Assert-OfflinePlainPath -LiteralPath $file.FullName
         $assets = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json -AsHashtable
         if ($assets -isnot [System.Collections.IDictionary]) { throw ('beta_offline_restore_assets_shape_invalid:' + $file.FullName) }
         if (-not $assets.Contains('packageFolders') -or $assets['packageFolders'] -isnot [System.Collections.IDictionary] -or
@@ -597,6 +660,23 @@ function Assert-OfflineRestoredPackages {
                 $resolved[$key] = $approved[$key]
             }
         }
+        $assetPath = [IO.Path]::GetFullPath($file.FullName)
+        if (-not $ownerByAssetsPath.ContainsKey($assetPath)) { throw ('beta_offline_restore_project_library_invalid:' + $assetPath) }
+        $ownerRelativePath = $ownerByAssetsPath[$assetPath]
+        $ownerProjectPath = [IO.Path]::GetFullPath((Join-Path $sourceRootFull $ownerRelativePath))
+        $ownerName = [IO.Path]::GetFileNameWithoutExtension($ownerProjectPath)
+        $identityError = if ($ownerName -cin $publishProjects) { 'beta_offline_restore_app_identity_invalid:' + $ownerName + ':' } else { 'beta_offline_restore_project_library_invalid:' }
+        Assert-OfflinePlainPath -LiteralPath $assetPath
+        if (-not $seenOwners.Add($ownerRelativePath) -or -not $project.Contains('restore') -or
+            $project['restore'] -isnot [System.Collections.IDictionary]) { throw ($identityError + $assetPath) }
+        $ownerRestore = $project['restore']
+        if (-not $ownerRestore.Contains('projectName') -or -not $ownerRestore.Contains('projectPath') -or
+            -not $ownerRestore.Contains('projectUniqueName') -or $ownerRestore['projectName'] -cne $ownerName) { throw ($identityError + $assetPath) }
+        foreach ($identityPath in @($ownerRestore['projectPath'], $ownerRestore['projectUniqueName'])) {
+            if ($identityPath -isnot [string] -or -not [IO.Path]::IsPathFullyQualified($identityPath) -or
+                [IO.Path]::GetFullPath($identityPath) -ine $ownerProjectPath) { throw ($identityError + $assetPath) }
+        }
+        $seenProjectLibraries = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
         foreach ($library in $assets['libraries'].GetEnumerator()) {
             if ($library.Value -isnot [System.Collections.IDictionary] -or -not $library.Value.Contains('type') -or
                 $library.Value['type'] -isnot [string] -or $library.Value['type'] -cnotin @('package', 'project')) {
@@ -619,36 +699,20 @@ function Assert-OfflineRestoredPackages {
                     [string]::IsNullOrWhiteSpace([string]$project['restore']['projectUniqueName'])) {
                     throw ('beta_offline_restore_project_library_invalid:' + $file.FullName)
                 }
-                $assetsDirectoryPath = [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($file.FullName))
-                $assetsDirectoryInfo = [IO.DirectoryInfo]::new($assetsDirectoryPath)
-                $ownerDirectoryInfo = $assetsDirectoryInfo.Parent
-                if ($assetsDirectoryInfo.Name -cne 'obj' -or $null -eq $ownerDirectoryInfo -or
-                    [IO.Path]::GetFileName($file.FullName) -cne 'project.assets.json') {
-                    throw ('beta_offline_restore_project_library_invalid:' + $file.FullName)
-                }
-                $ownerProjectPath = [IO.Path]::GetFullPath((Join-Path $ownerDirectoryInfo.FullName ($ownerDirectoryInfo.Name + '.csproj')))
-                $currentProjectPath = [IO.Path]::GetFullPath([string]$project['restore']['projectPath'])
-                $currentProjectUniqueName = [IO.Path]::GetFullPath([string]$project['restore']['projectUniqueName'])
-                $projectDirectory = [IO.Path]::GetDirectoryName($ownerProjectPath)
-                $projectLibraryPath = [IO.Path]::GetFullPath((Join-Path $projectDirectory ([string]$library.Value['path'])))
-                $projectLibraryMsbuildPath = [IO.Path]::GetFullPath((Join-Path $projectDirectory ([string]$library.Value['msbuildProject'])))
-                $ownerRelativePath = [IO.Path]::GetRelativePath($sourceRootFull, $ownerProjectPath).Replace('\', '/')
                 $projectIdentity = [string]$library.Key
-                if (-not $projectIdentityPaths.ContainsKey($projectIdentity) -or
-                    -not $projectIdentitiesByPath.ContainsKey($ownerRelativePath) -or
-                    $currentProjectPath -ine $ownerProjectPath -or $currentProjectUniqueName -ine $ownerProjectPath -or
-                    $projectIdentitiesByPath.ContainsKey($ownerRelativePath) -and [string]$project['restore']['projectName'] -cne $projectIdentitiesByPath[$ownerRelativePath] -or
-                    -not $ownerProjectTargets.ContainsKey($ownerRelativePath) -or
-                    $ownerProjectTargets.ContainsKey($ownerRelativePath) -and $projectIdentity -cnotin $ownerProjectTargets[$ownerRelativePath] -or
-                    -not $ownerProjectPath.StartsWith($sourceRootFull + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or
-                    [IO.Path]::GetExtension($ownerProjectPath) -ine '.csproj' -or
-                    -not (Test-Path -LiteralPath $ownerProjectPath -PathType Leaf) -or
-                    $projectLibraryPath -ine $projectLibraryMsbuildPath -or
-                    $projectLibraryPath -ine [IO.Path]::GetFullPath((Join-Path $sourceRootFull ($projectIdentityPaths[$projectIdentity] -replace '/', [IO.Path]::DirectorySeparatorChar))) -or
-                    -not $projectLibraryPath.StartsWith($sourceRootFull + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or
-                    -not (Test-Path -LiteralPath $projectLibraryPath -PathType Leaf)) {
+                if (-not $ownerProjectTargets[$ownerRelativePath].Contains($projectIdentity) -or -not $seenProjectLibraries.Add($projectIdentity)) {
                     throw ('beta_offline_restore_project_library_invalid:' + $file.FullName)
                 }
+                $projectDirectory = [IO.Path]::GetDirectoryName($ownerProjectPath)
+                $expectedProject = [IO.Path]::GetFullPath((Join-Path $sourceRootFull $projectIdentityPaths[$projectIdentity]))
+                foreach ($relativeLibraryPath in @($library.Value['path'], $library.Value['msbuildProject'])) {
+                    if ($relativeLibraryPath -cnotmatch '^[A-Za-z0-9._/\\-]+\.csproj$' -or
+                        [IO.Path]::GetFullPath((Join-Path $projectDirectory $relativeLibraryPath)) -ine $expectedProject -or
+                        $relativeLibraryPath.Replace('\','/') -cne [IO.Path]::GetRelativePath($projectDirectory, $expectedProject).Replace('\','/')) {
+                        throw ('beta_offline_restore_project_library_invalid:' + $file.FullName)
+                    }
+                }
+                Assert-OfflinePlainPath -LiteralPath $expectedProject
                 continue
             }
             if ($separator -lt 1 -or -not $library.Value.Contains('sha512') -or
@@ -662,6 +726,9 @@ function Assert-OfflineRestoredPackages {
                 throw ('beta_offline_restore_package_unapproved:' + $file.FullName)
             }
             $resolved[$key] = $approved[$key]
+        }
+        if (-not $seenProjectLibraries.SetEquals($ownerProjectTargets[$ownerRelativePath])) {
+            throw ('beta_offline_restore_project_library_invalid:' + $file.FullName)
         }
         if ($assets.Contains('targets')) {
             if ($assets['targets'] -isnot [System.Collections.IDictionary]) { throw ('beta_offline_restore_targets_invalid:' + $file.FullName) }
@@ -715,6 +782,7 @@ function Assert-OfflineRestoredPackages {
     foreach ($projectName in $publishProjects) {
         if (-not $publishAssets.ContainsKey($projectName)) { throw ('beta_offline_restore_app_assets_missing:' + $projectName) }
     }
+    if ($seenOwners.Count -ne $ownerProjectTargets.Count) { throw 'beta_offline_restore_assets_missing' }
     foreach ($pair in $resolved.GetEnumerator()) {
         $pin = $pair.Value
         $directory = Join-Path (Join-Path $expectedCache $pin.id) $pin.version
