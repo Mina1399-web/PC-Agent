@@ -1,0 +1,192 @@
+#requires -Version 7.0
+# Separate public unsigned-beta orchestrator; does not modify signed stable/DEV guards.
+# Not packaged until protected receipt consumption, supported rollback preflight,
+# and full internal install/upgrade acceptance are complete.
+param(
+    [Parameter(Mandatory)][string]$PackagePath,
+    [Parameter(Mandatory)][string]$ArchivePath,
+    [Parameter(Mandatory)][string]$ReceiptPath,
+    [Parameter(Mandatory)][string]$ExpectedReceiptSha256,
+    [switch]$AcknowledgeBeta,
+    [switch]$ValidateOnly
+)
+$ErrorActionPreference='Stop'
+Set-StrictMode -Version Latest
+function Fail([string]$Code){throw $Code}
+function Assert-PlainPath([string]$LiteralPath){
+    $item=Get-Item -LiteralPath $LiteralPath -Force
+    while($null -ne $item){
+        if($item.Attributes -band [IO.FileAttributes]::ReparsePoint){Fail 'beta_install_reparse_point'}
+        $item=if($item -is [IO.DirectoryInfo]){$item.Parent}else{$item.Directory}
+    }
+}
+function Get-StreamHash([IO.Stream]$Stream){
+    $Stream.Position=0;$sha=[Security.Cryptography.SHA256]::Create()
+    try{[Convert]::ToHexString($sha.ComputeHash($Stream))}finally{$sha.Dispose();$Stream.Position=0}
+}
+function Read-PinnedJson([IO.Stream]$Stream,[string]$Expected,[long]$Maximum){
+    if($Expected -cnotmatch '^[A-Fa-f0-9]{64}$' -or $Stream.Length -lt 2 -or $Stream.Length -gt $Maximum -or
+        (Get-StreamHash $Stream) -cne $Expected.ToUpperInvariant()){Fail 'beta_install_integrity_failed'}
+    $streamReader=[IO.StreamReader]::new($Stream,[Text.UTF8Encoding]::new($false,$true),$false,4096,$true)
+    try{$raw=$streamReader.ReadToEnd()}finally{$streamReader.Dispose();$Stream.Position=0}
+    $options=[System.Text.Json.JsonDocumentOptions]::new();$options.MaxDepth=16
+    $document=[System.Text.Json.JsonDocument]::Parse($raw,$options)
+    function Assert-Unique([System.Text.Json.JsonElement]$element){
+        if($element.ValueKind -eq [System.Text.Json.JsonValueKind]::Object){
+            $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+            foreach($property in $element.EnumerateObject()){if(-not $seen.Add($property.Name)){Fail 'beta_install_duplicate_property'};Assert-Unique $property.Value}
+        }elseif($element.ValueKind -eq [System.Text.Json.JsonValueKind]::Array){foreach($child in $element.EnumerateArray()){Assert-Unique $child}}
+    }
+    try{Assert-Unique $document.RootElement}finally{$document.Dispose()}
+    return ($raw|ConvertFrom-Json -AsHashtable)
+}
+function Assert-PublicBetaReceipt([System.Collections.IDictionary]$receipt){
+    $required=@('format','status','channel','signed','prerelease','version','sourceRef','sourceCommit','sourceTree','repository','workflow','workflowRunId','workflowRunAttempt','manifestSha256','msiSha256','zipSha256','installerExecuted')
+    if((@($receipt.Keys|Sort-Object)-join '|') -cne (@($required|Sort-Object)-join '|') -or
+        $receipt.sourceRef -cne 'refs/heads/main' -or $receipt.workflow -cne 'HostAgent unsigned beta package' -or
+        [string]$receipt.workflowRunId -cnotmatch '^[1-9][0-9]*$' -or [string]$receipt.workflowRunAttempt -cnotmatch '^[1-9][0-9]*$'){Fail 'beta_install_receipt_invalid'}
+    if($receipt.format -ne 1 -or $receipt.status -cne 'UNSIGNED_BETA_ARTIFACT_CANDIDATE' -or $receipt.channel -cne 'unsigned-beta' -or
+        $receipt.signed -isnot [bool] -or $receipt.signed -or $receipt.prerelease -isnot [bool] -or -not $receipt.prerelease -or
+        $receipt.version -cne '1.2.20' -or $receipt.repository -cne 'Mina1399-web/PC-Agent' -or $receipt.installerExecuted -isnot [bool] -or $receipt.installerExecuted -or
+        $receipt.sourceCommit -cnotmatch '^[a-f0-9]{40}$' -or $receipt.sourceTree -cnotmatch '^[a-f0-9]{40}$' -or
+        $receipt.manifestSha256 -cnotmatch '^[A-Fa-f0-9]{64}$' -or $receipt.msiSha256 -cnotmatch '^[A-Fa-f0-9]{64}$' -or $receipt.zipSha256 -cnotmatch '^[A-Fa-f0-9]{64}$'){Fail 'beta_install_receipt_invalid'}
+}
+function Assert-StageRelativePath([string]$relative){
+    if($relative.Length -gt 512 -or $relative -cnotmatch '^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$' -or $relative -eq 'manifest.json'){Fail 'beta_install_manifest_invalid'}
+    foreach($part in $relative.Split('/')){
+        if($part -in '.','..' -or $part.EndsWith('.') -or $part -match '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)'){Fail 'beta_install_manifest_invalid'}
+    }
+}
+$admin=[Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')
+$system=[Security.Principal.SecurityIdentifier]::new('S-1-5-18')
+function New-StageDirectorySecurity{
+    $acl=[Security.AccessControl.DirectorySecurity]::new();$acl.SetOwner($admin);$acl.SetAccessRuleProtection($true,$false)
+    foreach($sid in @($admin,$system)){$acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid,'FullControl','ContainerInherit,ObjectInherit','None','Allow'))}
+    return $acl
+}
+function Assert-StageDirectory([string]$Path){
+    Assert-PlainPath $Path;$acl=Get-Acl -LiteralPath $Path
+    if(-not $acl.AreAccessRulesProtected -or $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ne $admin.Value){Fail 'beta_install_stage_unsafe'}
+    $rules=@($acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]));$seen=[Collections.Generic.HashSet[string]]::new()
+    foreach($rule in $rules){
+        if($rule.IsInherited -or $rule.IdentityReference.Value -notin @($admin.Value,$system.Value) -or
+            $rule.AccessControlType -ne 'Allow' -or ($rule.FileSystemRights -band [Security.AccessControl.FileSystemRights]::FullControl) -ne [Security.AccessControl.FileSystemRights]::FullControl -or
+            $rule.InheritanceFlags -ne 'ContainerInherit,ObjectInherit' -or $rule.PropagationFlags -ne 'None' -or -not $seen.Add($rule.IdentityReference.Value)){Fail 'beta_install_stage_unsafe'}
+    }
+    if($seen.Count -ne 2){Fail 'beta_install_stage_unsafe'}
+}
+function New-StageDirectory([string]$Path){
+    if(-not (Test-Path -LiteralPath $Path)){[IO.FileSystemAclExtensions]::CreateDirectory((New-StageDirectorySecurity),$Path)|Out-Null}
+    Assert-StageDirectory $Path
+}
+function New-StageFileSecurity{
+    $acl=[Security.AccessControl.FileSecurity]::new();$acl.SetOwner($admin);$acl.SetAccessRuleProtection($true,$false)
+    foreach($sid in @($admin,$system)){$acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid,'FullControl','Allow'))}
+    return $acl
+}
+function Copy-VerifiedFile([IO.Stream]$InputStream,[string]$OutputPath,[long]$Length,[string]$Expected){
+    if($Length -lt 0 -or $Length -gt 1GB -or $InputStream.Length -ne $Length -or (Get-StreamHash $InputStream) -cne $Expected.ToUpperInvariant()){Fail 'beta_install_integrity_failed'}
+    $output=[IO.FileSystemAclExtensions]::Create([IO.FileInfo]::new($OutputPath),[IO.FileMode]::CreateNew,[Security.AccessControl.FileSystemRights]::Write,[IO.FileShare]::None,65536,[IO.FileOptions]::WriteThrough,(New-StageFileSecurity))
+    try{$InputStream.CopyTo($output);$output.Flush($true)}finally{$output.Dispose()}
+    if((Get-FileHash -LiteralPath $OutputPath -Algorithm SHA256).Hash -cne $Expected.ToUpperInvariant()){Fail 'beta_install_integrity_failed'}
+}
+function Write-CommitWitness([System.Collections.IDictionary]$Observation,[string]$Directory){
+    # Called only by this orchestrator after observing its own successful MSI exit
+    # and independently matching the read-only installed writer observation.
+    Assert-PlainPath $Directory
+    $sid=[Security.Principal.NTAccount]::new('NT SERVICE','HostAgent').Translate([Security.Principal.SecurityIdentifier])
+    $trusted=@($admin.Value,$system.Value,$sid.Value)
+    $acl=Get-Acl -LiteralPath $Directory
+    if(-not $acl.AreAccessRulesProtected -or $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -notin $trusted){Fail 'beta_install_witness_directory_unsafe'}
+    $seen=[Collections.Generic.HashSet[string]]::new()
+    foreach($rule in $acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){
+        if($rule.IsInherited -or $rule.IdentityReference.Value -notin $trusted -or $rule.AccessControlType -ne 'Allow' -or
+            ($rule.FileSystemRights -band [Security.AccessControl.FileSystemRights]::FullControl) -ne [Security.AccessControl.FileSystemRights]::FullControl -or
+            $rule.InheritanceFlags -ne 'ContainerInherit,ObjectInherit' -or $rule.PropagationFlags -ne 'None'){Fail 'beta_install_witness_directory_unsafe'}
+        $null=$seen.Add($rule.IdentityReference.Value)
+    }
+    if($seen.Count -ne 3){Fail 'beta_install_witness_directory_unsafe'}
+    $operation=[guid]::ParseExact($Observation.installOperationId,'D')
+    if($operation -eq [guid]::Empty -or $operation.ToString('D') -cne $Observation.installOperationId){Fail 'beta_install_observation_invalid'}
+    $record=[ordered]@{format=1;purpose='hostagent-writer-msi-commit';productCode=$Observation.productCode;productVersion=$Observation.productVersion;serviceSha256=$Observation.serviceSha256;helperSha256=$Observation.helperSha256;installOperationId=$Observation.installOperationId;committedAtUtc=[DateTimeOffset]::UtcNow.ToString('O',[Globalization.CultureInfo]::InvariantCulture)}
+    $bytes=[Text.UTF8Encoding]::new($false).GetBytes(($record|ConvertTo-Json -Compress))
+    $fileAcl=New-StageFileSecurity
+    $fileAcl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid,'ReadAndExecute','Allow'))
+    $path=Join-Path $Directory ('secret-install-commit-'+$operation.ToString('N')+'.json')
+    # CreateNew, no overwrite or retry of a partial receipt. Reader must require
+    # complete exact schema, protected ACL and independently current op/identity.
+    $stream=[IO.FileSystemAclExtensions]::Create([IO.FileInfo]::new($path),[IO.FileMode]::CreateNew,[Security.AccessControl.FileSystemRights]::Write,[IO.FileShare]::None,4096,[IO.FileOptions]::WriteThrough,$fileAcl)
+    try{$stream.Write($bytes,0,$bytes.Length);$stream.Flush($true)}finally{$stream.Dispose()}
+    $proof=[IO.File]::Open($path,'Open','Read','Read')
+    try{if($proof.Length -ne $bytes.Length -or (Get-StreamHash $proof) -cne [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))){Fail 'beta_install_witness_unverified'}}finally{$proof.Dispose()}
+}
+$stage=$null;$receiptLock=$null;$archiveLock=$null;$manifestLock=$null;$msiLock=$null;$stageRoot=$null
+try{
+    if(-not $AcknowledgeBeta){Fail 'beta_install_ack_required'}
+    $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
+    if(-not ([Security.Principal.WindowsPrincipal]::new($identity)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){Fail 'beta_install_administrator_required'}
+    $root=[IO.Path]::GetFullPath($PackagePath);Assert-PlainPath $root
+    Assert-PlainPath $ReceiptPath;Assert-PlainPath $ArchivePath
+    $receiptLock=[IO.File]::Open([IO.Path]::GetFullPath($ReceiptPath),'Open','Read','Read')
+    $receipt=Read-PinnedJson $receiptLock $ExpectedReceiptSha256 65536
+    Assert-PublicBetaReceipt $receipt
+    $archiveLock=[IO.File]::Open([IO.Path]::GetFullPath($ArchivePath),'Open','Read','Read')
+    if($archiveLock.Length -lt 1 -or $archiveLock.Length -gt 2GB -or (Get-StreamHash $archiveLock) -cne $receipt.zipSha256.ToUpperInvariant()){Fail 'beta_install_integrity_failed'}
+    $manifestPath=Join-Path $root 'manifest.json';Assert-PlainPath $manifestPath
+    $manifestLock=[IO.File]::Open($manifestPath,'Open','Read','Read')
+    $manifest=Read-PinnedJson $manifestLock $receipt.manifestSha256 4MB
+    foreach($field in @('version','repository','sourceRef','sourceCommit','sourceTree','workflow','workflowRunId','workflowRunAttempt')){if([string]$manifest[$field] -cne [string]$receipt[$field]){Fail 'beta_install_provenance_mismatch'}}
+    if($manifest.files.Count -lt 1 -or $manifest.files.Count -gt 10000){Fail 'beta_install_manifest_invalid'}
+    $stageRoot=Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'HostAgent.InstallStaging';Assert-PlainPath ([IO.Path]::GetDirectoryName($stageRoot))
+    New-StageDirectory $stageRoot
+    $stage=Join-Path $stageRoot ([guid]::NewGuid().ToString('N'));New-StageDirectory $stage
+    Copy-VerifiedFile $manifestLock (Join-Path $stage 'manifest.json') $manifestLock.Length $receipt.manifestSha256
+    $entries=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::OrdinalIgnoreCase);[long]$total=0
+    foreach($entry in $manifest.files){
+        if($entry.path -isnot [string]){Fail 'beta_install_manifest_invalid'}
+        $relative=$entry.path;Assert-StageRelativePath $relative
+        if($entries.ContainsKey($relative) -or $entry.sha256 -cnotmatch '^[A-Fa-f0-9]{64}$' -or
+            $entry.length -isnot [long] -or $entry.length -lt 0 -or $entry.length -gt 1GB){Fail 'beta_install_manifest_invalid'}
+        $total+=$entry.length;if($total -gt 4GB){Fail 'beta_install_manifest_invalid'}
+        $entries.Add($relative,$entry)
+        $parts=$relative.Split('/');$destination=$stage
+        for($index=0;$index -lt $parts.Length-1;$index++){$destination=Join-Path $destination $parts[$index];New-StageDirectory $destination}
+        $source=Join-Path $root $relative;Assert-PlainPath $source
+        $stream=[IO.File]::Open($source,'Open','Read','Read')
+        try{Copy-VerifiedFile $stream (Join-Path $destination $parts[-1]) $entry.length $entry.sha256}finally{$stream.Dispose()}
+    }
+    foreach($required in @('HostAgent.msi','tools/Test-UnsignedBeta.ps1','tools/UnsignedBetaValidation.psm1','tools/Test-Installer.ps1','Cli/HostAgent.Cli.exe','Service/HostAgent.Service.exe','Helper/HostAgent.Helper.exe')){if(-not $entries.ContainsKey($required)){Fail 'beta_install_manifest_invalid'}}
+    if($entries['HostAgent.msi'].sha256.ToUpperInvariant() -cne $receipt.msiSha256.ToUpperInvariant()){Fail 'beta_install_integrity_failed'}
+    # Only now execute the validator copied and verified from the externally pinned manifest, in protected staging.
+    $LASTEXITCODE=0;$validation=@(& (Join-Path $stage 'tools/Test-UnsignedBeta.ps1') -PackagePath $stage -ArchivePath ([IO.Path]::GetFullPath($ArchivePath)) -ExpectedSourceCommit $receipt.sourceCommit -ExpectedSourceTree $receipt.sourceTree -ExpectedManifestSha256 $receipt.manifestSha256)
+    if($LASTEXITCODE -ne 0 -or $validation.Count -ne 1){Fail 'beta_install_validation_failed'}
+    $validated=$validation[0]|ConvertFrom-Json -AsHashtable
+    if($validated.status -cne 'PASS' -or $validated.channel -cne 'unsigned-beta' -or $validated.archiveChecked -ne $true -or $validated.installerExecuted -ne $false -or $validated.productVersion -cne $receipt.version -or $validated.upgradeCode -cne '{E839C131-FD8D-45AA-927E-A2364BD39AE2}'){Fail 'beta_install_validation_failed'}
+    if($ValidateOnly){@{valid=$true;installerExecuted=$false;activationWitnessed=$false}|ConvertTo-Json -Compress;exit 0}
+    $msi=Join-Path $stage 'HostAgent.msi';$msiLock=[IO.File]::Open($msi,'Open','Read','Read')
+    if((Get-StreamHash $msiLock) -cne $receipt.msiSha256.ToUpperInvariant()){Fail 'beta_install_integrity_failed'}
+    # Ordinary administrator/Windows Installer flow only; no policy bypass or silent elevation.
+    $process=Start-Process -FilePath (Join-Path ([Environment]::GetFolderPath('System')) 'msiexec.exe') -ArgumentList @('/i',('"'+$msi+'"'),'HOSTAGENT_INSTALL_ACK=YES','/norestart') -Wait -PassThru
+    if($process.ExitCode -eq 3010){@{installed=$true;restartRequired=$true;activationWitnessed=$false}|ConvertTo-Json -Compress;exit 3010}
+    if($process.ExitCode -ne 0){Fail 'beta_install_msi_failed'}
+    $LASTEXITCODE=0;$observationOutput=@(& (Join-Path $stage 'Cli/HostAgent.Cli.exe') observe-writer-installation)
+    if($LASTEXITCODE -ne 0 -or $observationOutput.Count -ne 1){Fail 'beta_install_observation_invalid'}
+    $observation=$observationOutput[0]|ConvertFrom-Json -AsHashtable
+    if($observation.status -cne 'registered_writer_observed' -or [guid]$observation.productCode -ne [guid]$validated.productCode -or
+        $observation.productVersion -cne $receipt.version -or $observation.serviceSha256 -cne $entries['Service/HostAgent.Service.exe'].sha256.ToUpperInvariant() -or
+        $observation.helperSha256 -cne $entries['Helper/HostAgent.Helper.exe'].sha256.ToUpperInvariant()){Fail 'beta_install_observation_invalid'}
+    Write-CommitWitness $observation (Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'HostAgent')
+    # This proves only the protected installer witness, not credential activation.
+    @{installed=$true;restartRequired=$false;activationWitnessed=$true;credentialsActivated=$false}|ConvertTo-Json -Compress
+}catch{
+    $code=[string]$_.Exception.Message;if($code -cnotmatch '^beta_install_[a-z_]+$'){$code='beta_install_failed'}
+    [Console]::Error.WriteLine($code);exit 1
+}finally{
+    foreach($lock in @($msiLock,$manifestLock,$archiveLock,$receiptLock)){if($null -ne $lock){$lock.Dispose()}}
+    if($null -ne $stage -and $null -ne $stageRoot){
+        $resolved=[IO.Path]::GetFullPath($stage)
+        if([IO.Path]::GetDirectoryName($resolved) -eq [IO.Path]::GetFullPath($stageRoot) -and [IO.Path]::GetFileName($resolved) -cmatch '^[a-f0-9]{32}$'){
+            try{Assert-PlainPath $resolved;Remove-Item -LiteralPath $resolved -Recurse -Force -ErrorAction SilentlyContinue}catch{}
+        }
+    }
+}
