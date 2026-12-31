@@ -2003,6 +2003,64 @@ public sealed class SituationSubsystemViewTests
             finally { window.Close(); }
         });
 
+    [Theory]
+    [InlineData("cs-CZ", false)]
+    [InlineData("cs-CZ", true)]
+    [InlineData("de", false)]
+    [InlineData("de", true)]
+    [InlineData("en", false)]
+    [InlineData("en", true)]
+    public Task Expanded_orbit_center_does_not_cover_any_area_or_action(string language, bool dark) =>
+        StaTest.RunAsync(() =>
+        {
+            using var preferences = new DesktopLocalizationTests.PreferencesFixture();
+            var loc = new DesktopLocalization(preferences.Preferences, CultureInfo.GetCultureInfo(language));
+            var view = new SituationSubsystemView();
+            var window = new Window { Content = view, Width = 1268, Height = 874, ShowInTaskbar = false };
+            loc.Apply(window);
+            OrbitTheme.SetPalette(window, dark);
+            try
+            {
+                view.Render(Snapshot(), loc, Now);
+                view.SetRecommendationSummary(new(Now, Now, loc.Text("OrbitRecommendationsSummaryCount", 4), 4,
+                [
+                    new(string.Join(" ", Enumerable.Repeat("Recommendation", 7)), string.Join(" ", Enumerable.Repeat("Evidence details", 12))),
+                    new(string.Join(" ", Enumerable.Repeat("Recommendation", 7)), string.Join(" ", Enumerable.Repeat("Evidence details", 12)))
+                ]));
+                window.Show();
+                window.UpdateLayout();
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                var center = Find<Border>(view, "Center");
+                var map = Find<Grid>(view, "Map");
+                var guided = Find<Button>(view, "OrbitGuidedRecommendationsAction");
+                var choices = Choices(view, "Map");
+                foreach (var width in new[] { 1268, 760 })
+                {
+                    view.Width = width;
+                    window.UpdateLayout();
+                    window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                    Assert.Equal(Visibility.Visible, map.Visibility);
+                    Assert.True(center.ActualHeight > 160);
+                    Assert.All(choices, choice =>
+                    {
+                        Assert.True(choice.IsVisible);
+                        Assert.False(Bounds(choice, view).IntersectsWith(Bounds(center, view)),
+                            $"{language}/{dark}/{width}: {choice.Content} overlaps center.");
+                        Assert.False(Bounds(choice, view).IntersectsWith(Bounds(guided, view)));
+                    });
+                    Assert.False(Bounds(center, view).IntersectsWith(Bounds(guided, view)));
+                }
+                var button = Find<Button>(view, "OrbitCenterRecommendationsAction");
+                Assert.True(button.Focus());
+                Find<ToggleButton>(view, "UseList").IsChecked = true;
+                window.UpdateLayout();
+                Assert.Equal(Visibility.Collapsed, map.Visibility);
+                Assert.True(button.IsVisible);
+                Assert.Same(button, Keyboard.FocusedElement);
+            }
+            finally { window.Close(); }
+        });
+
     [Fact]
     public Task Compact_orbit_map_reserves_a_readable_center_cell_without_covering_areas() =>
         StaTest.RunAsync(() =>

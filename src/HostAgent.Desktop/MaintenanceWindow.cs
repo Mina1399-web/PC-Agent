@@ -92,7 +92,7 @@ internal sealed class MaintenanceWindow : Window
         _controller = controller;
         _targetDrive = targetDrive;
         _maintenance = maintenance ?? UserMaintenance.CreateForCurrentUser(ReadFreshStateAsync);
-        _listEntriesAsync = listEntriesAsync ?? _maintenance.ListAsync;
+        _listEntriesAsync = listEntriesAsync ?? (token => _maintenance.ListAsync(token));
         Title = "HostAgentSafeMaintenance";
         var workArea = SystemParameters.WorkArea;
         Width = Math.Min(1320, workArea.Width * .92); Height = Math.Min(920, workArea.Height * .90);
@@ -212,11 +212,16 @@ internal sealed class MaintenanceWindow : Window
         if (!EnsureDeveloperMode()) return;
         var dialog = new Microsoft.Win32.OpenFolderDialog { Multiselect = false };
         if (dialog.ShowDialog(this) != true) return;
+        await ApplySelectedFolderAsync(dialog.FolderName);
+    }
+
+    internal async Task ApplySelectedFolderAsync(string folderName)
+    {
         if (!EnsureDeveloperMode()) return;
         try
         {
-            _maintenance = UserMaintenance.CreateForSelectedDirectory(dialog.FolderName, ReadFreshStateAsync);
-            _selectedFolder.Text = dialog.FolderName;
+            _maintenance = UserMaintenance.CreateForSelectedDirectory(folderName, ReadFreshStateAsync);
+            _selectedFolder.Text = folderName;
             _defaultScope.Visibility = Visibility.Collapsed;
             ClearPreviewAndResults();
             SetStatus(() => T("SelectedFolderMaintenanceScope"));

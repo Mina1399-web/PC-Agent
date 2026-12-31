@@ -357,6 +357,68 @@ public sealed class MaintenanceUiTests
     }
 
     [Fact]
+    public async Task Developer_folder_change_lists_and_restores_only_the_current_scope()
+    {
+        using var originalScope = new Fixture();
+        using var selectedScope = new Fixture();
+        using var emptyScope = new Fixture();
+        var oldFile = originalScope.File("old-scope.tmp", "old scope payload");
+        var selectedFile = selectedScope.File("selected-scope.tmp", "selected scope payload");
+        var oldMaintenance = originalScope.Service("Confirmation");
+        var oldPreview = await oldMaintenance.PreviewAsync();
+        Assert.Equal(1, (await oldMaintenance.QuarantineAsync(oldPreview.Id, oldPreview.Id)).Moved);
+        Assert.False(File.Exists(oldFile));
+        try
+        {
+            await RunSta(() =>
+            {
+                var window = new MaintenanceWindow(Controller(Snapshot("Confirmation")), oldMaintenance,
+                    TestLocalization.Czech(), developerMode: () => true);
+                try
+                {
+                    window.Show();
+                    var grid = (DataGrid)window.FindName("MaintenanceEntriesGrid");
+                    PumpUntil(() => grid.Items.Count == 1);
+                    Assert.Equal("old-scope.tmp", ((QuarantineItem)grid.Items[0]).Name);
+
+                    void Select(string directory)
+                    {
+                        var task = window.ApplySelectedFolderAsync(directory);
+                        PumpUntil(() => task.IsCompleted);
+                        task.GetAwaiter().GetResult();
+                    }
+
+                    Select(selectedScope.Source);
+                    Assert.Empty(grid.Items);
+                    Click(window, "MaintenancePreviewButton");
+                    PumpUntil(() => window.CurrentPreview is { Items.Count: 1 });
+                    Click(window, "MaintenanceQuarantineButton");
+                    PumpUntil(() => !File.Exists(selectedFile));
+                    Click(window, "MaintenanceListButton");
+                    PumpUntil(() => grid.Items.Count == 1);
+                    Assert.Equal("selected-scope.tmp", ((QuarantineItem)grid.Items[0]).Name);
+                    grid.SelectedIndex = 0;
+                    Click(window, "MaintenanceRestoreButton");
+                    PumpUntil(() => File.Exists(selectedFile));
+                    Assert.Equal("selected scope payload", File.ReadAllText(selectedFile));
+                    Assert.False(File.Exists(oldFile));
+
+                    Select(emptyScope.Source);
+                    Assert.Empty(grid.Items);
+                    Assert.False(((Button)window.FindName("MaintenanceRestoreButton")).IsEnabled);
+                }
+                finally { window.Close(); }
+            });
+        }
+        finally
+        {
+            var oldEntry = Assert.Single(await oldMaintenance.ListAsync());
+            Assert.Equal(1, (await oldMaintenance.RestoreAsync(oldEntry.Id, oldEntry.Id)).Restored);
+            Assert.Equal("old scope payload", File.ReadAllText(oldFile));
+        }
+    }
+
+    [Fact]
     public async Task Developer_selected_scope_is_discarded_when_window_downgrades_to_standard()
     {
         using var fixture = new Fixture();

@@ -25,6 +25,8 @@ public static class ServiceAdministration
                             value.Stage,value.ElapsedMilliseconds);
                 }, sp.GetService<HardwareInventoryCache>(), sp.GetService<DeviceHealthCache>(), sp.GetService<DefenderStatusCache>(),
                 sp.GetService<FirewallPostureCache>(), sp.GetService<SecureBootStatusCache>(),
+                tpmBitLockerStatus: sp.GetService<TpmBitLockerStatusCache>(),
+                gpuEngineStatus: sp.GetService<GpuEngineStatusCache>(),
                 notificationHistory: sp.GetService<INotificationHistoryReader>());
         });
         services.AddHostedService(sp=>
