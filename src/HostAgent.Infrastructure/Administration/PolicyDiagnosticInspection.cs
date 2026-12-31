@@ -28,7 +28,7 @@ public sealed record PolicyDiagnosticAclEvidence(
     bool AclValidated, string ServiceDirectorySha256, string HelperDirectorySha256,
     string ServiceSha256, string HelperSha256, string IdentitySha256, string JournalSha256);
 
-public static class PolicyDiagnosticInspection
+public static partial class PolicyDiagnosticInspection
 {
     private const string ProductUpgradeCode = "{E839C131-FD8D-45AA-927E-A2364BD39AE2}";
     private const uint Success = 0, NoMoreItems = 259, MachineContext = 4;
