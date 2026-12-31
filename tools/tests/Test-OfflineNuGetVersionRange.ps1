@@ -65,7 +65,7 @@ try {
     try { $null = & $offlineModule { param($Path) Get-OfflineNupkgIdentity -LiteralPath $Path } $invalidPackage }
     catch { $identityRejected = $_.Exception.Message -ceq 'beta_offline_nupkg_identity_invalid' }
     Assert-VersionCase $identityRejected 'nuspec_rejects_five_numeric_components'
-    $syntacticallyValidPin = [ordered]@{ id = 'sample.package'; version = '1.2.3.4.5'; archiveSha256 = 'A' * 64; archiveSha512 = 'A' * 88; nugetContentHash = 'A' * 88 }
+    $syntacticallyValidPin = [ordered]@{ id = 'sample.package'; version = '1.2.3.4.5'; archiveSha256 = 'A' * 64; archiveSha512 = [Convert]::ToBase64String([byte[]]::new(64)); nugetContentHash = [Convert]::ToBase64String([byte[]]::new(64)) }
     $allowlistRejected = $false
     try { $null = Assert-OfflineNuGetSource -LiteralPath $invalidRoot -Allowlist (Get-FixtureAllowlist -Pins @($syntacticallyValidPin)) -HashProvider $hashProvider }
     catch { $allowlistRejected = $_.Exception.Message -ceq 'beta_offline_nuget_allowlist_invalid' }
