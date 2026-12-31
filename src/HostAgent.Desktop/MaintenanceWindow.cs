@@ -91,7 +91,7 @@ internal sealed class MaintenanceWindow : Window
         NameScope.SetNameScope(this, new NameScope());
         _controller = controller;
         _targetDrive = targetDrive;
-        _maintenance = maintenance ?? UserMaintenance.CreateForCurrentUser(ReadFreshStateAsync);
+        _maintenance = maintenance ?? UserMaintenance.CreateForCurrentUser(_controller);
         _listEntriesAsync = listEntriesAsync ?? (token => _maintenance.ListAsync(token));
         Title = "HostAgentSafeMaintenance";
         var workArea = SystemParameters.WorkArea;
@@ -220,7 +220,7 @@ internal sealed class MaintenanceWindow : Window
         if (!EnsureDeveloperMode()) return;
         try
         {
-            _maintenance = UserMaintenance.CreateForSelectedDirectory(folderName, ReadFreshStateAsync);
+            _maintenance = UserMaintenance.CreateForSelectedDirectory(folderName, _controller);
             _selectedFolder.Text = folderName;
             _defaultScope.Visibility = Visibility.Collapsed;
             ClearPreviewAndResults();
@@ -273,7 +273,7 @@ internal sealed class MaintenanceWindow : Window
     private bool EnsureScopeAllowed()
     {
         if (!_maintenance.IsSelectedDirectory || _developerMode()) return true;
-        _maintenance = UserMaintenance.CreateForCurrentUser(ReadFreshStateAsync);
+        _maintenance = UserMaintenance.CreateForCurrentUser(_controller);
         _selectedFolder.Text = string.Empty;
         _defaultScope.Visibility = Visibility.Visible;
         ClearPreviewAndResults();
@@ -325,8 +325,6 @@ internal sealed class MaintenanceWindow : Window
         _previewGrid.Items.Refresh(); _skippedGrid.Items.Refresh(); _entriesGrid.Items.Refresh(); _resultGrid.Items.Refresh();
     }
 
-    private ValueTask<DashboardSnapshot?> ReadFreshStateAsync(CancellationToken token) =>
-        _controller.ReadFreshMaintenanceSnapshotAsync(token);
     private async Task PreviewAsync()
     {
         if (!EnsureScopeAllowed()) return;

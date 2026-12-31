@@ -1,4 +1,5 @@
 using HostAgent.Core.Dashboard;
+using HostAgent.Infrastructure.Dashboard;
 using System.ComponentModel;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -89,6 +90,7 @@ public sealed class UserMaintenance
     private readonly Func<string, Exception?>? _legacyReadFailure;
     private readonly TimeProvider _clock;
     private readonly Func<CancellationToken, ValueTask<DashboardSnapshot?>> _stateReader;
+    private readonly DashboardController? _controller;
     private readonly Action<string>? _afterDirectoryCreate;
     private readonly Action<string>? _afterPrivateAcl;
     private readonly Action? _beforeJournalHash;
@@ -125,11 +127,11 @@ public sealed class UserMaintenance
         Func<string, bool>? rejectJournalState = null, Action<string>? afterPrivateAcl = null, Action? beforeJournalHash = null,
         Action? beforeCandidateHash = null, bool selectedDirectory = false, Action? beforePreviewHash = null,
         Action? afterQuarantineMove = null, Func<long?>? freeSpaceReader = null, string? legacyQuarantine = null,
-        Func<string, Exception?>? legacyReadFailure = null, Action? afterRestoreMove = null)
+        Func<string, Exception?>? legacyReadFailure = null, Action? afterRestoreMove = null, DashboardController? controller = null)
     {
         _source = Path.GetFullPath(source).TrimEnd(Path.DirectorySeparatorChar);
         _quarantine = Path.GetFullPath(quarantine).TrimEnd(Path.DirectorySeparatorChar);
-        _clock = clock; _stateReader = stateReader; _afterDirectoryCreate = afterDirectoryCreate;
+        _clock = clock; _stateReader = stateReader; _controller = controller; _afterDirectoryCreate = afterDirectoryCreate;
         _rejectJournalState = rejectJournalState; _afterPrivateAcl = afterPrivateAcl; _beforeJournalHash = beforeJournalHash;
         _beforeCandidateHash = beforeCandidateHash; _beforePreviewHash = beforePreviewHash;
         _afterQuarantineMove = afterQuarantineMove;
@@ -152,6 +154,23 @@ public sealed class UserMaintenance
             throw new UnauthorizedAccessException("maintenance_scope");
     }
 
+    // Production UI uses the controller-bound factory. The state-reader
+    // overload remains for isolated fixtures and existing callers.
+    public static UserMaintenance CreateForCurrentUser(DashboardController controller)
+    {
+        ArgumentNullException.ThrowIfNull(controller);
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return new UserMaintenance(Path.Combine(local, "Temp"), Path.Combine(local, "HostAgent", "Quarantine"),
+            TimeProvider.System, controller.ReadFreshMaintenanceSnapshotAsync, controller: controller);
+    }
+
+    public static UserMaintenance CreateForSelectedDirectory(string directory, DashboardController controller)
+    {
+        ArgumentNullException.ThrowIfNull(controller);
+        var source = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar);
+        return new UserMaintenance(source, Path.Combine(source, SelectedQuarantineDirectoryName(MaintenanceSecurity.UserSid)),
+            TimeProvider.System, controller.ReadFreshMaintenanceSnapshotAsync, selectedDirectory: true, controller: controller);
+    }
     public static UserMaintenance CreateForCurrentUser(Func<CancellationToken, ValueTask<DashboardSnapshot?>> stateReader)
     {
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -386,8 +405,8 @@ public sealed class UserMaintenance
                                 AddRemaining(index, MaintenanceActionStates.Cancelled, MaintenanceActionReasonCodes.Cancelled);
                                 break;
                             }
-                            bool approved;
-                            try { approved = await ApprovedAsync(token); }
+                            MaintenanceApproval? approval;
+                            try { approval = await ReadApprovedAsync(token); }
                             catch (OperationCanceledException) when (token.IsCancellationRequested)
                             {
                                 cancelled = true;
@@ -399,7 +418,7 @@ public sealed class UserMaintenance
                                 AddRemaining(index, MaintenanceActionStates.Blocked, MaintenanceActionReasonCodes.ServiceNotApproved);
                                 break;
                             }
-                            if (!approved)
+                            if (approval is null)
                             {
                                 AddRemaining(index, MaintenanceActionStates.Blocked, MaintenanceActionReasonCodes.ServiceNotApproved);
                                 break;
@@ -446,11 +465,18 @@ public sealed class UserMaintenance
                                     items.Add(ActionItem(candidate, MaintenanceActionStates.Skipped, MaintenanceActionReasonCodes.QuarantineLimitReached));
                                     continue;
                                 }
-                                journalWriteAttempted = true;
-                                WriteJournal(journal); // Durable intent precedes the same-volume handle rename.
-                                intentWritten = true;
-                                reservedJournals++; reservedBytes += journal.Bytes;
-                                MaintenanceNative.Rename(file.Handle, payloadPath);
+                                if (!TryDispatchApproved(approval, token, () =>
+                                {
+                                    journalWriteAttempted = true;
+                                    WriteJournal(journal); // Durable intent precedes the same-volume handle rename.
+                                    intentWritten = true;
+                                    reservedJournals++; reservedBytes += journal.Bytes;
+                                    MaintenanceNative.Rename(file.Handle, payloadPath);
+                                }))
+                                {
+                                    AddRemaining(index, MaintenanceActionStates.Blocked, MaintenanceActionReasonCodes.ServiceNotApproved);
+                                    break;
+                                }
                                 file.Dispose();
                                 var outcome = await VerifyQuarantineOutcomeAsync(journal, CancellationToken.None);
                                 if (outcome != "moved")
@@ -659,23 +685,36 @@ public sealed class UserMaintenance
                         { return Finish("maintenance_payload_changed", MaintenanceActionStates.Blocked, "payload_unavailable"); }
                         using (payload)
                         {
+                            MaintenanceApproval? approval;
                             try
                             {
                                 if (!await MatchesJournalAsync(payload, journal, token))
                                     return Finish("maintenance_payload_changed", MaintenanceActionStates.Blocked, "payload_verification_failed");
-                                if (!await ApprovedAsync(token))
+                                approval = await ReadApprovedAsync(token);
+                                if (approval is null)
                                     return Finish("maintenance_not_approved", MaintenanceActionStates.Blocked, MaintenanceActionReasonCodes.ServiceNotApproved);
                             }
                             catch (OperationCanceledException) when (token.IsCancellationRequested)
                             { return Finish("restore_cancelled", MaintenanceActionStates.Cancelled, MaintenanceActionReasonCodes.Cancelled); }
                             catch (Exception)
                             { return Finish("maintenance_payload_changed", MaintenanceActionStates.Blocked, "payload_verification_failed"); }
-                            try { WriteJournal(journal with { State = "RestoreIntent" }); }
-                            catch (Exception error) when (MaintenanceSecurity.Expected(error))
-                            { return Finish("maintenance_journal_write_failed", MaintenanceActionStates.Failed, MaintenanceActionReasonCodes.OperationFailed); }
-                            try { MaintenanceNative.Rename(payload.Handle, original); }
+                            var restoreIntentWritten = false;
+                            try
+                            {
+                                if (!TryDispatchApproved(approval, token, () =>
+                                {
+                                    WriteJournal(journal with { State = "RestoreIntent" });
+                                    restoreIntentWritten = true;
+                                    MaintenanceNative.Rename(payload.Handle, original);
+                                }))
+                                    return Finish("maintenance_not_approved", MaintenanceActionStates.Blocked, MaintenanceActionReasonCodes.ServiceNotApproved);
+                            }
+                            catch (OperationCanceledException) when (token.IsCancellationRequested)
+                            { return Finish("restore_cancelled", MaintenanceActionStates.Cancelled, MaintenanceActionReasonCodes.Cancelled); }
                             catch (Exception error) when (MaintenanceSecurity.Expected(error))
                             {
+                                if (!restoreIntentWritten)
+                                    return Finish("maintenance_journal_write_failed", MaintenanceActionStates.Failed, MaintenanceActionReasonCodes.OperationFailed);
                                 string outcome;
                                 try { outcome = await VerifyRestoreOutcomeAsync(journal, CancellationToken.None); }
                                 catch (Exception) { outcome = "unknown"; }
@@ -711,14 +750,33 @@ public sealed class UserMaintenance
         finally { _gate.Release(); }
     }
 
-    private async ValueTask<bool> ApprovedAsync(CancellationToken token)
+    private sealed record MaintenanceApproval(DashboardSnapshot Snapshot, DashboardControllerContext? Context);
+
+    private async ValueTask<bool> ApprovedAsync(CancellationToken token) =>
+        await ReadApprovedAsync(token) is not null;
+
+    private async ValueTask<MaintenanceApproval?> ReadApprovedAsync(CancellationToken token)
     {
-        var snapshot = await _stateReader(token);
-        var now = _clock.GetUtcNow();
-        return snapshot is { Mode: "Confirmation", ReadOnly: false, KillSwitch: false }
-            && ViewFreshness.IsFresh(snapshot.GeneratedAtUtc, now);
+        var context = _controller is not null ? await _controller.ReadFreshMaintenanceContextAsync(token) : null;
+        var snapshot = _controller is not null ? context?.Snapshot : await _stateReader(token);
+        return IsApproved(snapshot) && snapshot is not null ? new(snapshot, context) : null;
     }
 
+    private bool IsApproved(DashboardSnapshot? snapshot) =>
+        snapshot is { Mode: "Confirmation", ReadOnly: false, KillSwitch: false }
+            && ViewFreshness.IsFresh(snapshot.GeneratedAtUtc, _clock.GetUtcNow());
+
+    private bool TryDispatchApproved(MaintenanceApproval approval, CancellationToken token, Action dispatch)
+    {
+        token.ThrowIfCancellationRequested();
+        if (!IsApproved(approval.Snapshot)) return false;
+        if (_controller is not null)
+            return approval.Context is { } context && _controller.TryDispatchMaintenance(context, token, dispatch);
+        // Existing isolated state-reader callers still require fresh approval,
+        // and production UI always uses the controller-bound overload.
+        dispatch();
+        return true;
+    }
     private void EnsurePrivateRoot()
     {
         var pending = new Stack<string>();

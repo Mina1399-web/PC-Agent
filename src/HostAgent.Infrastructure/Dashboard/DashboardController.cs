@@ -76,10 +76,16 @@ public sealed class DashboardController(Func<byte[],CancellationToken,ValueTask<
     // A maintenance authorization read may be superseded by ordinary UI polling.
     // Wait for that newer request once, without issuing another read or retrying
     // any mutation. A newer loss of availability, stale data or denial is final.
-    public ValueTask<DashboardSnapshot?> ReadFreshMaintenanceSnapshotAsync(CancellationToken token) =>
+    internal ValueTask<DashboardSnapshot?> ReadFreshMaintenanceSnapshotAsync(CancellationToken token) =>
         ReadFreshMaintenanceSnapshotAsync(TimeSpan.FromSeconds(5), token);
 
-    internal async ValueTask<DashboardSnapshot?> ReadFreshMaintenanceSnapshotAsync(TimeSpan timeout, CancellationToken token)
+    internal async ValueTask<DashboardSnapshot?> ReadFreshMaintenanceSnapshotAsync(TimeSpan timeout, CancellationToken token) =>
+        (await ReadFreshMaintenanceContextAsync(timeout, token))?.Snapshot;
+
+    internal ValueTask<DashboardControllerContext?> ReadFreshMaintenanceContextAsync(CancellationToken token) =>
+        ReadFreshMaintenanceContextAsync(TimeSpan.FromSeconds(5), token);
+
+    private async ValueTask<DashboardControllerContext?> ReadFreshMaintenanceContextAsync(TimeSpan timeout, CancellationToken token)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(timeout);
@@ -93,14 +99,14 @@ public sealed class DashboardController(Func<byte[],CancellationToken,ValueTask<
             {
                 deadline.Token.ThrowIfCancellationRequested();
                 latestVersion = _refreshRequestVersion;
-                if (result.Version == latestVersion) return FreshConnectedSnapshot();
+                if (result.Version == latestVersion) return FreshApprovedContext();
                 latestCompletion = _latestRefreshCompletion?.Task;
             }
             if (latestCompletion is null || !await latestCompletion.WaitAsync(deadline.Token)) return null;
             lock (_refreshGate)
             {
                 deadline.Token.ThrowIfCancellationRequested();
-                return latestVersion == _refreshRequestVersion ? FreshConnectedSnapshot() : null;
+                return latestVersion == _refreshRequestVersion ? FreshApprovedContext() : null;
             }
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
@@ -109,9 +115,26 @@ public sealed class DashboardController(Func<byte[],CancellationToken,ValueTask<
         }
     }
 
-    private DashboardSnapshot? FreshConnectedSnapshot() =>
-        CurrentContext is { State: "connected", Snapshot: { } snapshot }
-            && IsApproved(snapshot) && ViewFreshness.IsFresh(snapshot.GeneratedAtUtc, DateTimeOffset.UtcNow) ? snapshot : null;
+    private DashboardControllerContext? FreshApprovedContext() =>
+        CurrentContext is { State: "connected", Snapshot: { } snapshot } context
+            && IsApproved(snapshot) && ViewFreshness.IsFresh(snapshot.GeneratedAtUtc, DateTimeOffset.UtcNow) ? context : null;
+
+    // The local maintenance writer binds its last approval read to the exact
+    // immutable publication. No newer refresh may invalidate it between the
+    // generation check and synchronous durable intent/rename dispatch.
+    internal bool TryDispatchMaintenance(DashboardControllerContext expected, CancellationToken token, Action dispatch)
+    {
+        lock (_refreshGate)
+        {
+            token.ThrowIfCancellationRequested();
+            var current = FreshApprovedContext();
+            if (current is null || !ReferenceEquals(current, expected) || current.StateGeneration != expected.StateGeneration
+                || current.SnapshotGeneration != expected.SnapshotGeneration) return false;
+            dispatch();
+            return true;
+        }
+    }
+
 
     private static bool IsApproved(DashboardSnapshot snapshot) =>
         snapshot is { Mode: "Confirmation", ReadOnly: false, KillSwitch: false };

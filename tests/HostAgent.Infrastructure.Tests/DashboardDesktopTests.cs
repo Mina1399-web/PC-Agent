@@ -206,6 +206,19 @@ public sealed class DashboardDesktopTests
         Assert.Equal("disconnected", controller.State);
     }
     [Fact]
+    public async Task Maintenance_dispatch_rejects_an_older_generation_even_if_new_view_is_approved()
+    {
+        var controller = new DashboardController((_, _) => ValueTask.FromResult(
+            AdminProtocol.Reply(true, "overview", Sample with { Mode = "Confirmation", ReadOnly = false })));
+        var approval = Assert.IsType<DashboardControllerContext>(await controller.ReadFreshMaintenanceContextAsync(default));
+        var dispatched = 0;
+        Assert.True(controller.TryDispatchMaintenance(approval, default, () => dispatched++));
+        await controller.RefreshAsync(default);
+        Assert.NotEqual(approval.StateGeneration, controller.CurrentContext.StateGeneration);
+        Assert.False(controller.TryDispatchMaintenance(approval, default, () => dispatched++));
+        Assert.Equal(1, dispatched);
+    }
+    [Fact]
     public void Redacted_export_contains_only_versioned_numeric_evidence_and_no_environment_details()
     {
         var detail=new ViewIncidentDetail(new(Guid.NewGuid().ToString("N"),"Active","windows_bugcheck",88,"High",DateTimeOffset.UtcNow,2),

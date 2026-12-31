@@ -1,4 +1,6 @@
 using HostAgent.Core.Dashboard;
+using HostAgent.Infrastructure.Dashboard;
+using HostAgent.Infrastructure.Administration;
 using HostAgent.Infrastructure.Maintenance;
 using Xunit;
 using System.Diagnostics;
@@ -63,6 +65,58 @@ public sealed class UserMaintenanceTests
         Assert.Equal("must remain in place", await System.IO.File.ReadAllTextAsync(original));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Controller_bound_quarantine_does_not_dispatch_after_approval_generation_changes(bool killSwitch)
+    {
+        using var fixture = new Fixture();
+        var original = fixture.File("not-moved.tmp", "synthetic payload stays unchanged", 9);
+        var killed = false;
+        var controller = new DashboardController((_, _) => ValueTask.FromResult(AdminProtocol.Reply(true, "overview",
+            new DashboardSnapshot(DateTimeOffset.UtcNow, "Confirmation", false, false,
+                null, null, null, [], [], [], null, [], [], [], []) { KillSwitch = killed })));
+        var service = new UserMaintenance(fixture.Source, fixture.Quarantine, TimeProvider.System,
+            _ => throw new InvalidOperationException("Controller-bound method must use the context reader"),
+            beforeCandidateHash: () =>
+            {
+                killed = killSwitch;
+                controller.RefreshAsync(default).AsTask().GetAwaiter().GetResult();
+            }, controller: controller);
+        var preview = await service.PreviewAsync();
+        Assert.Single(preview.Items);
+        var result = await service.QuarantineAsync(preview.Id, preview.Id);
+        Assert.Equal(0, result.Moved);
+        Assert.Equal("quarantine_blocked", result.Code);
+        Assert.Equal("synthetic payload stays unchanged", await System.IO.File.ReadAllTextAsync(original));
+        Assert.Empty(await service.ListAsync());
+    }
+    [Fact]
+    public async Task Controller_bound_quarantine_and_restore_dispatch_once_with_current_approval()
+    {
+        using var fixture = new Fixture();
+        var original = fixture.File("approved.tmp", "synthetic payload", 9);
+        var controller = new DashboardController((_, _) => ValueTask.FromResult(AdminProtocol.Reply(true, "overview",
+            new DashboardSnapshot(DateTimeOffset.UtcNow, "Confirmation", false, false,
+                null, null, null, [], [], [], null, [], [], [], []) { KillSwitch = false })));
+        var moves = 0;
+        var restores = 0;
+        var service = new UserMaintenance(fixture.Source, fixture.Quarantine, TimeProvider.System,
+            _ => throw new InvalidOperationException("Controller-bound method must use the context reader"),
+            afterQuarantineMove: () => moves++, afterRestoreMove: () => restores++, controller: controller);
+        var preview = await service.PreviewAsync();
+        var result = await service.QuarantineAsync(preview.Id, preview.Id);
+        Assert.Equal("quarantine_complete", result.Code);
+        Assert.Equal(1, result.Moved);
+        Assert.Equal(1, moves);
+        Assert.False(System.IO.File.Exists(original));
+        var entry = Assert.Single(await service.ListAsync());
+        var restored = await service.RestoreAsync(entry.Id, entry.Id);
+        Assert.Equal("restore_complete", restored.Code);
+        Assert.Equal(1, restored.Restored);
+        Assert.Equal(1, restores);
+        Assert.Equal("synthetic payload", await System.IO.File.ReadAllTextAsync(original));
+    }
     [Fact]
     public void Selected_quarantine_and_descendants_cannot_be_selected_as_a_maintenance_scope()
     {
