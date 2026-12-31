@@ -183,7 +183,7 @@ function Assert-UnsignedBetaArchiveEntry {
 
 function Assert-UnsignedBetaDependencyInventory {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$PackageRoot, [Parameter(Mandatory)][string[]]$ManifestPaths, [Parameter(Mandatory)][string]$ExpectedSourceCommit)
+    param([Parameter(Mandatory)][string]$PackageRoot, [Parameter(Mandatory)][string[]]$ManifestPaths, [Parameter(Mandatory)][string]$ExpectedSourceCommit, [switch]$InternalLocal)
     $names = @($ManifestPaths | Where-Object { $_ -match '^docs/legal/dependency-inventory-.*\.json$' })
     $requiredName = 'docs/legal/dependency-inventory-' + $ExpectedSourceCommit.Substring(0,12) + '.json'
     if ($names.Count -ne 1 -or $names[0] -cne $requiredName) { throw 'beta_inventory_membership_invalid' }
@@ -192,6 +192,23 @@ function Assert-UnsignedBetaDependencyInventory {
     try { $inventory = [Text.UTF8Encoding]::new($false,$true).GetString($bytes) | ConvertFrom-Json -AsHashtable -Depth 16 }
     catch { throw 'beta_inventory_invalid' }
     if ($inventory -isnot [Collections.IDictionary] -or $inventory.sourceCommit -cne $ExpectedSourceCommit) { throw 'beta_inventory_source_mismatch' }
+    foreach ($section in @('packages','runtimePacks')) {
+        if (-not $inventory.Contains($section)) { continue }
+        foreach ($record in @($inventory[$section])) {
+            if ($record -isnot [Collections.IDictionary]) { throw 'beta_inventory_invalid' }
+            if (-not $record.Contains('sdkRedistEvidence') -and $record['licenseEvidence'] -cne 'microsoft_sdk_redist_internal_local') { continue }
+            if (-not $InternalLocal) { throw 'beta_inventory_internal_sdk_evidence_forbidden' }
+            if ($section -cne 'runtimePacks' -or $record['id'] -cne 'Microsoft.Windows.SDK.NET.Ref' -or $record['version'] -cne '10.0.19041.57' -or $record['nuspecSha256'] -cne 'AB5229D56BC17BE4F78440C326AA8376F0577C5121A7C0B5A70B7D2819C6CD9A' -or $record['licenseEvidence'] -cne 'microsoft_sdk_redist_internal_local' -or $record['licenseUrl'] -cne 'https://aka.ms/WinSDKLicenseURL' -or $record['sdkRedistEvidence'] -isnot [Collections.IDictionary]) { throw 'beta_inventory_internal_sdk_evidence_invalid' }
+            $evidence = $record['sdkRedistEvidence']
+            if ($evidence['scope'] -cne 'internal-local-development-only' -or $evidence['publicDistributionReview'] -cne 'required' -or $evidence['supplierRedistUrl'] -cne 'https://learn.microsoft.com/en-us/legal/windows-sdk/redist' -or $evidence['supplierLicenseDocumentSha256'] -cne 'DD07EB178E00C6BBA4148457FC00FF77CD4887EB521D504186FE59C9EC8BBE62' -or @($evidence['files']).Count -ne 2) { throw 'beta_inventory_internal_sdk_evidence_invalid' }
+            $expected = [ordered]@{'Microsoft.Windows.SDK.NET.dll'='0EC371D93798852E36461C8ADDDBEADCE0F963A04752F0B64E54FE19C1C834A7';'WinRT.Runtime.dll'='BCF3A14E8712A90837FC5C0D8C8A24696AF2BD7F74E9767597EC81EDEDFB23DB'}
+            foreach ($name in $expected.Keys) {
+                $relative = 'Desktop/' + $name
+                $rows = @($evidence['files'] | Where-Object { $_ -is [Collections.IDictionary] -and $_['packagePath'] -ceq ('lib/net8.0/' + $name) -and $_['payloadPath'] -ceq $relative -and $_['sha256'] -ceq $expected[$name] })
+                if ($rows.Count -ne 1 -or $relative -cnotin $ManifestPaths -or -not (Test-Path -LiteralPath (Join-Path $PackageRoot $relative) -PathType Leaf) -or (Get-FileHash -LiteralPath (Join-Path $PackageRoot $relative) -Algorithm SHA256).Hash -cne $expected[$name]) { throw 'beta_inventory_internal_sdk_evidence_invalid' }
+            }
+        }
+    }
     return $names[0]
 }
 
@@ -272,7 +289,7 @@ function Assert-UnsignedBetaInternalProvenance {
         (Get-FileHash -LiteralPath $inventoryPath -Algorithm SHA256).Hash -cne ([string]$Manifest.dependencyInventorySha256).ToUpperInvariant()) {
         throw 'beta_manifest_dependency_inventory_hash_invalid'
     }
-    $null = Assert-UnsignedBetaDependencyInventory -PackageRoot $root -ManifestPaths $ManifestPaths -ExpectedSourceCommit $ExpectedSourceCommit
+    $null = Assert-UnsignedBetaDependencyInventory -PackageRoot $root -ManifestPaths $ManifestPaths -ExpectedSourceCommit $ExpectedSourceCommit -InternalLocal
     return [pscustomobject]@{ ToolPinsValidated = $true; NuGetHashProviderValidated = $true; DependencyInventoryValidated = $true }
 }
 

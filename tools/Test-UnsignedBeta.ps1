@@ -149,7 +149,7 @@ try {
         if (-not $expected.ContainsKey($relative) -or $file.Length -ne $expected[$relative].length -or (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash -cne $expected[$relative].sha256.ToUpperInvariant()) { throw 'beta_payload_hash_mismatch' }
         if ($relative -match '(^|/)(signing-input|\.git|bin|obj|secrets|docs/(signing|verification|plans|specs|security)|docs/releases)(/|$)' -or $file.Extension -match '^\.(pfx|key|pem|evtx|etl|trx|pdb)$') { throw 'beta_forbidden_payload' }
     }
-    $null = Assert-UnsignedBetaDependencyInventory -PackageRoot $root -ManifestPaths ([string[]]$expected.Keys) -ExpectedSourceCommit $ExpectedSourceCommit
+    $null = Assert-UnsignedBetaDependencyInventory -PackageRoot $root -ManifestPaths ([string[]]$expected.Keys) -ExpectedSourceCommit $ExpectedSourceCommit -InternalLocal:$InternalLocal
     if ($InternalLocal) {
         $referencePins = Import-PowerShellDataFile (Join-Path $PSScriptRoot 'signing/SubmissionInputs.psd1')
         $referenceAllowlistPath = Join-Path $PSScriptRoot 'signing/OfflineNuGetAllowlist.json'

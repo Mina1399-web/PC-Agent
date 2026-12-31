@@ -84,6 +84,21 @@ try {
     Assert-Test (-not (Test-Path -LiteralPath $missing.Output)) 'no_partial_missing_license_output'
     }
 
+    Invoke-TestCase 'internal_local_still_rejects_missing_product_license' {
+        $fixture = New-TestSource 'internal-missing-product' -MissingProductLicense
+        Assert-Rejected { & $GeneratorPath -SourcePath $fixture.Source -SourceCommit ('a' * 40) -PackagePath $fixture.Package -OutputPath $fixture.Output -InternalLocal } 'signing_inventory_product_license_missing' 'internal_missing_product_license'
+        Assert-Test (-not (Test-Path -LiteralPath $fixture.Output)) 'internal_no_partial_output'
+    }
+
+    Invoke-TestCase 'sdk_url_only_forged_nuspec_fail_closed_in_both_channels' {
+        $fixture = New-TestSource 'sdk-forged'
+        Write-TestFile (Join-Path $fixture.Cache 'microsoft.windows.sdk.net.ref/10.0.19041.57/microsoft.windows.sdk.net.ref.nuspec') '<package><metadata><id>Microsoft.Windows.SDK.NET.Ref</id><version>10.0.19041.57</version><licenseUrl>https://aka.ms/WinSDKLicenseURL</licenseUrl></metadata></package>'
+        Write-TestFile (Join-Path $fixture.Package 'Desktop/HostAgent.Desktop.deps.json') '{"libraries":{"runtimepack.Microsoft.Windows.SDK.NET.Ref/10.0.19041.57":{"type":"runtimepack"}},"targets":{".NETCoreApp,Version=v10.0/win-x64":{"runtimepack.Microsoft.Windows.SDK.NET.Ref/10.0.19041.57":{"runtime":{"Microsoft.Windows.SDK.NET.dll":{},"WinRT.Runtime.dll":{}}}}}}'
+        Assert-Rejected { & $GeneratorPath -SourcePath $fixture.Source -SourceCommit ('a' * 40) -PackagePath $fixture.Package -OutputPath $fixture.Output } 'signing_inventory_product_license_missing' 'public_sdk_missing_license'
+        Assert-Rejected { & $GeneratorPath -SourcePath $fixture.Source -SourceCommit ('a' * 40) -PackagePath $fixture.Package -OutputPath $fixture.Output -InternalLocal } 'signing_inventory_product_license_missing' 'internal_sdk_forged_nuspec'
+        Assert-Test (-not (Test-Path -LiteralPath $fixture.Output)) 'sdk_forged_no_partial_output'
+    }
+
     Invoke-TestCase 'traversal_key_rejected_without_partial_output' {
     # Traversal in an untrusted assets key must not choose a nuspec outside its package folder.
     $traversal = New-TestSource 'traversal' -TraversalKey

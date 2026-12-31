@@ -114,3 +114,17 @@ vulnerability checks do not prove that every redistributed file is licensed,
 signed, vulnerability-free or accepted on the production host. These
 historical signing checks do not block preparation of the clearly labeled
 unsigned beta.
+
+## Windows SDK projection runtime (internal 1.2.20 candidate)
+
+The Desktop's WinRT support ships the unmodified `Microsoft.Windows.SDK.NET.dll`
+and `WinRT.Runtime.dll` from the pinned `Microsoft.Windows.SDK.NET.Ref`
+NuGet package 10.0.19041.57 (`lib/net8.0`). The package supplies a license URL,
+not an SPDX license declaration. See the [Microsoft Windows SDK license
+terms](https://aka.ms/WinSDKLicenseURL) and the [Windows SDK REDIST list,
+Microsoft.Windows.SDK.NET.Ref section](https://learn.microsoft.com/en-us/legal/windows-sdk/redist).
+The internal-only inventory records this supplier evidence and verifies both
+DLLs byte-for-byte; it does not invent a license expression or approve public
+redistribution. Retain supplier notices and review the SDK distribution
+conditions, including external end-user terms, before any public artifact.
+This local development/test package must not be redistributed.
