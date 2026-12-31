@@ -308,18 +308,31 @@ public sealed class CliTests
         Assert.Contains("Run as administrator",error,StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("status",output,StringComparison.OrdinalIgnoreCase);
     }
+    private static byte[] SecretChallengeReply(Guid id,string phrase="SET PushoverUser")=>
+        AdminProtocol.Reply(true,"secret_confirmation_required",new{challengeId=id.ToString("D"),typedConfirmation=phrase});
+
     [Fact]
     public async Task Masked_secret_input_is_sent_once_and_never_echoed()
     {
-        var calls=0;var output=new StringWriter();
+        var calls=0;var output=new StringWriter();var id=Guid.NewGuid();var correlation=Guid.NewGuid();
         var app=new CliApplication((bytes,_)=>{
-            calls++;var request=AdminProtocol.Parse(bytes);Assert.Equal("secret-set",request.Command);
+            calls++;var request=AdminProtocol.Parse(bytes);
+            if(calls==1)
+            {
+                Assert.Equal("secret-command-challenge",request.Command);
+                Assert.False(request.Body.TryGetProperty("value",out var ignored));
+                return ValueTask.FromResult(SecretChallengeReply(id));
+            }
+            Assert.Equal("secret-command-execute",request.Command);
+            Assert.Equal(id,request.Body.GetProperty("challengeId").GetGuid());
+            Assert.Equal("SET PushoverUser",request.Body.GetProperty("typedConfirmation").GetString());
             Assert.Equal("synthetic-input-only",request.Body.GetProperty("value").GetString());
-            return ValueTask.FromResult(AdminProtocol.Reply(true,"secret_saved_verified"));
+            return ValueTask.FromResult(AdminProtocol.Reply(true,"secret_verified",new{correlationId=correlation.ToString("D")}));
         },_=>ValueTask.FromResult<string?>("synthetic-input-only"),(exact,_)=>ValueTask.FromResult<string?>(exact),
             (_,_)=>throw new InvalidOperationException(),output,Path.GetTempPath());
         Assert.Equal(0,await app.RunAsync(["secret-set","PushoverUser"],default));
-        Assert.Equal(1,calls);Assert.DoesNotContain("synthetic-input-only",output.ToString());
+        Assert.Equal(2,calls);Assert.DoesNotContain("synthetic-input-only",output.ToString());
+        Assert.Contains("secret_saved_verified",output.ToString());
     }
     [Theory]
     [InlineData(null)]
@@ -328,12 +341,13 @@ public sealed class CliTests
     public async Task Secret_confirmation_is_exact_and_precedes_masked_input(string? answer)
     {
         var reads=0;var sends=0;var output=new StringWriter();
-        var app=new CliApplication((_,_)=>{sends++;throw new InvalidOperationException();},
+        var app=new CliApplication((bytes,_)=>{sends++;Assert.Equal("secret-command-challenge",AdminProtocol.Parse(bytes).Command);
+            return ValueTask.FromResult(SecretChallengeReply(Guid.NewGuid()));},
             _=>{reads++;throw new InvalidOperationException();},(exact,_)=>
             {Assert.Equal("SET PushoverUser",exact);return ValueTask.FromResult(answer);},
             (_,_)=>throw new InvalidOperationException(),output,Path.GetTempPath());
         Assert.Equal(1,await app.RunAsync(["secret-set","PushoverUser"],default));
-        Assert.Equal(0,reads); Assert.Equal(0,sends);
+        Assert.Equal(0,reads); Assert.Equal(1,sends);
         Assert.Contains("secret_confirmation_cancelled",output.ToString());
     }
 
@@ -345,15 +359,59 @@ public sealed class CliTests
     public async Task Secret_unverified_or_uncertain_response_is_not_success(bool ok,string code)
     {
         var sends=0;var reads=0;var output=new StringWriter();
-        var app=new CliApplication((_,_)=>{sends++;return ValueTask.FromResult(AdminProtocol.Reply(ok,code,new{value="synthetic-not-echoed"}));},
+        var app=new CliApplication((_,_)=>{sends++;return ValueTask.FromResult(sends==1?
+            SecretChallengeReply(Guid.NewGuid()):AdminProtocol.Reply(ok,code,new{value="synthetic-not-echoed"}));},
             _=>{reads++;return ValueTask.FromResult<string?>("synthetic-input-only");},(exact,_)=>ValueTask.FromResult<string?>(exact),
             (_,_)=>throw new InvalidOperationException(),output,Path.GetTempPath());
         Assert.Equal(1,await app.RunAsync(["secret-set","PushoverUser"],default));
-        Assert.Equal(1,reads);Assert.Equal(1,sends);
+        Assert.Equal(1,reads);Assert.Equal(2,sends);
         Assert.Contains("secret_write_indeterminate",output.ToString());
         Assert.DoesNotContain("synthetic-not-echoed",output.ToString());
         Assert.DoesNotContain("synthetic-input-only",output.ToString());
     }
+
+    [Theory]
+    [InlineData("activation")]
+    [InlineData("wrong-phrase")]
+    [InlineData("legacy")]
+    public async Task Secret_challenge_refusal_never_reads_or_sends_value(string scenario)
+    {
+        var sends=0;var reads=0;var prompts=0;var output=new StringWriter();
+        var app=new CliApplication((bytes,_)=>{sends++;Assert.Equal("secret-command-challenge",AdminProtocol.Parse(bytes).Command);
+            return ValueTask.FromResult(scenario switch
+            {
+                "activation"=>AdminProtocol.Reply(false,"secret_activation_required"),
+                "wrong-phrase"=>SecretChallengeReply(Guid.NewGuid(),"SET HeartbeatUrl"),
+                _=>AdminProtocol.Reply(true,"secret_saved_verified")
+            });},
+            _=>{reads++;throw new InvalidOperationException();},(_,_)=>{prompts++;throw new InvalidOperationException();},
+            (_,_)=>throw new InvalidOperationException(),output,Path.GetTempPath());
+        Assert.Equal(1,await app.RunAsync(["secret-set","PushoverUser"],default));
+        Assert.Equal(1,sends);Assert.Equal(0,reads);Assert.Equal(0,prompts);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Secret_recovery_uses_exact_original_correlation_and_never_legacy_set(bool matching)
+    {
+        var original=Guid.NewGuid();var id=Guid.NewGuid();var phrase=$"RECOVER PushoverUser {original:D}";
+        var sends=0;var output=new StringWriter();var app=new CliApplication((bytes,_)=>{
+            var request=AdminProtocol.Parse(bytes);sends++;
+            Assert.Equal("recover",request.Body.GetProperty("operation").GetString());
+            Assert.Equal(original,request.Body.GetProperty("originalCorrelationId").GetGuid());
+            if(sends==1){Assert.Equal("secret-command-challenge",request.Command);return ValueTask.FromResult(SecretChallengeReply(id,phrase));}
+            Assert.Equal("secret-command-execute",request.Command);
+            Assert.Equal(id,request.Body.GetProperty("challengeId").GetGuid());
+            Assert.Equal(phrase,request.Body.GetProperty("typedConfirmation").GetString());
+            return ValueTask.FromResult(AdminProtocol.Reply(true,"secret_recovery_verified",new{correlationId=(matching?original:Guid.NewGuid()).ToString("D")}));
+        },_=>ValueTask.FromResult<string?>("synthetic-input-only"),(exact,_)=>ValueTask.FromResult<string?>(exact),
+            (_,_)=>throw new InvalidOperationException(),output,Path.GetTempPath());
+        Assert.Equal(matching?0:1,await app.RunAsync(["secret-recover","PushoverUser",original.ToString("D")],default));
+        Assert.Equal(2,sends);Assert.Contains(matching?"secret_recovery_verified":"secret_recovery_indeterminate",output.ToString());
+        Assert.DoesNotContain("synthetic-input-only",output.ToString());
+    }
+
     // Defect: proposal is not persisted or approval happens before explicit exact-request confirmation.
     [Fact]
     public async Task Proposal_persists_exact_request_and_refused_confirmation_never_approves()

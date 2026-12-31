@@ -12,17 +12,35 @@ function Assert-ValidationFailure([scriptblock]$Action, [string]$Expected) {
 }
 function Pass([string]$Name) { $script:passed++; Write-Output ('PASS ' + $Name) }
 try {
-    Assert-UnsignedBetaPackageVersion -Version '1.2.20'
+    Assert-UnsignedBetaPackageVersion -Version '1.2.23'
+    Assert-UnsignedBetaPackageVersion -Version '1.2.20' -OfflineDevVm
     Assert-UnsignedBetaPackageVersion -Version '1.2.20' -InternalLocal
     Assert-UnsignedBetaPackageVersion -Version '1.2.21' -InternalLocal
     Assert-UnsignedBetaPackageVersion -Version '1.2.22' -InternalLocal
-    Assert-ValidationFailure { Assert-UnsignedBetaPackageVersion -Version '1.2.22' } 'beta_version_invalid'
-    Assert-ValidationFailure { Assert-UnsignedBetaPackageVersion -Version '1.2.21' } 'beta_version_invalid'
-    foreach ($invalid in @('1.2.19','1.2.23','1.2.20.1','1.2.21.0','1.2.22.0','1.2.021','1.2.022','1.2.22 ')) {
+    foreach($version in '1.2.20','1.2.21','1.2.22') {Assert-ValidationFailure {Assert-UnsignedBetaPackageVersion -Version $version} 'beta_version_invalid'}
+    foreach($version in '1.2.21','1.2.22','1.2.23') {Assert-ValidationFailure {Assert-UnsignedBetaPackageVersion -Version $version -OfflineDevVm} 'beta_version_invalid'}
+    Assert-ValidationFailure {Assert-UnsignedBetaPackageVersion -Version '1.2.23' -InternalLocal} 'beta_version_invalid'
+    Assert-ValidationFailure {Assert-UnsignedBetaPackageVersion -Version '1.2.20' -InternalLocal -OfflineDevVm} 'beta_version_invalid'
+    foreach ($invalid in @('1.2.19','1.2.24','1.2.20.1','1.2.21.0','1.2.22.0','1.2.021','1.2.022','1.2.23 ','1.2.023')) {
         Assert-ValidationFailure { Assert-UnsignedBetaPackageVersion -Version $invalid -InternalLocal } 'beta_version_invalid'
+        Assert-ValidationFailure { Assert-UnsignedBetaPackageVersion -Version $invalid -OfflineDevVm } 'beta_version_invalid'
         Assert-ValidationFailure { Assert-UnsignedBetaPackageVersion -Version $invalid } 'beta_version_invalid'
     }
-    Pass 'Explicit local-only 1.2.21 and 1.2.22 permit upgrade without loosening public/DEV version pins'
+    Pass 'Explicit separate public 1.2.23, internal 1.2.22 and DEV 1.2.20 version pins'
+    $requiredTools=@('tools/Install-UnsignedBeta.ps1','tools/Test-UnsignedBeta.ps1','tools/UnsignedBetaValidation.psm1','tools/Test-Installer.ps1')
+    Assert-UnsignedBetaActivationTools -Version '1.2.23' -ManifestPaths $requiredTools
+    Assert-UnsignedBetaActivationTools -Version '1.2.22' -InternalLocal -ManifestPaths $requiredTools
+    foreach($required in $requiredTools){
+        $missing=@($requiredTools | Where-Object {$_ -cne $required})
+        Assert-ValidationFailure {Assert-UnsignedBetaActivationTools -Version '1.2.23' -ManifestPaths $missing} 'beta_activation_tool_missing'
+        Assert-ValidationFailure {Assert-UnsignedBetaActivationTools -Version '1.2.22' -InternalLocal -ManifestPaths $missing} 'beta_activation_tool_missing'
+    }
+    $wrongCase=@('tools/install-UnsignedBeta.ps1')+@($requiredTools|Select-Object -Skip 1)
+    Assert-ValidationFailure {Assert-UnsignedBetaActivationTools -Version '1.2.23' -ManifestPaths $wrongCase} 'beta_activation_tool_missing'
+    Assert-UnsignedBetaActivationTools -Version '1.2.20' -OfflineDevVm -ManifestPaths @('HostAgent.msi')
+    Assert-UnsignedBetaActivationTools -Version '1.2.20' -InternalLocal -ManifestPaths @('HostAgent.msi')
+    Assert-UnsignedBetaActivationTools -Version '1.2.21' -InternalLocal -ManifestPaths @('HostAgent.msi')
+    Pass 'Activation tools required only for public 1.2.23 and internal 1.2.22, exact case and full set'
     $null = [IO.Directory]::CreateDirectory($temp)
     $manifestPath = Join-Path $temp 'manifest.json'
     [IO.File]::WriteAllText($manifestPath, '{}', [Text.UTF8Encoding]::new($false))

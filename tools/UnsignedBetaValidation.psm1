@@ -6,16 +6,24 @@ $script:UnsignedBetaMaximumArchiveEntries = 12000
 $script:UnsignedBetaMaximumArchiveBytes = $script:UnsignedBetaMaximumPayloadBytes + $script:UnsignedBetaMaximumManifestBytes + ([long]$script:UnsignedBetaMaximumArchiveEntries * 4096)
 $script:UnsignedBetaMaximumPathLength = 240
 
-# Public and DEV beta stay pinned to 1.2.20. The explicit local-only
-# versions preserve historical validation and support the next private upgrade.
+# Explicit disjoint public 1.2.23, DEV 1.2.20 and internal-only historical/private versions.
 function Assert-UnsignedBetaPackageVersion {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Version, [switch]$InternalLocal)
-    if ($Version -cne '1.2.20' -and (-not $InternalLocal -or $Version -cnotin @('1.2.21','1.2.22'))) {
-        throw 'beta_version_invalid'
-    }
+    param([Parameter(Mandatory)][string]$Version, [switch]$InternalLocal, [switch]$OfflineDevVm)
+    if($InternalLocal -and $OfflineDevVm){throw 'beta_version_invalid'}
+    $allowed=if($InternalLocal){@('1.2.20','1.2.21','1.2.22')}elseif($OfflineDevVm){@('1.2.20')}else{@('1.2.23')}
+    if($Version -cnotin $allowed){throw 'beta_version_invalid'}
 }
 
+function Assert-UnsignedBetaActivationTools {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Version, [Parameter(Mandatory)][string[]]$ManifestPaths, [switch]$InternalLocal, [switch]$OfflineDevVm)
+    Assert-UnsignedBetaPackageVersion -Version $Version -InternalLocal:$InternalLocal -OfflineDevVm:$OfflineDevVm
+    if ($OfflineDevVm -or ($InternalLocal -and $Version -cne '1.2.22')) { return }
+    foreach ($requiredTool in @('tools/Install-UnsignedBeta.ps1','tools/Test-UnsignedBeta.ps1','tools/UnsignedBetaValidation.psm1','tools/Test-Installer.ps1')) {
+        if (@($ManifestPaths | Where-Object { $_ -ceq $requiredTool }).Count -ne 1) { throw 'beta_activation_tool_missing' }
+    }
+}
 function Get-UnsignedBetaArchiveLimits {
     [CmdletBinding()]
     param()
@@ -303,4 +311,4 @@ function Assert-UnsignedBetaInternalProvenance {
     return [pscustomobject]@{ ToolPinsValidated = $true; NuGetHashProviderValidated = $true; DependencyInventoryValidated = $true }
 }
 
-Export-ModuleMember -Function Assert-UnsignedBetaPackageVersion, Read-UnsignedBetaManifestBytes, Assert-UnsignedBetaManifestPath, Assert-UnsignedBetaArchiveSize, Assert-UnsignedBetaCentralDirectoryBounded, Get-UnsignedBetaArchiveEntryCount, Read-UnsignedBetaArchiveEntryCountFromStream, Get-UnsignedBetaArchiveLimits, Assert-UnsignedBetaArchiveEntry, Assert-UnsignedBetaDependencyInventory, Assert-UnsignedBetaInternalProvenance
+Export-ModuleMember -Function Assert-UnsignedBetaActivationTools, Assert-UnsignedBetaPackageVersion, Read-UnsignedBetaManifestBytes, Assert-UnsignedBetaManifestPath, Assert-UnsignedBetaArchiveSize, Assert-UnsignedBetaCentralDirectoryBounded, Get-UnsignedBetaArchiveEntryCount, Read-UnsignedBetaArchiveEntryCountFromStream, Get-UnsignedBetaArchiveLimits, Assert-UnsignedBetaArchiveEntry, Assert-UnsignedBetaDependencyInventory, Assert-UnsignedBetaInternalProvenance

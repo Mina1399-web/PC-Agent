@@ -7,14 +7,15 @@ param(
     [string]$ArchivePath,
     [switch]$OfflineDevVm,
     [switch]$InternalLocal,
-    [string]$ExpectedVersion = '1.2.20'
+    [string]$ExpectedVersion
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'UnsignedBetaValidation.psm1') -Force
 try {
     if ($OfflineDevVm -and $InternalLocal) { throw 'beta_validation_mode_conflict' }
-    Assert-UnsignedBetaPackageVersion -Version $ExpectedVersion -InternalLocal:$InternalLocal
+    if(-not $PSBoundParameters.ContainsKey('ExpectedVersion')){$ExpectedVersion=if($OfflineDevVm -or $InternalLocal){'1.2.20'}else{'1.2.23'}}
+    Assert-UnsignedBetaPackageVersion -Version $ExpectedVersion -InternalLocal:$InternalLocal -OfflineDevVm:$OfflineDevVm
     foreach ($hash in @($ExpectedSourceCommit, $ExpectedSourceTree)) { if ($hash -cnotmatch '^[a-f0-9]{40}$') { throw 'beta_expected_source_invalid' } }
     if ($ExpectedManifestSha256 -cnotmatch '^[a-fA-F0-9]{64}$') { throw 'beta_expected_manifest_hash_invalid' }
     $root = [IO.Path]::GetFullPath($PackagePath).TrimEnd('\', '/')
@@ -116,7 +117,7 @@ try {
         $expectedKeys = @('format','channel','signed','prerelease','version','repository','sourceRef','sourceCommit','sourceTree','workflow','workflowRunId','workflowRunAttempt','files')
         if (@($json.Keys | Sort-Object) -join '|' -cne (@($expectedKeys | Sort-Object) -join '|') -or
             $json.format -ne 1 -or $json.channel -cne 'unsigned-beta' -or $json.signed -ne $false -or $json.prerelease -ne $true -or
-            $json.version -cne '1.2.20' -or $json.repository -cne 'Mina1399-web/PC-Agent' -or $json.sourceRef -cne 'refs/heads/main' -or
+            $json.version -cne '1.2.23' -or $json.repository -cne 'Mina1399-web/PC-Agent' -or $json.sourceRef -cne 'refs/heads/main' -or
             $json.sourceCommit -cne $ExpectedSourceCommit -or $json.sourceTree -cne $ExpectedSourceTree -or
             $json.workflow -cne 'HostAgent unsigned beta package' -or $json.workflowRunId -notmatch '^\d+$' -or $json.workflowRunAttempt -notmatch '^\d+$') { throw 'beta_manifest_identity_invalid' }
     }
@@ -165,12 +166,13 @@ try {
         if ($required -ceq 'manifest.json') { continue }
         if (-not $expected.ContainsKey($required)) { throw 'beta_required_file_missing' }
     }
+    Assert-UnsignedBetaActivationTools -Version $ExpectedVersion -ManifestPaths ([string[]]$expected.Keys) -InternalLocal:$InternalLocal -OfflineDevVm:$OfflineDevVm
     if (@($expected.Keys | Where-Object { $_ -match '^docs/legal/wix-source-[a-f0-9]{40}\.zip$' }).Count -ne 1) { throw 'beta_wix_source_missing' }
     $readme = Get-Content -LiteralPath (Join-Path $root 'README-FIRST.txt') -Raw
     if ($InternalLocal) {
         if ($readme -cnotmatch ('(?m)^Host Agent ' + [regex]::Escape($ExpectedVersion) + ' — INTERNAL UNSIGNED PREBETA\r?$') -or $readme -notmatch 'not approved for public distribution' -or
             $readme -notmatch 'Do not bypass Windows protections' -or $readme -notmatch 'HOSTAGENT_INSTALL_ACK=YES') { throw 'beta_disclosure_invalid' }
-    } elseif ($readme -notmatch '1\.2\.20 beta' -or $readme -notmatch 'UNSIGNED PRE-RELEASE' -or $readme -notmatch 'Do not disable or bypass Windows protections' -or $readme -notmatch 'HOSTAGENT_INSTALL_ACK=YES') { throw 'beta_disclosure_invalid' }
+    } elseif ($readme -notmatch ([regex]::Escape($ExpectedVersion) + ' beta') -or $readme -notmatch 'UNSIGNED PRE-RELEASE' -or $readme -notmatch 'Do not disable or bypass Windows protections' -or $readme -notmatch 'HOSTAGENT_INSTALL_ACK=YES') { throw 'beta_disclosure_invalid' }
     if ((Get-AuthenticodeSignature -LiteralPath (Join-Path $root 'HostAgent.msi')).Status -ne 'NotSigned') { throw 'beta_unsigned_state_invalid' }
     $inspection = (& (Join-Path $PSScriptRoot 'Test-Installer.ps1') -PackagePath $root -ArtifactOnly -UnsignedBeta | Out-String) | ConvertFrom-Json
     if (-not $inspection.valid -or $inspection.devVmGuard -or $inspection.devVmIdentityStatus -cne 'NOTRUN' -or -not $inspection.unsignedBeta -or

@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory)][string]$WixPath,
     [Parameter(Mandatory)][string]$DtfRoot,
     [Parameter(Mandatory)][string]$WixSourceArchive,
-    [string]$Version = '1.2.20'
+    [string]$Version = '1.2.23'
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -13,7 +13,7 @@ Import-Module (Join-Path $PSScriptRoot 'signing/HostedSubmission.psm1') -Force
 $stage = 'host'
 try {
     $source = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..')).TrimEnd('\', '/')
-    if ($Version -cne '1.2.20') { throw 'beta_version_invalid' }
+    if ($Version -cne '1.2.23') { throw 'beta_version_invalid' }
     if ($env:GITHUB_ACTIONS -cne 'true' -or $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or
         $env:GITHUB_REF -cne 'refs/heads/main' -or
         $env:GITHUB_REPOSITORY -cne 'Mina1399-web/PC-Agent' -or
@@ -95,12 +95,13 @@ try {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Test-UnsignedBeta.ps1') -Destination (Join-Path $output 'tools/Test-UnsignedBeta.ps1')
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'UnsignedBetaValidation.psm1') -Destination (Join-Path $output 'tools/UnsignedBetaValidation.psm1')
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Test-Installer.ps1') -Destination (Join-Path $output 'tools/Test-Installer.ps1')
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Install-UnsignedBeta.ps1') -Destination (Join-Path $output 'tools/Install-UnsignedBeta.ps1')
     $readme = @"
-Host Agent 1.2.20 beta — UNSIGNED PRE-RELEASE
+Host Agent 1.2.23 beta — UNSIGNED PRE-RELEASE
 
 This is an experimental volunteer-test build. It is not a stable release and has not been digitally signed. Windows may show an unknown-publisher warning or block the application. Do not disable or bypass Windows protections, security policy, Smart App Control, Defender, Code Integrity or UAC. If Windows blocks it, stop and use the feedback link on the official release page.
 
-Before installation, verify the external SHA-256 receipt and read docs/operations/unsigned-beta.md and docs/operations/privacy.md. Installation is per-machine and uses the ordinary Windows Installer/UAC authorization flow. The installer requires the explicit HOSTAGENT_INSTALL_ACK=YES acknowledgement described in the testing guide; this does not grant administrator rights or bypass Windows authorization.
+Before installation, verify the external SHA-256 receipt and read docs/operations/unsigned-beta.md and docs/operations/privacy.md. Use only the verified tools/Install-UnsignedBeta.ps1 wrapper, not direct MSI execution. Installation is per-machine and uses the ordinary Windows Installer/UAC authorization flow. The installer requires the explicit HOSTAGENT_INSTALL_ACK=YES acknowledgement described in the testing guide; this does not grant administrator rights or bypass Windows authorization.
 
 Source commit: $commit
 Source tree:  $tree

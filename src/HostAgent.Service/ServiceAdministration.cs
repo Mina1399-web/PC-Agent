@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using HostAgent.Core.Contracts;
 using HostAgent.Infrastructure.Administration;
 using HostAgent.Infrastructure.Security;
+using HostAgent.Infrastructure.Storage;
 using Microsoft.Extensions.Logging;
 using HostAgent.Infrastructure.Dashboard;
 namespace HostAgent.Service;
@@ -41,10 +42,34 @@ public static class ServiceAdministration
                 "View worker failed at {Stage} ({Kind}); retrying after {RetryDelayMilliseconds} ms.",
                 value.Stage,value.Kind,value.RetryDelayMilliseconds));
         });
-        services.AddSingleton(sp=>new AdminDispatcher(sp.GetRequiredService<IHostAgentStore>(),sp.GetRequiredService<RemediationCoordinator>(),
-            sp.GetRequiredService<ServiceConfiguration>(),sp.GetRequiredService<AgentRuntimeHealth>(),sp.GetRequiredService<ProtectedSecretStore>().WriteAsync));
+        services.AddSingleton(sp=>
+        {
+            var store=sp.GetRequiredService<IHostAgentStore>() as SqliteHostAgentStore
+                ??throw new InvalidOperationException("secret_audit_store_unavailable");
+            var secrets=sp.GetRequiredService<ProtectedSecretStore>();
+            var gate=new ObservedSecretCommandActivationGate(store,serviceSid,token=>
+            {
+                token.ThrowIfCancellationRequested();
+                return ValueTask.FromResult(SecretWriterCommitWitness.Observe(serviceSid));
+            });
+            return new SecretCommandDispatcher(new SecretCommandChallengeBook(()=>DateTimeOffset.UtcNow),
+                store,store,serviceSid,gate,secrets.WriteAsync,secrets.VerifyExistingValue,()=>DateTimeOffset.UtcNow);
+        });
+        services.AddSingleton(sp=>
+        {
+            var store=sp.GetRequiredService<IHostAgentStore>();
+            var remediation=sp.GetRequiredService<RemediationCoordinator>();
+            var configuration=sp.GetRequiredService<ServiceConfiguration>();
+            var health=sp.GetRequiredService<AgentRuntimeHealth>();
+            // Non-production injected stores cannot activate a credential writer.
+            return store is SqliteHostAgentStore sqlite&&sp.GetService<ProtectedSecretStore>() is not null
+                ?new AdminDispatcher(store,remediation,configuration,health,
+                    new SecretCommandWireAdapter(sp.GetRequiredService<SecretCommandDispatcher>()),
+                    token=>sqlite.TryActivateWitnessedInstallation(serviceSid,token))
+                :new AdminDispatcher(store,remediation,configuration,health);
+        });
         services.AddHostedService(sp=>new AdminWorker(new AdminPipeServer(pipeName,serviceSid,
-            operatorRole??new(WellKnownSidType.BuiltinAdministratorsSid,null),sp.GetRequiredService<AdminDispatcher>().DispatchAsync,
+            operatorRole??new(WellKnownSidType.BuiltinAdministratorsSid,null),sp.GetRequiredService<AdminDispatcher>().DispatchAuthenticatedAsync,
             TimeSpan.FromSeconds(30),code=>sp.GetRequiredService<ILogger<AdminWorker>>().LogWarning("Administrative connection rejected: {Code}.",code)).ServeOnceAsync,sp.GetRequiredService<AgentRuntimeHealth>()));
     }
 }

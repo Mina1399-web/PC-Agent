@@ -6,8 +6,40 @@ using HostAgent.Core.Models.Remediation;
 using System.Text.Json;
 namespace HostAgent.Service;
 public sealed class AdminDispatcher(IHostAgentStore store,RemediationCoordinator remediation,ServiceConfiguration configuration,
-    AgentRuntimeHealth health,Func<SecretName,string,CancellationToken,ValueTask> writeSecret)
+    AgentRuntimeHealth health)
 {
+    private readonly SecretCommandWireAdapter? _secretWire;
+    private readonly Func<CancellationToken,bool>? _activateSecretAudit;
+
+    internal AdminDispatcher(IHostAgentStore store,RemediationCoordinator remediation,ServiceConfiguration configuration,
+        AgentRuntimeHealth health,SecretCommandWireAdapter secretWire,Func<CancellationToken,bool> activateSecretAudit)
+        :this(store,remediation,configuration,health)
+    {
+        _secretWire=secretWire??throw new ArgumentNullException(nameof(secretWire));
+        _activateSecretAudit=activateSecretAudit??throw new ArgumentNullException(nameof(activateSecretAudit));
+    }
+
+    // Only the AdminPipeServer's authenticated actor overload reaches the secret
+    // route. No client-supplied actor or activation claim; no raw legacy writer.
+    internal async ValueTask<byte[]> DispatchAuthenticatedAsync(AuthenticatedAdminActor actor,byte[] payload,CancellationToken token)
+    {
+        try
+        {
+            if(actor?.Sid is null||token.IsCancellationRequested)return AdminProtocol.Reply(false,"control_request_rejected");
+            var command=AdminProtocol.Parse(payload).Command;
+            if(command is SecretCommandWire.Challenge or SecretCommandWire.Execute)
+            {
+                if(_secretWire is null)return AdminProtocol.Reply(false,"secret_activation_required");
+                // Only an authenticated challenge may stage the durable receipt.
+                // Execute and repeated gate checks remain strictly read-only.
+                if(command==SecretCommandWire.Challenge&&(_activateSecretAudit is null||!_activateSecretAudit(token)))
+                    return AdminProtocol.Reply(false,"secret_activation_required");
+                return await _secretWire.DispatchAsync(actor,payload,token);
+            }
+            return await DispatchAsync(payload,token);
+        }
+        catch(Exception){return AdminProtocol.Reply(false,"control_request_rejected");}
+    }
     public async ValueTask<byte[]> DispatchAsync(byte[] payload,CancellationToken token)
     {
         try
@@ -57,8 +89,9 @@ public sealed class AdminDispatcher(IHostAgentStore store,RemediationCoordinator
                         automaticRepair=new{available=false,reason=automaticRepairReason}
                     });
                 case "secret-set":
-                    await writeSecret(Enum.Parse<SecretName>(body.GetProperty("name").GetString()!),body.GetProperty("value").GetString()!,token);
-                    return AdminProtocol.Reply(true,"secret_saved_verified");
+                case SecretCommandWire.Challenge:
+                case SecretCommandWire.Execute:
+                    return AdminProtocol.Reply(false,"secret_activation_required");
                 case "propose":
                     var incident=await store.ReadIncidentSummaryAsync(body.GetProperty("incidentId").GetString()!,token);
                     if(incident is null)return AdminProtocol.Reply(false,"incident_not_found");
@@ -74,7 +107,6 @@ public sealed class AdminDispatcher(IHostAgentStore store,RemediationCoordinator
                 default:return AdminProtocol.Reply(false,"control_request_rejected");
             }
         }
-        catch(SecretWriteIndeterminateException){return AdminProtocol.Reply(false,"secret_write_indeterminate");}
         catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
         catch{return AdminProtocol.Reply(false,"control_request_rejected");}
     }
