@@ -160,23 +160,48 @@ internal static class WindowsPolicyDiagnosticHandleCapture
             if(witnessStamp with {SecurityDescriptorSha256=null} != witness.Stamp)return null;
             var witnessBytes=ReadBounded(witness,2048).ToArray();
             var installation=SecretWriterCommitWitness.Parse(witnessBytes,observation,DateTimeOffset.UtcNow);
-            if(installation is null||held.Any(x=>x.Stamp.VolumeSerial!=held[0].Stamp.VolumeSerial||x.Stamp.FileId==0)||
+            if(installation is null)return null;
+            // A prior pre-audit migration needs a second, independently written
+            // pre-install witness (not merely the prior product/image identity).
+            Held? baselineFile=null;string? baselinePath=null;byte[]? baselineBytes=null;
+            PreAuditBaselineEvidence? baseline=null;PolicyDiagnosticObjectStamp? baselineStamp=null;
+            if(prior is not null&&prior.Identity==PreAuditWriterBaseline.InternalPrebeta121)
+            {
+                baselinePath=Path.Combine(directory,"secret-preaudit-baseline-"+prior.OperationId.ToString("N")+".json");
+                baselineFile=OpenOptionalMarker(baselinePath,serviceSid);
+                if(baselineFile is not null)
+                {
+                    held.Add(baselineFile);
+                    baselineStamp=ObserveWitness(baselineFile);
+                    if(baselineStamp!=baselineFile.Stamp)return null;
+                    baselineBytes=ReadBounded(baselineFile,2048).ToArray();
+                    baseline=PreAuditWriterBaseline.Parse(baselineBytes,prior);
+                    if(baseline is null||baseline.ObservedAtUtc>installation.CommittedAtUtc)return null;
+                }
+            }
+            if(held.Any(x=>x.Stamp.VolumeSerial!=held[0].Stamp.VolumeSerial||x.Stamp.FileId==0)||
                 held.Select(x=>(x.Stamp.VolumeSerial,x.Stamp.FileId)).Distinct().Count()!=held.Count)return null;
             var stable=ImmutableArray.CreateBuilder<PolicyDiagnosticObjectStamp>(held.Count);
             foreach(var item in held)
             {
-                bool isWitness=ReferenceEquals(item,witness);
-                var before=isWitness?witnessStamp:item.Stamp;
+                bool isWitness=ReferenceEquals(item,witness)||ReferenceEquals(item,baselineFile);
+                var before=ReferenceEquals(item,witness)?witnessStamp:ReferenceEquals(item,baselineFile)?baselineStamp!:item.Stamp;
                 var after=isWitness?ObserveWitness(item):Observe(item.Path,item.Handle,item.Directory,item.Principal);
                 if(after!=before)return null;
                 using var reopened=Open(item.Path,item.Directory,item.Principal);
                 if((isWitness?ObserveWitness(reopened):reopened.Stamp)!=after)return null;
                 stable.Add(after);
             }
+            if(baselinePath is not null&&baselineFile is null)
+            {
+                using var reopenedBaseline=OpenOptionalMarker(baselinePath,serviceSid);
+                if(reopenedBaseline is not null)return null;
+            }
             using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             foreach(var content in new[]{serviceBytes,identityBytes,journalBytes,witnessBytes})
                 hash.AppendData(SHA256.HashData(content));
-            return new(installation,stable.MoveToImmutable(),Convert.ToHexString(hash.GetHashAndReset()),prior,purpose);
+            if(baselineBytes is not null)hash.AppendData(SHA256.HashData(baselineBytes));
+            return new(installation,stable.MoveToImmutable(),Convert.ToHexString(hash.GetHashAndReset()),prior,purpose,baseline);
         }
         catch(Exception){return null;}
         finally{for(var index=held.Count-1;index>=0;index--)held[index].Dispose();}

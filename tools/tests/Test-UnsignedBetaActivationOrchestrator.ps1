@@ -4,7 +4,7 @@ $path=Join-Path $PSScriptRoot '../Install-UnsignedBeta.ps1'
 $tokens=$null;$errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile((Resolve-Path $path),[ref]$tokens,[ref]$errors)
 if($errors.Count){throw 'orchestrator_ast_invalid'}
-foreach($name in 'Fail','Get-StreamHash','Read-PinnedJson','Assert-PublicBetaReceipt','Assert-StageRelativePath'){
+foreach($name in 'Fail','Get-StreamHash','Read-PinnedJson','Assert-PublicBetaReceipt','Assert-StageRelativePath','Assert-PreAuditObservation','New-PreAuditBaselineRecord','Assert-PreAuditBaselineRecord'){
     $definition=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name},$true))
     if($definition.Count -ne 1){throw 'orchestrator_function_missing'}
     . ([scriptblock]::Create($definition[0].Extent.Text))
@@ -27,12 +27,30 @@ $duplicate=[Text.Encoding]::UTF8.GetBytes('{"format":1,"format":2}');$hash=[Conv
 try{ExpectFailure {Read-PinnedJson $stream $hash 4096} 'beta_install_duplicate_property';Pass 'Duplicate JSON refused'}finally{$stream.Dispose()}
 Assert-StageRelativePath 'Cli/HostAgent.Cli.exe';Pass 'Safe stage path'
 foreach($bad in @('../outside','Cli/CON.txt','Cli/prn','Cli/Folder.','C:/root','manifest.json','Cli/a:b')){ExpectFailure {Assert-StageRelativePath $bad} 'beta_install_manifest_invalid';Pass ('Refuse path '+$bad)}
+$prior=[ordered]@{status='registered_writer_observed';productCode='b24c3ad4-e6b5-488a-8322-ebb9a6699652';productVersion='1.2.21';
+    serviceSha256='07654A8748FD76660FCA9321E4862D900F6CFAA0E5D532ECB7C2960277D4268C';helperSha256='F7FA932A2338FAE1A6576A360E955E88CCC8765E16F096F0C118D6761C22360B';
+    installOperationId='01234567-89ab-cdef-0123-456789abcdef'}
+$now=[DateTimeOffset]::Parse('2026-12-31T20:00:00+00:00')
+$baseline=New-PreAuditBaselineRecord $prior $now
+Assert-PreAuditBaselineRecord $baseline $baseline $now;Pass 'Exact prior pre-audit evidence shape'
+foreach($field in 'productVersion','productCode','serviceSha256','helperSha256','installOperationId'){
+    $bad=@{};foreach($key in $prior.Keys){$bad[$key]=$prior[$key]};$bad[$field]='invalid'
+    ExpectFailure {New-PreAuditBaselineRecord $bad $now} 'beta_install_preaudit_baseline_unverified';Pass ('Refuse prior '+$field)
+}
+foreach($field in 'msiSha256','manifestSha256','sourceCommit','sourceTree','observedAtUtc'){
+    $bad=@{};foreach($key in $baseline.Keys){$bad[$key]=$baseline[$key]};$bad[$field]='invalid'
+    ExpectFailure {Assert-PreAuditBaselineRecord $bad $baseline $now} 'beta_install_preaudit_baseline_unverified';Pass ('Refuse baseline '+$field)
+}
+ExpectFailure {Assert-PreAuditBaselineRecord $baseline $baseline $now.AddSeconds(-1)} 'beta_install_preaudit_baseline_unverified';Pass 'Refuse future baseline'
+
 $source=Get-Content -LiteralPath $path -Raw
 $start=$source.IndexOf('$process=Start-Process',[StringComparison]::Ordinal)
 $reboot=$source.IndexOf('$process.ExitCode -eq 3010',[StringComparison]::Ordinal)
 $success=$source.IndexOf('$process.ExitCode -ne 0',[StringComparison]::Ordinal)
-$observe=$source.IndexOf('observe-writer-installation)',[StringComparison]::Ordinal)
+$observe=$source.IndexOf('$observationOutput=@(',[StringComparison]::Ordinal)
 $write=$source.IndexOf('Write-CommitWitness $observation',[StringComparison]::Ordinal)
 if(-not ($start -ge 0 -and $start -lt $reboot -and $reboot -lt $success -and $success -lt $observe -and $observe -lt $write)){throw 'witness_order_invalid'}
 Pass 'Actual process exit checked before observer and witness; reboot path separate'
+if(-not ($source.IndexOf('Write-PreAuditBaselineWitness $prior',[StringComparison]::Ordinal) -lt $start)){throw 'baseline_order_invalid'}
+Pass 'Prior package witness precedes MSI start'
 "$passed pure/source checks passed; no MSI or live receipt creation."

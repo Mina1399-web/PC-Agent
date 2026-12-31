@@ -9,12 +9,12 @@ using HostAgent.Infrastructure.Storage;
 
 namespace HostAgent.Infrastructure.Administration;
 
-internal sealed record PriorCommittedSecretWriter(InstallerBinaryIdentity Identity,Guid OperationId);
+internal sealed record PriorCommittedSecretWriter(InstallerBinaryIdentity Identity,Guid OperationId,DateTimeOffset? UpgradePreflightAtUtc=null);
 internal sealed record ServiceWriterActivationEvidence(CommittedSecretWriterInstallation Installation,PriorCommittedSecretWriter? Prior,
-    PolicyGenerationJournalV2RecordPurpose InstallPurpose);
+    PolicyGenerationJournalV2RecordPurpose InstallPurpose,PreAuditBaselineEvidence? Baseline=null);
 internal sealed record ServiceWriterWitnessCapture(CommittedSecretWriterInstallation Installation,
     ImmutableArray<PolicyDiagnosticObjectStamp> Stamps, string ContentSha256,PriorCommittedSecretWriter? Prior,
-    PolicyGenerationJournalV2RecordPurpose InstallPurpose);
+    PolicyGenerationJournalV2RecordPurpose InstallPurpose,PreAuditBaselineEvidence? Baseline=null);
 
 // Only a service-owned, fixed-location observation may provide this evidence.
 // The installer witnessed a successful MSI exit; the service independently binds
@@ -68,8 +68,8 @@ internal static class SecretWriterCommitWitness
         {
             var first=capture();var second=capture();
             return first is not null&&second is not null&&first.Installation==second.Installation&&
-                first.Prior==second.Prior&&first.InstallPurpose==second.InstallPurpose&&first.ContentSha256==second.ContentSha256&&first.Stamps.AsSpan().SequenceEqual(second.Stamps.AsSpan())
-                ?new(second.Installation,second.Prior,second.InstallPurpose):null;
+                first.Prior==second.Prior&&first.InstallPurpose==second.InstallPurpose&&first.Baseline==second.Baseline&&first.ContentSha256==second.ContentSha256&&first.Stamps.AsSpan().SequenceEqual(second.Stamps.AsSpan())
+                ?new(second.Installation,second.Prior,second.InstallPurpose,second.Baseline):null;
         }
         catch(Exception){return null;}
     }
@@ -127,7 +127,7 @@ internal static class SecretWriterCommitWitness
                     record.RecordKind==PolicyGenerationJournalV2RecordKind.Active&&
                     record.RecordPurpose==PolicyGenerationJournalV2RecordPurpose.InstallerCommit&&record.TargetIdentity==source);
                 if(predecessor is not null&&predecessor.CorrelationId!=Guid.Empty)
-                    prior=new(source,predecessor.CorrelationId);
+                    prior=new(source,predecessor.CorrelationId,pending.PreflightSnapshot?.CapturedAtUtc);
             }
             purpose=pending.RecordPurpose;
             return new(identity.ProductCode,version,identity.ServiceBinarySha256,identity.HelperBinarySha256,commit.CorrelationId);

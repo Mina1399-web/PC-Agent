@@ -69,11 +69,19 @@ public sealed partial class SecretRecoveryMigrationTests
     {
         await using var f=new Fixture();await f.Initialize();var proof=Activation();
         await using var connection=await f.Open();
-        var prior=new PriorCommittedSecretWriter(PreAuditWriterBaseline.InternalPrebeta121,Guid.NewGuid());
-        var allowed=new ServiceWriterActivationEvidence(proof,prior,PolicyGenerationJournalV2RecordPurpose.Upgrade);
+        var prior=new PriorCommittedSecretWriter(PreAuditWriterBaseline.InternalPrebeta121,Guid.NewGuid(),proof.CommittedAtUtc.AddMinutes(-1));
+        var baseline=new PreAuditBaselineEvidence(prior.OperationId,PreAuditWriterBaseline.BaselineVersion,PreAuditWriterBaseline.BaselineMsiSha256,PreAuditWriterBaseline.BaselineManifestSha256,PreAuditWriterBaseline.BaselineSourceCommit,PreAuditWriterBaseline.BaselineSourceTree,proof.CommittedAtUtc.AddMinutes(-2));
+        var allowed=new ServiceWriterActivationEvidence(proof,prior,PolicyGenerationJournalV2RecordPurpose.Upgrade,baseline);
         var bad=new[]
         {
             allowed with{Prior=prior with{Identity=prior.Identity with{ProductCode=Guid.NewGuid()}}},
+            allowed with{Baseline=null},
+            allowed with{Baseline=baseline with{Version=new Version(1,2,20)}},
+            allowed with{Baseline=baseline with{MsiSha256=new string('F',64)}},
+            allowed with{Baseline=baseline with{ManifestSha256=new string('F',64)}},
+            allowed with{Baseline=baseline with{SourceCommit=new string('f',40)}},
+            allowed with{Baseline=baseline with{SourceTree=new string('f',40)}},
+            allowed with{Baseline=baseline with{ObservedAtUtc=proof.CommittedAtUtc}},
             allowed with{Prior=prior with{Identity=prior.Identity with{ServiceBinarySha256=new string('E',64)}}},
             allowed with{Prior=prior with{Identity=prior.Identity with{HelperBinarySha256=new string('E',64)}}},
             allowed with{Prior=prior with{OperationId=Guid.Empty}},

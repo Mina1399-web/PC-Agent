@@ -50,6 +50,32 @@ public sealed partial class PolicyGenerationJournalV2Tests
     }
 
     [Fact]
+    public void Prior_baseline_witness_requires_exact_package_version_and_preupgrade_time()
+    {
+        var time=new DateTimeOffset(2026,12,31,20,0,0,TimeSpan.Zero);
+        var prior=new PriorCommittedSecretWriter(PreAuditWriterBaseline.InternalPrebeta121,Guid.NewGuid(),time.AddMinutes(1));
+        var payload=new Dictionary<string,object>
+        {
+            ["format"]=1,["purpose"]="hostagent-preaudit-baseline",["productCode"]=prior.Identity.ProductCode.ToString("D"),
+            ["productVersion"]="1.2.21",["serviceSha256"]=prior.Identity.ServiceBinarySha256,["helperSha256"]=prior.Identity.HelperBinarySha256,
+            ["priorOperationId"]=prior.OperationId.ToString("D"),["msiSha256"]=PreAuditWriterBaseline.BaselineMsiSha256,
+            ["manifestSha256"]=PreAuditWriterBaseline.BaselineManifestSha256,["sourceCommit"]=PreAuditWriterBaseline.BaselineSourceCommit,
+            ["sourceTree"]=PreAuditWriterBaseline.BaselineSourceTree,["observedAtUtc"]=time.ToString("O",System.Globalization.CultureInfo.InvariantCulture)
+        };
+        byte[] Bytes()=>JsonSerializer.SerializeToUtf8Bytes(payload);
+        var proof=PreAuditWriterBaseline.Parse(Bytes(),prior);
+        Assert.NotNull(proof);Assert.Equal(time,proof.ObservedAtUtc);
+        foreach(var key in payload.Keys.ToArray())
+        {
+            var value=payload[key];payload[key]="invalid";
+            Assert.Null(PreAuditWriterBaseline.Parse(Bytes(),prior));payload[key]=value;
+        }
+        Assert.Null(PreAuditWriterBaseline.Parse(Bytes(),prior with{UpgradePreflightAtUtc=time.AddSeconds(-1)}));
+        Assert.Null(PreAuditWriterBaseline.Parse(Bytes(),prior with{UpgradePreflightAtUtc=null}));
+        Assert.Null(PreAuditWriterBaseline.Parse(Bytes(),prior with{OperationId=Guid.NewGuid()}));
+    }
+
+    [Fact]
     public void Service_witness_exact_schema_binding_and_time()
     {
         var capture=StableDiagnosticCapture();

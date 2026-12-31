@@ -7,6 +7,7 @@ param(
     [Parameter(Mandatory)][string]$ArchivePath,
     [Parameter(Mandatory)][string]$ReceiptPath,
     [Parameter(Mandatory)][string]$ExpectedReceiptSha256,
+    [string]$PreAuditBaselinePackagePath,
     [switch]$AcknowledgeBeta,
     [switch]$ValidateOnly
 )
@@ -90,9 +91,7 @@ function Copy-VerifiedFile([IO.Stream]$InputStream,[string]$OutputPath,[long]$Le
     try{$InputStream.CopyTo($output);$output.Flush($true)}finally{$output.Dispose()}
     if((Get-FileHash -LiteralPath $OutputPath -Algorithm SHA256).Hash -cne $Expected.ToUpperInvariant()){Fail 'beta_install_integrity_failed'}
 }
-function Write-CommitWitness([System.Collections.IDictionary]$Observation,[string]$Directory){
-    # Called only by this orchestrator after observing its own successful MSI exit
-    # and independently matching the read-only installed writer observation.
+function Assert-WitnessDirectory([string]$Directory){
     Assert-PlainPath $Directory
     $sid=[Security.Principal.NTAccount]::new('NT SERVICE','HostAgent').Translate([Security.Principal.SecurityIdentifier])
     $trusted=@($admin.Value,$system.Value,$sid.Value)
@@ -106,6 +105,11 @@ function Write-CommitWitness([System.Collections.IDictionary]$Observation,[strin
         $null=$seen.Add($rule.IdentityReference.Value)
     }
     if($seen.Count -ne 3){Fail 'beta_install_witness_directory_unsafe'}
+    return $sid
+}
+function Write-CommitWitness([System.Collections.IDictionary]$Observation,[string]$Directory){
+    # Actual successful MSI exit plus independently matching installed writer.
+    $sid=Assert-WitnessDirectory $Directory
     $operation=[guid]::ParseExact($Observation.installOperationId,'D')
     if($operation -eq [guid]::Empty -or $operation.ToString('D') -cne $Observation.installOperationId){Fail 'beta_install_observation_invalid'}
     $record=[ordered]@{format=1;purpose='hostagent-writer-msi-commit';productCode=$Observation.productCode;productVersion=$Observation.productVersion;serviceSha256=$Observation.serviceSha256;helperSha256=$Observation.helperSha256;installOperationId=$Observation.installOperationId;committedAtUtc=[DateTimeOffset]::UtcNow.ToString('O',[Globalization.CultureInfo]::InvariantCulture)}
@@ -119,6 +123,76 @@ function Write-CommitWitness([System.Collections.IDictionary]$Observation,[strin
     try{$stream.Write($bytes,0,$bytes.Length);$stream.Flush($true)}finally{$stream.Dispose()}
     $proof=[IO.File]::Open($path,'Open','Read','Read')
     try{if($proof.Length -ne $bytes.Length -or (Get-StreamHash $proof) -cne [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))){Fail 'beta_install_witness_unverified'}}finally{$proof.Dispose()}
+}
+function Assert-PreAuditObservation([System.Collections.IDictionary]$Observation){
+    $operation=[guid]::Empty
+    if($Observation.status -cne 'registered_writer_observed' -or
+        $Observation.productCode -cne 'b24c3ad4-e6b5-488a-8322-ebb9a6699652' -or $Observation.productVersion -cne '1.2.21' -or
+        $Observation.serviceSha256 -cne '07654A8748FD76660FCA9321E4862D900F6CFAA0E5D532ECB7C2960277D4268C' -or
+        $Observation.helperSha256 -cne 'F7FA932A2338FAE1A6576A360E955E88CCC8765E16F096F0C118D6761C22360B' -or
+        -not [guid]::TryParseExact($Observation.installOperationId,'D',[ref]$operation) -or $operation -eq [guid]::Empty -or
+        $operation.ToString('D') -cne $Observation.installOperationId){Fail 'beta_install_preaudit_baseline_unverified'}
+    return $operation
+}
+function New-PreAuditBaselineRecord([System.Collections.IDictionary]$Observation,[DateTimeOffset]$ObservedAt){
+    $operation=Assert-PreAuditObservation $Observation
+    if($ObservedAt.Offset -ne [TimeSpan]::Zero -or $ObservedAt -le [DateTimeOffset]::UnixEpoch){Fail 'beta_install_preaudit_baseline_unverified'}
+    [ordered]@{format=1;purpose='hostagent-preaudit-baseline';productCode=$Observation.productCode;productVersion=$Observation.productVersion;
+        serviceSha256=$Observation.serviceSha256;helperSha256=$Observation.helperSha256;priorOperationId=$operation.ToString('D');
+        msiSha256='4C46BAE270D86169CEA8C76EA968C99E229648AC022525D300DF430E745D2127';
+        manifestSha256='4242A712333B59EDF2F2118E2973566D9E242BE5ECADABA5FB80D2F4B3EF9634';
+        sourceCommit='e59f21ed0c0b8f3c9d7d1e3d4380dc4c6bbfaab0';sourceTree='90d8b4bdeedd338f60ab42acbe9577b9e8a22142';
+        observedAtUtc=$ObservedAt.ToString('O',[Globalization.CultureInfo]::InvariantCulture)}
+}
+function Assert-PreAuditBaselineRecord([System.Collections.IDictionary]$Record,[System.Collections.IDictionary]$Expected,[DateTimeOffset]$Now){
+    if((@($Record.Keys|Sort-Object)-join '|') -cne (@($Expected.Keys|Sort-Object)-join '|')){Fail 'beta_install_preaudit_baseline_unverified'}
+    foreach($key in $Expected.Keys){if($key -cne 'observedAtUtc' -and [string]$Record[$key] -cne [string]$Expected[$key]){Fail 'beta_install_preaudit_baseline_unverified'}}
+    $time=[DateTimeOffset]::MinValue
+    if(-not [DateTimeOffset]::TryParseExact($Record.observedAtUtc,'O',[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::None,[ref]$time) -or
+        $time.Offset -ne [TimeSpan]::Zero -or $time -le [DateTimeOffset]::UnixEpoch -or $time -gt $Now -or
+        $time.ToString('O',[Globalization.CultureInfo]::InvariantCulture) -cne $Record.observedAtUtc){Fail 'beta_install_preaudit_baseline_unverified'}
+}
+function Write-PreAuditBaselineWitness([System.Collections.IDictionary]$Observation,[string]$Directory,[string]$PriorPackage){
+    # The staged current CLI actually observed the installed prior MSI version,
+    # product and fixed binary hashes. Independently validate the exact old package
+    # bytes; no old MSI/script is executed, no version or success claim from caller.
+    $operation=Assert-PreAuditObservation $Observation
+    $root=[IO.Path]::GetFullPath($PriorPackage);Assert-PlainPath $root
+    $manifestPath=Join-Path $root 'manifest.json';$msiPath=Join-Path $root 'HostAgent.msi'
+    Assert-PlainPath $manifestPath;Assert-PlainPath $msiPath
+    $manifestStream=[IO.File]::Open($manifestPath,'Open','Read','Read');$msiStream=$null
+    try{
+        $manifest=Read-PinnedJson $manifestStream '4242A712333B59EDF2F2118E2973566D9E242BE5ECADABA5FB80D2F4B3EF9634' 4MB
+        $msiStream=[IO.File]::Open($msiPath,'Open','Read','Read')
+        if((Get-StreamHash $msiStream) -cne '4C46BAE270D86169CEA8C76EA968C99E229648AC022525D300DF430E745D2127' -or
+            $manifest.version -cne '1.2.21' -or $manifest.sourceCommit -cne 'e59f21ed0c0b8f3c9d7d1e3d4380dc4c6bbfaab0' -or
+            $manifest.sourceTree -cne '90d8b4bdeedd338f60ab42acbe9577b9e8a22142' -or $manifest.channel -cne 'internal-unsigned-prebeta' -or
+            $manifest.distribution -cne 'local-only'){Fail 'beta_install_preaudit_baseline_unverified'}
+        $service=@($manifest.files | Where-Object path -ceq 'Service/HostAgent.Service.exe')
+        $helper=@($manifest.files | Where-Object path -ceq 'Helper/HostAgent.Helper.exe')
+        if($service.Count -ne 1 -or $helper.Count -ne 1 -or $service[0].sha256 -cne $Observation.serviceSha256 -or $helper[0].sha256 -cne $Observation.helperSha256){Fail 'beta_install_preaudit_baseline_unverified'}
+        $sid=Assert-WitnessDirectory $Directory
+        $now=[DateTimeOffset]::UtcNow;$record=New-PreAuditBaselineRecord $Observation $now
+        $fileAcl=New-StageFileSecurity
+        $fileAcl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid,'ReadAndExecute','Allow'))
+        $path=Join-Path $Directory ('secret-preaudit-baseline-'+$operation.ToString('N')+'.json')
+        if(Test-Path -LiteralPath $path){
+            # A previously completed preflight can be reused only when it is still
+            # this exact prior operation and protected content. Never overwrite.
+            Assert-PlainPath $path
+            $existingAcl=Get-Acl -LiteralPath $path
+            if($existingAcl.GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Owner -bor [Security.AccessControl.AccessControlSections]::Access) -cne
+                $fileAcl.GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Owner -bor [Security.AccessControl.AccessControlSections]::Access)){Fail 'beta_install_preaudit_baseline_unverified'}
+            $existing=[IO.File]::Open($path,'Open','Read','Read')
+            try{$prior=Read-PinnedJson $existing (Get-StreamHash $existing) 2048;Assert-PreAuditBaselineRecord $prior $record $now}finally{$existing.Dispose()}
+            return
+        }
+        $bytes=[Text.UTF8Encoding]::new($false).GetBytes(($record|ConvertTo-Json -Compress))
+        $stream=[IO.FileSystemAclExtensions]::Create([IO.FileInfo]::new($path),[IO.FileMode]::CreateNew,[Security.AccessControl.FileSystemRights]::Write,[IO.FileShare]::None,4096,[IO.FileOptions]::WriteThrough,$fileAcl)
+        try{$stream.Write($bytes,0,$bytes.Length);$stream.Flush($true)}finally{$stream.Dispose()}
+        $proof=[IO.File]::Open($path,'Open','Read','Read')
+        try{if($proof.Length -ne $bytes.Length -or (Get-StreamHash $proof) -cne [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))){Fail 'beta_install_preaudit_baseline_unverified'}}finally{$proof.Dispose()}
+    }finally{if($null -ne $msiStream){$msiStream.Dispose()};$manifestStream.Dispose()}
 }
 $stage=$null;$receiptLock=$null;$archiveLock=$null;$manifestLock=$null;$msiLock=$null;$stageRoot=$null
 try{
@@ -163,6 +237,20 @@ try{
     $validated=$validation[0]|ConvertFrom-Json -AsHashtable
     if($validated.status -cne 'PASS' -or $validated.channel -cne 'unsigned-beta' -or $validated.archiveChecked -ne $true -or $validated.installerExecuted -ne $false -or $validated.productVersion -cne $receipt.version -or $validated.upgradeCode -cne '{E839C131-FD8D-45AA-927E-A2364BD39AE2}'){Fail 'beta_install_validation_failed'}
     if($ValidateOnly){@{valid=$true;installerExecuted=$false;activationWitnessed=$false}|ConvertTo-Json -Compress;exit 0}
+    $policyDirectory=Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'HostAgent'
+    $helperPolicyDirectory=Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'HostAgent.Helper'
+    if((Test-Path -LiteralPath $policyDirectory) -or (Test-Path -LiteralPath $helperPolicyDirectory)){
+        # First-release supported migration is deliberately restricted to the exact
+        # verified pre-audit internal baseline. No downgrade or implicit data reset.
+        if([string]::IsNullOrWhiteSpace($PreAuditBaselinePackagePath)){Fail 'beta_install_upgrade_source_not_approved'}
+        $LASTEXITCODE=0;$priorOutput=@(& (Join-Path $stage 'Cli/HostAgent.Cli.exe') observe-writer-installation)
+        if($LASTEXITCODE -ne 0 -or $priorOutput.Count -ne 1){Fail 'beta_install_preaudit_baseline_unverified'}
+        $prior=$priorOutput[0]|ConvertFrom-Json -AsHashtable
+        $null=Assert-PreAuditObservation $prior
+        if([version]$receipt.version -le [version]$prior.productVersion){Fail 'beta_install_downgrade_refused'}
+        Write-PreAuditBaselineWitness $prior $policyDirectory $PreAuditBaselinePackagePath
+    }elseif(-not [string]::IsNullOrWhiteSpace($PreAuditBaselinePackagePath)){Fail 'beta_install_preaudit_baseline_unverified'}
+
     $msi=Join-Path $stage 'HostAgent.msi';$msiLock=[IO.File]::Open($msi,'Open','Read','Read')
     if((Get-StreamHash $msiLock) -cne $receipt.msiSha256.ToUpperInvariant()){Fail 'beta_install_integrity_failed'}
     # Ordinary administrator/Windows Installer flow only; no policy bypass or silent elevation.
