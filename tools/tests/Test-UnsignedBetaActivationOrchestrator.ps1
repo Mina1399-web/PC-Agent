@@ -4,7 +4,7 @@ $path=Join-Path $PSScriptRoot '../Install-UnsignedBeta.ps1'
 $tokens=$null;$errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile((Resolve-Path $path),[ref]$tokens,[ref]$errors)
 if($errors.Count){throw 'orchestrator_ast_invalid'}
-foreach($name in 'Fail','Get-StreamHash','Read-PinnedJson','Assert-PublicBetaReceipt','Assert-StageRelativePath','Assert-PreAuditObservation','New-PreAuditBaselineRecord','Assert-PreAuditBaselineRecord','Convert-ClosedJsonObject','Convert-CanonicalUtc','Convert-CanonicalOperation','Assert-BootEvidence','New-PendingRebootRecord','Assert-CurrentInstallObservation','Assert-PendingRebootCompletion'){
+foreach($name in 'Fail','Get-StreamHash','Read-PinnedJson','Assert-PublicBetaReceipt','Assert-StageRelativePath','Assert-PreAuditObservation','New-PreAuditBaselineRecord','Assert-PreAuditBaselineRecord','Convert-ClosedJsonObject','Convert-CanonicalUtc','Convert-CanonicalOperation','Assert-BootEvidence','New-PendingRebootRecord','Assert-CurrentInstallObservation','Assert-PendingRebootCompletion','Assert-InternalBetaReceipt','Assert-InternalBetaPath','Assert-InternalBetaManifestReceipt'){
     $definition=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name},$true))
     if($definition.Count -ne 1){throw 'orchestrator_function_missing'}
     . ([scriptblock]::Create($definition[0].Extent.Text))
@@ -69,6 +69,29 @@ foreach($field in 'productCode','productVersion','serviceSha256','helperSha256',
 $fresh=New-PendingRebootRecord $target $null $boot $startAt $exitAt
 $freshObserved=Convert-ClosedJsonObject ($observed|ConvertTo-Json -Compress);$freshObserved.installPurpose='FreshInstall';$freshObserved.priorOperationId=$null
 Assert-PendingRebootCompletion $fresh $target $next $completeAt $freshObserved;Pass 'Fresh completion has no prior op'
+
+$internal=[ordered]@{format=3;status='INTERNAL_UNSIGNED_PREBETA_CANDIDATE';channel='internal-unsigned-prebeta';distribution='local-only';buildMode='internal-local-offline';
+    signed=$false;prerelease=$true;version='1.2.22';sourceCommit=('a'*40);sourceTree=('b'*40);sdkVersion='10.0.401';wixRuntime=@{framework='synthetic'};
+    dependencyInventorySha256=('A'*64);nugetHashProvider=@{kind='synthetic'};nugetAllowlistSha256=('B'*64);nugetSourcePackageCount=10;nugetRestoredPackageCount=9;
+    productCode='{11111111-2222-3333-4444-555555555555}';upgradeCode='{E839C131-FD8D-45AA-927E-A2364BD39AE2}';productVersion='1.2.22';toolPins=@{test='synthetic'};
+    manifestSha256=('C'*64);msiSha256=('D'*64);zipSha256=('E'*64);installerExecuted=$false;uploaded=$false;released=$false;signedArtifact=$false}
+Assert-InternalBetaReceipt $internal;Pass 'Exact internal 1.2.22 private receipt'
+ExpectFailure {Assert-PublicBetaReceipt $internal} 'beta_install_receipt_invalid';Pass 'Refuse internal receipt in public mode'
+ExpectFailure {Assert-InternalBetaReceipt $receipt} 'beta_install_internal_receipt_invalid';Pass 'Refuse public receipt in internal mode'
+foreach($field in 'version','productVersion','productCode','upgradeCode','distribution','channel','buildMode','sourceCommit','sourceTree','manifestSha256','msiSha256','zipSha256','installerExecuted','uploaded','released','signedArtifact'){
+    $bad=@{};foreach($key in $internal.Keys){$bad[$key]=$internal[$key]};$bad[$field]='invalid'
+    ExpectFailure {Assert-InternalBetaReceipt $bad} 'beta_install_internal_receipt_invalid';Pass ('Refuse internal '+$field)
+}
+$internalManifest=[ordered]@{}
+foreach($key in 'format','channel','distribution','buildMode','signed','prerelease','version','sourceCommit','sourceTree','sdkVersion','dependencyInventorySha256','nugetAllowlistSha256','nugetSourcePackageCount','nugetRestoredPackageCount','nugetHashProvider','toolPins'){$internalManifest[$key]=$internal[$key]}
+Assert-InternalBetaManifestReceipt $internalManifest $internal;Pass 'Exact private manifest identity'
+$badManifest=@{};foreach($key in $internalManifest.Keys){$badManifest[$key]=$internalManifest[$key]};$badManifest.sourceCommit='different'
+ExpectFailure {Assert-InternalBetaManifestReceipt $badManifest $internal} 'beta_install_provenance_mismatch';Pass 'Refuse changed private manifest provenance'
+$private=Join-Path ([IO.Path]::GetTempPath()) 'HostAgent.InternalPrebeta-synthetic'
+$local=Join-Path $private 'candidate'
+Assert-InternalBetaPath $local ($local+'.zip') ($local+'-receipt.json') $private;Pass 'Private root and adjacent exact receipt/archive'
+ExpectFailure {Assert-InternalBetaPath ($private+'-outside') ($private+'-outside.zip') ($private+'-outside-receipt.json') $private} 'beta_install_internal_path_invalid';Pass 'Refuse outside private root'
+ExpectFailure {Assert-InternalBetaPath $local ($local+'-other.zip') ($local+'-receipt.json') $private} 'beta_install_internal_path_invalid';Pass 'Refuse different archive'
 
 $source=Get-Content -LiteralPath $path -Raw
 $start=$source.IndexOf('$process=Start-Process',[StringComparison]::Ordinal)

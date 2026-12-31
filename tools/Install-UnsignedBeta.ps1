@@ -8,6 +8,7 @@ param(
     [Parameter(Mandatory)][string]$ReceiptPath,
     [Parameter(Mandatory)][string]$ExpectedReceiptSha256,
     [string]$PreAuditBaselinePackagePath,
+    [switch]$InternalLocal,
     [switch]$AcknowledgeBeta,
     [switch]$CompletePending,
     [switch]$ValidateOnly
@@ -78,6 +79,48 @@ function Assert-PublicBetaReceipt([System.Collections.IDictionary]$receipt){
         $receipt.sourceCommit -cnotmatch '^[a-f0-9]{40}$' -or $receipt.sourceTree -cnotmatch '^[a-f0-9]{40}$' -or
         $receipt.manifestSha256 -cnotmatch '^[A-Fa-f0-9]{64}$' -or $receipt.msiSha256 -cnotmatch '^[A-Fa-f0-9]{64}$' -or $receipt.zipSha256 -cnotmatch '^[A-Fa-f0-9]{64}$'){Fail 'beta_install_receipt_invalid'}
 }
+function Assert-InternalBetaReceipt([System.Collections.IDictionary]$receipt){
+    $required=@('format','status','channel','distribution','buildMode','signed','prerelease','version','sourceCommit','sourceTree','sdkVersion',
+        'wixRuntime','dependencyInventorySha256','nugetHashProvider','nugetAllowlistSha256','nugetSourcePackageCount','nugetRestoredPackageCount',
+        'productCode','upgradeCode','productVersion','toolPins','manifestSha256','msiSha256','zipSha256','installerExecuted','uploaded','released','signedArtifact')
+    if((@($receipt.Keys|Sort-Object)-join '|') -cne (@($required|Sort-Object)-join '|') -or
+        $receipt.format -ne 3 -or $receipt.status -cne 'INTERNAL_UNSIGNED_PREBETA_CANDIDATE' -or
+        $receipt.channel -cne 'internal-unsigned-prebeta' -or $receipt.distribution -cne 'local-only' -or
+        $receipt.buildMode -cne 'internal-local-offline' -or $receipt.version -cne '1.2.22' -or $receipt.productVersion -cne '1.2.22' -or
+        $receipt.upgradeCode -cne '{E839C131-FD8D-45AA-927E-A2364BD39AE2}' -or $receipt.sdkVersion -cne '10.0.401' -or
+        $receipt.sourceCommit -cnotmatch '^[a-f0-9]{40}$' -or $receipt.sourceTree -cnotmatch '^[a-f0-9]{40}$'){Fail 'beta_install_internal_receipt_invalid'}
+    foreach($flag in 'signed','installerExecuted','uploaded','released','signedArtifact'){
+        if($receipt[$flag] -isnot [bool] -or $receipt[$flag]){Fail 'beta_install_internal_receipt_invalid'}
+    }
+    if($receipt.prerelease -isnot [bool] -or -not $receipt.prerelease){Fail 'beta_install_internal_receipt_invalid'}
+    foreach($field in 'dependencyInventorySha256','nugetAllowlistSha256','manifestSha256','msiSha256','zipSha256'){
+        if($receipt[$field] -isnot [string] -or $receipt[$field] -cnotmatch '^[A-Fa-f0-9]{64}$'){Fail 'beta_install_internal_receipt_invalid'}
+    }
+    [guid]$product=[guid]::Empty
+    if(-not [guid]::TryParseExact($receipt.productCode,'B',[ref]$product) -or $product -eq [guid]::Empty -or $product.ToString('B').ToUpperInvariant() -cne $receipt.productCode){Fail 'beta_install_internal_receipt_invalid'}
+    foreach($key in 'wixRuntime','nugetHashProvider','toolPins'){if($receipt[$key] -isnot [Collections.IDictionary]){Fail 'beta_install_internal_receipt_invalid'}}
+    foreach($key in 'nugetSourcePackageCount','nugetRestoredPackageCount'){if(($receipt[$key] -isnot [long] -and $receipt[$key] -isnot [int]) -or $receipt[$key] -lt 1){Fail 'beta_install_internal_receipt_invalid'}}
+    if($receipt.nugetRestoredPackageCount -gt $receipt.nugetSourcePackageCount){Fail 'beta_install_internal_receipt_invalid'}
+}
+function Assert-InternalBetaPath([string]$Root,[string]$Archive,[string]$Receipt,[string]$PrivateRoot){
+    if(-not [IO.Path]::IsPathFullyQualified($Root) -or -not [IO.Path]::IsPathFullyQualified($Archive) -or -not [IO.Path]::IsPathFullyQualified($Receipt)){Fail 'beta_install_internal_path_invalid'}
+    $rootPath=[IO.Path]::GetFullPath($Root).TrimEnd('\','/')
+    $privatePath=[IO.Path]::GetFullPath($PrivateRoot).TrimEnd('\','/')
+    if(-not $rootPath.StartsWith($privatePath+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase) -or
+        -not [string]::Equals([IO.Path]::GetFullPath($Archive),$rootPath+'.zip',[StringComparison]::OrdinalIgnoreCase) -or
+        -not [string]::Equals([IO.Path]::GetFullPath($Receipt),$rootPath+'-receipt.json',[StringComparison]::OrdinalIgnoreCase)){Fail 'beta_install_internal_path_invalid'}
+}
+function Assert-InternalBetaManifestReceipt([System.Collections.IDictionary]$Manifest,[System.Collections.IDictionary]$Receipt){
+    if($Manifest.format -ne 3 -or $Manifest.channel -cne 'internal-unsigned-prebeta' -or $Manifest.distribution -cne 'local-only' -or
+        $Manifest.buildMode -cne 'internal-local-offline' -or $Manifest.signed -isnot [bool] -or $Manifest.signed -or $Manifest.prerelease -isnot [bool] -or -not $Manifest.prerelease){Fail 'beta_install_provenance_mismatch'}
+    foreach($key in 'version','sourceCommit','sourceTree','sdkVersion','dependencyInventorySha256','nugetAllowlistSha256','nugetSourcePackageCount','nugetRestoredPackageCount'){
+        if([string]$Manifest[$key] -cne [string]$Receipt[$key]){Fail 'beta_install_provenance_mismatch'}
+    }
+    foreach($key in 'nugetHashProvider','toolPins'){
+        if(($Manifest[$key]|ConvertTo-Json -Depth 16 -Compress) -cne ($Receipt[$key]|ConvertTo-Json -Depth 16 -Compress)){Fail 'beta_install_provenance_mismatch'}
+    }
+}
+
 function Assert-StageRelativePath([string]$relative){
     if($relative.Length -gt 512 -or $relative -cnotmatch '^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$' -or $relative -eq 'manifest.json'){Fail 'beta_install_manifest_invalid'}
     foreach($part in $relative.Split('/')){
@@ -321,13 +364,18 @@ try{
     Assert-PlainPath $ReceiptPath;Assert-PlainPath $ArchivePath
     $receiptLock=[IO.File]::Open([IO.Path]::GetFullPath($ReceiptPath),'Open','Read','Read')
     $receipt=Read-PinnedJson $receiptLock $ExpectedReceiptSha256 65536
-    Assert-PublicBetaReceipt $receipt
+    if($InternalLocal){
+        if([Environment]::MachineName -cne 'MINAPC'){Fail 'beta_install_internal_machine_invalid'}
+        Assert-InternalBetaPath $PackagePath $ArchivePath $ReceiptPath (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'HostAgent.InternalPrebeta')
+        Assert-InternalBetaReceipt $receipt
+    }else{Assert-PublicBetaReceipt $receipt}
     $archiveLock=[IO.File]::Open([IO.Path]::GetFullPath($ArchivePath),'Open','Read','Read')
     if($archiveLock.Length -lt 1 -or $archiveLock.Length -gt 2GB -or (Get-StreamHash $archiveLock) -cne $receipt.zipSha256.ToUpperInvariant()){Fail 'beta_install_integrity_failed'}
     $manifestPath=Join-Path $root 'manifest.json';Assert-PlainPath $manifestPath
     $manifestLock=[IO.File]::Open($manifestPath,'Open','Read','Read')
     $manifest=Read-PinnedJson $manifestLock $receipt.manifestSha256 4MB
-    foreach($field in @('version','repository','sourceRef','sourceCommit','sourceTree','workflow','workflowRunId','workflowRunAttempt')){if([string]$manifest[$field] -cne [string]$receipt[$field]){Fail 'beta_install_provenance_mismatch'}}
+    if($InternalLocal){Assert-InternalBetaManifestReceipt $manifest $receipt}
+    else{foreach($field in @('version','repository','sourceRef','sourceCommit','sourceTree','workflow','workflowRunId','workflowRunAttempt')){if([string]$manifest[$field] -cne [string]$receipt[$field]){Fail 'beta_install_provenance_mismatch'}}}
     if($manifest.files.Count -lt 1 -or $manifest.files.Count -gt 10000){Fail 'beta_install_manifest_invalid'}
     $stageRoot=Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'HostAgent.InstallStaging';Assert-PlainPath ([IO.Path]::GetDirectoryName($stageRoot))
     New-StageDirectory $stageRoot
@@ -350,10 +398,14 @@ try{
     foreach($required in @('HostAgent.msi','tools/Test-UnsignedBeta.ps1','tools/UnsignedBetaValidation.psm1','tools/Test-Installer.ps1','Cli/HostAgent.Cli.exe','Service/HostAgent.Service.exe','Helper/HostAgent.Helper.exe')){if(-not $entries.ContainsKey($required)){Fail 'beta_install_manifest_invalid'}}
     if($entries['HostAgent.msi'].sha256.ToUpperInvariant() -cne $receipt.msiSha256.ToUpperInvariant()){Fail 'beta_install_integrity_failed'}
     # Only now execute the validator copied and verified from the externally pinned manifest, in protected staging.
-    $LASTEXITCODE=0;$validation=@(& (Join-Path $stage 'tools/Test-UnsignedBeta.ps1') -PackagePath $stage -ArchivePath ([IO.Path]::GetFullPath($ArchivePath)) -ExpectedSourceCommit $receipt.sourceCommit -ExpectedSourceTree $receipt.sourceTree -ExpectedManifestSha256 $receipt.manifestSha256)
+    $validatorArgs=@{PackagePath=$stage;ArchivePath=[IO.Path]::GetFullPath($ArchivePath);ExpectedSourceCommit=$receipt.sourceCommit;ExpectedSourceTree=$receipt.sourceTree;ExpectedManifestSha256=$receipt.manifestSha256;ExpectedVersion=$receipt.version}
+    if($InternalLocal){$validatorArgs.InternalLocal=$true}
+    $LASTEXITCODE=0;$validation=@(& (Join-Path $stage 'tools/Test-UnsignedBeta.ps1') @validatorArgs)
     if($LASTEXITCODE -ne 0 -or $validation.Count -ne 1){Fail 'beta_install_validation_failed'}
     $validated=$validation[0]|ConvertFrom-Json -AsHashtable
-    if($validated.status -cne 'PASS' -or $validated.channel -cne 'unsigned-beta' -or $validated.archiveChecked -ne $true -or $validated.installerExecuted -ne $false -or $validated.productVersion -cne $receipt.version -or $validated.upgradeCode -cne '{E839C131-FD8D-45AA-927E-A2364BD39AE2}'){Fail 'beta_install_validation_failed'}
+    $expectedChannel=if($InternalLocal){'internal-unsigned-prebeta'}else{'unsigned-beta'}
+    if($validated.status -cne 'PASS' -or $validated.channel -cne $expectedChannel -or $validated.archiveChecked -ne $true -or $validated.installerExecuted -ne $false -or $validated.productVersion -cne $receipt.version -or $validated.upgradeCode -cne '{E839C131-FD8D-45AA-927E-A2364BD39AE2}'){Fail 'beta_install_validation_failed'}
+    if($InternalLocal -and ($validated.distribution -cne 'local-only' -or $validated.productCode -cne $receipt.productCode)){Fail 'beta_install_validation_failed'}
     if($ValidateOnly){@{valid=$true;installerExecuted=$false;activationWitnessed=$false}|ConvertTo-Json -Compress;exit 0}
     $policyDirectory=Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'HostAgent'
     $helperPolicyDirectory=Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'HostAgent.Helper'
