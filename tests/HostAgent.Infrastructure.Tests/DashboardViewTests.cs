@@ -1672,7 +1672,7 @@ public sealed class DashboardViewTests
         var store = DispatchProxy.Create<IHostAgentStore, ServiceConditionHistoryStoreProxy>();
         var historyStore = (ServiceConditionHistoryStoreProxy)(object)store;
         historyStore.Inner = f.Store;
-        var dispatcher = new DashboardDispatcher(store, new(), new(), TimeProvider.System);
+        var dispatcher = new DashboardDispatcher(store, new(), new(), new FixedNow(now));
         using var reply = JsonDocument.Parse(await dispatcher.DispatchAsync(
             ViewProtocol.Request("incident", new { incidentId = incident.IncidentId, serviceRecoveryReadback = readback }), default));
 
