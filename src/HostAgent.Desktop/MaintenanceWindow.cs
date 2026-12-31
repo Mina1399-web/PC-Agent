@@ -48,6 +48,9 @@ internal sealed class MaintenanceWindow : Window
     private readonly Button _cancelButton = new() { Name = "MaintenanceCancelButton", Content = "CancelMaintenanceAction", IsEnabled = false, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(12) };
     private readonly DispatcherTimer _previewExpiryTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly string? _targetDrive;
+    private readonly AutomationMaintenanceSession? _automationSession;
+    private readonly AutomationMaintenanceReview? _automationReview;
+    private readonly Func<DateTimeOffset> _automationNow;
     private long? _initialFreeBytes;
     private DateTimeOffset? _initialFreeMeasuredAtUtc;
     private MaintenancePreview? _preview;
@@ -83,7 +86,9 @@ internal sealed class MaintenanceWindow : Window
 
     internal MaintenanceWindow(DashboardController controller, UserMaintenance? maintenance, DesktopLocalization? language = null,
         string? targetDrive = null, Func<bool>? developerMode = null,
-        Func<CancellationToken, ValueTask<IReadOnlyList<QuarantineItem>>>? listEntriesAsync = null)
+        Func<CancellationToken, ValueTask<IReadOnlyList<QuarantineItem>>>? listEntriesAsync = null,
+        AutomationMaintenanceSession? automationSession = null, AutomationMaintenanceReview? automationReview = null,
+        Func<DateTimeOffset>? automationNow = null)
     {
         _language = language ?? DesktopLocalization.ForCurrentUser();
         _previewTechnicalExpander.Header = T("PreviewTechnicalDetails");
@@ -91,7 +96,16 @@ internal sealed class MaintenanceWindow : Window
         NameScope.SetNameScope(this, new NameScope());
         _controller = controller;
         _targetDrive = targetDrive;
+        _automationSession=automationSession;
+        _automationReview=automationReview;
+        _automationNow=automationNow??(()=>DateTimeOffset.UtcNow);
+        if ((_automationSession is null)!=(_automationReview is null))
+            throw new ArgumentException("automation_maintenance_scope_required");
         _maintenance = maintenance ?? UserMaintenance.CreateForCurrentUser(_controller);
+        if (_automationReview is not null && (_maintenance.IsSelectedDirectory ||
+            !string.Equals(_maintenance.ScopePath,_automationReview.ScopePath,StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(_targetDrive,_automationReview.Request.Volume,StringComparison.OrdinalIgnoreCase)))
+            throw new ArgumentException("automation_maintenance_scope_mismatch");
         _listEntriesAsync = listEntriesAsync ?? (token => _maintenance.ListAsync(token));
         Title = "HostAgentSafeMaintenance";
         var workArea = SystemParameters.WorkArea;
@@ -193,7 +207,11 @@ internal sealed class MaintenanceWindow : Window
         RefreshModeSurface();
         _language.Apply(this); _language.BindStaticText(this);
         _language.Changed += LanguageChanged;
-        Closed += (_, _) => { _previewExpiryTimer.Stop(); _language.Changed -= LanguageChanged; _closing.Cancel(); _activeOperation?.Cancel(); };
+        Closed += (_, _) =>
+        {
+            _previewExpiryTimer.Stop(); _language.Changed -= LanguageChanged; _closing.Cancel(); _activeOperation?.Cancel();
+            if (_automationReview is not null) _automationSession!.Close(_automationReview,_automationNow());
+        };
         Loaded += async (_, _) => await RunActionAsync(async () =>
         {
             if (_targetDrive is not null)
@@ -209,7 +227,7 @@ internal sealed class MaintenanceWindow : Window
 
     private async Task ChooseFolderAsync()
     {
-        if (!EnsureDeveloperMode()) return;
+        if (_automationReview is not null || !EnsureDeveloperMode()) return;
         var dialog = new Microsoft.Win32.OpenFolderDialog { Multiselect = false };
         if (dialog.ShowDialog(this) != true) return;
         await ApplySelectedFolderAsync(dialog.FolderName);
@@ -217,7 +235,7 @@ internal sealed class MaintenanceWindow : Window
 
     internal async Task ApplySelectedFolderAsync(string folderName)
     {
-        if (!EnsureDeveloperMode()) return;
+        if (_automationReview is not null || !EnsureDeveloperMode()) return;
         try
         {
             _maintenance = UserMaintenance.CreateForSelectedDirectory(folderName, _controller);
@@ -272,6 +290,13 @@ internal sealed class MaintenanceWindow : Window
 
     private bool EnsureScopeAllowed()
     {
+        if (_automationReview is not null)
+        {
+            if (!_maintenance.IsSelectedDirectory && _developerMode() &&
+                string.Equals(_maintenance.ScopePath,_automationReview.ScopePath,StringComparison.OrdinalIgnoreCase)) return true;
+            SetStatus(() => T("MaintenanceResultStateUnavailable"));
+            return false;
+        }
         if (!_maintenance.IsSelectedDirectory || _developerMode()) return true;
         _maintenance = UserMaintenance.CreateForCurrentUser(_controller);
         _selectedFolder.Text = string.Empty;
@@ -287,7 +312,8 @@ internal sealed class MaintenanceWindow : Window
         var developer = _developerMode();
         if (_lastDeveloperMode == true && !developer) _exactLocationsShown = false;
         _lastDeveloperMode = developer;
-        _chooseFolderButton.Visibility = developer ? Visibility.Visible : Visibility.Collapsed;
+        _chooseFolderButton.Visibility = developer && _automationReview is null ? Visibility.Visible : Visibility.Collapsed;
+        _restoreButton.Visibility = _automationReview is null ? Visibility.Visible : Visibility.Collapsed;
         _selectedFolder.Visibility = developer && _maintenance.IsSelectedDirectory ? Visibility.Visible : Visibility.Collapsed;
         if (_previewHashColumn is not null) _previewHashColumn.Visibility = developer ? Visibility.Visible : Visibility.Collapsed;
         foreach (var column in _developerColumns) column.Visibility = developer ? Visibility.Visible : Visibility.Collapsed;
@@ -328,9 +354,26 @@ internal sealed class MaintenanceWindow : Window
     private async Task PreviewAsync()
     {
         if (!EnsureScopeAllowed()) return;
+        if (_automationReview is not null && !_automationSession!.CanPreview(_automationReview,_automationNow()))
+        {
+            _preview=null;
+            _automationSession.RecordPreview(_automationReview,null,_automationNow());
+            ClearPreviewTablesAfterQuarantine();
+            RenderPreviewDetails();
+            SetStatus(() => T("MaintenanceResultStateUnavailable"));
+            return;
+        }
         try
         {
             _preview = await _maintenance.PreviewAsync(CurrentToken);
+            if (_automationReview is not null && !_automationSession!.RecordPreview(_automationReview,_preview,_automationNow()))
+            {
+                _preview=null;
+                ClearPreviewTablesAfterQuarantine();
+                RenderPreviewDetails();
+                SetStatus(() => T("MaintenanceResultStateUnavailable"));
+                return;
+            }
             _previewTechnicalExpander.IsExpanded = false;
             _previewGrid.ItemsSource = _preview.Items;
             _skippedGrid.ItemsSource = _preview.SkippedItems;
@@ -339,8 +382,24 @@ internal sealed class MaintenanceWindow : Window
             SetStatus(() => T(GetPreviewOutcomeResourceKey(preview)));
             UpdateActionLabels();
         }
-        catch (OperationCanceledException) when (CurrentToken.IsCancellationRequested) { SetStatus(() => T("MaintenanceOperationCancelled")); }
-        catch { SetStatus(() => T("CouldNotCreateThePreviewFilesWereNotChanged")); }
+        catch (OperationCanceledException) when (CurrentToken.IsCancellationRequested)
+        {
+            if (_automationReview is not null)
+            {
+                _automationSession!.RecordPreview(_automationReview,null,_automationNow());
+                _preview=null;ClearPreviewTablesAfterQuarantine();RenderPreviewDetails();
+            }
+            SetStatus(() => T("MaintenanceOperationCancelled"));
+        }
+        catch
+        {
+            if (_automationReview is not null)
+            {
+                _automationSession!.RecordPreview(_automationReview,null,_automationNow());
+                _preview=null;ClearPreviewTablesAfterQuarantine();RenderPreviewDetails();
+            }
+            SetStatus(() => T("CouldNotCreateThePreviewFilesWereNotChanged"));
+        }
     }
 
     private void RenderPreviewDetails()
@@ -421,10 +480,17 @@ internal sealed class MaintenanceWindow : Window
     {
         if (!EnsureScopeAllowed()) return;
         if (_preview is null) { SetStatus(() => T("FirstCreateACurrentPreview")); return; }
+        if (_automationReview is not null && !_automationSession!.TryBegin(_automationReview,_preview,_automationNow()))
+        {
+            SetStatus(() => T("MaintenanceResultStateUnavailable"));
+            UpdateActionLabels();
+            return;
+        }
         try
         {
             var preview = _preview;
             var result = await _maintenance.QuarantineAsync(preview.Id, preview.Id, CurrentToken);
+            if (_automationReview is not null) _automationSession!.Complete(_automationReview,result,_automationNow());
             RenderResult(result);
             _preview = null;
             _previewInfo.Text = string.Empty;
@@ -432,8 +498,16 @@ internal sealed class MaintenanceWindow : Window
             ClearPreviewTablesAfterQuarantine();
             await RefreshListAsync();
         }
-        catch (OperationCanceledException) when (CurrentToken.IsCancellationRequested) { SetStatus(() => T("MaintenanceOperationCancelled")); }
-        catch { SetStatus(() => T("CouldNotCompleteTheRequestedMoveReloadThePreviewAndServiceStatus")); }
+        catch (OperationCanceledException) when (CurrentToken.IsCancellationRequested)
+        {
+            if (_automationReview is not null) _automationSession!.Fail(_automationReview,_automationNow());
+            SetStatus(() => T("MaintenanceOperationCancelled"));
+        }
+        catch
+        {
+            if (_automationReview is not null) _automationSession!.Fail(_automationReview,_automationNow());
+            SetStatus(() => T("CouldNotCompleteTheRequestedMoveReloadThePreviewAndServiceStatus"));
+        }
     }
 
     private void ClearPreviewTablesAfterQuarantine()
@@ -482,7 +556,7 @@ internal sealed class MaintenanceWindow : Window
 
     private async Task RestoreAsync()
     {
-        if (!EnsureScopeAllowed()) return;
+        if (_automationReview is not null || !EnsureScopeAllowed()) return;
         if (_entriesGrid.SelectedItem is not QuarantineItem item) { SetStatus(() => T("SelectAnItemInQuarantine")); return; }
         if (item.State is not ("Quarantined" or "Intent" or "RestoreIntent"))
         { SetStatus(() => T("SelectedQuarantineEntryNeedsReview")); return; }
@@ -513,6 +587,9 @@ internal sealed class MaintenanceWindow : Window
             : T("MovePreviewedFilesToQuarantine", preview.Items.Count);
         var blockReason = GetQuarantineBlockReasonResourceKey(
             preview, DateTimeOffset.UtcNow);
+        if (blockReason.Length==0 && _automationReview is not null &&
+            !_automationSession!.CanConfirm(_automationReview,preview,_automationNow()))
+            blockReason="MaintenanceResultStateUnavailable";
         _quarantineButton.IsEnabled = blockReason.Length == 0;
         _quarantineBlockReason.Text = blockReason.Length == 0 ? string.Empty : T(blockReason);
         UpdateRestoreTarget();
@@ -532,6 +609,12 @@ internal sealed class MaintenanceWindow : Window
 
     private void UpdateRestoreTarget()
     {
+        if (_automationReview is not null)
+        {
+            _restoreInfo.Text=string.Empty;
+            _restoreButton.IsEnabled=false;
+            return;
+        }
         if (_entriesGrid.SelectedItem is not QuarantineItem item)
         {
             _restoreInfo.Text = T("SelectAnItemInQuarantine");

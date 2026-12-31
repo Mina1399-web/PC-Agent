@@ -67,6 +67,40 @@ public sealed class LocalAutomationDiskSpaceRuleViewTests
     }
 
     [Fact]
+    public void Typed_rule_route_keeps_exact_threshold_and_live_opt_in_revalidation()
+    {
+        RunSta(() =>
+        {
+            var state=new MutableSource(new LocalDiskSpaceSource(Snapshot(Disk(4*Gigabyte,100*Gigabyte)),"connected"));
+            var session=new AutomationMaintenanceSession();
+            AutomationMaintenanceReviewRequest? request=null;
+            var view=new LocalAutomationDiskSpaceRuleView(new AutomationLocalization(CultureInfo.GetCultureInfo("en")),
+                ()=>state.Source,()=>Now,"C:",_=>true,()=>true,null,
+                scopedReviewRoute:value=>request=value,maintenanceSession:session);
+            var host=Host(view);
+            try
+            {
+                view.SetOptInForTest(true);
+                view.SetThresholdForTest("5");
+                view.ClickReviewForTest();
+                Assert.NotNull(request);
+                Assert.Equal("C:",request.Volume);
+                Assert.Equal(5d,request.Configuration.PrimaryThreshold);
+                Assert.True(request.Revalidate());
+                view.SetThresholdForTest("6");
+                Assert.False(request.Revalidate());
+                view.SetThresholdForTest("5");
+                state.Source=state.Source with {State="stale"};
+                Assert.False(request.Revalidate());
+                state.Source=state.Source with {State="connected"};
+                view.SetOptInForTest(false);
+                Assert.False(request.Revalidate());
+            }
+            finally{host.Close();}
+        });
+    }
+
+    [Fact]
     public void Review_click_revalidates_current_source_even_before_the_timer_ticks()
     {
         RunSta(() =>

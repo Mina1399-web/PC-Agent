@@ -31,6 +31,9 @@ internal sealed class LocalAutomationDiskSpaceRuleView : GroupBox
     private readonly Func<string, bool> _isSupportedDefaultVolume;
     private readonly Func<bool> _developerModeGate;
     private readonly Action<string>? _reviewRoute;
+    private readonly Action<AutomationMaintenanceReviewRequest>? _scopedReviewRoute;
+    private readonly AutomationMaintenanceSession? _maintenanceSession;
+    private readonly TextBlock _historyText;
     private readonly RuleConfiguration _baseline;
     private readonly string _selectedVolume;
     private readonly DispatcherTimer _timer;
@@ -61,7 +64,9 @@ internal sealed class LocalAutomationDiskSpaceRuleView : GroupBox
         string selectedVolume,
         Func<string, bool> isSupportedDefaultVolume,
         Func<bool> developerModeGate,
-        Action<string>? reviewRoute)
+        Action<string>? reviewRoute,
+        Action<AutomationMaintenanceReviewRequest>? scopedReviewRoute = null,
+        AutomationMaintenanceSession? maintenanceSession = null)
     {
         _localization = localization ?? throw new ArgumentNullException(nameof(localization));
         _sourceProvider = sourceProvider ?? throw new ArgumentNullException(nameof(sourceProvider));
@@ -70,6 +75,10 @@ internal sealed class LocalAutomationDiskSpaceRuleView : GroupBox
         _isSupportedDefaultVolume = isSupportedDefaultVolume ?? throw new ArgumentNullException(nameof(isSupportedDefaultVolume));
         _developerModeGate = developerModeGate ?? throw new ArgumentNullException(nameof(developerModeGate));
         _reviewRoute = reviewRoute;
+        _scopedReviewRoute = scopedReviewRoute;
+        _maintenanceSession = maintenanceSession;
+        if ((_scopedReviewRoute is null) != (_maintenanceSession is null))
+            throw new ArgumentException("automation_maintenance_session_required");
         _labels = Labels.For(_localization.LanguageCode);
         _baseline = RuleConfiguration.Default(RuleId.LowFreeSpaceMaintenancePreview);
 
@@ -127,6 +136,10 @@ internal sealed class LocalAutomationDiskSpaceRuleView : GroupBox
 
         _noteText = MakeWrapped(_labels.Note);
         _noteText.Margin = new Thickness(0, 8, 0, 0);
+        _historyText = MakeWrapped(string.Empty);
+        _historyText.Margin = new Thickness(0, 8, 0, 0);
+        _historyText.Visibility = _maintenanceSession is null ? Visibility.Collapsed : Visibility.Visible;
+        AutomationProperties.SetLiveSetting(_historyText, AutomationLiveSetting.Polite);
 
         var content = new StackPanel();
         content.Children.Add(intro);
@@ -138,6 +151,7 @@ internal sealed class LocalAutomationDiskSpaceRuleView : GroupBox
         content.Children.Add(_measurementText);
         content.Children.Add(_reviewButton);
         content.Children.Add(_noteText);
+        content.Children.Add(_historyText);
         Content = content;
 
         _timer = new DispatcherTimer { Interval = RefreshInterval };
@@ -371,17 +385,48 @@ internal sealed class LocalAutomationDiskSpaceRuleView : GroupBox
         _measurementText.Text = result is { FreeBytes: { } free, CapacityBytes: { } capacity, UsedPercent: { } percent }
             ? string.Format(_localization.Culture, _labels.MeasurementFormat, free, capacity, percent)
             : string.Empty;
-        _reviewButton.IsEnabled = result.RouteReviewAllowed && _reviewRoute is not null && !_stopped && _active;
+        var routeAvailable = _scopedReviewRoute is not null || _reviewRoute is not null;
+        var sessionAllowed = true;
+        if (_maintenanceSession is not null)
+        {
+            // No clock or data read before the explicit session opt-in.
+            if (IsOptedIn)
+            {
+                try { sessionAllowed = _maintenanceSession.CanOpen(_utcNow()); }
+                catch { sessionAllowed = false; }
+            }
+            else sessionAllowed = false;
+            var text = AutomationMaintenanceHistoryText.Format(_maintenanceSession, _localization);
+            if (!string.Equals(_historyText.Text,text,StringComparison.Ordinal)) _historyText.Text=text;
+        }
+        _reviewButton.IsEnabled = result.RouteReviewAllowed && routeAvailable && sessionAllowed && !_stopped && _active;
     }
 
     private void OnReviewClick(object sender, RoutedEventArgs eventArgs)
     {
-        if (_stopped || !_active || _result.RouteReviewAllowed is false || _reviewRoute is null) return;
+        if (_stopped || !_active || !_result.RouteReviewAllowed || (_scopedReviewRoute is null && _reviewRoute is null)) return;
         // Re-evaluate the exact cached source and current gates on the explicit click; never use a stale enabled button.
         Reevaluate();
         if (_stopped || !_active || !_reviewButton.IsEnabled || !_result.RouteReviewAllowed) return;
-        // The owner also revalidates the target and current recommendation before opening a dialog.
-        _reviewRoute(_selectedVolume);
+        if (_scopedReviewRoute is not null)
+        {
+            if (!TryParseThreshold(_thresholdBox.Text,out var threshold)) return;
+            var configuration=_baseline with {Enabled=true,PrimaryThreshold=threshold};
+            bool Revalidate()
+            {
+                if (_stopped || !_active || !IsOptedIn || !TryParseThreshold(_thresholdBox.Text,out var current) || current!=threshold)
+                    return false;
+                Reevaluate();
+                // Revalidate the live rule, independent of history's active-review button gating.
+                return !_stopped && _active && IsOptedIn && _result.RouteReviewAllowed &&
+                    string.Equals(_result.Volume,_selectedVolume,StringComparison.OrdinalIgnoreCase);
+            }
+            _scopedReviewRoute(new(_selectedVolume,configuration,Revalidate));
+            Reload();
+            return;
+        }
+        // Legacy injected test seam only. Production uses the scoped route.
+        _reviewRoute!(_selectedVolume);
     }
 
     private sealed record Labels(
