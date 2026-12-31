@@ -325,12 +325,8 @@ internal sealed class MaintenanceWindow : Window
         _previewGrid.Items.Refresh(); _skippedGrid.Items.Refresh(); _entriesGrid.Items.Refresh(); _resultGrid.Items.Refresh();
     }
 
-    private async ValueTask<DashboardSnapshot?> ReadFreshStateAsync(CancellationToken token)
-    {
-        await _controller.RefreshAsync(token);
-        return _controller.Snapshot;
-    }
-
+    private ValueTask<DashboardSnapshot?> ReadFreshStateAsync(CancellationToken token) =>
+        _controller.ReadFreshMaintenanceSnapshotAsync(token);
     private async Task PreviewAsync()
     {
         if (!EnsureScopeAllowed()) return;
