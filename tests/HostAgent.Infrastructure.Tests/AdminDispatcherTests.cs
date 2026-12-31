@@ -114,6 +114,7 @@ public sealed class AdminDispatcherTests
             var bytes=AdminProtocol.Request("secret-set",new{name="PushoverToken",value="synthetic-service-identity-value"});
             using var response=JsonDocument.Parse(await dispatcher.DispatchAsync(bytes,default));
             Assert.True(response.RootElement.GetProperty("ok").GetBoolean());
+            Assert.Equal("secret_saved_verified",response.RootElement.GetProperty("code").GetString());
             Assert.Equal("synthetic-service-identity-value",await secrets.ReadAsync(HostAgent.Core.Contracts.SecretName.PushoverToken,default));
             Assert.DoesNotContain("synthetic-service-identity-value",response.RootElement.GetRawText());
             using var status=JsonDocument.Parse(await dispatcher.DispatchAsync(AdminProtocol.Request("status",new{}),default));
@@ -121,6 +122,21 @@ public sealed class AdminDispatcherTests
             Assert.DoesNotContain("synthetic-service-identity-value",status.RootElement.GetRawText());
         }
         finally{Directory.Delete(parent,true);}
+    }
+    [Fact]
+    public async Task Secret_write_indeterminate_is_fixed_failure_and_not_retried()
+    {
+        await using var fixture=await OperatingModeTests.Fixture.Create();
+        using var remediation=new RemediationCoordinator(fixture.Store,fixture.Helper,new(),TimeProvider.System);
+        var calls=0;
+        var dispatcher=new AdminDispatcher(fixture.Store,remediation,new(),new(),(_,_,_)=>
+        {calls++;throw new SecretWriteIndeterminateException();});
+        var bytes=AdminProtocol.Request("secret-set",new{name="PushoverUser",value="synthetic-not-echoed"});
+        using var response=JsonDocument.Parse(await dispatcher.DispatchAsync(bytes,default));
+        Assert.False(response.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal("secret_write_indeterminate",response.RootElement.GetProperty("code").GetString());
+        Assert.DoesNotContain("synthetic-not-echoed",response.RootElement.GetRawText());
+        Assert.Equal(1,calls);
     }
     // Defect: admin IPC bypasses exact-approval remediation checks or drops typed parameters.
     [Fact]

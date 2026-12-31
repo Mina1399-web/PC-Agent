@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
 using HostAgent.Infrastructure.Security;
+using HostAgent.Core.Contracts;
 using Microsoft.Win32.SafeHandles;
 
 namespace HostAgent.Infrastructure.Administration;
@@ -169,6 +170,47 @@ internal static class WindowsPolicyDiagnosticHandleCapture
         finally { for (var index = held.Count - 1; index >= 0; index--) held[index].Dispose(); }
     }
 
+    // Closed secret-store readback only: a service-owned directory + known enum, no caller file path.
+    // Read ciphertext on the same validated no-follow handle; no provisioning or DPAPI here.
+    internal static byte[] ReadProtectedSecretCiphertext(string directoryPath, SecretName name, SecurityIdentifier principal)
+    {
+        if (!OperatingSystem.IsWindows() || !Enum.IsDefined(name)) throw new InvalidDataException("secret_readback_invalid");
+        var held = new List<Held>();
+        try
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            if (identity.User is null || !principal.Equals(identity.User)) throw new UnauthorizedAccessException("secret_identity_mismatch");
+            var directory = Path.GetFullPath(directoryPath).TrimEnd('\\');
+            var drive = Path.GetPathRoot(directory);
+            if (drive is not { Length: 3 } || drive[1] != ':' || drive[2] != '\\' ||
+                new DriveInfo(drive).DriveType != DriveType.Fixed || directory.Length <= drive.Length)
+                throw new InvalidDataException("secret_readback_invalid");
+            var segments = directory[drive.Length..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
+            if (segments.Length is < 1 or > 16) throw new InvalidDataException("secret_readback_invalid");
+            var current = drive;
+            held.Add(Open(current, true, null));
+            for (var index = 0; index < segments.Length; index++)
+            {
+                current = Path.Combine(current, segments[index]);
+                held.Add(Open(current, true, index == segments.Length - 1 ? principal : null));
+            }
+            var target = Open(Path.Combine(directory, name + ".dpapi"), false, principal);
+            held.Add(target);
+            if (held.Any(x => x.Stamp.VolumeSerial != held[0].Stamp.VolumeSerial || x.Stamp.FileId == 0) ||
+                held.Select(x => (x.Stamp.VolumeSerial, x.Stamp.FileId)).Distinct().Count() != held.Count)
+                throw new InvalidDataException("secret_readback_invalid");
+            var bytes = ReadBounded(target, 16_384);
+            foreach (var item in held)
+            {
+                var stamp = Observe(item.Path, item.Handle, item.Directory, item.Principal);
+                if (stamp != item.Stamp) throw new InvalidDataException("secret_readback_changed");
+                using var reopened = Open(item.Path, item.Directory, item.Principal);
+                if (reopened.Stamp != stamp) throw new InvalidDataException("secret_readback_changed");
+            }
+            return bytes.ToArray();
+        }
+        finally { for (var index = held.Count - 1; index >= 0; index--) held[index].Dispose(); }
+    }
     private static string HashBoundedBinary(Held file)
     {
         // These are the package's .exe entry points, not arbitrary DLLs or user files.
