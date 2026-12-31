@@ -114,6 +114,110 @@ public sealed class DashboardDesktopTests
         controller=new((_,_)=>ValueTask.FromResult("{\"ok\":true,\"data\":{}}"u8.ToArray()));
         await controller.RefreshAsync(default);Assert.Equal("disconnected",controller.State);Assert.Null(controller.Snapshot);
     }
+    [Theory]
+    [InlineData("approved")]
+    [InlineData("shadow")]
+    [InlineData("kill")]
+    [InlineData("stale")]
+    [InlineData("unavailable")]
+    public async Task Maintenance_read_waits_for_newest_refresh_without_using_superseded_approval(string outcome)
+    {
+        var oldResponse = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var latestResponse = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        var controller = new DashboardController((bytes, _) =>
+        {
+            Assert.Equal("overview", ViewProtocol.Parse(bytes).Command);
+            return Interlocked.Increment(ref calls) switch
+            {
+                1 => new ValueTask<byte[]>(oldResponse.Task),
+                2 => new ValueTask<byte[]>(latestResponse.Task),
+                _ => throw new InvalidOperationException("Unexpected repeat read")
+            };
+        });
+        var old = Sample with { Mode = "Confirmation", ReadOnly = false, KillSwitch = false,
+            GeneratedAtUtc = DateTimeOffset.UtcNow.AddSeconds(-1) };
+        var latest = old with { GeneratedAtUtc = DateTimeOffset.UtcNow };
+        if (outcome == "shadow") latest = latest with { Mode = "Shadow", ReadOnly = true };
+        if (outcome == "kill") latest = latest with { KillSwitch = true };
+        if (outcome == "stale") latest = latest with { GeneratedAtUtc = DateTimeOffset.UtcNow.AddHours(-1) };
+
+        var maintenance = controller.ReadFreshMaintenanceSnapshotAsync(default).AsTask();
+        var refresh = controller.RefreshAsync(default).AsTask();
+        Assert.Equal(2, calls);
+        oldResponse.SetResult(AdminProtocol.Reply(true, "overview", old));
+        latestResponse.SetResult(outcome == "unavailable"
+            ? AdminProtocol.Reply(false, "view_unavailable")
+            : AdminProtocol.Reply(true, "overview", latest));
+        await refresh.WaitAsync(TimeSpan.FromSeconds(5));
+        var result = await maintenance.WaitAsync(TimeSpan.FromSeconds(5));
+        if (outcome == "approved")
+        {
+            Assert.NotNull(result);
+            Assert.Equal(latest.GeneratedAtUtc, result.GeneratedAtUtc);
+            Assert.NotEqual(old.GeneratedAtUtc, result.GeneratedAtUtc);
+        }
+        else Assert.Null(result);
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public async Task Maintenance_read_times_out_without_retrying_or_accepting_pending_refresh()
+    {
+        var oldResponse = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var latestResponse = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        var controller = new DashboardController((_, _) =>
+            new ValueTask<byte[]>(Interlocked.Increment(ref calls) == 1 ? oldResponse.Task : latestResponse.Task));
+        var allowed = Sample with { Mode = "Confirmation", ReadOnly = false };
+        var maintenance = controller.ReadFreshMaintenanceSnapshotAsync(TimeSpan.FromMilliseconds(150), default).AsTask();
+        var pending = controller.RefreshAsync(default).AsTask();
+        oldResponse.SetResult(AdminProtocol.Reply(true, "overview", allowed));
+        Assert.Null(await maintenance.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(2, calls);
+        Assert.Null(controller.Snapshot);
+        latestResponse.SetResult(AdminProtocol.Reply(true, "overview", allowed));
+        await pending.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public async Task Maintenance_read_does_not_repeat_terminal_denial_or_disconnect()
+    {
+        var calls = 0;
+        var controller = new DashboardController((_, _) =>
+        {
+            calls++;
+            return ValueTask.FromResult(AdminProtocol.Reply(false, "view_unavailable"));
+        });
+        Assert.Null(await controller.ReadFreshMaintenanceSnapshotAsync(default));
+        Assert.Equal(1, calls);
+    }
+    [Fact]
+    public async Task Canceled_dashboard_refresh_invalidates_previous_approval()
+    {
+        var controller = new DashboardController((_, _) => ValueTask.FromResult(
+            AdminProtocol.Reply(true, "overview", Sample with { Mode = "Confirmation", ReadOnly = false })));
+        await controller.RefreshAsync(default);
+        Assert.NotNull(controller.Snapshot);
+        using var canceled = new CancellationTokenSource();
+        canceled.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => controller.RefreshAsync(canceled.Token).AsTask());
+        Assert.Null(controller.Snapshot);
+        Assert.Equal("disconnected", controller.State);
+    }
+    [Fact]
+    public async Task Maintenance_dispatch_rejects_an_older_generation_even_if_new_view_is_approved()
+    {
+        var controller = new DashboardController((_, _) => ValueTask.FromResult(
+            AdminProtocol.Reply(true, "overview", Sample with { Mode = "Confirmation", ReadOnly = false })));
+        var approval = Assert.IsType<DashboardControllerContext>(await controller.ReadFreshMaintenanceContextAsync(default));
+        var dispatched = 0;
+        Assert.True(controller.TryDispatchMaintenance(approval, default, () => dispatched++));
+        await controller.RefreshAsync(default);
+        Assert.NotEqual(approval.StateGeneration, controller.CurrentContext.StateGeneration);
+        Assert.False(controller.TryDispatchMaintenance(approval, default, () => dispatched++));
+        Assert.Equal(1, dispatched);
+    }
     [Fact]
     public void Redacted_export_contains_only_versioned_numeric_evidence_and_no_environment_details()
     {
