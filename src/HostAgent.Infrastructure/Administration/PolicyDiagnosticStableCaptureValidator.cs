@@ -66,6 +66,13 @@ internal static class PolicyDiagnosticStableCaptureValidator
             : PolicyDiagnosticStableContentStatus.ContentRejected, content);
     }
 
+    // Same native evidence contract as existing diagnostic validation, plus exact byte equality.
+    internal static bool CapturesMatch(PolicyDiagnosticHandleCapture first, PolicyDiagnosticHandleCapture second) =>
+        Valid(first) && Valid(second) && Same(first.Before, second.Before) &&
+        first.Content.Service.AsSpan().SequenceEqual(second.Content.Service.AsSpan()) &&
+        first.Content.Helper.AsSpan().SequenceEqual(second.Content.Helper.AsSpan()) &&
+        first.Content.Identity.AsSpan().SequenceEqual(second.Content.Identity.AsSpan()) &&
+        first.Content.Journal.AsSpan().SequenceEqual(second.Content.Journal.AsSpan());
     private static bool Valid(PolicyDiagnosticHandleCapture capture)
     {
         var set = capture.Before;

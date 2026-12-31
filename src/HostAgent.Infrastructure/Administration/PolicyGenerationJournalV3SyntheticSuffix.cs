@@ -16,7 +16,13 @@ internal sealed record V3SyntheticRecord(int FormatVersion, V3SyntheticKind Kind
     ulong PriorEffective, ulong PriorHighWater, ulong TargetGeneration, string PayloadBase64,
     string PayloadSha256, string ServiceSha256, string HelperSha256);
 internal sealed record V3SyntheticState(V3SyntheticStatus Status, ulong? EffectiveGeneration,
-    ulong? HighWater, V3SyntheticRecord? PendingIntent);
+    ulong? HighWater, V3SyntheticRecord? PendingIntent)
+{
+    // Recorded evidence only: never current live authority.
+    public V3SyntheticRecord? LastCommittedRecord { get; init; }
+    public ulong? LastSequence { get; init; }
+    public string? LastFrameSha256 { get; init; }
+}
 
 /// <summary>In-memory actor-binding proof, not a production journal reader or writer.
 /// No token authentication, file readback, policy authorization, recovery or migration.</summary>
@@ -90,6 +96,9 @@ internal static class PolicyGenerationJournalV3SyntheticSuffix
             var previous = Hash(anchorCopy);
             var used = chain.Records.Select(r => r.CorrelationId).ToHashSet();
             V3SyntheticRecord? pending = null;
+            V3SyntheticRecord? committed = null;
+            var installedIdentity = chain.ActivePolicy?.InstalledIdentity ?? throw Invalid();
+            var committedPayload = chain.ActivePolicy.CanonicalPolicyPayload.ToArray();
             foreach (var frame in records)
             {
                 var record = Decode(frame);
@@ -99,6 +108,7 @@ internal static class PolicyGenerationJournalV3SyntheticSuffix
                     if (record.Kind != V3SyntheticKind.Prepare || record.Sequence == ulong.MaxValue ||
                         !used.Add(record.Correlation) || record.PriorEffective != effective || record.PriorHighWater != highwater)
                         throw Invalid();
+                    if (!PreservesUnrelatedPolicy(committedPayload, record, installedIdentity)) throw Invalid();
                     pending = record;
                     highwater = record.TargetGeneration;
                 }
@@ -108,19 +118,55 @@ internal static class PolicyGenerationJournalV3SyntheticSuffix
                         { Kind = V3SyntheticKind.Active, Sequence = record.Sequence, PreviousSha256 = record.PreviousSha256 }))
                         throw Invalid();
                     effective = record.TargetGeneration;
+                    committed = record;
+                    committedPayload = Convert.FromBase64String(record.PayloadBase64);
                     pending = null;
                 }
                 sequence = record.Sequence;
                 previous = Hash(frame);
             }
             return pending is null ? new(V3SyntheticStatus.Committed, effective, highwater, null)
-                : new(V3SyntheticStatus.Pending, null, highwater, pending);
+                { LastCommittedRecord = committed, LastSequence = sequence, LastFrameSha256 = previous }
+                : new(V3SyntheticStatus.Pending, null, highwater, pending)
+                { LastSequence = sequence, LastFrameSha256 = previous };
         }
         catch (Exception error) when (error is InvalidDataException or ArgumentException or FormatException or
             OverflowException or JsonException or InvalidOperationException)
         {
             return new(V3SyntheticStatus.Rejected, null, null, null);
         }
+    }
+
+    // Strictly rederive canonical target from prior full typed payload, changing only
+    // the paired switch. Raw projection digests remain commitments, not live readback.
+    private static bool PreservesUnrelatedPolicy(byte[] before, V3SyntheticRecord next, InstallerBinaryIdentity identity)
+    {
+        if (!PolicyGenerationTransitionPlanner.TryReadKillSwitch(before, out var previous)) return false;
+        var target = next.Operation == V3SyntheticOperation.KillSwitchEnable;
+        if (previous == target) return false; // no-op is not a new policy generation
+        using var document = JsonDocument.Parse(before, new JsonDocumentOptions { MaxDepth = 8 });
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("service", out var service) ||
+            !root.TryGetProperty("helper", out var helper)) return false;
+        var original = InstallerProjectionPairParser.Capture(System.Text.Encoding.UTF8.GetBytes(service.GetRawText()),
+            System.Text.Encoding.UTF8.GetBytes(helper.GetRawText()), identity);
+        if (!before.AsSpan().SequenceEqual(original.CanonicalPolicyPayload.AsSpan())) return false;
+        var expected = InstallerProjectionPairParser.Capture(WithSwitch(service, target), WithSwitch(helper, target), identity);
+        return expected.CanonicalPolicyPayload.AsSpan().SequenceEqual(Convert.FromBase64String(next.PayloadBase64));
+    }
+
+    private static byte[] WithSwitch(JsonElement projection, bool target)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            writer.WriteStartObject();
+            foreach (var property in projection.EnumerateObject())
+                if (property.NameEquals("killSwitch")) writer.WriteBoolean("killSwitch", target);
+                else property.WriteTo(writer);
+            writer.WriteEndObject();
+        }
+        return stream.ToArray();
     }
 
     private static List<byte[]> Snapshot(IReadOnlyList<byte[]> source, ref int bytes)
