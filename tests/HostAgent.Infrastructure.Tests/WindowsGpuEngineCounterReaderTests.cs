@@ -169,6 +169,62 @@ public sealed class WindowsGpuEngineCounterReaderTests
         Assert.Null(result.Engines[0].UtilizationPercent);
     }
 
+    [Fact]
+    public async Task Read_normalizes_only_exact_local_machine_qualified_paths()
+    {
+        var local = CounterPath("pid_42_luid_0xA_eng_1");
+        var qualified = @"\\" + Environment.MachineName.ToUpperInvariant() + local;
+        var foreign = @"\\" + Environment.MachineName + "-foreign" + CounterPath("foreign");
+        var malformed = @"\\" + Environment.MachineName + @"\" + CounterPath("malformed");
+        var api = new FakePdhApi([qualified, foreign, malformed], [Sample(44.5)]);
+        var result = await CreateReader(api).ReadAsync(CancellationToken.None);
+        Assert.Equal("partial", result.State);
+        Assert.Equal("incomplete_counter_enumeration", result.Reason);
+        Assert.Equal(local, Assert.Single(result.Engines).ProviderKey);
+        Assert.Equal(44.5, Assert.Single(result.Engines).UtilizationPercent);
+        Assert.Equal(local, Assert.Single(api.AddedPaths));
+    }
+
+    [Fact]
+    public async Task Read_rejects_duplicate_local_and_qualified_aliases()
+    {
+        var local = CounterPath("pid_42_luid_0xA_eng_1");
+        var qualified = @"\\" + Environment.MachineName.ToLowerInvariant() + local;
+        var api = new FakePdhApi([local, qualified], []);
+        var result = await CreateReader(api).ReadAsync(CancellationToken.None);
+        Assert.Equal("partial", result.State);
+        Assert.Equal(2, result.Engines.Count);
+        Assert.All(result.Engines, row =>
+        {
+            Assert.Equal(local, row.ProviderKey);
+            Assert.Equal("duplicate_provider_key", row.Reason);
+            Assert.Null(row.UtilizationPercent);
+        });
+        Assert.Empty(api.AddedPaths);
+    }
+
+    [Fact]
+    public async Task Read_normalizes_local_wildcard_before_expansion()
+    {
+        const string wildcard = @"\GPU Engine(*)\Utilization Percentage";
+        var local = CounterPath("pid_42");
+        var api = new FakePdhApi([local], [Sample(9)], @"\\" + Environment.MachineName + wildcard);
+        var result = await CreateReader(api).ReadAsync(CancellationToken.None);
+        Assert.Equal("available", result.State);
+        Assert.Contains($"expand:{wildcard}", api.Calls);
+        Assert.Equal(local, Assert.Single(api.AddedPaths));
+    }
+
+    [Fact]
+    public async Task Read_rejects_foreign_wildcard_before_expansion()
+    {
+        var api = new FakePdhApi([], [], @"\\" + Environment.MachineName + @"-foreign\GPU Engine(*)\Utilization Percentage");
+        var result = await CreateReader(api).ReadAsync(CancellationToken.None);
+        Assert.Equal("unavailable", result.State);
+        Assert.DoesNotContain(api.Calls, call => call.StartsWith("expand:", StringComparison.Ordinal));
+        Assert.Empty(api.AddedPaths);
+    }
+
     private static WindowsGpuEngineCounterReader CreateReader(FakePdhApi api) =>
         new(api, new FixedTimeProvider(SampleTime), (_, token) =>
         {

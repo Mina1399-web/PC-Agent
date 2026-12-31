@@ -69,7 +69,10 @@ public sealed partial class WindowsGpuEngineCounterReader : IGpuEngineTelemetryR
             status = pdh.GetLocalizedCounterPath(wildcardCounter, out var localizedWildcardPath);
             if (status != Success || string.IsNullOrWhiteSpace(localizedWildcardPath))
                 return Unavailable("counter_provider_unavailable");
-            var expansion = pdh.ExpandCounterPaths(localizedWildcardPath);
+            var localWildcardPath = NormalizeLocalPath(localizedWildcardPath);
+            if (localWildcardPath is null)
+                return Unavailable("counter_provider_unavailable");
+            var expansion = pdh.ExpandCounterPaths(localWildcardPath);
             if (expansion.Status != Success)
                 return expansion.Truncated || expansion.Status == PdhMoreData
                     ? new(Source, "partial", clock.GetUtcNow(), "provider_instance_limit", [])
@@ -77,17 +80,17 @@ public sealed partial class WindowsGpuEngineCounterReader : IGpuEngineTelemetryR
             if (pdh.RemoveCounter(wildcardCounter) != Success)
                 return Unavailable("counter_provider_unavailable");
 
-            var paths = expansion.Paths.Take(MaximumEngineInstances).ToArray();
+            var paths = expansion.Paths.Take(MaximumEngineInstances).Select(NormalizeLocalPath).ToArray();
             var enumerationPartial = expansion.Truncated || expansion.Paths.Count > paths.Length;
             var partial = enumerationPartial;
             var rows = new List<GpuEngineUtilization>(paths.Length);
-            var duplicateKeys = paths.GroupBy(path => path, StringComparer.Ordinal)
-                .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
+            var duplicateKeys = paths.Where(path => path is not null).GroupBy(path => path, StringComparer.OrdinalIgnoreCase)
+                .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var usablePaths = new List<(string Path, int RowIndex)>();
 
             foreach (var path in paths)
             {
-                if (string.IsNullOrWhiteSpace(path)
+                if (path is null
                     || !path.StartsWith(expansion.CounterPathPrefix, StringComparison.OrdinalIgnoreCase)
                     || !path.EndsWith(expansion.CounterPathSuffix, StringComparison.OrdinalIgnoreCase)
                     || !HasBoundedOpaqueKey(path, expansion.CounterPathPrefix, expansion.CounterPathSuffix))
@@ -181,8 +184,22 @@ public sealed partial class WindowsGpuEngineCounterReader : IGpuEngineTelemetryR
     private GpuEngineTelemetry Unavailable(string reason) =>
         new(Source, "unavailable", clock.GetUtcNow(), reason, []);
 
+    // PDH may return \\LOCALHOST\Object(instance)\Counter for a local wildcard.
+    // Never pass a machine-qualified path to PDH or expose the machine in a provider key.
+    private static string? NormalizeLocalPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || path[0] != '\\') return null;
+        if (!path.StartsWith(@"\\", StringComparison.Ordinal)) return path;
+        var localPrefix = @"\\" + Environment.MachineName + @"\";
+        if (!path.StartsWith(localPrefix, StringComparison.OrdinalIgnoreCase)) return null;
+        var localPath = path[(localPrefix.Length - 1)..];
+        return localPath.Length > 1 && localPath[1] != '\\' ? localPath : null;
+    }
+
     private static bool HasBoundedOpaqueKey(string path, string prefix, string suffix)
     {
+        if (prefix.Length == 0 || suffix.Length == 0 || path.Length <= prefix.Length + suffix.Length)
+            return false;
         var key = path.AsSpan(prefix.Length, path.Length - prefix.Length - suffix.Length);
         return key.Length > 0 && Encoding.UTF8.GetByteCount(key) <= MaximumProviderKeyUtf8Bytes
             && key.ToString().All(character => !char.IsControl(character)
