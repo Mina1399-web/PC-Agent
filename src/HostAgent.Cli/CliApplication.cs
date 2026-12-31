@@ -22,7 +22,11 @@ public sealed class CliApplication(Func<byte[],CancellationToken,ValueTask<byte[
           --help
           status [--verbose] | incidents | incident <incident-id>
           secret-set <PushoverToken|PushoverUser|HeartbeatUrl>  (masked prompt)
-          configure <Shadow|Confirmation> <pushover:on|off> <heartbeat:on|off>
+          configure <Shadow|Confirmation> <on|off> <on|off>  (Pushover, then heartbeat)
+          Example: configure Confirmation off off
+          Type exactly: APPLY Confirmation off off
+          Example: configure Shadow off off
+          Type exactly: APPLY Shadow off off
           configure retry-start <policy-generation>  (verify Active generation, start only missing services)
           inspect-policy-fresh <product-guid> <service-sha256> <helper-sha256> --quiescent  (read-only acceptance evidence; external quiescence required)
           inspect-policy-active <product-guid> <service-sha256> <helper-sha256> <expected-generation> --quiescent  (read-only post-configure evidence; external quiescence required)
