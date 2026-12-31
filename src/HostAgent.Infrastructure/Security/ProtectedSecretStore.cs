@@ -70,6 +70,35 @@ public sealed class ProtectedSecretStore(string directory, SecurityIdentifier id
             }
         }
     }
+    // Source-only recovery readback evidence, not clearance or production registration.
+    // The future authenticated confirmation boundary supplies the masked candidate.
+    // Do not call FilePath/EnsureSecure: a recovery read must not create or repair anything.
+    internal bool VerifyExistingValue(SecretName name, string proposedValue, CancellationToken cancellationToken)
+    {
+        byte[]? proposed=null,decoded=null,encrypted=null;
+        try
+        {
+            if(cancellationToken.IsCancellationRequested || !Enum.IsDefined(name) ||
+                string.IsNullOrWhiteSpace(proposedValue) || Encoding.UTF8.GetByteCount(proposedValue)>4096)
+                return false;
+            using var current=WindowsIdentity.GetCurrent();
+            if(current.User is null || !identity.Equals(current.User))return false;
+            proposed=Encoding.UTF8.GetBytes(proposedValue);
+            encrypted=_readCiphertext(directory,name,identity);
+            if(cancellationToken.IsCancellationRequested || encrypted.Length is <1 or >16_384)return false;
+            decoded=CurrentUserDpapi.Transform(encrypted,name,protect:false);
+            return !cancellationToken.IsCancellationRequested && decoded.Length is >0 and <=4096 &&
+                CryptographicOperations.FixedTimeEquals(proposed,decoded);
+        }
+        catch(Exception) { return false; }
+        finally
+        {
+            if(proposed is not null)CryptographicOperations.ZeroMemory(proposed);
+            if(decoded is not null)CryptographicOperations.ZeroMemory(decoded);
+            if(encrypted is not null)CryptographicOperations.ZeroMemory(encrypted);
+        }
+    }
+
     public async ValueTask<string?> ReadAsync(SecretName name, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
