@@ -14,7 +14,7 @@ using Xunit;
 
 namespace HostAgent.Desktop.Tests;
 
-public sealed class MaintenanceUiTests
+public sealed partial class MaintenanceUiTests
 {
     [Fact]
     public async Task Standard_mode_can_preview_fixed_temp_without_showing_developer_details()

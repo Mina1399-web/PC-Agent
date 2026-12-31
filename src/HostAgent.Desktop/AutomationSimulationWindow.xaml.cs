@@ -48,7 +48,9 @@ public partial class AutomationSimulationWindow
         Func<string, bool>? supportedDefaultVolume,
         Func<bool>? developerModeGate,
         Action<string>? reviewRoute,
-        Func<LocalDiskSpaceSource>? diskSourceProvider)
+        Func<LocalDiskSpaceSource>? diskSourceProvider,
+        Action<AutomationMaintenanceReviewRequest>? scopedReviewRoute = null,
+        AutomationMaintenanceSession? maintenanceSession = null)
     {
         _localization = localization ?? throw new ArgumentNullException(nameof(localization));
         _scenario = SyntheticScenarioCatalog.Create(ScenarioKinds[0], _clock.UtcNow);
@@ -88,7 +90,7 @@ public partial class AutomationSimulationWindow
         {
             _lowFreeSpaceView = new LocalAutomationDiskSpaceRuleView(
                 _localization, diskSourceProvider, utcNow ?? throw new ArgumentNullException(nameof(utcNow)),
-                selectedVolume, supportedDefaultVolume, developerModeGate, reviewRoute);
+                selectedVolume, supportedDefaultVolume, developerModeGate, reviewRoute, scopedReviewRoute, maintenanceSession);
             LowFreeSpaceHost.Content = _lowFreeSpaceView;
         }
     }
