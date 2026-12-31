@@ -93,6 +93,12 @@
                         <TextBlock x:Name="PrintersItemsText" TextWrapping="Wrap"/>
                         <TextBlock x:Name="PrintersQueueText" Margin="0,8,0,0" TextWrapping="Wrap"
                                    AutomationProperties.LiveSetting="Polite"/>
+                        <ComboBox x:Name="PrinterJobSelector" Margin="0,8,0,4" DisplayMemberPath="Label"
+                                  AutomationProperties.Name="Print jobs" SelectionChanged="PrinterJobSelector_SelectionChanged"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,2,0,4">
+                            <Button x:Name="PrinterPauseJobButton" Margin="0,0,8,0" IsEnabled="False" Click="PrinterPauseJobButton_Click"/>
+                            <Button x:Name="PrinterResumeJobButton" IsEnabled="False" Click="PrinterResumeJobButton_Click"/>
+                        </StackPanel>
                         <Button x:Name="PrintersSettingsButton" Margin="0,10,0,0" HorizontalAlignment="Left"
                                 Click="PrintersSettingsButton_Click"/>
                         <TextBlock x:Name="PrintersOperationStatusText" Margin="0,4,0,0" TextWrapping="Wrap"

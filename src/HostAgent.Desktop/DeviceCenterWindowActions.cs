@@ -17,4 +17,6 @@ internal sealed record DeviceCenterWindowActions(
     Func<string, string?, float, CancellationToken, Task<OperationResult>>? SetEndpointVolume = null,
     Func<string, bool>? ConfirmEndpointVolume = null,
     Func<string, string?, bool, bool, CancellationToken, Task<OperationResult>>? SetBluetoothRadio = null,
-    Func<string, bool>? ConfirmBluetoothRadio = null);
+    Func<string, bool>? ConfirmBluetoothRadio = null,
+    Func<PrinterSnapshot, PrinterJobControlTarget, PrinterJobControlAction, CancellationToken, Task<HostAgent.DeviceControlCenter.Services.PrinterJobPreparation>>? PreparePrinterJob = null,
+    Func<string, bool>? ConfirmPrinterJob = null);
