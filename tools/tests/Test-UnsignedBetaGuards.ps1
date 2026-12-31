@@ -119,6 +119,8 @@ try {
         $validator.Contains('$inspection.productVersion -cne $json.version',[StringComparison]::Ordinal)) 'internal_version_bound_to_manifest_readme_and_actual_msi'
     Pass-Beta 'Private patch version is explicitly bound through builder, receipt validator, README and MSI identity'
 
+    Assert-Beta ($builder.Contains("'tools/Install-UnsignedBeta.ps1'",[StringComparison]::Ordinal) -and $offlineBuilder.Contains("if (`$InternalLocal -and `$Version -ceq '1.2.22') { Copy-Item",[StringComparison]::Ordinal) -and $validator.Contains('Assert-UnsignedBetaActivationTools -Version $ExpectedVersion',[StringComparison]::Ordinal)) 'activation_wrapper_packaged_and_required_in_current_modes'
+    Pass-Beta 'Activation wrapper packaged only in new public and private channels, required by validator'
     $validationModule = Get-Content -LiteralPath $validationModulePath -Raw
     Assert-Beta ($validator.Contains('Assert-UnsignedBetaInternalProvenance',[StringComparison]::Ordinal) -and $validationModule.Contains('Assert-UnsignedBetaInternalProvenance',[StringComparison]::Ordinal)) 'internal_validator_binds_tool_provider_and_inventory_evidence'
     foreach ($term in @('stream.Length -gt $MaximumBytes','beta_manifest_size_limit','Assert-UnsignedBetaArchiveEntry','beta_archive_path_invalid','beta_archive_directory_unexpected','Assert-UnsignedBetaDependencyInventory','beta_inventory_source_mismatch','beta_inventory_membership_invalid')) { Assert-Beta ($validationModule.Contains($term,[StringComparison]::Ordinal)) ('validation_module_' + $term) }

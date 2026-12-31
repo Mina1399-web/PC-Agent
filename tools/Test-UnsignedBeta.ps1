@@ -166,6 +166,7 @@ try {
         if ($required -ceq 'manifest.json') { continue }
         if (-not $expected.ContainsKey($required)) { throw 'beta_required_file_missing' }
     }
+    Assert-UnsignedBetaActivationTools -Version $ExpectedVersion -ManifestPaths ([string[]]$expected.Keys) -InternalLocal:$InternalLocal -OfflineDevVm:$OfflineDevVm
     if (@($expected.Keys | Where-Object { $_ -match '^docs/legal/wix-source-[a-f0-9]{40}\.zip$' }).Count -ne 1) { throw 'beta_wix_source_missing' }
     $readme = Get-Content -LiteralPath (Join-Path $root 'README-FIRST.txt') -Raw
     if ($InternalLocal) {

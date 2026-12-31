@@ -287,6 +287,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Test-UnsignedBeta.ps1') -Destination $tools
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'UnsignedBetaValidation.psm1') -Destination $tools
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Test-Installer.ps1') -Destination $tools
+    if ($InternalLocal -and $Version -ceq '1.2.22') { Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Install-UnsignedBeta.ps1') -Destination $tools }
     $pinFolder = Join-Path $tools 'signing'
     $null = New-Item -ItemType Directory -Path $pinFolder
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'signing/SubmissionInputs.psd1') -Destination $pinFolder
@@ -301,6 +302,7 @@ Verify this receipt and all package hashes before use. Installation is per-machi
 Source commit: $commit
 Source tree:  $tree
 Build mode:   internal-local-offline
+$(if ($Version -ceq '1.2.22') { 'Use only the verified tools/Install-UnsignedBeta.ps1 wrapper with -InternalLocal, not direct MSI execution.' })
 "@ } else { @"
 Host Agent 1.2.20 beta — UNSIGNED PRE-RELEASE
 

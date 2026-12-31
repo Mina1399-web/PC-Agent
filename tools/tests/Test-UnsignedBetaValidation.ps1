@@ -27,6 +27,20 @@ try {
         Assert-ValidationFailure { Assert-UnsignedBetaPackageVersion -Version $invalid } 'beta_version_invalid'
     }
     Pass 'Explicit separate public 1.2.23, internal 1.2.22 and DEV 1.2.20 version pins'
+    $requiredTools=@('tools/Install-UnsignedBeta.ps1','tools/Test-UnsignedBeta.ps1','tools/UnsignedBetaValidation.psm1','tools/Test-Installer.ps1')
+    Assert-UnsignedBetaActivationTools -Version '1.2.23' -ManifestPaths $requiredTools
+    Assert-UnsignedBetaActivationTools -Version '1.2.22' -InternalLocal -ManifestPaths $requiredTools
+    foreach($required in $requiredTools){
+        $missing=@($requiredTools | Where-Object {$_ -cne $required})
+        Assert-ValidationFailure {Assert-UnsignedBetaActivationTools -Version '1.2.23' -ManifestPaths $missing} 'beta_activation_tool_missing'
+        Assert-ValidationFailure {Assert-UnsignedBetaActivationTools -Version '1.2.22' -InternalLocal -ManifestPaths $missing} 'beta_activation_tool_missing'
+    }
+    $wrongCase=@('tools/install-UnsignedBeta.ps1')+@($requiredTools|Select-Object -Skip 1)
+    Assert-ValidationFailure {Assert-UnsignedBetaActivationTools -Version '1.2.23' -ManifestPaths $wrongCase} 'beta_activation_tool_missing'
+    Assert-UnsignedBetaActivationTools -Version '1.2.20' -OfflineDevVm -ManifestPaths @('HostAgent.msi')
+    Assert-UnsignedBetaActivationTools -Version '1.2.20' -InternalLocal -ManifestPaths @('HostAgent.msi')
+    Assert-UnsignedBetaActivationTools -Version '1.2.21' -InternalLocal -ManifestPaths @('HostAgent.msi')
+    Pass 'Activation tools required only for public 1.2.23 and internal 1.2.22, exact case and full set'
     $null = [IO.Directory]::CreateDirectory($temp)
     $manifestPath = Join-Path $temp 'manifest.json'
     [IO.File]::WriteAllText($manifestPath, '{}', [Text.UTF8Encoding]::new($false))
