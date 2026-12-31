@@ -137,10 +137,11 @@ try {
         $wixRuntime = ConvertTo-OfflineWixRuntimeEvidence -DotNetRoot $dotnetRoot -RuntimeOutput $dotnetRuntimeOutput
     }
 
-    $work = Join-Path ([IO.Path]::GetFullPath($OutputRoot)) ('.HostAgent-offline-work-' + [guid]::NewGuid().ToString('N'))
+    $layout = Get-OfflineWorkLayout -OutputRoot $OutputRoot
+    $work = $layout.Work
     $null = New-Item -ItemType Directory -Path $work
     Assert-OfflineRestrictedDirectory -LiteralPath $work -CurrentSid $currentSid
-    $nugetPackages = Join-Path $work 'nuget-packages'
+    $nugetPackages = $layout.NuGetPackages
     $null = New-Item -ItemType Directory -Path $nugetPackages
     Assert-OfflineRestrictedDirectory -LiteralPath $nugetPackages -CurrentSid $currentSid
     $nugetSnapshot = Copy-OfflineNuGetSourceSnapshot -SourcePath $OfflineNuGetSource -SnapshotPath (Join-Path $work 'verified-nuget-feed') -Allowlist $nugetAllowlist -HashProvider $nugetHashProvider -CurrentSid $currentSid
@@ -409,10 +410,8 @@ This local artifact has not been published or approved for installation. Treat t
     if ($null -eq $priorDotnetFirstRun) { Remove-Item Env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE -ErrorAction SilentlyContinue } else { $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE = $priorDotnetFirstRun }
     if ($work -and (Test-Path -LiteralPath $work) -and -not $preserveLockedWork -and
         -not (Test-Path -LiteralPath (Join-Path $work '.retain-verified-nuget-feed'))) {
-        $fullRoot = [IO.Path]::GetFullPath($OutputRoot).TrimEnd('\', '/')
         $fullWork = [IO.Path]::GetFullPath($work)
-        if ([IO.Path]::GetDirectoryName($fullWork).TrimEnd('\', '/') -ieq $fullRoot -and
-            [IO.Path]::GetFileName($fullWork) -match '^\.HostAgent-offline-work-[a-f0-9]{32}$') {
+        if (Test-OfflineWorkCleanupPath -OutputRoot $OutputRoot -Work $fullWork) {
             Assert-OfflinePlainPath -LiteralPath $fullWork
             Remove-Item -LiteralPath $fullWork -Recurse -Force
         }

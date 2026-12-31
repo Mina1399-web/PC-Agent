@@ -305,6 +305,21 @@ try {
     Pass-Offline 'offline builder and validator PowerShell parse'
 
     Import-Module $modulePath -Force
+    # Regression: former layout exceeded MAX_PATH for this pinned publish DLL.
+    $profileRoot = Join-Path ([IO.Path]::GetPathRoot($root)) 'Users/fixture-profile/AppData/Local/HostAgent.InternalPrebeta'
+    $layout = Get-OfflineWorkLayout -OutputRoot $profileRoot
+    $layout2 = Get-OfflineWorkLayout -OutputRoot $profileRoot
+    $asset = 'microsoft.extensions.configuration.environmentvariables/10.0.16/lib/net10.0/Microsoft.Extensions.Configuration.EnvironmentVariables.dll'
+    $oldCache = Join-Path (Join-Path $profileRoot ('.HostAgent-offline-work-' + ('a' * 32))) 'nuget-packages'
+    $oldAsset = Join-Path $oldCache $asset
+    $newAsset = Join-Path $layout.NuGetPackages $asset
+    Assert-Offline ($oldAsset.Length -gt 259 -and $newAsset.Length -le 259) 'offline_publish_path_budget'
+    Assert-Offline ($layout.Work -cne $layout2.Work -and (Test-OfflineWorkCleanupPath -OutputRoot $profileRoot -Work $layout.Work) -and (Test-OfflineWorkCleanupPath -OutputRoot $profileRoot -Work $layout2.Work)) 'offline_work_identity_unique_and_full_guid'
+    Assert-Offline ($layout.NuGetPackages -ceq (Join-Path $layout.Work 'p')) 'offline_cache_inside_work'
+    foreach ($badWork in @((Join-Path $profileRoot ('.haw-' + ('a' * 31))), (Join-Path $profileRoot ('.haw-' + ('g' * 32))), (Join-Path $profileRoot ('.haw-' + ('a' * 32) + '.bak')), (Join-Path $profileRoot ('.HostAgent-offline-work-' + ('a' * 32))), (Join-Path (Join-Path $profileRoot 'nested') ('.haw-' + ('a' * 32))), (Join-Path ($profileRoot + '-other') ('.haw-' + ('a' * 32))), $profileRoot)) {
+        Assert-Offline (-not (Test-OfflineWorkCleanupPath -OutputRoot $profileRoot -Work $badWork)) 'offline_cleanup_rejects_non_owned_work'
+    }
+    Pass-Offline 'shortened work path retains a full unique GUID and strict direct-child cleanup'
     $checkedInAllowlist = Get-Content -LiteralPath (Join-Path $root 'tools/signing/OfflineNuGetAllowlist.json') -Raw | ConvertFrom-Json -AsHashtable
     $dotnetCommand = Get-Command dotnet -CommandType Application -ErrorAction Stop | Select-Object -First 1
     $dotnetPath = [IO.Path]::GetFullPath($dotnetCommand.Source)
@@ -1134,7 +1149,12 @@ try {
     Assert-Offline ($fixtureRecoverySource.Contains('public static void Restore(object lease)', [StringComparison]::Ordinal) -and
         $fixtureRecoverySource.Contains('GetField("securityStates"', [StringComparison]::Ordinal) -and
         -not $snapshotSource.Contains('RestoreFixtureDescriptorsForTest', [StringComparison]::Ordinal)) 'fixture ACL recovery exists only in test helper and is absent from production-loaded API'
-    Assert-Offline ($builder.Contains("NewGuid().ToString('N')", [StringComparison]::Ordinal) -and
+    $layoutSource = Get-Content -LiteralPath $modulePath -Raw
+    Assert-Offline ($layoutSource.Contains("NewGuid().ToString('N')", [StringComparison]::Ordinal) -and
+        $builder.Contains('$layout = Get-OfflineWorkLayout -OutputRoot $OutputRoot', [StringComparison]::Ordinal) -and
+        $builder.Contains('$work = $layout.Work', [StringComparison]::Ordinal) -and
+        $builder.Contains('$nugetPackages = $layout.NuGetPackages', [StringComparison]::Ordinal) -and
+        $builder.Contains('Test-OfflineWorkCleanupPath -OutputRoot $OutputRoot -Work $fullWork', [StringComparison]::Ordinal) -and
         $builder.Contains('New-Item -ItemType Directory -Path $nugetPackages', [StringComparison]::Ordinal) -and
         $builder.Contains('--force', [StringComparison]::Ordinal) -and
         $builder.Contains('--runtime win-x64', [StringComparison]::Ordinal) -and
