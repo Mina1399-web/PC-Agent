@@ -6,18 +6,22 @@ using HostAgent.Infrastructure.Security;
 
 namespace HostAgent.Infrastructure.Administration;
 
-internal enum PolicyDiagnosticEpochStatus
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<PolicyDiagnosticEpochStatus>))]
+public enum PolicyDiagnosticEpochStatus
 {
     InvalidRequest, IdentityUnverified, CaptureUnverified, ContentRejected, Interrupted, StableRecordedCommitmentOnly
 }
 
 // Observation only: this never confers authority or substitutes for independently documented quiescence.
-internal sealed record PolicyDiagnosticEpochResult(PolicyDiagnosticEpochStatus Status,
-    bool RequiresIndependentQuiescenceEvidence = true, int? Format = null, int? RecordCount = null, ulong? Generation = null);
+public sealed record PolicyDiagnosticEpochResult(PolicyDiagnosticEpochStatus Status,
+    int? Format = null, int? RecordCount = null, ulong? Generation = null)
+{
+    public bool RequiresIndependentQuiescenceEvidence => true;
+}
 
 public static partial class PolicyDiagnosticInspection
 {
-    internal static PolicyDiagnosticEpochResult InspectRecordedEpoch(string productCode, string serviceSha256,
+    public static PolicyDiagnosticEpochResult InspectRecordedEpoch(string productCode, string serviceSha256,
         string helperSha256, bool operatorQuiescenceDeclared, CancellationToken cancellationToken = default)
     {
         if (!TryExpectedIdentity(productCode, serviceSha256, helperSha256, out var expected) ||
