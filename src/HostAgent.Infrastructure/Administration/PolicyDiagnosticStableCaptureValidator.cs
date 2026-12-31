@@ -19,6 +19,11 @@ internal sealed record PolicyDiagnosticHandleCapture(
     PolicyDiagnosticHandleSet Before, PolicyDiagnosticHandleSet After,
     PolicyDiagnosticCapturedContent Content);
 
+// Marker metadata is available only from the dedicated native capture. A null marker
+// means proven absent; a null capture means unavailable. No credential or policy authority.
+internal sealed record HelperProtectedPolicyCapture(PolicyDiagnosticHandleCapture Capture,
+    PolicyDiagnosticObjectStamp? Marker);
+
 internal enum PolicyDiagnosticStableContentStatus { CaptureUnverified, ContentRejected, StableContent }
 
 internal sealed record PolicyDiagnosticStableContentResult(
@@ -73,7 +78,29 @@ internal static class PolicyDiagnosticStableCaptureValidator
         first.Content.Helper.AsSpan().SequenceEqual(second.Content.Helper.AsSpan()) &&
         first.Content.Identity.AsSpan().SequenceEqual(second.Content.Identity.AsSpan()) &&
         first.Content.Journal.AsSpan().SequenceEqual(second.Content.Journal.AsSpan());
-    private static bool Valid(PolicyDiagnosticHandleCapture capture)
+    internal static bool HelperCapturesMatch(HelperProtectedPolicyCapture first, HelperProtectedPolicyCapture second) =>
+        first is not null && second is not null &&
+        Valid(first.Capture, PolicyGenerationJournalV2Codec.MaximumJournalBytes) &&
+        Valid(second.Capture, PolicyGenerationJournalV2Codec.MaximumJournalBytes) &&
+        Same(first.Capture.Before, second.Capture.Before) &&
+        first.Capture.Content.Service.AsSpan().SequenceEqual(second.Capture.Content.Service.AsSpan()) &&
+        first.Capture.Content.Helper.AsSpan().SequenceEqual(second.Capture.Content.Helper.AsSpan()) &&
+        first.Capture.Content.Identity.AsSpan().SequenceEqual(second.Capture.Content.Identity.AsSpan()) &&
+        first.Capture.Content.Journal.AsSpan().SequenceEqual(second.Capture.Content.Journal.AsSpan()) &&
+        ValidMarker(first) && ValidMarker(second) && first.Marker == second.Marker;
+
+    private static bool ValidMarker(HelperProtectedPolicyCapture value)
+    {
+        if (value.Marker is not { } marker) return true;
+        var set = value.Capture.Before;
+        return ValidStamp(marker, directory:false, requireAcl:true) &&
+            marker.VolumeSerial == set.HelperDirectory.VolumeSerial &&
+            !set.Ancestors.Add(set.ServiceDirectory).Add(set.HelperDirectory)
+                .Add(set.Service).Add(set.Helper).Add(set.Identity).Add(set.Journal)
+                .Any(x => x.VolumeSerial == marker.VolumeSerial && x.FileId == marker.FileId);
+    }
+
+    private static bool Valid(PolicyDiagnosticHandleCapture capture, int journalLimit = 16_384)
     {
         var set = capture.Before;
         if (set.Ancestors.IsDefaultOrEmpty || set.Ancestors.Length > 16 ||
@@ -92,7 +119,7 @@ internal static class PolicyDiagnosticStableCaptureValidator
         return ValidFile(set.Service, capture.Content.Service, 16_384) &&
             ValidFile(set.Helper, capture.Content.Helper, 16_384) &&
             ValidFile(set.Identity, capture.Content.Identity, 2048) &&
-            ValidFile(set.Journal, capture.Content.Journal, 16_384);
+            ValidFile(set.Journal, capture.Content.Journal, journalLimit);
     }
 
     private static bool ValidStamp(PolicyDiagnosticObjectStamp stamp, bool directory, bool requireAcl) =>

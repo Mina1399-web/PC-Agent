@@ -10,15 +10,37 @@ namespace HostAgent.Infrastructure.Administration;
 /// Validates the active v2 chain and both exact installed projections while holding the same
 /// install-scope mutex as policy transitions. The lease must cover the complete privileged dispatch.
 /// </summary>
-internal sealed class PolicyGenerationHelperDispatchGate(
-    string policyDirectory,
-    SecurityIdentifier serviceSid,
-    PolicyGenerationJournalV2FileStore journal,
-    Func<InstallerBinaryIdentity?> readInstalledIdentity,
-    Func<byte[]> readServiceProjection,
-    Func<byte[]> readHelperProjection,
-    Func<bool> killSwitchOverlay) : IHelperPolicyGenerationGate
+internal sealed class PolicyGenerationHelperDispatchGate : IHelperPolicyGenerationGate
 {
+    private readonly string policyDirectory;
+    private readonly SecurityIdentifier serviceSid;
+    private readonly PolicyGenerationJournalV2FileStore? journal;
+    private readonly Func<InstallerBinaryIdentity?>? readInstalledIdentity;
+    private readonly Func<byte[]>? readServiceProjection;
+    private readonly Func<byte[]>? readHelperProjection;
+    private readonly Func<bool>? killSwitchOverlay;
+    private readonly Func<HelperProtectedPolicyCapture?>? protectedCapture;
+    private readonly Func<InstallerBinaryIdentity,bool>? verifyProtectedIdentity;
+
+    // Legacy injected input seam is retained for existing synthetic test fixtures only.
+    internal PolicyGenerationHelperDispatchGate(string policyDirectory, SecurityIdentifier serviceSid,
+        PolicyGenerationJournalV2FileStore journal, Func<InstallerBinaryIdentity?> readInstalledIdentity,
+        Func<byte[]> readServiceProjection, Func<byte[]> readHelperProjection, Func<bool> killSwitchOverlay)
+    {
+        this.policyDirectory=policyDirectory; this.serviceSid=serviceSid; this.journal=journal;
+        this.readInstalledIdentity=readInstalledIdentity; this.readServiceProjection=readServiceProjection;
+        this.readHelperProjection=readHelperProjection; this.killSwitchOverlay=killSwitchOverlay;
+    }
+
+    // Installed factory uses only this constructor. No path-based fallback is available.
+    internal PolicyGenerationHelperDispatchGate(string policyDirectory, SecurityIdentifier serviceSid,
+        Func<HelperProtectedPolicyCapture?> protectedCapture, Func<InstallerBinaryIdentity,bool> verifyProtectedIdentity)
+    {
+        this.policyDirectory=policyDirectory; this.serviceSid=serviceSid;
+        this.protectedCapture=protectedCapture ?? throw new ArgumentNullException(nameof(protectedCapture));
+        this.verifyProtectedIdentity=verifyProtectedIdentity ?? throw new ArgumentNullException(nameof(verifyProtectedIdentity));
+    }
+
     public HelperPolicyGenerationGateAcquireResult Acquire()
     {
         PolicyGenerationTransactionLockResult lockResult;
@@ -41,8 +63,10 @@ internal sealed class PolicyGenerationHelperDispatchGate(
         var transactionLease = lockResult.Lease;
         try
         {
+            if (protectedCapture is not null)
+                return AcquireProtected(transactionLease);
             PolicyGenerationJournalReadResult stored;
-            try { stored = journal.Read(); }
+            try { stored = journal!.Read(); }
             catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
                 System.Security.SecurityException or ArgumentException or InvalidOperationException)
             {
@@ -56,12 +80,12 @@ internal sealed class PolicyGenerationHelperDispatchGate(
                 chain.EffectivePolicyGeneration != active.PolicyGeneration)
                 return DisposeAndReject(transactionLease, HelperPolicyGenerationGateStatus.Unavailable, "active_policy_unavailable");
 
-            var currentIdentity = readInstalledIdentity();
+            var currentIdentity = readInstalledIdentity!();
             if (currentIdentity is null || currentIdentity != installedIdentity)
                 return DisposeAndReject(transactionLease, HelperPolicyGenerationGateStatus.Rejected, "installed_identity_mismatch");
 
-            var serviceBytes = readServiceProjection();
-            var helperBytes = readHelperProjection();
+            var serviceBytes = readServiceProjection!();
+            var helperBytes = readHelperProjection!();
             var pair = InstallerProjectionPairParser.Capture(serviceBytes, helperBytes, currentIdentity);
             if (pair.State != InstallerProjectionPairState.BothPresentValidated ||
                 pair.Service?.RawFileSha256 != active.ServiceProjectionSha256 ||
@@ -73,7 +97,7 @@ internal sealed class PolicyGenerationHelperDispatchGate(
             var snapshot = new HelperPolicyGenerationSnapshot(
                 new HelperSettings(configuration.ReadOnly, configuration.Shadow, configuration.KillSwitch,
                     configuration.ConfigurationAvailable, configuration.ExecutionTimeoutSeconds) with
-                { KillSwitch = configuration.KillSwitch || killSwitchOverlay() },
+                { KillSwitch = configuration.KillSwitch || killSwitchOverlay!() },
                 new HelperAllowlist(configuration.Services, configuration.Processes),
                 configuration.ApproverSids.ToHashSet(StringComparer.Ordinal), active.PolicyGeneration);
             return new(HelperPolicyGenerationGateStatus.Authorized, "active_policy_validated",
@@ -84,6 +108,64 @@ internal sealed class PolicyGenerationHelperDispatchGate(
         {
             return DisposeAndReject(transactionLease, HelperPolicyGenerationGateStatus.Unavailable, "policy_validation_failed");
         }
+        catch (Exception) when (protectedCapture is not null)
+        {
+            // A protected provider or parser exception must not escape while the
+            // transaction mutex is held or cause a retry through the legacy seam.
+            return DisposeAndReject(transactionLease, HelperPolicyGenerationGateStatus.Unavailable, "policy_validation_failed");
+        }
+    }
+
+    // Runs only while Acquire owns the existing transaction mutex. Never authorize
+    // from the diagnostic observation. Decode and validate the full legacy V2 state.
+    private HelperPolicyGenerationGateAcquireResult AcquireProtected(IDisposable transactionLease)
+    {
+        var first = protectedCapture!();
+        if (first is null)
+            return DisposeAndReject(transactionLease, HelperPolicyGenerationGateStatus.Unavailable, "journal_unavailable");
+        var identity = InstalledPolicyIdentityFile.ParseCaptured(first.Capture.Content.Identity.ToArray());
+        if (identity is null || !verifyProtectedIdentity!(identity))
+            return DisposeAndReject(transactionLease, HelperPolicyGenerationGateStatus.Rejected, "installed_identity_mismatch");
+
+        var second = protectedCapture();
+        if (second is null || !PolicyDiagnosticStableCaptureValidator.HelperCapturesMatch(first,second))
+            return DisposeAndReject(transactionLease, HelperPolicyGenerationGateStatus.Unavailable, "protected_capture_unavailable");
+        if (!verifyProtectedIdentity(identity))
+            return DisposeAndReject(transactionLease, HelperPolicyGenerationGateStatus.Rejected, "installed_identity_mismatch");
+        if (second.Marker is not null)
+            return DisposeAndReject(transactionLease, HelperPolicyGenerationGateStatus.Rejected, "kill_switch_active");
+
+        PolicyGenerationJournalReadResult stored;
+        try { stored = PolicyGenerationJournalV2FileStore.DecodeVersioned(second.Capture.Content.Journal.ToArray()); }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
+            System.Security.SecurityException or ArgumentException or InvalidOperationException)
+        { return DisposeAndReject(transactionLease, HelperPolicyGenerationGateStatus.Unavailable, "journal_unavailable"); }
+        if (stored.LegacyV1ReadOnly || stored.Version2Chain is not { } chain)
+            return DisposeAndReject(transactionLease, HelperPolicyGenerationGateStatus.Unavailable, "journal_unavailable");
+        if (chain.PendingRecord is not null || chain.RecoveryRequired)
+            return DisposeAndReject(transactionLease, HelperPolicyGenerationGateStatus.RecoveryRequired, "journal_pending");
+        if (chain.ActivePolicy is not { InstalledIdentity: { } installedIdentity } active ||
+            chain.EffectivePolicyGeneration != active.PolicyGeneration)
+            return DisposeAndReject(transactionLease, HelperPolicyGenerationGateStatus.Unavailable, "active_policy_unavailable");
+        if (identity != installedIdentity)
+            return DisposeAndReject(transactionLease, HelperPolicyGenerationGateStatus.Rejected, "installed_identity_mismatch");
+        var serviceBytes=second.Capture.Content.Service.ToArray();
+        var helperBytes=second.Capture.Content.Helper.ToArray();
+        var pair=InstallerProjectionPairParser.Capture(serviceBytes,helperBytes,identity);
+        if (pair.State != InstallerProjectionPairState.BothPresentValidated ||
+            pair.Service?.RawFileSha256 != active.ServiceProjectionSha256 ||
+            pair.Helper?.RawFileSha256 != active.HelperProjectionSha256 ||
+            !pair.CanonicalPolicyPayload.AsSpan().SequenceEqual(active.CanonicalPolicyPayload.AsSpan()))
+            return DisposeAndReject(transactionLease,HelperPolicyGenerationGateStatus.Rejected,"projection_pair_mismatch");
+
+        var configuration=HelperConfiguration.Parse(helperBytes);
+        var snapshot=new HelperPolicyGenerationSnapshot(
+            new HelperSettings(configuration.ReadOnly,configuration.Shadow,configuration.KillSwitch,
+                configuration.ConfigurationAvailable,configuration.ExecutionTimeoutSeconds),
+            new HelperAllowlist(configuration.Services,configuration.Processes),
+            configuration.ApproverSids.ToHashSet(StringComparer.Ordinal),active.PolicyGeneration);
+        return new(HelperPolicyGenerationGateStatus.Authorized,"active_policy_validated",
+            new HelperPolicyGenerationDispatchLease(transactionLease,snapshot));
     }
 
     private static HelperPolicyGenerationGateAcquireResult Unavailable(string reason) =>
@@ -110,36 +192,20 @@ public static class HelperPolicyGenerationGateFactory
         var serviceDirectory = Path.GetFullPath(servicePolicyDirectory);
         var helperDirectory = Path.GetFullPath(helperPolicyDirectory);
         var helperBinaryPath = helperBinaryPathOverride ?? Environment.ProcessPath;
-        var systemSid = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
-        var journal = new PolicyGenerationJournalV2FileStore(
-            Path.Combine(serviceDirectory, "policy-generation.journal"), serviceSid);
-        return new PolicyGenerationHelperDispatchGate(serviceDirectory, serviceSid, journal,
-            () => InstalledPolicyIdentityFile.Read(Path.Combine(serviceDirectory, "policy-install-identity.json"), serviceSid,
-                helperBinaryPath, InstalledPolicyIdentityFile.ReadServiceBinaryPath("HostAgent")),
-            () => ReadProtected(Path.Combine(serviceDirectory, "service.json"), serviceSid),
-            () =>
-            {
-                _ = HostAgentDataDirectory.GetValidatedWriterPrincipals(helperDirectory, systemSid);
-                return ReadProtected(Path.Combine(helperDirectory, "helper.json"), systemSid);
-            },
-            () =>
-            {
-                _ = HostAgentDataDirectory.GetValidatedWriterPrincipals(helperDirectory, systemSid);
-                var sentinel = Path.Combine(helperDirectory, "disable-remediation");
-                HelperProtectedFiles.ValidateExisting(sentinel, systemSid);
-                return File.Exists(sentinel);
-            });
-    }
-
-    private static byte[] ReadProtected(string path, SecurityIdentifier serviceSid)
-    {
-        HelperProtectedFiles.ValidateExisting(path, serviceSid);
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (stream.Length is < 1 or > 16_384) throw new InvalidDataException("policy_projection_length_invalid");
-        var bytes = GC.AllocateUninitializedArray<byte>(checked((int)stream.Length));
-        stream.ReadExactly(bytes);
-        if (stream.ReadByte() != -1) throw new InvalidDataException("policy_projection_length_changed");
-        return bytes;
+        // Fixed package locations only. A different path must not silently capture the
+        // real installation or fall back to path-based validation for another directory.
+        var root=Path.GetFullPath(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData));
+        var fixedService=Path.Combine(root,"HostAgent");
+        var fixedHelper=Path.Combine(root,"HostAgent.Helper");
+        var fixedHelperBinary=Path.Combine(Path.GetFullPath(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)),
+            "HostAgent","Helper","HostAgent.Helper.exe");
+        var fixedDirectories=string.Equals(serviceDirectory,fixedService,StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(helperDirectory,fixedHelper,StringComparison.OrdinalIgnoreCase);
+        return new PolicyGenerationHelperDispatchGate(serviceDirectory,serviceSid,
+            () => fixedDirectories ? WindowsPolicyDiagnosticHandleCapture.TryCaptureForHelper(serviceSid) : null,
+            expected => helperBinaryPath is not null &&
+                string.Equals(Path.GetFullPath(helperBinaryPath),fixedHelperBinary,StringComparison.OrdinalIgnoreCase) &&
+                WindowsPolicyDiagnosticHandleCapture.VerifyFixedInstalledBinaries(expected));
     }
 }
 

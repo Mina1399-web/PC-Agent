@@ -23,7 +23,16 @@ internal static class WindowsPolicyDiagnosticHandleCapture
         public void Dispose() => Handle.Dispose();
     }
 
-    internal static PolicyDiagnosticHandleCapture? TryCapture(SecurityIdentifier serviceSid)
+    internal static PolicyDiagnosticHandleCapture? TryCapture(SecurityIdentifier serviceSid) =>
+        CaptureCore(serviceSid, includeHelperMarker:false)?.Capture;
+
+    // Future installed Helper caller must hold its existing policy mutex; no authority
+    // or dispatcher wiring is supplied by the capture itself. Unlike the diagnostic CLI,
+    // the Helper must preserve the full legacy V2 journal bound, not a 16 KiB inspection cap.
+    internal static HelperProtectedPolicyCapture? TryCaptureForHelper(SecurityIdentifier serviceSid) =>
+        CaptureCore(serviceSid, includeHelperMarker:true);
+
+    private static HelperProtectedPolicyCapture? CaptureCore(SecurityIdentifier serviceSid, bool includeHelperMarker)
     {
         if (!OperatingSystem.IsWindows() || serviceSid is null) return null;
         var held = new List<Held>();
@@ -56,6 +65,9 @@ internal static class WindowsPolicyDiagnosticHandleCapture
             held.Add(Open(Path.Combine(helperDir, "helper.json"), false, system));
             held.Add(Open(Path.Combine(serviceDir, "policy-install-identity.json"), false, serviceSid));
             held.Add(Open(Path.Combine(serviceDir, "policy-generation.journal"), false, serviceSid));
+            var markerPath = Path.Combine(helperDir, "disable-remediation");
+            var marker = includeHelperMarker ? OpenOptionalMarker(markerPath, system) : null;
+            if (marker is not null) held.Add(marker);
 
             PolicyDiagnosticHandleSet Set(IReadOnlyList<PolicyDiagnosticObjectStamp> stamps) =>
                 new(stamps.Take(ancestorCount).ToImmutableArray(), stamps[ancestorCount], stamps[ancestorCount + 1],
@@ -68,7 +80,8 @@ internal static class WindowsPolicyDiagnosticHandleCapture
 
             var content = new PolicyDiagnosticCapturedContent(
                 ReadBounded(held[ancestorCount + 2], 16_384), ReadBounded(held[ancestorCount + 3], 16_384),
-                ReadBounded(held[ancestorCount + 4], 2048), ReadBounded(held[ancestorCount + 5], 16_384));
+                ReadBounded(held[ancestorCount + 4], 2048), ReadBounded(held[ancestorCount + 5],
+                    includeHelperMarker ? PolicyGenerationJournalV2Codec.MaximumJournalBytes : 16_384));
 
             var after = new List<PolicyDiagnosticObjectStamp>();
             foreach (var item in held)
@@ -79,7 +92,15 @@ internal static class WindowsPolicyDiagnosticHandleCapture
                 if (reopened.Stamp != stamp) return null;
                 after.Add(stamp);
             }
-            return new(before, Set(after), content);
+            if (includeHelperMarker && marker is null)
+            {
+                // Missing means exactly ERROR_FILE_NOT_FOUND in the already held and
+                // ACL-validated directory. Access denied, path loss and other failures
+                // are not absence. Repeat after all other evidence has been captured.
+                using var reopenedMarker = OpenOptionalMarker(markerPath, system);
+                if (reopenedMarker is not null) return null;
+            }
+            return new(new(before, Set(after), content), marker?.Stamp);
         }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or Win32Exception or
             ArgumentException or InvalidOperationException or System.Security.SecurityException or NotSupportedException)
@@ -168,6 +189,23 @@ internal static class WindowsPolicyDiagnosticHandleCapture
         if (RandomAccess.Read(file.Handle, buffer.AsSpan(0, 1), position) != 0)
             throw new InvalidDataException("policy_diagnostic_binary_length_changed");
         return Convert.ToHexString(hash.GetHashAndReset());
+    }
+
+    private static Held? OpenOptionalMarker(string path, SecurityIdentifier principal)
+    {
+        // Marker presence, not content, triggers the emergency stop. The empty
+        // protected file is valid; never infer absence from File.Exists.
+        var handle = CreateFileW(path, GenericRead | ReadControl, FileShare.Read, IntPtr.Zero,
+            OpenExisting, OpenReparsePoint, IntPtr.Zero);
+        if (handle.IsInvalid)
+        {
+            var error = Marshal.GetLastWin32Error();
+            handle.Dispose();
+            if (error == 2) return null; // ERROR_FILE_NOT_FOUND only.
+            throw new Win32Exception(error, "helper_marker_open_failed");
+        }
+        try { return new(path, handle, false, principal, Observe(path, handle, false, principal)); }
+        catch { handle.Dispose(); throw; }
     }
 
     private static Held Open(string path, bool directory, SecurityIdentifier? principal)
