@@ -215,6 +215,73 @@ public sealed partial class PolicyGenerationJournalV2Tests
     }
 
     [Fact]
+    public void Approver_lifecycle_enrolls_exact_caller_preserves_same_mode_and_clears_shadow()
+    {
+        using var fixture = new JournalFileFixture();
+        var (store, projections) = SeedApplyCoordinator(fixture.Path);
+        var writes = new List<InstallerProjectionKind>();
+        var coordinator = new PolicyGenerationApplyCoordinator(store,
+            kind => projections[kind].ToArray(),
+            (kind, bytes) => { writes.Add(kind); projections[kind] = bytes.ToArray(); },
+            CreateTestTransactionLock());
+        HelperConfiguration CurrentHelper() => HelperConfiguration.Parse(projections[InstallerProjectionKind.Helper]);
+
+        Assert.Equal(PolicyGenerationApplyStatus.Applied,
+            coordinator.Apply(OperatingMode.Confirmation, false, false, "S-1-5-18").Status);
+        Assert.Equal(new[] { "S-1-5-18" }, CurrentHelper().ApproverSids);
+        var beforeSameMode = projections[InstallerProjectionKind.Helper].ToArray();
+        writes.Clear();
+        Assert.Equal(PolicyGenerationApplyStatus.Applied,
+            coordinator.Apply(OperatingMode.Confirmation, true, false, "S-1-5-19").Status);
+        Assert.Equal(new[] { InstallerProjectionKind.Service }, writes);
+        Assert.Equal(beforeSameMode, projections[InstallerProjectionKind.Helper]);
+        Assert.Equal(new[] { "S-1-5-18" }, CurrentHelper().ApproverSids);
+        writes.Clear();
+        Assert.Equal(PolicyGenerationApplyStatus.NoChange,
+            coordinator.Apply(OperatingMode.Confirmation, true, false, "S-1-5-20").Status);
+        Assert.Empty(writes);
+
+        Assert.Equal(PolicyGenerationApplyStatus.Applied,
+            coordinator.Apply(OperatingMode.Shadow, true, false, "S-1-5-19").Status);
+        Assert.Equal(new[] { InstallerProjectionKind.Helper, InstallerProjectionKind.Service }, writes);
+        Assert.True(CurrentHelper().Shadow);
+        Assert.Empty(CurrentHelper().ApproverSids);
+        Assert.Equal(PolicyGenerationApplyStatus.Applied,
+            coordinator.Apply(OperatingMode.Confirmation, false, false, "S-1-5-20").Status);
+        Assert.Equal(new[] { "S-1-5-20" }, CurrentHelper().ApproverSids);
+        var journal = Assert.IsType<PolicyGenerationJournalV2Chain>(store.Read().Version2Chain);
+        Assert.False(journal.RecoveryRequired);
+        Assert.Null(journal.PendingRecord);
+    }
+
+    [Fact]
+    public void Approver_lifecycle_does_not_reactivate_legacy_shadow_approvers()
+    {
+        var chain = PolicyGenerationJournalV2Codec.DecodeChain(FreshInstallSuccess());
+        var service = ServiceConfiguration.Parse(FlatService());
+        var helper = HelperConfiguration.Parse(FlatHelper(approverSidsJson: "[\"S-1-5-19\"]"));
+        var plan = PolicyGenerationTransitionPlanner.PlanConfiguration(chain, service, helper,
+            OperatingMode.Confirmation, false, false, "S-1-5-18");
+        Assert.Equal(PolicyGenerationTransitionPlanStatus.Planned, plan.Status);
+        Assert.Equal(new[] { "S-1-5-18" }, plan.Helper!.ApproverSids);
+        Assert.Equal(new[] { "S-1-5-19" }, helper.ApproverSids);
+    }
+    [Fact]
+    public void Approver_lifecycle_rejects_invalid_sid_without_projection_or_journal_write()
+    {
+        using var fixture = new JournalFileFixture();
+        var (store, projections) = SeedApplyCoordinator(fixture.Path);
+        var originalJournal = File.ReadAllBytes(fixture.Path);
+        var writes = 0;
+        var coordinator = new PolicyGenerationApplyCoordinator(store,
+            kind => projections[kind].ToArray(), (_, _) => writes++,
+            CreateTestTransactionLock());
+        Assert.Throws<ArgumentException>(() =>
+            coordinator.Apply(OperatingMode.Confirmation, false, false, "not-a-sid").Status);
+        Assert.Equal(0, writes);
+        Assert.Equal(originalJournal, File.ReadAllBytes(fixture.Path));
+    }
+    [Fact]
     public void Apply_coordinator_noop_and_unsafe_initialization_do_not_write()
     {
         using var fixture = new JournalFileFixture();
