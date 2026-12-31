@@ -28,7 +28,8 @@ internal sealed class NamedPrinterJobReservation:IPrinterJobReservationProvider
     private const string BoundaryName="HostAgent.PrintJobControl.UserBoundary.V1";
     private const int ErrorAlreadyExists=183;
     private const uint WaitObject0=0,WaitAbandoned=0x80,WaitTimeout=0x102;
-    private const uint MutexRights=0x00100000|0x00020000|0x1; // synchronize/read-control/modify
+    internal const uint MutexRights=0x00100000|0x00020000|0x1; // synchronize/read-control/modify
+    internal const uint NamespaceRights=0x000F0000|0x000F; // directory standard-required/query/traverse/create object/subdirectory
     private const uint OwnerAndDacl=0x1|0x4;
     private const int KernelObject=6;
     private const uint MaximumDescriptor=64*1024;
@@ -40,24 +41,25 @@ internal sealed class NamedPrinterJobReservation:IPrinterJobReservationProvider
         return Alias+"\\Job_"+Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
     }
 
-    internal static byte[] DescriptorFor(SecurityIdentifier sid)
+    internal static byte[] DescriptorFor(SecurityIdentifier sid,uint rights)
     {
-        var descriptor=new RawSecurityDescriptor($"O:{sid.Value}G:{sid.Value}D:P(A;;GA;;;{sid.Value})");
+        var descriptor=new RawSecurityDescriptor($"O:{sid.Value}G:{sid.Value}D:P(A;;0x{rights:X8};;;{sid.Value})");
         var data=new byte[descriptor.BinaryLength];descriptor.GetBinaryForm(data,0);return data;
     }
 
-    internal static bool DescriptorMatches(byte[] data,SecurityIdentifier owner)
+    internal static bool DescriptorMatches(byte[] data,SecurityIdentifier owner,uint rights)
     {
         try
         {
             var descriptor=new RawSecurityDescriptor(data,0);
-            if(!Equals(descriptor.Owner,owner)||
+            if(!Equals(descriptor.Owner,owner)||!Equals(descriptor.Group,owner)||
+                (descriptor.ControlFlags&ControlFlags.DiscretionaryAclPresent)==0||
                 (descriptor.ControlFlags&ControlFlags.DiscretionaryAclProtected)==0||
                 descriptor.DiscretionaryAcl is not {Count:1} acl||
                 acl[0] is not CommonAce ace||ace.AceQualifier!=AceQualifier.AccessAllowed||
                 ace.AceFlags!=AceFlags.None||!Equals(ace.SecurityIdentifier,owner))return false;
-            // Windows can map GENERIC_ALL to its object-specific equivalent.
-            return ace.AccessMask!=0;
+            // Descriptor construction uses object-specific numeric rights, not generic mapping.
+            return rights is MutexRights or NamespaceRights && unchecked((uint)ace.AccessMask)==rights;
         }
         catch(Exception){return false;}
     }
@@ -80,7 +82,7 @@ internal sealed class NamedPrinterJobReservation:IPrinterJobReservationProvider
             Marshal.Copy(sidData,0,sidMemory,sidData.Length);
             boundary=CreateBoundaryDescriptorW(BoundaryName,0);
             if(boundary==IntPtr.Zero||!AddSIDToBoundaryDescriptor(ref boundary,sidMemory))return new(null);
-            var descriptor=DescriptorFor(sid);
+            var descriptor=DescriptorFor(sid,NamespaceRights);
             descriptorMemory=Marshal.AllocHGlobal(descriptor.Length);
             Marshal.Copy(descriptor,0,descriptorMemory,descriptor.Length);
             var attributes=new SecurityAttributes{Length=Marshal.SizeOf<SecurityAttributes>(),Descriptor=descriptorMemory};
@@ -90,9 +92,12 @@ internal sealed class NamedPrinterJobReservation:IPrinterJobReservationProvider
                 if(Marshal.GetLastWin32Error()!=ErrorAlreadyExists)return new(null);
                 space=OpenPrivateNamespaceW(boundary,Alias);
             }
-            if(space==IntPtr.Zero||!ValidateKernelObject(space,sid))return new(null);
+            if(space==IntPtr.Zero||!ValidateKernelObject(space,sid,NamespaceRights))return new(null);
+            var mutexDescriptor=DescriptorFor(sid,MutexRights);
+            if(mutexDescriptor.Length!=descriptor.Length)return new(null);
+            Marshal.Copy(mutexDescriptor,0,descriptorMemory,mutexDescriptor.Length);
             mutex=CreateMutexExW(ref attributes,name,0,MutexRights);
-            if(mutex is null||mutex.IsInvalid||!ValidateKernelObject(mutex.DangerousGetHandle(),sid))return new(null);
+            if(mutex is null||mutex.IsInvalid||!ValidateKernelObject(mutex.DangerousGetHandle(),sid,MutexRights))return new(null);
             // Same actual process token/logon through both protected opens.
             if(!string.Equals(actual,new WinspoolJobPermissionNative().InteractiveActor(),StringComparison.Ordinal))return new(null);
             switch(WaitForSingleObject(mutex,0))
@@ -121,7 +126,7 @@ internal sealed class NamedPrinterJobReservation:IPrinterJobReservationProvider
         }
     }
 
-    private static bool ValidateKernelObject(IntPtr handle,SecurityIdentifier sid)
+    private static bool ValidateKernelObject(IntPtr handle,SecurityIdentifier sid,uint rights)
     {
         IntPtr descriptor=IntPtr.Zero;
         try
@@ -131,7 +136,7 @@ internal sealed class NamedPrinterJobReservation:IPrinterJobReservationProvider
             var bytes=GetSecurityDescriptorLength(descriptor);
             if(bytes==0||bytes>MaximumDescriptor)return false;
             var data=new byte[(int)bytes];Marshal.Copy(descriptor,data,0,data.Length);
-            return DescriptorMatches(data,sid);
+            return DescriptorMatches(data,sid,rights);
         }
         finally{if(descriptor!=IntPtr.Zero)_=LocalFree(descriptor);}
     }

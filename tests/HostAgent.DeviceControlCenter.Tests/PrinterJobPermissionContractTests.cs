@@ -304,16 +304,20 @@ public sealed class PrinterJobPermissionContractTests
     {
         var sid=new System.Security.Principal.SecurityIdentifier("S-1-5-21-1-2-3-1001");
         var other=new System.Security.Principal.SecurityIdentifier("S-1-5-21-1-2-3-1002");
-        var bytes=NamedPrinterJobReservation.DescriptorFor(sid);
-        Assert.True(NamedPrinterJobReservation.DescriptorMatches(bytes,sid));
-        Assert.False(NamedPrinterJobReservation.DescriptorMatches(bytes,other));
+        var bytes=NamedPrinterJobReservation.DescriptorFor(sid,NamedPrinterJobReservation.MutexRights);
+        var namespaceBytes=NamedPrinterJobReservation.DescriptorFor(sid,NamedPrinterJobReservation.NamespaceRights);
+        Assert.True(NamedPrinterJobReservation.DescriptorMatches(bytes,sid,NamedPrinterJobReservation.MutexRights));
+        Assert.True(NamedPrinterJobReservation.DescriptorMatches(namespaceBytes,sid,NamedPrinterJobReservation.NamespaceRights));
+        Assert.False(NamedPrinterJobReservation.DescriptorMatches(namespaceBytes,sid,NamedPrinterJobReservation.MutexRights));
+        Assert.False(NamedPrinterJobReservation.DescriptorMatches(bytes,sid,NamedPrinterJobReservation.NamespaceRights));
+        Assert.False(NamedPrinterJobReservation.DescriptorMatches(bytes,other,NamedPrinterJobReservation.MutexRights));
         foreach(var sddl in new[]{$"O:{sid}G:{sid}D:(A;;GA;;;{sid})",
             $"O:{sid}G:{sid}D:P(A;;GA;;;{sid})(A;;GA;;;WD)",
-            $"O:{other}G:{other}D:P(A;;GA;;;{sid})",$"O:{sid}G:{sid}D:P(A;;GA;;;{other})"})
+            $"O:{other}G:{other}D:P(A;;GA;;;{sid})",$"O:{sid}G:{sid}D:P(A;;GA;;;{other})",$"O:{sid}G:{sid}D:P(A;;0x00020000;;;{sid})",$"O:{sid}G:{sid}D:P(A;;GA;;;{sid})"})
         {
             var raw=new System.Security.AccessControl.RawSecurityDescriptor(sddl);
             var weak=new byte[raw.BinaryLength];raw.GetBinaryForm(weak,0);
-            Assert.False(NamedPrinterJobReservation.DescriptorMatches(weak,sid));
+            Assert.False(NamedPrinterJobReservation.DescriptorMatches(weak,sid,NamedPrinterJobReservation.MutexRights));
         }
     }
 
