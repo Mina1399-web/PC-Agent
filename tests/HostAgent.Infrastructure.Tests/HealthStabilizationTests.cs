@@ -232,7 +232,7 @@ public sealed class HealthStabilizationTests
 
             var helper = new OperatingModeTests.FakeHelper();
             using var remediation = new RemediationCoordinator(store, helper, new(), TimeProvider.System);
-            var dispatcher = new AdminDispatcher(store, remediation, new(), health, (_, _, _) => ValueTask.CompletedTask);
+            var dispatcher = new AdminDispatcher(store, remediation, new(), health);
             using var response = JsonDocument.Parse(await dispatcher.DispatchAsync(
                 JsonSerializer.SerializeToUtf8Bytes(new { version = 1, command = "status", body = new { verbose = true } }), default));
             Assert.True(response.RootElement.GetProperty("ok").GetBoolean());
@@ -258,7 +258,7 @@ public sealed class HealthStabilizationTests
         var health = new AgentRuntimeHealth();
         health.Set("diagnostics", true);
         using var remediation = new RemediationCoordinator(fixture.Store, fixture.Helper, new(), TimeProvider.System);
-        var dispatcher = new AdminDispatcher(fixture.Store, remediation, new(), health, (_, _, _) => ValueTask.CompletedTask);
+        var dispatcher = new AdminDispatcher(fixture.Store, remediation, new(), health);
         using var normal = JsonDocument.Parse(await dispatcher.DispatchAsync(AdminProtocol.Request("status", new { }), default));
         Assert.False(normal.RootElement.GetProperty("data").TryGetProperty("health", out _));
 

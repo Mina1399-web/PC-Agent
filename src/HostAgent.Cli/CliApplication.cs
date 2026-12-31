@@ -21,7 +21,8 @@ public sealed class CliApplication(Func<byte[],CancellationToken,ValueTask<byte[
         Host Agent V1 local operator CLI (run as administrator except --help)
           --help
           status [--verbose] | incidents | incident <incident-id>
-          secret-set <PushoverToken|PushoverUser|HeartbeatUrl>  (type SET <name>, then masked prompt; verified readback)
+          secret-set <PushoverToken|PushoverUser|HeartbeatUrl>  (server challenge, type SET <name>, then masked prompt; verified readback)
+          secret-recover <PushoverToken|PushoverUser|HeartbeatUrl> <original-correlation-guid>  (server challenge, masked readback only)
           configure <Shadow|Confirmation> <on|off> <on|off>  (Pushover, then heartbeat)
           Example: configure Confirmation off off
           Type exactly: APPLY Confirmation off off
@@ -59,11 +60,11 @@ public sealed class CliApplication(Func<byte[],CancellationToken,ValueTask<byte[
     public async ValueTask<int> RunAsync(string[] args,CancellationToken token)
     {
         byte[]? payload=null;
-        var secretSendAttempted=false;
         Guid? expectedExecutionRequestId=null;
         try
         {
             if(args.Length==0||args is ["--help"]){await output.WriteLineAsync(Usage);return 0;}
+            if(args[0] is "secret-set" or "secret-recover")return await RunSecretCommandAsync(args,token);
             if(args[0]=="propose-and-review" && args.Length is 4 or 5 or 6 or 7)
             {
                 _savedProposal=null;
@@ -80,14 +81,6 @@ public sealed class CliApplication(Func<byte[],CancellationToken,ValueTask<byte[
                 case "incident" when args.Length==2:
                     if(!Guid.TryParseExact(args[1],"N",out var incidentId)||incidentId==Guid.Empty)return Invalid();
                     payload=AdminProtocol.Request("incident",new{incidentId=incidentId.ToString("N")});break;
-                case "secret-set" when args.Length==2:
-                    if(!Enum.TryParse<SecretName>(args[1],false,out var name)||!Enum.IsDefined(name)||name.ToString()!=args[1])return Invalid();
-                    var exactSecretConfirmation="SET "+name;
-                    if(!string.Equals(await confirm(exactSecretConfirmation,token),exactSecretConfirmation,StringComparison.Ordinal))
-                    {await output.WriteLineAsync("secret_confirmation_cancelled");return 1;}
-                    var value=await readSecret(token);
-                    if(string.IsNullOrWhiteSpace(value)){await output.WriteLineAsync("secret_input_cancelled");return 1;}
-                    payload=AdminProtocol.Request("secret-set",new{name=name.ToString(),value});break;
                 case "propose" when args.Length is 4 or 5 or 6 or 7:
                     if(!Enum.TryParse<HelperOperation>(args[2],false,out var operation)||!Enum.IsDefined(operation)||operation.ToString()!=args[2])return Invalid();
                     object parameters;
@@ -145,7 +138,6 @@ public sealed class CliApplication(Func<byte[],CancellationToken,ValueTask<byte[
                     break;
                 default:return Invalid();
             }
-            secretSendAttempted=args[0]=="secret-set";
             using var result=JsonDocument.Parse(await send(payload,token),new JsonDocumentOptions{MaxDepth=12});
             var response=result.RootElement;
             var ok=response.GetProperty("ok").GetBoolean();
@@ -194,22 +186,114 @@ public sealed class CliApplication(Func<byte[],CancellationToken,ValueTask<byte[
                 await output.WriteLineAsync("Proposal: "+request.RequestId.ToString("D"));
                 _savedProposal=request.RequestId;_savedRequest=request;
             }
-            // Secret operations expose only fixed codes, even if a transport returns unexpected data.
-            if(args[0]=="secret-set")
-            {
-                var code=response.TryGetProperty("code",out var field)&&field.ValueKind==JsonValueKind.String?field.GetString():null;
-                var verified=ok&&code=="secret_saved_verified";
-                await output.WriteLineAsync(verified?"secret_saved_verified":
-                    !ok&&(code is "control_unavailable" or "control_identity_mismatch")?"secret_save_failed":"secret_write_indeterminate");
-                return verified?0:1;
-            }
-            else await output.WriteLineAsync(response.GetRawText());
+            await output.WriteLineAsync(response.GetRawText());
             return ok?0:1;
         }
-        catch(OperationCanceledException) when(token.IsCancellationRequested){await output.WriteLineAsync(secretSendAttempted?"secret_write_indeterminate":"operator_cancelled");return 1;}
-        catch{await output.WriteLineAsync(secretSendAttempted?"secret_write_indeterminate":"operator_action_failed");return 1;}
+        catch(OperationCanceledException) when(token.IsCancellationRequested){await output.WriteLineAsync("operator_cancelled");return 1;}
+        catch{await output.WriteLineAsync("operator_action_failed");return 1;}
         finally{if(payload is not null)CryptographicOperations.ZeroMemory(payload);}
     }
+    private async ValueTask<int> RunSecretCommandAsync(string[] args,CancellationToken token)
+    {
+        byte[]? request=null;byte[]? reply=null;var submitted=false;
+        var recover=args[0]=="secret-recover";
+        var uncertain=recover?"secret_recovery_indeterminate":"secret_write_indeterminate";
+        try
+        {
+            if(args.Length!=(recover?3:2)||
+                !Enum.TryParse<SecretName>(args[1],false,out var name)||!Enum.IsDefined(name)||name.ToString()!=args[1])return Invalid();
+            string? original=null;
+            if(recover)
+            {
+                if(!Guid.TryParseExact(args[2],"D",out var id)||id==Guid.Empty||id.ToString("D")!=args[2])return Invalid();
+                original=id.ToString("D");
+            }
+            var operation=recover?"recover":"set";
+            var phrase=recover?$"RECOVER {name} {original}":$"SET {name}";
+            request=AdminProtocol.Request("secret-command-challenge",new{operation,name=name.ToString(),originalCorrelationId=original});
+            reply=await send(request,token);
+            string challengeId;
+            using(var challenge=JsonDocument.Parse(reply,new JsonDocumentOptions{MaxDepth=4}))
+            {
+                var response=challenge.RootElement;
+                if(!SecretFields(response,"version","ok","code","data")||response.GetProperty("version").GetInt32()!=1)
+                {await output.WriteLineAsync("secret_challenge_unavailable");return 1;}
+                if(!response.GetProperty("ok").GetBoolean())
+                {
+                    await output.WriteLineAsync(response.GetProperty("code").GetString()=="secret_activation_required"
+                        ?"secret_activation_required":"secret_challenge_unavailable");return 1;
+                }
+                var data=response.GetProperty("data");
+                if(response.GetProperty("code").GetString()!="secret_confirmation_required"||
+                    !SecretFields(data,"challengeId","typedConfirmation")||data.GetProperty("typedConfirmation").GetString()!=phrase||
+                    !TrySecretGuid(data.GetProperty("challengeId"),out challengeId))
+                {await output.WriteLineAsync("secret_challenge_unavailable");return 1;}
+            }
+            CryptographicOperations.ZeroMemory(request);request=null;
+            CryptographicOperations.ZeroMemory(reply);reply=null;
+            if(!string.Equals(await confirm(phrase,token),phrase,StringComparison.Ordinal))
+            {await output.WriteLineAsync("secret_confirmation_cancelled");return 1;}
+            var value=await readSecret(token);
+            if(string.IsNullOrWhiteSpace(value)||System.Text.Encoding.UTF8.GetByteCount(value)>4096)
+            {await output.WriteLineAsync("secret_input_cancelled");return 1;}
+            token.ThrowIfCancellationRequested();
+            request=AdminProtocol.Request("secret-command-execute",new{operation,name=name.ToString(),originalCorrelationId=original,
+                challengeId,typedConfirmation=phrase,value});
+            submitted=true;
+            reply=await send(request,token);
+            using var result=JsonDocument.Parse(reply,new JsonDocumentOptions{MaxDepth=4});
+            var responseRoot=result.RootElement;
+            if(!SecretFields(responseRoot,"version","ok","code","data")||responseRoot.GetProperty("version").GetInt32()!=1)
+            {await output.WriteLineAsync(uncertain);return 1;}
+            var ok=responseRoot.GetProperty("ok").GetBoolean();
+            var code=responseRoot.GetProperty("code").GetString();
+            var resultData=responseRoot.GetProperty("data");
+            string? correlation=null;
+            if(resultData.ValueKind!=JsonValueKind.Null)
+            {
+                if(!SecretFields(resultData,"correlationId")||!TrySecretGuid(resultData.GetProperty("correlationId"),out var resolved)||
+                    (recover&&resolved!=original))
+                {await output.WriteLineAsync(uncertain);return 1;}
+                correlation=resolved;
+            }
+            var verified=ok&&correlation is not null&&code==(recover?"secret_recovery_verified":"secret_verified");
+            if(verified)
+            {await output.WriteLineAsync(recover?"secret_recovery_verified":"secret_saved_verified");return 0;}
+            // Fixed codes and validated correlation only; never raw server data,
+            // credential content or exception details, and never retry a write.
+            var outcome=!ok&&code is ("secret_activation_required" or "secret_busy" or "secret_audit_unavailable" or "secret_blocked")
+                ?code:!ok&&recover&&code=="secret_recovery_not_verified"&&correlation is not null
+                ?"secret_recovery_not_verified":uncertain;
+            await output.WriteLineAsync(outcome);
+            if(correlation is not null)await output.WriteLineAsync("Correlation: "+correlation);
+            return 1;
+        }
+        catch(OperationCanceledException) when(token.IsCancellationRequested)
+        {await output.WriteLineAsync(submitted?uncertain:"operator_cancelled");return 1;}
+        catch(Exception)
+        {await output.WriteLineAsync(submitted?uncertain:"secret_challenge_unavailable");return 1;}
+        finally
+        {
+            if(request is not null)CryptographicOperations.ZeroMemory(request);
+            if(reply is not null)CryptographicOperations.ZeroMemory(reply);
+        }
+    }
+
+    private static bool SecretFields(JsonElement root,params string[] names)
+    {
+        if(root.ValueKind!=JsonValueKind.Object)return false;
+        var properties=root.EnumerateObject().Select(property=>property.Name).ToArray();
+        return properties.Length==names.Length&&properties.Distinct(StringComparer.Ordinal).Count()==names.Length&&
+            !properties.Except(names,StringComparer.Ordinal).Any();
+    }
+
+    private static bool TrySecretGuid(JsonElement input,out string value)
+    {
+        value="";
+        return input.ValueKind==JsonValueKind.String&&Guid.TryParseExact(input.GetString(),"D",out var id)&&id!=Guid.Empty&&
+            (value=id.ToString("D"))==input.GetString();
+    }
+
     private SecurityIdentifier Identity()=>directoryIdentity??new(WellKnownSidType.LocalSystemSid,null);
     private ValueTask ReportNotPerformed(HelperOperationRequest request,CancellationToken token) =>
         request.Operation is HelperOperation.StartService or HelperOperation.StopService or HelperOperation.RestartService

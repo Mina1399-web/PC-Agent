@@ -26,7 +26,7 @@ public sealed class ConfirmationReadScopeTests
         var unrelatedId = await AddUnrelatedIncident(fixture);
         await InvalidateArchive(fixture, unrelatedId);
         using var remediation = new RemediationCoordinator(fixture.Store, fixture.Helper, new(), TimeProvider.System);
-        var dispatcher = new AdminDispatcher(fixture.Store, remediation, new(), new(), (_, _, _) => ValueTask.CompletedTask);
+        var dispatcher = new AdminDispatcher(fixture.Store, remediation, new(), new());
         object body = command switch
         {
             "incidents" => new { },
