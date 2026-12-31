@@ -102,6 +102,79 @@ public sealed partial class SecretRecoveryMigrationTests
         Assert.True(await SqliteHostAgentStore.MatchesSecretAuditActivationAsync(c,read,proof,default));
     }
 
+    private static CommittedSecretWriterInstallation Upgrade(CommittedSecretWriterInstallation previous, int build) => new(
+        new InstallerBinaryIdentity(Guid.NewGuid(), new string('C',64), new string('D',64)),
+        new Version(previous.ProductVersion.Major, previous.ProductVersion.Minor, build), Guid.NewGuid(), previous.CommittedAtUtc.AddMinutes(1));
+
+    [Fact]
+    public async Task Successor_append_preserves_first_and_audit_and_only_latest_is_active()
+    {
+        await using var f=new Fixture();await f.Initialize();var first=Activation();var second=Upgrade(first,23);var third=Upgrade(second,24);
+        await using var c=await f.Open();
+        await using(var tx=c.BeginTransaction(deferred:false))
+        {await SqliteHostAgentStore.StageSecretAuditActivationAsync(c,tx,first,default);tx.Commit();}
+        await using(var tx=c.BeginTransaction(deferred:false))
+        {
+            await SqliteHostAgentStore.StageSecretAuditActivationSuccessorAsync(c,tx,first,second,default);
+            Assert.False(await SqliteHostAgentStore.MatchesSecretAuditActivationAsync(c,tx,first,default));
+            Assert.True(await SqliteHostAgentStore.MatchesSecretAuditActivationAsync(c,tx,second,default));
+            tx.Commit();
+        }
+        await using(var tx=c.BeginTransaction(deferred:false))
+        {
+            await SqliteHostAgentStore.StageSecretAuditActivationSuccessorAsync(c,tx,second,third,default);
+            Assert.True(await SqliteHostAgentStore.MatchesSecretAuditActivationAsync(c,tx,third,default));
+            tx.Rollback();
+        }
+        Assert.Equal(1,await Count(c,"SELECT COUNT(*) FROM hostagent_secret_activation_v2;"));
+        Assert.Equal(1,await Count(c,"SELECT COUNT(*) FROM hostagent_secret_activation_successor_v2;"));
+        Assert.Equal(1,await Count(c,"SELECT COUNT(*) FROM secret_provision_audit_v1;"));
+        await using var read=c.BeginTransaction(deferred:false);
+        Assert.True(await SqliteHostAgentStore.MatchesSecretAuditActivationAsync(c,read,second,default));
+        Assert.False(await SqliteHostAgentStore.MatchesSecretAuditActivationAsync(c,read,first,default));
+        Assert.False(await SqliteHostAgentStore.MatchesSecretAuditActivationAsync(c,read,third,default));
+    }
+
+    [Fact]
+    public async Task Successor_rejects_rebinding_downgrade_duplicate_and_stale_predecessor()
+    {
+        await using var f=new Fixture();await f.Initialize();var first=Activation();var second=Upgrade(first,23);var third=Upgrade(second,24);
+        await using var c=await f.Open();
+        await using(var tx=c.BeginTransaction(deferred:false))
+        {await SqliteHostAgentStore.StageSecretAuditActivationAsync(c,tx,first,default);tx.Commit();}
+        await using(var tx=c.BeginTransaction(deferred:false))
+        {
+            await SqliteHostAgentStore.StageSecretAuditActivationSuccessorAsync(c,tx,first,second,default);
+            foreach(var bad in new[]{third with {ProductVersion=first.ProductVersion},third with {CommittedAtUtc=second.CommittedAtUtc},
+                third with {InstallOperationId=first.InstallOperationId},third with {Identity=third.Identity with {ProductCode=first.Identity.ProductCode}}})
+                await Assert.ThrowsAsync<InvalidDataException>(async()=>await SqliteHostAgentStore.StageSecretAuditActivationSuccessorAsync(c,tx,second,bad,default));
+            await Assert.ThrowsAsync<InvalidDataException>(async()=>await SqliteHostAgentStore.StageSecretAuditActivationSuccessorAsync(c,tx,first,third,default));
+            Assert.True(await SqliteHostAgentStore.MatchesSecretAuditActivationAsync(c,tx,second,default));tx.Commit();
+        }
+        Assert.Equal(1,await Count(c,"SELECT COUNT(*) FROM hostagent_secret_activation_successor_v2;"));
+        await Assert.ThrowsAsync<SqliteException>(()=>Execute(c,"DELETE FROM hostagent_secret_activation_successor_v2;"));
+        await Assert.ThrowsAsync<SqliteException>(()=>Execute(c,"UPDATE hostagent_secret_activation_successor_v2 SET product_version='1.2.24';"));
+    }
+
+    [Fact]
+    public async Task Successor_digest_corruption_with_restored_triggers_never_activates_or_repairs()
+    {
+        await using var f=new Fixture();await f.Initialize();var first=Activation();var second=Upgrade(first,23);var third=Upgrade(second,24);
+        await using var c=await f.Open();
+        await using(var tx=c.BeginTransaction(deferred:false))
+        {await SqliteHostAgentStore.StageSecretAuditActivationAsync(c,tx,first,default);
+         await SqliteHostAgentStore.StageSecretAuditActivationSuccessorAsync(c,tx,first,second,default);tx.Commit();}
+        await using var command=c.CreateCommand();command.CommandText="SELECT sql FROM sqlite_master WHERE name='hostagent_secret_activation_successor_no_update_v2';";
+        var trigger=(string)(await command.ExecuteScalarAsync())!;
+        await Execute(c,"DROP TRIGGER hostagent_secret_activation_successor_no_update_v2;");
+        await Execute(c,"UPDATE hostagent_secret_activation_successor_v2 SET predecessor_digest='"+new string('F',64)+"';");
+        await Execute(c,trigger);
+        await using var check=c.BeginTransaction(deferred:false);
+        Assert.False(await SqliteHostAgentStore.MatchesSecretAuditActivationAsync(c,check,first,default));
+        Assert.False(await SqliteHostAgentStore.MatchesSecretAuditActivationAsync(c,check,second,default));
+        await Assert.ThrowsAsync<InvalidDataException>(async()=>await SqliteHostAgentStore.StageSecretAuditActivationSuccessorAsync(c,check,second,third,default));
+    }
+
     [Fact]
     public async Task Trusted_observation_gate_reads_exact_protected_receipt_without_migration()
     {

@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using HostAgent.Infrastructure.Administration;
 using Microsoft.Data.Sqlite;
 
@@ -31,6 +33,27 @@ public sealed partial class SqliteHostAgentStore
             """),
         ("hostagent_secret_activation_no_delete_v2", """
             CREATE TRIGGER hostagent_secret_activation_no_delete_v2 BEFORE DELETE ON hostagent_secret_activation_v2
+            BEGIN SELECT RAISE(ABORT,'secret_activation_immutable'); END
+            """),
+        ("hostagent_secret_activation_successor_v2", """
+            CREATE TABLE hostagent_secret_activation_successor_v2 (
+              sequence INTEGER PRIMARY KEY CHECK(sequence BETWEEN 2 AND 1024),
+              predecessor_digest TEXT NOT NULL CHECK(length(predecessor_digest)=64),
+              receipt_digest TEXT NOT NULL UNIQUE CHECK(length(receipt_digest)=64),
+              product_code TEXT NOT NULL UNIQUE CHECK(length(product_code)=36),
+              product_version TEXT NOT NULL CHECK(length(product_version) BETWEEN 5 AND 32),
+              service_sha256 TEXT NOT NULL CHECK(length(service_sha256)=64),
+              helper_sha256 TEXT NOT NULL CHECK(length(helper_sha256)=64),
+              install_operation_id TEXT NOT NULL UNIQUE CHECK(length(install_operation_id)=36),
+              committed_at_ticks INTEGER NOT NULL CHECK(committed_at_ticks BETWEEN 1 AND 3155378975999999999)
+            )
+            """),
+        ("hostagent_secret_activation_successor_no_update_v2", """
+            CREATE TRIGGER hostagent_secret_activation_successor_no_update_v2 BEFORE UPDATE ON hostagent_secret_activation_successor_v2
+            BEGIN SELECT RAISE(ABORT,'secret_activation_immutable'); END
+            """),
+        ("hostagent_secret_activation_successor_no_delete_v2", """
+            CREATE TRIGGER hostagent_secret_activation_successor_no_delete_v2 BEFORE DELETE ON hostagent_secret_activation_successor_v2
             BEGIN SELECT RAISE(ABORT,'secret_activation_immutable'); END
             """)
     ];
@@ -73,41 +96,144 @@ public sealed partial class SqliteHostAgentStore
         token.ThrowIfCancellationRequested();
     }
 
-    // Read-only exact receipt and exact audit schema; unknown/partial/mismatched
-    // returns false. Future production caller must obtain a fresh trusted
-    // installation observation and enforce this *before* any credential write.
+    private const int MaximumActivationReceipts = 1024;
+    private sealed record ActivationEntry(CommittedSecretWriterInstallation Installation, int Sequence, string Digest);
+
+    // Append only after the trusted post-MSI observer established the exact
+    // previously active and newly committed identities. A newer writer never
+    // overwrites or rebinds the initial receipt or the credential audit history.
+    // The caller owns the protected FULL immediate transaction and commit.
+    internal static async ValueTask StageSecretAuditActivationSuccessorAsync(SqliteConnection connection,
+        SqliteTransaction transaction, CommittedSecretWriterInstallation previous, CommittedSecretWriterInstallation successor,
+        CancellationToken token)
+    {
+        ValidateActivationEvidence(previous);
+        ValidateActivationEvidence(successor);
+        token.ThrowIfCancellationRequested();
+        var chain = await ReadActivationChainAsync(connection, transaction, token);
+        var latest = chain[^1];
+        if (latest.Installation != previous || chain.Count >= MaximumActivationReceipts ||
+            !IsActivationSuccessor(previous, successor) || chain.Any(entry =>
+                entry.Installation.Identity.ProductCode == successor.Identity.ProductCode ||
+                entry.Installation.InstallOperationId == successor.InstallOperationId))
+            throw new InvalidDataException("secret_activation_successor_invalid");
+        var sequence = latest.Sequence + 1;
+        var digest = ActivationDigest(successor, sequence, latest.Digest);
+        await using var cmd = connection.CreateCommand();
+        cmd.Transaction = transaction; cmd.CommandTimeout = 3;
+        cmd.CommandText = """
+            INSERT INTO hostagent_secret_activation_successor_v2
+            (sequence,predecessor_digest,receipt_digest,product_code,product_version,service_sha256,helper_sha256,install_operation_id,committed_at_ticks)
+            VALUES($sequence,$predecessor,$digest,$product,$version,$service,$helper,$operation,$at);
+            """;
+        cmd.Parameters.AddWithValue("$sequence", sequence);
+        cmd.Parameters.AddWithValue("$predecessor", latest.Digest);
+        cmd.Parameters.AddWithValue("$digest", digest);
+        BindActivation(cmd, successor);
+        if (await cmd.ExecuteNonQueryAsync(token) != 1 ||
+            !await MatchesSecretAuditActivationAsync(connection, transaction, successor, token))
+            throw new InvalidDataException("secret_activation_successor_mismatch");
+        token.ThrowIfCancellationRequested();
+    }
+
+    // Only the latest exact receipt is active. Validate the first receipt and
+    // every successor, including canonical identities, bounded length, strict
+    // versions/time ordering, unique operation and product IDs and predecessor
+    // digest. Hash linkage diagnoses corruption, not malicious offline admin edits.
     internal static async ValueTask<bool> MatchesSecretAuditActivationAsync(SqliteConnection connection,
-        SqliteTransaction transaction,CommittedSecretWriterInstallation installation,CancellationToken token)
+        SqliteTransaction transaction, CommittedSecretWriterInstallation installation, CancellationToken token)
     {
         try
         {
             ValidateActivationEvidence(installation);
-            await ValidateSecretRecoverySchemaV2Async(connection,transaction,token);
-            var expected=ActivationSchema.ToDictionary(x=>x.Name,x=>NormalizeSecretAuditSql(x.Sql),StringComparer.Ordinal);
-            var seen=new HashSet<string>(StringComparer.Ordinal);
-            await using(var query=connection.CreateCommand())
-            {
-                query.Transaction=transaction;query.CommandTimeout=3;
-                query.CommandText="SELECT name,sql FROM sqlite_master WHERE name GLOB 'hostagent_secret_activation_*';";
-                await using var reader=await query.ExecuteReaderAsync(token);
-                while(await reader.ReadAsync(token))
-                    if(reader.IsDBNull(1)||!seen.Add(reader.GetString(0))||
-                        !expected.TryGetValue(reader.GetString(0),out var sql)||
-                        !string.Equals(NormalizeSecretAuditSql(reader.GetString(1)),sql,StringComparison.Ordinal))return false;
-            }
-            if(seen.Count!=expected.Count)return false;
-            await using var cmd=connection.CreateCommand();
+            var chain = await ReadActivationChainAsync(connection, transaction, token);
+            return chain[^1].Installation == installation;
+        }
+        catch (Exception) { return false; }
+    }
+
+    private static async ValueTask<List<ActivationEntry>> ReadActivationChainAsync(SqliteConnection connection,
+        SqliteTransaction transaction, CancellationToken token)
+    {
+        await ValidateSecretRecoverySchemaV2Async(connection,transaction,token);
+        var expected = ActivationSchema.ToDictionary(x=>x.Name,x=>NormalizeSecretAuditSql(x.Sql),StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        await using (var query = connection.CreateCommand())
+        {
+            query.Transaction=transaction; query.CommandTimeout=3;
+            query.CommandText="SELECT name,sql FROM sqlite_master WHERE name GLOB 'hostagent_secret_activation_*';";
+            await using var reader=await query.ExecuteReaderAsync(token);
+            while(await reader.ReadAsync(token))
+                if(reader.IsDBNull(1)||!seen.Add(reader.GetString(0))||
+                    !expected.TryGetValue(reader.GetString(0),out var sql)||
+                    !string.Equals(NormalizeSecretAuditSql(reader.GetString(1)),sql,StringComparison.Ordinal))
+                    throw new InvalidDataException("secret_activation_schema_invalid");
+        }
+        if (seen.Count != expected.Count) throw new InvalidDataException("secret_activation_schema_incomplete");
+        var entries = new List<ActivationEntry>();
+        var operations = new HashSet<Guid>();
+        var products = new HashSet<Guid>();
+        await using (var cmd = connection.CreateCommand())
+        {
             cmd.Transaction=transaction;cmd.CommandTimeout=3;
             cmd.CommandText="""
-                SELECT COUNT(*) FROM hostagent_secret_activation_v2 WHERE singleton=1
-                  AND product_code=$product AND product_version=$version AND service_sha256=$service
-                  AND helper_sha256=$helper AND install_operation_id=$operation AND committed_at_ticks=$at;
+                SELECT singleton,product_code,product_version,service_sha256,helper_sha256,install_operation_id,committed_at_ticks
+                FROM hostagent_secret_activation_v2 LIMIT 2;
                 """;
-            BindActivation(cmd,installation);
-            return Convert.ToInt32(await cmd.ExecuteScalarAsync(token))==1;
+            await using var reader=await cmd.ExecuteReaderAsync(token);
+            if (!await reader.ReadAsync(token) || reader.GetInt64(0) != 1)
+                throw new InvalidDataException("secret_activation_initial_missing");
+            var first=ReadActivationInstallation(reader,1);
+            entries.Add(new(first,1,ActivationDigest(first,1,null)));
+            operations.Add(first.InstallOperationId); products.Add(first.Identity.ProductCode);
+            if (await reader.ReadAsync(token)) throw new InvalidDataException("secret_activation_initial_ambiguous");
         }
-        catch(Exception){return false;}
+        await using (var cmd=connection.CreateCommand())
+        {
+            cmd.Transaction=transaction;cmd.CommandTimeout=3;
+            cmd.CommandText="""
+                SELECT sequence,predecessor_digest,receipt_digest,product_code,product_version,service_sha256,helper_sha256,install_operation_id,committed_at_ticks
+                FROM hostagent_secret_activation_successor_v2 ORDER BY sequence LIMIT 1024;
+                """;
+            await using var reader=await cmd.ExecuteReaderAsync(token);
+            while(await reader.ReadAsync(token))
+            {
+                token.ThrowIfCancellationRequested();
+                var previous=entries[^1]; var current=ReadActivationInstallation(reader,3);
+                if(entries.Count>=MaximumActivationReceipts||reader.GetInt64(0)!=previous.Sequence+1||
+                    !string.Equals(reader.GetString(1),previous.Digest,StringComparison.Ordinal)||
+                    !IsActivationSuccessor(previous.Installation,current)||!operations.Add(current.InstallOperationId)||
+                    !products.Add(current.Identity.ProductCode)) throw new InvalidDataException("secret_activation_chain_invalid");
+                var digest=ActivationDigest(current,previous.Sequence+1,previous.Digest);
+                if(!string.Equals(reader.GetString(2),digest,StringComparison.Ordinal))
+                    throw new InvalidDataException("secret_activation_digest_mismatch");
+                entries.Add(new(current,previous.Sequence+1,digest));
+            }
+        }
+        return entries;
     }
+
+    private static CommittedSecretWriterInstallation ReadActivationInstallation(SqliteDataReader reader,int start)
+    {
+        var product=reader.GetString(start);var versionText=reader.GetString(start+1);
+        var service=reader.GetString(start+2);var helper=reader.GetString(start+3);var operation=reader.GetString(start+4);
+        if(!Guid.TryParseExact(product,"D",out var productId)||productId.ToString("D")!=product||
+            !Guid.TryParseExact(operation,"D",out var operationId)||operationId.ToString("D")!=operation||
+            !Version.TryParse(versionText,out var version)||version.Revision!=-1||version.Build<0||version.ToString(3)!=versionText)
+            throw new InvalidDataException("secret_activation_identity_invalid");
+        var installation=new CommittedSecretWriterInstallation(new InstallerBinaryIdentity(productId,service,helper),
+            version,operationId,new DateTimeOffset(reader.GetInt64(start+5),TimeSpan.Zero));
+        ValidateActivationEvidence(installation);
+        return installation;
+    }
+
+    private static bool IsActivationSuccessor(CommittedSecretWriterInstallation previous,CommittedSecretWriterInstallation successor) =>
+        successor.ProductVersion > previous.ProductVersion && successor.CommittedAtUtc > previous.CommittedAtUtc &&
+        successor.InstallOperationId != previous.InstallOperationId && successor.Identity.ProductCode != previous.Identity.ProductCode;
+
+    private static string ActivationDigest(CommittedSecretWriterInstallation installation,int sequence,string? predecessor) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture,
+            $"HostAgent.SecretActivation.2|{sequence}|{predecessor ?? "ROOT"}|{installation.Identity.ProductCode:D}|{installation.ProductVersion.ToString(3)}|{installation.Identity.ServiceBinarySha256}|{installation.Identity.HelperBinarySha256}|{installation.InstallOperationId:D}|{installation.CommittedAtUtc.UtcTicks}"))));
 
     // Source-only trusted observer gate. The supplied tuple must come from an
     // independently established post-install observation, not the command body.
