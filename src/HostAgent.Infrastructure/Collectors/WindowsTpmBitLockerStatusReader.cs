@@ -173,7 +173,7 @@ public sealed class WindowsTpmBitLockerStatusReader
     }
 
     internal static bool IsReadFailure(Exception error) => error is ManagementException or COMException
-        or UnauthorizedAccessException or System.Security.SecurityException or IOException;
+        or UnauthorizedAccessException or System.Security.SecurityException or IOException or InvalidOperationException;
 
     private static bool? ReadBoolean(object? value) => value switch
     {

@@ -331,6 +331,42 @@ public sealed class WindowsTpmBitLockerStatusTests
         }
     }
 
+    [Fact]
+    public void Bind_local_enumerated_volume_key_to_fixed_relative_WMI_path()
+    {
+        const string key = @"\\?\Volume{12345678-9abc-4def-8123-456789abcdef}\";
+        var path = WindowsTpmBitLockerProvider.BuildLocalVolumePath(key);
+        Assert.Equal("Win32_EncryptableVolume.DeviceID=\"\\\\\\\\?\\\\Volume{12345678-9abc-4def-8123-456789abcdef}\\\\\"", path);
+        var parsed = new System.Management.ManagementPath(path);
+        Assert.True(parsed.IsInstance);
+        Assert.Equal("Win32_EncryptableVolume", parsed.ClassName);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(@"\\foreign\Volume{12345678-9abc-4def-8123-456789abcdef}\")]
+    [InlineData(@"\\?\Volume{00000000-0000-0000-0000-000000000000}\")]
+    [InlineData(@"C:\")]
+    [InlineData(@"\\?\Volume{12345678-9abc-4def-8123-456789abcdef}\extra")]
+    public void Reject_unknown_or_nonlocal_volume_keys(string? key) =>
+        Assert.Null(WindowsTpmBitLockerProvider.BuildLocalVolumePath(key));
+
+    [Fact]
+    public async Task Invalid_BitLocker_WMI_object_cannot_discard_independent_TPM_result()
+    {
+        var provider = new FakeProvider
+        {
+            TpmRows = [new(true, true, false, "2.0")],
+            BitLockerError = new InvalidOperationException()
+        };
+        var (tpm, bitLocker) = await new WindowsTpmBitLockerStatusReader(provider).ReadAsync(Now);
+        Assert.Equal("available", tpm.State);
+        Assert.Equal("unavailable", bitLocker.State);
+        Assert.Equal("status_query_failed", bitLocker.Reason);
+        Assert.Empty(bitLocker.Volumes);
+    }
+
     private sealed class FakeProvider : IWindowsTpmBitLockerProvider
     {
         public IReadOnlyList<TpmStatusProperties> TpmRows { get; init; } = [];
