@@ -4,9 +4,10 @@ internal static partial class AutomationTextCatalog
 {
     private static void AddUiEntries(Dictionary<string, (string Cs, string En, string De)> entries)
     {
-        Add(entries, AutomationTextKeys.AppTitle, "HostAgent Automation & Repair Center – SIMULACE", "HostAgent Automation & Repair Center – SIMULATION", "HostAgent Automation & Repair Center – SIMULATION");
+        Add(entries, AutomationTextKeys.AppTitle, "HostAgent Centrum automatizace a oprav", "HostAgent Automation & Repair Center", "HostAgent Automatisierungs- und Reparaturzentrale");
         Add(entries, AutomationTextKeys.AppSimulationBadge, "POUZE SIMULACE", "SIMULATION ONLY", "NUR SIMULATION");
-        Add(entries, AutomationTextKeys.AppSimulationBanner, "Izolovaný prototyp: žádná reálná telemetrie, žádné systémové akce, žádné ukládání nastavení.", "Isolated prototype: no real telemetry, no system actions, no persisted settings.", "Isolierter Prototyp: keine echte Telemetrie, keine Systemaktionen, keine gespeicherten Einstellungen.");
+        Add(entries, AutomationTextKeys.AppScenarioScope, "Scénáře: POUZE SIMULACE", "Scenarios: SIMULATION ONLY", "Szenarien: NUR SIMULATION");
+        Add(entries, AutomationTextKeys.AppSimulationBanner, "Scénáře jsou syntetické. Případné živé panely CPU a disku jsou pouze pro čtení; údržba vyžaduje samostatný aktuální náhled a potvrzení.", "Scenarios are synthetic. Any live CPU and disk panels are read-only; maintenance requires a separate current preview and confirmation.", "Die Szenarien sind synthetisch. Gegebenenfalls angezeigte Live-Ansichten für CPU und Datenträger sind schreibgeschützt; die Wartung erfordert eine separate aktuelle Vorschau und Bestätigung.");
         Add(entries, AutomationTextKeys.LanguageLabel, "Jazyk", "Language", "Sprache");
         Add(entries, AutomationTextKeys.KillSwitchLabel, "Globální kill switch (zastavit simulace)", "Global kill switch (stop simulations)", "Globaler Kill-Switch (Simulationen stoppen)");
         Add(entries, AutomationTextKeys.KillSwitchActive, "Kill switch aktivní – všechny simulace jsou blokované.", "Kill switch active – all simulations are blocked.", "Kill-Switch aktiv – alle Simulationen sind blockiert.");

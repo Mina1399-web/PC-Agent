@@ -34,6 +34,18 @@ public sealed class LocalizationTests
         }
     }
 
+    [Theory]
+    [InlineData("cs-CZ", "Scénáře jsou syntetické", "pouze pro čtení", "náhled a potvrzení")]
+    [InlineData("en", "Scenarios are synthetic", "read-only", "preview and confirmation")]
+    [InlineData("de", "Szenarien sind synthetisch", "schreibgeschützt", "Vorschau und Bestätigung")]
+    public void MixedSurfaceBanner_DistinguishesSyntheticScenariosLiveReadOnlyAndMaintenance(string language, string synthetic, string live, string confirmation)
+    {
+        var localization = new AutomationLocalization(CultureInfo.GetCultureInfo(language));
+        var banner = localization.Text(AutomationTextKeys.AppSimulationBanner);
+        Assert.Contains(synthetic, banner, StringComparison.Ordinal);
+        Assert.Contains(live, banner, StringComparison.Ordinal);
+        Assert.Contains(confirmation, banner, StringComparison.Ordinal);
+    }
     [Fact]
     public void SwitchingLanguage_ChangesTextsAndRaisesChangedOnlyOnRealChange()
     {

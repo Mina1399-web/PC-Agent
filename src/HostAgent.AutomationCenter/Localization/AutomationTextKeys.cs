@@ -6,6 +6,7 @@ public static class AutomationTextKeys
 {
     public const string AppTitle = "Automation.App.Title";
     public const string AppSimulationBadge = "Automation.App.SimulationBadge";
+    public const string AppScenarioScope = "Automation.App.ScenarioScope";
     public const string AppSimulationBanner = "Automation.App.SimulationBanner";
     public const string LanguageLabel = "Automation.App.Language";
     public const string KillSwitchLabel = "Automation.App.KillSwitch";
