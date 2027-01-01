@@ -40,6 +40,7 @@ public sealed class PrinterControlReadinessTests
         var captured=health.CaptureOverviewHealth(Confirmation);
         Assert.True(captured.Degraded);
         Assert.True(captured.PrinterControlReady);
+        Assert.True(captured.AutomationReadOnlyEvidenceReady);
         Assert.Contains(captured.Components,h=>h.Component=="collectors"&&h.Degraded);
         Assert.True(health.Degraded);
     }
@@ -77,6 +78,33 @@ public sealed class PrinterControlReadinessTests
         }
         health.SetCollectors(cycle); health.MarkCollectionCycleCompleted();
         Assert.False(health.IsPrinterControlReady(Confirmation));
+    }
+
+    [Fact]
+    public void Raw_unknown_warning_cannot_disappear_into_display_projection_and_enable_read_only_evidence()
+    {
+        var health=ReadyHealth(); var cycle=ObservedCycle();
+        cycle[1]=Partial("cpu-memory","some_process_metrics_access_denied","hidden_unrecognized_warning");
+        health.SetCollectors(cycle); health.MarkCollectionCycleCompleted();
+        var captured=health.CaptureOverviewHealth(Confirmation);
+        var projected=Assert.Single(captured.Components,h=>h.Component=="cpu-memory");
+        Assert.DoesNotContain("hidden_unrecognized_warning",projected.Reasons);
+        Assert.Contains("some_process_metrics_access_denied",projected.Reasons);
+        Assert.True(captured.Degraded);
+        Assert.False(captured.PrinterControlReady);
+        Assert.False(captured.AutomationReadOnlyEvidenceReady);
+    }
+
+    [Fact]
+    public void Scoped_read_only_readiness_allows_known_shadow_mode_but_never_grants_printer_control()
+    {
+        var health=ReadyHealth(); health.SetCollectors(ObservedCycle()); health.MarkCollectionCycleCompleted();
+        var shadow=Confirmation with { Mode=OperatingMode.Shadow, ReadOnly=true };
+        Assert.True(health.CaptureOverviewHealth(shadow).AutomationReadOnlyEvidenceReady);
+        Assert.False(health.CaptureOverviewHealth(shadow).PrinterControlReady);
+        Assert.False(health.CaptureOverviewHealth(shadow with { KillSwitch=true }).AutomationReadOnlyEvidenceReady);
+        Assert.False(health.CaptureOverviewHealth(shadow with { ConfigurationAvailable=false }).AutomationReadOnlyEvidenceReady);
+        Assert.False(health.CaptureOverviewHealth(shadow with { Mode=(OperatingMode)99 }).AutomationReadOnlyEvidenceReady);
     }
 
     [Fact]
@@ -136,9 +164,9 @@ public sealed class PrinterControlReadinessTests
                 using var doc=JsonDocument.Parse(bytes);
                 return doc.RootElement.GetProperty("data").Deserialize<DashboardSnapshot>()!;
             }
-            var initial=await Read(); Assert.True(initial.Degraded); Assert.True(initial.PrinterControlReady);
+            var initial=await Read(); Assert.True(initial.Degraded); Assert.True(initial.PrinterControlReady); Assert.True(initial.AutomationReadOnlyEvidenceReady);
             health.Set("administration",true);
-            var denied=await Read(); Assert.True(denied.Degraded); Assert.False(denied.PrinterControlReady);
+            var denied=await Read(); Assert.True(denied.Degraded); Assert.False(denied.PrinterControlReady); Assert.False(denied.AutomationReadOnlyEvidenceReady);
         }
         finally { File.Delete(path); File.Delete(path+"-wal"); File.Delete(path+"-shm"); }
     }

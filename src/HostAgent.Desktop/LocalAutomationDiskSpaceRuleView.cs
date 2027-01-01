@@ -506,6 +506,7 @@ internal sealed class LocalAutomationDiskSpaceRuleView : GroupBox
                 ["review_route_no_current_recommendation"] = "Low free space was observed, but there is no current supported recommendation for a review.",
                 ["low_free_space_review_available"] = "Observed free space is below the threshold. A separate review can be opened; this is not repair eligibility or freed space.",
                 ["low_free_space_review_requires_developer"] = "Observed free space is below the threshold, but the review requires Developer mode.",
+                ["low_free_space_review_policy_restricted"] = "Observed free space is below the threshold. Current dashboard limitations prevent opening a maintenance review.",
                 ["low_free_space_review_unavailable"] = "Observed free space is below the threshold, but no current supported review is available for this volume.",
                 ["clock_changed"] = "The system clock moved backwards, so older evidence was discarded.",
                 ["source_unavailable"] = "The data source is currently unavailable, so no evidence is shown."
@@ -553,6 +554,8 @@ internal sealed class LocalAutomationDiskSpaceRuleView : GroupBox
                 ["review_route_no_current_recommendation"] = "Byl pozorován nedostatek místa, ale neexistuje aktuální podporované doporučení pro prohlídku.",
                 ["low_free_space_review_available"] = "Pozorované volné místo je pod limitem. Lze otevřít samostatnou prohlídku; nejde o nárok na opravu ani o uvolněné místo.",
                 ["low_free_space_review_requires_developer"] = "Pozorované volné místo je pod limitem, ale prohlídka vyžaduje vývojářský režim.",
+                ["low_free_space_review_policy_restricted"] = "Pozorované volné místo je pod limitem. Aktuální omezení přehledu brání otevření prohlídky údržby.",
+                ["low_free_space_review_unavailable"] = "Pozorované volné místo je pod limitem, ale aktuální podporovaná prohlídka tohoto svazku není dostupná.",
                 ["clock_changed"] = "Systémové hodiny se posunuly zpět, proto byly starší důkazy zahozeny.",
                 ["source_unavailable"] = "Zdroj dat právě není dostupný, proto se nic nezobrazuje."
             });
@@ -599,6 +602,10 @@ internal sealed class LocalAutomationDiskSpaceRuleView : GroupBox
                 ["review_route_no_current_recommendation"] = "Wenig freier Speicher wurde beobachtet, aber es gibt keine aktuelle unterstützte Empfehlung für eine Prüfung.",
                 ["low_free_space_review_available"] = "Der beobachtete freie Speicher liegt unter dem Grenzwert. Eine separate Prüfung kann geöffnet werden; das ist kein Anspruch auf Reparatur und kein freigegebener Speicher.",
                 ["low_free_space_review_requires_developer"] = "Der beobachtete freie Speicher liegt unter dem Grenzwert, aber die Prüfung erfordert den Entwicklermodus.",
+                ["low_free_space_review_policy_restricted"] = "Der beobachtete freie Speicher liegt unter dem Grenzwert. Aktuelle Dashboard-Einschränkungen verhindern eine Wartungsprüfung.",
+                ["low_free_space_review_unavailable"] = "Der beobachtete freie Speicher liegt unter dem Grenzwert, aber eine aktuelle unterstützte Prüfung ist für dieses Volume nicht verfügbar.",
+
+
                 ["clock_changed"] = "Die Systemuhr wurde zurückgestellt, daher wurden ältere Belege verworfen.",
                 ["source_unavailable"] = "Die Datenquelle ist gerade nicht verfügbar, daher wird nichts angezeigt."
             });
