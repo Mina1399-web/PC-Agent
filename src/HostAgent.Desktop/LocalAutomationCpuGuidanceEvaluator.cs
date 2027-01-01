@@ -63,7 +63,7 @@ internal static class LocalAutomationCpuGuidanceEvaluator
             return Result(LocalCpuGuidanceStatus.Blocked, "kill_switch_active", coverage);
         if (connectionState != "connected")
             return Result(LocalCpuGuidanceStatus.Blocked, "source_not_connected", coverage);
-        if (snapshot.Degraded || snapshot.Health is null || snapshot.Health.Count > 16 || snapshot.Health.Any(item => item is null || item.Degraded))
+        if (!LocalAutomationTelemetryScope.CanShowReadOnlyEvidence(snapshot))
             return Result(LocalCpuGuidanceStatus.Blocked, "snapshot_degraded", coverage);
         if (!IsKnownMode(snapshot.Mode))
             return Result(LocalCpuGuidanceStatus.Blocked, "unknown_mode", coverage);

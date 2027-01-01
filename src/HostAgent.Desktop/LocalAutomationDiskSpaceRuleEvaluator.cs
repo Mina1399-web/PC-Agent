@@ -86,8 +86,7 @@ internal static class LocalAutomationDiskSpaceRuleEvaluator
             return Result(LocalDiskSpaceRuleStatus.Blocked, "kill_switch_active");
         if (connectionState != "connected")
             return Result(LocalDiskSpaceRuleStatus.Blocked, "source_not_connected");
-        if (snapshot.Degraded || snapshot.Health is null || snapshot.Health.Count > 16 ||
-            snapshot.Health.Any(item => item is null || item.Degraded))
+        if (!LocalAutomationTelemetryScope.CanShowReadOnlyEvidence(snapshot))
             return Result(LocalDiskSpaceRuleStatus.Blocked, "snapshot_degraded");
         if (!IsKnownMode(snapshot.Mode))
             return Result(LocalDiskSpaceRuleStatus.Blocked, "unknown_mode");
@@ -159,6 +158,10 @@ internal static class LocalAutomationDiskSpaceRuleEvaluator
         // Low space is observed, but a review route is offered only when every existing gate agrees:
         // the volume is the supported default volume, the actual recommendation is current, and
         // Developer mode is enabled. The observation itself never asserts repair eligibility.
+        // Partial dashboard data can only present evidence; the old global gate
+        // is still mandatory before any separate maintenance review is offered.
+        if (!LocalAutomationTelemetryScope.IsGloballyHealthy(snapshot))
+            return Measure(LocalDiskSpaceRuleStatus.LowSpaceEvidence, "low_free_space_review_policy_restricted", observed, usedPercent, routeAllowed: false);
         if (!supportedDefaultVolume)
             return Measure(LocalDiskSpaceRuleStatus.LowSpaceEvidence, "review_route_unsupported", observed, usedPercent, routeAllowed: false);
         if (!HasCurrentLowSpaceRecommendation(snapshot, volume, nowUtc))
