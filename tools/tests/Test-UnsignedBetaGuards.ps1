@@ -13,7 +13,7 @@ $reviewWorkflowPath = Join-Path $root '.github/workflows/review-build.yml'
 $sourcePath = Join-Path $root 'tools/installer/New-InstallerSource.ps1'
 $installerCheckPath = Join-Path $root 'tools/Test-Installer.ps1'
     $guidePath = Join-Path $root 'docs/operations/unsigned-beta.md'
-    $releaseDraftPath = Join-Path $root 'docs/releases/1.2.24-beta.1-draft.md'
+    $releaseDraftPath = Join-Path $root 'docs/releases/1.2.25-beta.1-draft.md'
 $passed = 0
 function Assert-Beta([bool]$Condition, [string]$Code) { if (-not $Condition) { throw ('unsigned_beta_guard:' + $Code) } }
 function Pass-Beta([string]$Name) { $script:passed++; Write-Output ('PASS ' + $Name) }
@@ -71,7 +71,7 @@ try {
 
     $workflow = Get-Content -LiteralPath $workflowPath -Raw
     Assert-Beta ($workflow -match '(?m)^  workflow_dispatch:\s*$' -and $workflow -notmatch '(?m)^  (push|pull_request|release|schedule):') 'manual_only_trigger'
-    Assert-Beta ($workflow -match "github\.ref == 'refs/heads/main'" -and $workflow -match "BETA_VERSION: '1\.2\.24'") 'fixed_main_beta_identity'
+    Assert-Beta ($workflow -match "github\.ref == 'refs/heads/main'" -and $workflow -match "BETA_VERSION: '1\.2\.25'") 'fixed_main_beta_identity'
     Assert-Beta ($workflow -match 'checks: read' -and $workflow -match 'contents: read' -and $workflow -match 'actions: read' -and $workflow -match "environment:\s*\r?\n\s+name: unsigned-beta-artifact" -and $workflow -notmatch '(?im)^\s+(contents|checks|actions|id-token):\s*write') 'least_privilege_workflow'
     Assert-Beta ($workflow -notmatch '(?i)signpath|authenticode|softprops/action-gh-release|gh release create|contents: write|id-token: write') 'no_signing_or_release_publish'
     Assert-Beta ($workflow -match 'Test-UnsignedBetaChecks\.ps1' -and $workflow -match 'Build-UnsignedBeta\.ps1' -and $workflow -match 'retention-days: 30') 'source_checks_and_retained_artifact'
@@ -90,7 +90,7 @@ try {
     $publishIndex = $builder.IndexOf("Build-Review.ps1", [StringComparison]::Ordinal)
     $inventoryIndex = $builder.IndexOf("New-SigningDependencyInventory.ps1", [StringComparison]::Ordinal)
     Assert-Beta ($restoreIndex -ge 0 -and $publishIndex -gt $restoreIndex -and $inventoryIndex -gt $publishIndex) 'builder_restores_all_projects_before_dependency_inventory'
-    foreach ($term in @("'1.2.24'",'refs/heads/main','GITHUB_SHA','HEAD^{tree}','UnsignedBeta','channel = ''unsigned-beta''','signed = $false','prerelease = $true','zipSha256','installerExecuted = $false')) { Assert-Beta ($builder.Contains($term,[StringComparison]::Ordinal)) ('builder_' + $term) }
+    foreach ($term in @("'1.2.25'",'refs/heads/main','GITHUB_SHA','HEAD^{tree}','UnsignedBeta','channel = ''unsigned-beta''','signed = $false','prerelease = $true','zipSha256','installerExecuted = $false')) { Assert-Beta ($builder.Contains($term,[StringComparison]::Ordinal)) ('builder_' + $term) }
     Assert-Beta ($builder -notmatch '(?i)signpath|authenticode-sign|signing-input|Get-AuthenticodeSignature|Start-Process|msiexec') 'builder_has_no_signing_or_install'
     Assert-Beta ($builder -match "'privacy.md', 'unsigned-beta.md'" -and $builder -match 'docs/legal' -and $builder -match '\$legalFiles = @\(' -and $builder -match 'dependency-inventory-') 'builder_uses_bounded_user_and_legal_docs'
     Pass-Beta 'Builder binds exact source/tree and emits a separate unsigned-beta receipt without running installer'
@@ -119,7 +119,7 @@ try {
         $validator.Contains('$inspection.productVersion -cne $json.version',[StringComparison]::Ordinal)) 'internal_version_bound_to_manifest_readme_and_actual_msi'
     Pass-Beta 'Private patch version is explicitly bound through builder, receipt validator, README and MSI identity'
 
-    Assert-Beta ($builder.Contains("'tools/Install-UnsignedBeta.ps1'",[StringComparison]::Ordinal) -and $offlineBuilder.Contains("if (`$InternalLocal -and `$Version -cin @('1.2.22','1.2.23')) { Copy-Item",[StringComparison]::Ordinal) -and $validator.Contains('Assert-UnsignedBetaActivationTools -Version $ExpectedVersion',[StringComparison]::Ordinal)) 'activation_wrapper_packaged_and_required_in_current_modes'
+    Assert-Beta ($builder.Contains("'tools/Install-UnsignedBeta.ps1'",[StringComparison]::Ordinal) -and $offlineBuilder.Contains("if (`$InternalLocal -and `$Version -cin @('1.2.22','1.2.23','1.2.24')) { Copy-Item",[StringComparison]::Ordinal) -and $validator.Contains('Assert-UnsignedBetaActivationTools -Version $ExpectedVersion',[StringComparison]::Ordinal)) 'activation_wrapper_packaged_and_required_in_current_modes'
     Pass-Beta 'Activation wrapper packaged only in new public and private channels, required by validator'
     $validationModule = Get-Content -LiteralPath $validationModulePath -Raw
     Assert-Beta ($validator.Contains('Assert-UnsignedBetaInternalProvenance',[StringComparison]::Ordinal) -and $validationModule.Contains('Assert-UnsignedBetaInternalProvenance',[StringComparison]::Ordinal)) 'internal_validator_binds_tool_provider_and_inventory_evidence'
@@ -135,7 +135,7 @@ try {
     Assert-Beta (Test-Path -LiteralPath (Join-Path $root '.github/ISSUE_TEMPLATE/hostagent-beta-feedback.yml') -PathType Leaf) 'feedback_form_exists'
     $guide = Get-Content -LiteralPath $guidePath -Raw
     Assert-Beta ($guide -match 'Install-UnsignedBeta\.ps1.*-AcknowledgeBeta' -and $guide -match 'Do not disable protections') 'tester_install_and_no_bypass_instructions'
-    Assert-Beta ($guide -match 'official release page and installer identity say' -and $guide -match 'may show only version `1\.2\.24`') 'tester_guide_uses_external_beta_provenance'
+    Assert-Beta ($guide -match 'official release page and installer identity say' -and $guide -match 'may show only version `1\.2\.25`') 'tester_guide_uses_external_beta_provenance'
     $historicalInventory = Get-Content -LiteralPath (Join-Path $root 'docs/legal/distribution-components-2026-10-25.md') -Raw
     Assert-Beta ($historicalInventory -match 'Historical snapshot only' -and $historicalInventory -match 'dependency-inventory-<source-commit-prefix>\.json') 'historical_dependency_versions_not_misrepresented_as_current'
     Pass-Beta 'Tester instructions distinguish beta provenance from product version and label the old dependency graph historical'
