@@ -38,7 +38,9 @@ internal sealed class WinspoolJobPermissionNative:IPrinterJobPermissionNative
             if(currentThread is not null)return null; // never use borrowed/system impersonation
             using var process=Process.GetCurrentProcess();
             if(process.SessionId<=0||!IsActiveSession(process.SessionId))return null;
-            using var identity=WindowsIdentity.GetCurrent(TokenAccessLevels.Query);
+            // WindowsPrincipal membership checks require duplicating a primary token for the check.
+            // Request only Query and Duplicate on our own token; never impersonate or elevate.
+            using var identity=WindowsIdentity.GetCurrent(TokenAccessLevels.Query|TokenAccessLevels.Duplicate);
             if(identity.User is not {} sid||!identity.IsAuthenticated||identity.IsSystem)return null;
             var principal=new WindowsPrincipal(identity);
             if(!principal.IsInRole(new SecurityIdentifier(WellKnownSidType.InteractiveSid,null))||
