@@ -19,7 +19,7 @@ public enum SecretUpgradeRefusalStage
     CaptureServiceProjection, CaptureHelperProjection, CaptureIdentityFile, CaptureJournalFile,
     CaptureMarker, CaptureObjects, CaptureRead, CaptureReopen, ActivationRoot, ActivationDirectory,
     ActivationDatabase, ActivationWal, ActivationShm, ActivationJournal, ActivationObjects,
-    ActivationRead, ActivationReopen
+    ActivationRead, ActivationReopen, ActivationSidecarMismatch, ActivationWriteExclusion
 }
 public sealed record SecretUpgradePreflightResult(string Route,SecretRegisteredWriterObservation Installation);
 
@@ -79,7 +79,7 @@ public static class SecretRegisteredWriterObserver
             reason=SecretUpgradeRefusalStage.TargetVersion;
             if(target<=current.ProductVersion)return null;
             reason=SecretUpgradeRefusalStage.Activation;
-            var activation=WindowsPolicyDiagnosticHandleCapture.ReadProtectedUpgradeActivation(sid,path=>SqliteHostAgentStore.ReadUpgradeActivation(path,current),out var activationStage);
+            var activation=WindowsPolicyDiagnosticHandleCapture.ReadProtectedUpgradeActivation(sid,(path,immutable)=>SqliteHostAgentStore.ReadUpgradeActivation(path,current,immutable),out var activationStage);
             reason=SecretUpgradeRefusalStage.FinalCapture;
             var final=ObserveCurrent(out var finalStage);
             if(final!=current){if(final is null)reason=finalStage;return null;}

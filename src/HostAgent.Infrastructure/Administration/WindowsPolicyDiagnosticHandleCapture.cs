@@ -366,11 +366,14 @@ internal static class WindowsPolicyDiagnosticHandleCapture
         return Convert.ToHexString(hash.GetHashAndReset());
     }
 
-    private static Held? OpenOptionalMarker(string path, SecurityIdentifier principal)
+    private static Held? OpenOptionalMarker(string path, SecurityIdentifier principal) =>
+        OpenOptionalActivationFile(path,principal,allowConcurrentFileWrites:false);
+
+    private static Held? OpenOptionalActivationFile(string path, SecurityIdentifier principal,bool allowConcurrentFileWrites)
     {
-        // Marker presence, not content, triggers the emergency stop. The empty
-        // protected file is valid; never infer absence from File.Exists.
-        var handle = CreateFileW(path, GenericRead | ReadControl, FileShare.Read, IntPtr.Zero,
+        // Optional protected files require a no-follow open and validated identity.
+        // An empty marker is valid; never infer absence from File.Exists.
+        var handle = CreateFileW(path, GenericRead | ReadControl, allowConcurrentFileWrites ? FileShare.ReadWrite : FileShare.Read, IntPtr.Zero,
             OpenExisting, OpenReparsePoint, IntPtr.Zero);
         if (handle.IsInvalid)
         {
@@ -386,19 +389,28 @@ internal static class WindowsPolicyDiagnosticHandleCapture
     // Used only by the admin upgrade preflight while holding the existing policy
     // mutex. Retain all fixed-path handles (no delete sharing), validate owner,
     // DACL, reparse/hardlink/path identity, then recheck after the read transaction.
-    // Require existing WAL/SHM: a read-only SQLite connection must not create
-    // sidecars in the live data directory. No rollback journal is allowed.
+    // Both existing WAL/SHM are required for normal SQLite read-only access.
+    // A clean checkpointed DB without BOTH sidecars is supported only while a
+    // second DB handle denies all concurrent write/delete access, from before
+    // the absence recheck until after the final identity/absence recheck.
     internal static SecretUpgradeActivationState ReadProtectedUpgradeActivation(SecurityIdentifier serviceSid,
-        Func<string,SecretUpgradeActivationState> read) => ReadProtectedUpgradeActivation(serviceSid,read,out _);
+        Func<string,bool,SecretUpgradeActivationState> read,out SecretUpgradeRefusalStage reason) =>
+        ReadProtectedUpgradeActivationCore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            "HostAgent"),serviceSid,read,out reason);
 
-    internal static SecretUpgradeActivationState ReadProtectedUpgradeActivation(SecurityIdentifier serviceSid,
-        Func<string,SecretUpgradeActivationState> read,out SecretUpgradeRefusalStage reason)
+    // Internal seam for isolated synthetic fixtures; the production entry point
+    // fixes the directory and filename above, never accepts a caller's path.
+    internal static SecretUpgradeActivationState ReadProtectedUpgradeActivationCore(string directory,SecurityIdentifier serviceSid,
+        Func<string,bool,SecretUpgradeActivationState> read,out SecretUpgradeRefusalStage reason)
     {
         reason=SecretUpgradeRefusalStage.ActivationRoot;
         var held=new List<Held>();
+        Held? writeExclusion=null;
         try
         {
-            var root=Path.GetFullPath(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData));
+            directory=Path.GetFullPath(directory);
+            var root=Path.GetDirectoryName(directory);
+            if(root is null)return SecretUpgradeActivationState.Unverified;
             var drive=Path.GetPathRoot(root);
             if(drive is not {Length:3}||drive[1]!=':'||drive[2]!='\\'||new DriveInfo(drive).DriveType!=DriveType.Fixed)return SecretUpgradeActivationState.Unverified;
             var current=drive;held.Add(Open(current,true,null));
@@ -406,29 +418,57 @@ internal static class WindowsPolicyDiagnosticHandleCapture
             {current=Path.Combine(current,segment);held.Add(Open(current,true,null));}
             if(held.Count>16)return SecretUpgradeActivationState.Unverified;
             reason=SecretUpgradeRefusalStage.ActivationDirectory;
-            var directory=Path.Combine(root,"HostAgent");held.Add(Open(directory,true,serviceSid));
+            held.Add(Open(directory,true,serviceSid));
             var path=Path.Combine(directory,"host-agent.db");
             reason=SecretUpgradeRefusalStage.ActivationDatabase;
-            held.Add(Open(path,false,serviceSid,allowConcurrentFileWrites:true));
+            var database=Open(path,false,serviceSid,allowConcurrentFileWrites:true);
+            held.Add(database);
             reason=SecretUpgradeRefusalStage.ActivationWal;
-            held.Add(Open(path+"-wal",false,serviceSid,allowConcurrentFileWrites:true));
+            var wal=OpenOptionalActivationFile(path+"-wal",serviceSid,allowConcurrentFileWrites:true);
+            if(wal is not null)held.Add(wal);
             reason=SecretUpgradeRefusalStage.ActivationShm;
-            held.Add(Open(path+"-shm",false,serviceSid,allowConcurrentFileWrites:true));
+            var shm=OpenOptionalActivationFile(path+"-shm",serviceSid,allowConcurrentFileWrites:true);
+            if(shm is not null)held.Add(shm);
+            reason=SecretUpgradeRefusalStage.ActivationSidecarMismatch;
+            if((wal is null)!=(shm is null))return SecretUpgradeActivationState.Unverified;
+            var immutable=wal is null;
+            if(immutable)
+            {
+                reason=SecretUpgradeRefusalStage.ActivationWriteExclusion;
+                // The original DB handle pins identity. The second handle will
+                // fail if ANY existing file handle has write/delete access.
+                writeExclusion=Open(path,false,serviceSid);
+                if(!SameIdentity(database.Stamp,writeExclusion.Stamp))return SecretUpgradeActivationState.Unverified;
+                reason=SecretUpgradeRefusalStage.ActivationWal;
+                using(var check=OpenOptionalActivationFile(path+"-wal",serviceSid,true))if(check is not null)return SecretUpgradeActivationState.Unverified;
+                reason=SecretUpgradeRefusalStage.ActivationShm;
+                using(var check=OpenOptionalActivationFile(path+"-shm",serviceSid,true))if(check is not null)return SecretUpgradeActivationState.Unverified;
+            }
             reason=SecretUpgradeRefusalStage.ActivationJournal;
             using(var journal=OpenOptionalMarker(path+"-journal",serviceSid))if(journal is not null)return SecretUpgradeActivationState.Unverified;
             reason=SecretUpgradeRefusalStage.ActivationObjects;
             if(held.Any(x=>x.Stamp.VolumeSerial!=held[0].Stamp.VolumeSerial||x.Stamp.FileId==0)||
                 held.Select(x=>(x.Stamp.VolumeSerial,x.Stamp.FileId)).Distinct().Count()!=held.Count)return SecretUpgradeActivationState.Unverified;
             reason=SecretUpgradeRefusalStage.ActivationRead;
-            var result=read(path);
+            var result=read(path,immutable);
             reason=SecretUpgradeRefusalStage.ActivationReopen;
             foreach(var item in held)
             {
-                // Telemetry may append concurrently. Identity and ACL, not data
-                // length/timestamps, must remain identical; SQLite owns the snapshot.
+                // In the normal WAL route telemetry may append concurrently;
+                // SQLite owns the snapshot. The immutable route additionally
+                // requires the DB's complete stamp to match under write exclusion.
                 var stamp=Observe(item.Path,item.Handle,item.Directory,item.Principal);
-                using var reopened=Open(item.Path,item.Directory,item.Principal,allowConcurrentFileWrites:!item.Directory);
+                using var reopened=Open(item.Path,item.Directory,item.Principal,allowConcurrentFileWrites:!item.Directory&&!immutable);
                 if(!SameIdentity(item.Stamp,stamp)||!SameIdentity(stamp,reopened.Stamp))return SecretUpgradeActivationState.Unverified;
+                if(immutable&&item==database&&(writeExclusion!.Stamp!=stamp||stamp!=reopened.Stamp))return SecretUpgradeActivationState.Unverified;
+            }
+            if(immutable)
+            {
+                if(writeExclusion!.Stamp!=Observe(path,writeExclusion.Handle,false,serviceSid))return SecretUpgradeActivationState.Unverified;
+                reason=SecretUpgradeRefusalStage.ActivationWal;
+                using(var check=OpenOptionalActivationFile(path+"-wal",serviceSid,true))if(check is not null)return SecretUpgradeActivationState.Unverified;
+                reason=SecretUpgradeRefusalStage.ActivationShm;
+                using(var check=OpenOptionalActivationFile(path+"-shm",serviceSid,true))if(check is not null)return SecretUpgradeActivationState.Unverified;
             }
             reason=SecretUpgradeRefusalStage.ActivationJournal;
             using(var journal=OpenOptionalMarker(path+"-journal",serviceSid))if(journal is not null)return SecretUpgradeActivationState.Unverified;
@@ -436,7 +476,7 @@ internal static class WindowsPolicyDiagnosticHandleCapture
             return result;
         }
         catch(Exception){return SecretUpgradeActivationState.Unverified;}
-        finally{foreach(var item in held)item.Dispose();}
+        finally{writeExclusion?.Dispose();foreach(var item in held)item.Dispose();}
     }
 
     private static bool SameIdentity(PolicyDiagnosticObjectStamp first,PolicyDiagnosticObjectStamp second)=>

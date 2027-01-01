@@ -238,12 +238,13 @@ public sealed partial class SqliteHostAgentStore
     }
 
     // No create, migration, write transaction or activation on the preflight path.
-    // The caller has pinned the existing protected DB and its WAL/SHM by handle.
-    internal static SecretUpgradeActivationState ReadUpgradeActivation(string databasePath,SecretRegisteredWriterObservation observed)
+    // The caller has pinned the protected DB and its WAL/SHM, or has proved both
+    // sidecars absent under a held write/delete-excluding DB handle.
+    internal static SecretUpgradeActivationState ReadUpgradeActivation(string databasePath,SecretRegisteredWriterObservation observed,bool immutable)
     {
         try
         {
-            using var connection=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=databasePath,
+            using var connection=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=immutable?new Uri(databasePath).AbsoluteUri+"?mode=ro&immutable=1":databasePath,
                 Mode=SqliteOpenMode.ReadOnly,Cache=SqliteCacheMode.Private,Pooling=false,DefaultTimeout=3}.ToString());
             connection.Open();
             using(var queryOnly=connection.CreateCommand()){queryOnly.CommandText="PRAGMA query_only=ON;";queryOnly.CommandTimeout=3;queryOnly.ExecuteNonQuery();}
