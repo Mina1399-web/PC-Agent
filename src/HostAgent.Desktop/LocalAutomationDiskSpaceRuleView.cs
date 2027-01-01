@@ -174,6 +174,8 @@ internal sealed class LocalAutomationDiskSpaceRuleView : GroupBox
     internal string MeasurementText => _measurementText.Text;
     internal string TargetText => _targetText.Text;
     internal string ThresholdTextValue => _thresholdBox.Text;
+    internal string ThresholdLabelText => _thresholdLabel.Text;
+    internal string ThresholdAccessibleName => AutomationProperties.GetName(_thresholdBox);
     internal bool IsReviewEnabled => _reviewButton.IsEnabled;
     internal string ReviewButtonText => _reviewButton.Content as string ?? string.Empty;
     internal LocalDiskSpaceRuleStatus LastStatus => _result.Status;
@@ -468,7 +470,7 @@ internal sealed class LocalAutomationDiskSpaceRuleView : GroupBox
             Title: "Low free space evidence (read-only)",
             Intro: "This separate read-only panel inspects only capacity evidence already cached by the dashboard for the selected volume, not the synthetic scenarios below. It never probes, deletes, moves or frees anything, and it never claims a repair.",
             Enable: "Show low free space evidence for this session",
-            Threshold: "Minimum free space (% of capacity)",
+            Threshold: "Minimum free space (% of capacity); 1–25 %",
             TargetFormat: "Selected volume: {0}",
             MeasurementFormat: "Cached evidence: {0:N0} B free of {1:N0} B ({2:0.#} % used).",
             Review: "Review default volume in maintenance…",
@@ -516,7 +518,7 @@ internal sealed class LocalAutomationDiskSpaceRuleView : GroupBox
             Title: "Důkazy o nedostatku místa (jen čtení)",
             Intro: "Tento samostatný panel jen pro čtení zkoumá pouze údaje o kapacitě, které už dashboard uložil pro vybraný svazek, nikoli simulované scénáře níže. Nic nezkoumá, nemaže, nepřesouvá ani neuvolňuje a nikdy netvrdí opravu.",
             Enable: "Zobrazovat důkazy o nedostatku místa pro tuto relaci",
-            Threshold: "Minimální volné místo (% kapacity)",
+            Threshold: "Minimální volné místo (% kapacity); 1–25 %",
             TargetFormat: "Vybraný svazek: {0}",
             MeasurementFormat: "Uložené údaje: {0:N0} B volných z {1:N0} B ({2:0.#} % využito).",
             Review: "Prohlédnout výchozí svazek v údržbě…",
@@ -564,7 +566,7 @@ internal sealed class LocalAutomationDiskSpaceRuleView : GroupBox
             Title: "Hinweise auf wenig freien Speicher (nur lesen)",
             Intro: "Dieses separate Nur-Lese-Feld prüft nur die bereits im Dashboard zwischengespeicherten Kapazitätsdaten des ausgewählten Volumes, nicht die Simulation unten. Es fragt nichts neu ab, löscht, verschiebt oder gibt nichts frei und behauptet keine Reparatur.",
             Enable: "Hinweise auf wenig freien Speicher für diese Sitzung anzeigen",
-            Threshold: "Mindestens freier Speicher (% der Kapazität)",
+            Threshold: "Mindestens freier Speicher (% der Kapazität); 1–25 %",
             TargetFormat: "Ausgewähltes Volume: {0}",
             MeasurementFormat: "Zwischengespeicherte Daten: {0:N0} B frei von {1:N0} B ({2:0.#} % belegt).",
             Review: "Standardvolume in der Wartung prüfen…",
