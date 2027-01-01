@@ -1271,14 +1271,18 @@ public sealed class DeviceCenterWindowTests
     public void Printer_policy_requires_explicit_fresh_authenticated_status_fields()
     {
         var now = DateTimeOffset.UtcNow;
-        var approved = new MainWindow.PrinterPolicyStatus(now, "Confirmation", false, false, false);
+        var approved = new MainWindow.PrinterPolicyStatus(now, "Confirmation", false, false, false, true);
         Assert.True(MainWindow.IsPrinterPolicyApproved(approved, now));
         Assert.False(MainWindow.IsPrinterPolicyApproved(null, now));
         Assert.False(MainWindow.IsPrinterPolicyApproved(approved with { Mode = "Shadow" }, now));
         Assert.False(MainWindow.IsPrinterPolicyApproved(approved with { ReadOnly = true }, now));
         Assert.False(MainWindow.IsPrinterPolicyApproved(approved with { KillSwitch = true }, now));
         Assert.False(MainWindow.IsPrinterPolicyApproved(approved with { KillSwitch = null }, now));
-        Assert.False(MainWindow.IsPrinterPolicyApproved(approved with { Degraded = true }, now));
+        Assert.True(MainWindow.IsPrinterPolicyApproved(approved with { Degraded = true }, now));
+        Assert.False(MainWindow.IsPrinterPolicyApproved(approved with { Degraded = null }, now));
+        Assert.False(MainWindow.IsPrinterPolicyApproved(approved with { PrinterControlReady = null }, now));
+        Assert.False(MainWindow.IsPrinterPolicyApproved(approved with { PrinterControlReady = false }, now));
+        Assert.False(MainWindow.IsPrinterPolicyApproved(approved with { Degraded = true, PrinterControlReady = false }, now));
         Assert.False(MainWindow.IsPrinterPolicyApproved(approved with { GeneratedAtUtc = now.AddSeconds(-31) }, now));
         Assert.False(MainWindow.IsPrinterPolicyApproved(approved with { GeneratedAtUtc = now.AddSeconds(1) }, now));
     }

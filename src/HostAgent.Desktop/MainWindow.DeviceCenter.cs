@@ -26,11 +26,11 @@ public partial class MainWindow
     }
 
     internal static bool IsPrinterPolicyApproved(PrinterPolicyStatus? status, DateTimeOffset now) =>
-        status is { Mode: "Confirmation", ReadOnly: false, KillSwitch: false, Degraded: false, GeneratedAtUtc: { } generated } &&
+        status is { Mode: "Confirmation", ReadOnly: false, KillSwitch: false, Degraded: not null, PrinterControlReady: true, GeneratedAtUtc: { } generated } &&
         generated != default && generated <= now && now - generated <= TimeSpan.FromSeconds(30);
 
     internal sealed record PrinterPolicyStatus(DateTimeOffset? GeneratedAtUtc, string? Mode,
-        bool? ReadOnly, bool? KillSwitch, bool? Degraded);
+        bool? ReadOnly, bool? KillSwitch, bool? Degraded, bool? PrinterControlReady = null);
 
 
     private void OpenDeviceCenter()

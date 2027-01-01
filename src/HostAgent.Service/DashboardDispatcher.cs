@@ -109,19 +109,21 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                         "some_network_adapter_details_access_denied", "some_network_adapter_details_unavailable","no_network_adapters_available");
                     var incidents=await Timed("incident_heads",()=>Heads(token));
                     var notificationDelivery = await Timed("notification_history", () => ReadNotificationHistory(notificationHistory, now, token));
-                    var snapshot=new DashboardSnapshot(now,configuration.Mode.ToString(),configuration.ReadOnly,health.Degraded,
+                    var overviewHealth=health.CaptureOverviewHealth(configuration);
+                    var snapshot=new DashboardSnapshot(now,configuration.Mode.ToString(),configuration.ReadOnly,overviewHealth.Degraded,
                         cpuPoint.Point,memoryPoint.Point,uptimePoint.Point,
                         volumes.Take(8).Select(x=>new ViewDisk(x.RootPath.TrimEnd('\\'),x.FreeBytes,x.CapacityBytes,disk.At!.Value) { IsLowSpace = x.IsLowSpace, UsedPercent = x.UsedPercent }).ToArray(),
                         TopRam(ramProcesses,process.At),
                         services?.OrderBy(x=>x.ServiceName,StringComparer.Ordinal).Take(30).Select(x=>new ViewService(SafeName(x.ServiceName),
                             Enum.IsDefined(x.Status)?x.Status.ToString():"Unknown")).ToArray()??[],
                         networkState.Status=="available" ? adapters?.Count(x=>x.Status=="Up") : null,incidents,
-                        health.Snapshot().Take(16).Select(x=>new ViewHealth(x.Component,x.Code,x.Degraded,x.Reasons)).ToArray(),MinuteMinimum(cpu),MinuteMinimum(memory))
+                        overviewHealth.Components.Take(16).Select(x=>new ViewHealth(x.Component,x.Code,x.Degraded,x.Reasons)).ToArray(),MinuteMinimum(cpu),MinuteMinimum(memory))
                         {
                             NotificationDeliveryHistory = notificationDelivery,
                             OutboundLoadedConfiguration = configuration.ConfigurationAvailable
                                 ? new(configuration.EnablePushover, configuration.EnableHeartbeat, now.ToUniversalTime()) : null,
                             KillSwitch=configuration.KillSwitch,
+                            PrinterControlReady=overviewHealth.PrinterControlReady,
                             SupportsIncidentHistory=true,
                             DataState=new(cpuPoint.State,memoryPoint.State,uptimePoint.State,diskState,processState,serviceState,networkState),
                             ProductServiceStates=ProjectProductServiceStates(process),
@@ -1022,6 +1024,11 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
     private static byte[] ReplyOverview(DashboardSnapshot snapshot)
     {
         var bytes=AdminProtocol.TryReply(true,"overview",snapshot);
+        if(bytes is not null)return bytes;
+        // Missing optional printer readiness is an explicit denial at the Desktop.
+        // Never sacrifice the old overview payload to carry this optional field.
+        snapshot=snapshot with { PrinterControlReady=null };
+        bytes=AdminProtocol.TryReply(true,"overview",snapshot);
         if(bytes is not null)return bytes;
         // Preserve the pre-existing overview payload and fallback order if these optional states do not fit.
         snapshot=snapshot with { ProductServiceStates=null };

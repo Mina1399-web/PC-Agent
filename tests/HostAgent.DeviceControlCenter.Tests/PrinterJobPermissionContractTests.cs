@@ -110,6 +110,32 @@ public sealed class PrinterJobPermissionContractTests
         });
     }
 
+    [Theory]
+    [InlineData("policy", "ErrPrinterPolicyRestricted", 0)]
+    [InlineData("actor", "ErrPrinterInteractiveActorUnavailable", 0)]
+    [InlineData("native", "ErrPrinterWindowsJobPermissionDenied", 1)]
+    [InlineData("changed", "ErrPrinterPreparationChanged", 1)]
+    public async Task Prepare_denial_reports_closed_user_safe_reason_without_consent_or_mutation(string stage, string code, int opens)
+    {
+        var fake=new Fake();
+        if(stage=="actor")fake.Actor=null;
+        if(stage=="native")fake.DenyOpen=true;
+        var checks=0;
+        var control=new PrinterJobControl(Contract(fake,gate:()=>stage!="policy"&&(stage!="changed"||++checks==1)));
+        var result=await control.PrepareAsync(Snapshot(),Target,PrinterJobControlAction.Pause,default);
+        Assert.Null(result.Prepared);
+        Assert.Equal(OperationOutcome.Rejected,result.Result.Outcome);
+        Assert.Equal(code,result.Result.MessageCode);
+        Assert.False(result.Result.SystemMayHaveChanged);
+        Assert.Equal(opens,fake.Opens);
+        Assert.Equal(0,fake.Writes);
+        foreach(var language in new[]{"cs-CZ","en","de"})
+        {
+            var localization=new HostAgent.DeviceControlCenter.Localization.DeviceCenterLocalization(language);
+            Assert.NotEqual(code,localization.Text(code));
+        }
+    }
+
     [Fact]
     public async Task Denied_native_permission_and_unknown_actor_never_issue_confirmation()
     {

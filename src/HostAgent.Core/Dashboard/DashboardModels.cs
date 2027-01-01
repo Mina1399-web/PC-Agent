@@ -243,6 +243,8 @@ public sealed record DashboardSnapshot(DateTimeOffset GeneratedAtUtc, string Mod
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ViewProductServiceStates? ProductServiceStates { get; init; }
     public bool KillSwitch {get;init;}
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? PrinterControlReady { get; init; }
     public ViewDiskIoDiagnostics? DiskIoDiagnostics {get;init;}
     public ViewNetworkChecks? NetworkChecks {get;init;}
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

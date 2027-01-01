@@ -69,7 +69,14 @@ public sealed class PrinterJobControl
         var (outcome, message) = result.Status switch
         {
             PrintJobPermissionStatus.ReadyForConfirmation or PrintJobPermissionStatus.ConfirmationRequired => (OperationOutcome.ConfirmationRequired, "ErrConfirmationRequired"),
-            PrintJobPermissionStatus.Denied => (OperationOutcome.Rejected, "ErrAccessDenied"),
+            PrintJobPermissionStatus.Denied => (OperationOutcome.Rejected, result.PreparationDenial switch
+            {
+                PrintJobPreparationDenial.PolicyUnavailableOrRestricted => "ErrPrinterPolicyRestricted",
+                PrintJobPreparationDenial.InteractiveActorUnavailable => "ErrPrinterInteractiveActorUnavailable",
+                PrintJobPreparationDenial.NativeJobPermissionDenied => "ErrPrinterWindowsJobPermissionDenied",
+                PrintJobPreparationDenial.PreparationContextChanged => "ErrPrinterPreparationChanged",
+                _ => "ErrAccessDenied",
+            }),
             PrintJobPermissionStatus.StaleIdentity => (OperationOutcome.StaleIdentity, "ErrIdentityMismatch"),
             PrintJobPermissionStatus.Cancelled => (OperationOutcome.Cancelled, "OpCancelled"),
             PrintJobPermissionStatus.NoChange => (OperationOutcome.Accepted, "OpNoOp"),

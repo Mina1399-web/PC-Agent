@@ -123,7 +123,7 @@ public partial class AutomationSimulationWindow
         AutomationProperties.SetName(this, Title);
         TitleText.Text = Title;
         SimulationBannerText.Text = _localization.Text(AutomationTextKeys.AppSimulationBanner);
-        SimulationScopeText.Text = _localization.Text(AutomationTextKeys.AppSimulationBadge);
+        SimulationScopeText.Text = _localization.Text(AutomationTextKeys.AppScenarioScope);
         ScenarioGroup.Header = _localization.Text(AutomationTextKeys.LabelScenario);
         AutomationProperties.SetName(ScenarioChoice, (string)ScenarioGroup.Header);
         AutomationProperties.SetHelpText(ScenarioChoice, _localization.Text(AutomationTextKeys.ScenarioDescriptionLabel));
