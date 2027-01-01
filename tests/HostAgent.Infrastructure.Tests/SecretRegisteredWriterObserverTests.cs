@@ -20,7 +20,8 @@ public sealed partial class PolicyGenerationJournalV2Tests
         };
         var expected=scenario switch {"upgrade"=>UpgradeTargetIdentity,"second-upgrade"=>SourceIdentity,_=>TargetIdentity};
         var version=new Version(1,2,22);
-        var result=SecretRegisteredWriterObserver.Capture(()=>new(capture,null),id=>id==expected?version:null);
+        var result=SecretRegisteredWriterObserver.Capture(()=>new(capture,null),id=>id==expected?version:null,out var reason);
+        Assert.Equal(SecretUpgradeRefusalStage.None,reason);
         Assert.NotNull(result);Assert.Equal(expected.ProductCode,result.ProductCode);Assert.Equal(version,result.ProductVersion);
         Assert.Equal(expected.ServiceBinarySha256,result.ServiceSha256);Assert.Equal(expected.HelperBinarySha256,result.HelperSha256);
         var chain=PolicyGenerationJournalV2FileStore.DecodeVersioned(capture.Content.Journal.ToArray()).Version2Chain!;
@@ -52,6 +53,24 @@ public sealed partial class PolicyGenerationJournalV2Tests
         var changedSet=capture.Before with { Identity=capture.Before.Identity with { FileId=99 } };
         var changed=capture with { Before=changedSet,After=changedSet };
         Assert.Null(SecretRegisteredWriterObserver.Capture(()=>new(++counter==1?capture:changed,null),_=>new Version(1,2,22)));
+    }
+
+    [Fact]
+    public void Registered_writer_observation_reports_only_fixed_refusal_stage()
+    {
+        var capture=StableDiagnosticCapture();
+        Assert.Null(SecretRegisteredWriterObserver.Capture(()=>null,_=>new Version(1,2,22),out var reason));
+        Assert.Equal(SecretUpgradeRefusalStage.CaptureFirst,reason);
+        Assert.Null(SecretRegisteredWriterObserver.Capture(()=>new(capture,null),_=>null,out reason));
+        Assert.Equal(SecretUpgradeRefusalStage.RegisteredVersion,reason);
+        var count=0;
+        Assert.Null(SecretRegisteredWriterObserver.Capture(()=>++count==1?new(capture,null):null,_=>new Version(1,2,22),out reason));
+        Assert.Equal(SecretUpgradeRefusalStage.CaptureSecond,reason);
+        count=0;
+        Assert.Null(SecretRegisteredWriterObserver.Capture(()=>new(capture,null),_=>new Version(1,2,++count),out reason));
+        Assert.Equal(SecretUpgradeRefusalStage.StableCapture,reason);
+        Assert.Null(SecretRegisteredWriterObserver.Capture(()=>throw new IOException("synthetic private text"),_=>new Version(1,2,22),out reason));
+        Assert.Equal(SecretUpgradeRefusalStage.CaptureFirst,reason);
     }
 
     private static PolicyDiagnosticHandleCapture WriterCapture(PolicyDiagnosticCapturedContent content)
