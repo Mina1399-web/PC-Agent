@@ -8,7 +8,7 @@ namespace HostAgent.Desktop.Tests;
 public sealed class LocalAutomationTelemetryScopeTests
 {
     private static readonly DateTimeOffset Now=new(2027,1,1,10,0,0,TimeSpan.Zero);
-    private static ViewHealth[] ObservedHealth() =>
+    internal static ViewHealth[] ObservedHealth() =>
     [
         new("administration","healthy",false,[]), new("diagnostics","healthy",false,[]), new("publication","healthy",false,[]),
         new("collectors","collectors_partial",true,["collectors_partial"]),
@@ -24,7 +24,7 @@ public sealed class LocalAutomationTelemetryScopeTests
         var cpuState=new ViewDataState("GetSystemTimes",Now,"available",null);
         var diskState=new ViewDataState("volumes",Now,"available",null);
         return new DashboardSnapshot(Now,"Confirmation",false,true,cpu,null,null,[new("C:",free,100,Now)],[],[],1,[],ObservedHealth(),[new(Now.AddMinutes(-2),90),new(Now.AddMinutes(-1),90),cpu],[])
-        { DataState=new(cpuState,cpuState,cpuState,diskState,cpuState,cpuState,cpuState) };
+        { DataState=new(cpuState,cpuState,cpuState,diskState,cpuState,cpuState,cpuState), AutomationReadOnlyEvidenceReady=true };
     }
     private static LocalCpuGuidanceResult Cpu(DashboardSnapshot value,string connected="connected") =>
         LocalAutomationCpuGuidanceEvaluator.Evaluate(value,[RuleConfiguration.Default(RuleId.SustainedCpuLoadGuidance) with { Enabled=true, PrimaryThreshold=80, SecondaryThreshold=120 }],connected,Now);
@@ -53,6 +53,8 @@ public sealed class LocalAutomationTelemetryScopeTests
     [InlineData("duplicate")]
     [InlineData("admin_degraded")]
     [InlineData("inconsistent")]
+    [InlineData("missing_server_proof")]
+    [InlineData("denied_server_proof")]
     public void Unknown_or_inconsistent_partial_does_not_show_evidence_or_review(string variant)
     {
         var snapshot=Snapshot(); var health=ObservedHealth();
@@ -64,6 +66,8 @@ public sealed class LocalAutomationTelemetryScopeTests
             case "duplicate":health[9]=health[0];break;
             case "admin_degraded":health[0]=new("administration","administration_unavailable",true,["administration_unavailable"]);break;
             case "inconsistent":health[3]=new("collectors","healthy",false,[]);break;
+            case "missing_server_proof":snapshot=snapshot with { AutomationReadOnlyEvidenceReady=null };break;
+            case "denied_server_proof":snapshot=snapshot with { AutomationReadOnlyEvidenceReady=false };break;
         }
         snapshot=snapshot with { Health=health };
         Assert.Equal(LocalCpuGuidanceStatus.Blocked,Cpu(snapshot).Status);

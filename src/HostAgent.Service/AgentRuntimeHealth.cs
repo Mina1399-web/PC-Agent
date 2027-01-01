@@ -164,30 +164,41 @@ public sealed class AgentRuntimeHealth
 
     // Independent of the public degraded bit. Only known telemetry limitations
     // can be tolerated. This conveys no Windows job rights or approval.
-    internal (bool Degraded, IReadOnlyList<ComponentHealth> Components, bool PrinterControlReady) CaptureOverviewHealth(ServiceConfiguration configuration)
+    internal (bool Degraded, IReadOnlyList<ComponentHealth> Components, bool PrinterControlReady, bool AutomationReadOnlyEvidenceReady) CaptureOverviewHealth(ServiceConfiguration configuration)
     {
         lock (_printerReadinessGate)
-            return (Degraded, Snapshot(), IsPrinterControlReady(configuration));
+        {
+            var knownScope=IsKnownScopeReadyUnderGate();
+            return (Degraded, Snapshot(), knownScope && PrinterModeAllows(configuration), knownScope && ReadOnlyEvidenceModeAllows(configuration));
+        }
     }
 
     internal bool IsPrinterControlReady(ServiceConfiguration configuration)
     {
-        if (!configuration.ConfigurationAvailable || configuration.Mode != OperatingMode.Confirmation ||
-            configuration.ReadOnly || configuration.KillSwitch) return false;
-        lock (_printerReadinessGate)
+        lock (_printerReadinessGate) return PrinterModeAllows(configuration) && IsKnownScopeReadyUnderGate();
+    }
+
+    private static bool PrinterModeAllows(ServiceConfiguration configuration) =>
+        configuration.ConfigurationAvailable && configuration.Mode == OperatingMode.Confirmation && !configuration.ReadOnly && !configuration.KillSwitch;
+
+    // This typed result conveys only readiness to display narrowly scoped read-only
+    // evidence. It is not approval for any action or maintenance review.
+    private static bool ReadOnlyEvidenceModeAllows(ServiceConfiguration configuration) =>
+        configuration.ConfigurationAvailable && (configuration.Mode is OperatingMode.Shadow or OperatingMode.Confirmation) && !configuration.KillSwitch;
+
+    private bool IsKnownScopeReadyUnderGate()
+    {
+        if (!_printerCycleAllowed || !_printerCycleCompleted || _printerCycleTimestamp is not { } started) return false;
+        var elapsed = _clock.GetElapsedTime(started, _clock.GetTimestamp());
+        if (elapsed < TimeSpan.Zero || elapsed > PrinterCycleMaxAge) return false;
+        foreach (var component in new[] { "administration", "diagnostics", "publication", "collection_worker" })
+            if (!_components.TryGetValue(component, out var required) || required.Degraded || required.Code != "healthy") return false;
+        foreach (var component in _components.Values)
         {
-            if (!_printerCycleAllowed || !_printerCycleCompleted || _printerCycleTimestamp is not { } started) return false;
-            var elapsed = _clock.GetElapsedTime(started, _clock.GetTimestamp());
-            if (elapsed < TimeSpan.Zero || elapsed > PrinterCycleMaxAge) return false;
-            foreach (var component in new[] { "administration", "diagnostics", "publication", "collection_worker" })
-                if (!_components.TryGetValue(component, out var required) || required.Degraded || required.Code != "healthy") return false;
-            foreach (var component in _components.Values)
-            {
-                if (PrinterCollectorIds.Contains(component.Component) || component.Component == "collectors") continue;
-                if (component.Component is not ("administration" or "diagnostics" or "publication" or "collection_worker") ||
-                    component.Degraded || component.Code != "healthy") return false;
-            }
-            return true;
+            if (PrinterCollectorIds.Contains(component.Component) || component.Component == "collectors") continue;
+            if (component.Component is not ("administration" or "diagnostics" or "publication" or "collection_worker") ||
+                component.Degraded || component.Code != "healthy") return false;
         }
+        return true;
     }
 }

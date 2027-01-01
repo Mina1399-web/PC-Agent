@@ -124,6 +124,7 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
                                 ? new(configuration.EnablePushover, configuration.EnableHeartbeat, now.ToUniversalTime()) : null,
                             KillSwitch=configuration.KillSwitch,
                             PrinterControlReady=overviewHealth.PrinterControlReady,
+                            AutomationReadOnlyEvidenceReady=overviewHealth.AutomationReadOnlyEvidenceReady,
                             SupportsIncidentHistory=true,
                             DataState=new(cpuPoint.State,memoryPoint.State,uptimePoint.State,diskState,processState,serviceState,networkState),
                             ProductServiceStates=ProjectProductServiceStates(process),
@@ -1027,7 +1028,7 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
         if(bytes is not null)return bytes;
         // Missing optional printer readiness is an explicit denial at the Desktop.
         // Never sacrifice the old overview payload to carry this optional field.
-        snapshot=snapshot with { PrinterControlReady=null };
+        snapshot=snapshot with { PrinterControlReady=null, AutomationReadOnlyEvidenceReady=null };
         bytes=AdminProtocol.TryReply(true,"overview",snapshot);
         if(bytes is not null)return bytes;
         // Preserve the pre-existing overview payload and fallback order if these optional states do not fit.

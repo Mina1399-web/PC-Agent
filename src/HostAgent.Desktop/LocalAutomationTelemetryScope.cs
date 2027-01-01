@@ -26,7 +26,7 @@ internal static class LocalAutomationTelemetryScope
     internal static bool CanShowReadOnlyEvidence(DashboardSnapshot snapshot)
     {
         if (IsGloballyHealthy(snapshot)) return true;
-        if (!snapshot.Degraded || snapshot.Health is not { Count: >0 and <=16 } health) return false;
+        if (!snapshot.Degraded || snapshot.AutomationReadOnlyEvidenceReady != true || snapshot.Health is not { Count: >0 and <=16 } health) return false;
         var seen=new HashSet<string>(StringComparer.Ordinal);
         var aggregatePartial=false;
         var scopePartial=false;

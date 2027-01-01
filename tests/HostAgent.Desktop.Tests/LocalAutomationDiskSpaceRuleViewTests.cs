@@ -296,6 +296,33 @@ public sealed class LocalAutomationDiskSpaceRuleViewTests
         });
     }
 
+    [Theory]
+    [InlineData("en", "dashboard limitations")]
+    [InlineData("cs-CZ", "omezení přehledu")]
+    [InlineData("de", "Dashboard-Einschränkungen")]
+    public void Limited_read_only_reason_is_localized_and_never_opens_maintenance(string language,string reason)
+    {
+        RunSta(() =>
+        {
+            var snapshot=Snapshot(Disk(4*Gigabyte,100*Gigabyte)) with
+            {
+                Degraded=true, Health=LocalAutomationTelemetryScopeTests.ObservedHealth(), AutomationReadOnlyEvidenceReady=true
+            };
+            var calls=0;
+            var view=new LocalAutomationDiskSpaceRuleView(new AutomationLocalization(CultureInfo.GetCultureInfo(language)),
+                ()=>new LocalDiskSpaceSource(snapshot,"connected"),()=>Now,"C:",_=>true,()=>true,_=>calls++);
+            var host=Host(view);
+            try
+            {
+                view.SetOptInForTest(true);
+                Assert.Contains(reason,view.ReasonText,StringComparison.OrdinalIgnoreCase);
+                Assert.False(view.IsReviewEnabled);
+                Assert.Equal(0,calls);
+            }
+            finally { host.Close(); }
+        });
+    }
+
     [Fact]
     public void Simulation_window_without_a_disk_source_hides_the_panel_and_keeps_synthetic_gates()
     {
