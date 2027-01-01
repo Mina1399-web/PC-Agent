@@ -297,6 +297,39 @@ public sealed class LocalAutomationDiskSpaceRuleViewTests
     }
 
     [Theory]
+    [InlineData("en")]
+    [InlineData("cs-CZ")]
+    [InlineData("de")]
+    public void Threshold_label_and_accessible_name_show_valid_range(string language)
+    {
+        RunSta(() =>
+        {
+            var view = new LocalAutomationDiskSpaceRuleView(new AutomationLocalization(CultureInfo.GetCultureInfo(language)),
+                () => new LocalDiskSpaceSource(Snapshot(Disk(50 * Gigabyte, 100 * Gigabyte)), "connected"),
+                () => Now, "C:", _ => true, () => true, null);
+            var host = Host(view);
+            try
+            {
+                Assert.Contains("1\u201325 %", view.ThresholdLabelText, StringComparison.Ordinal);
+                Assert.Equal(view.ThresholdLabelText, view.ThresholdAccessibleName);
+                view.SetOptInForTest(true);
+                foreach (var valid in new[] { "1", "25" })
+                {
+                    view.SetThresholdForTest(valid);
+                    Assert.NotEmpty(view.MeasurementText);
+                }
+                foreach (var invalid in new[] { "0", "25.1", "50" })
+                {
+                    view.SetThresholdForTest(invalid);
+                    Assert.Empty(view.MeasurementText);
+                    Assert.False(view.IsReviewEnabled);
+                }
+            }
+            finally { host.Close(); }
+        });
+    }
+
+    [Theory]
     [InlineData("en", "dashboard limitations")]
     [InlineData("cs-CZ", "omezení přehledu")]
     [InlineData("de", "Dashboard-Einschränkungen")]
