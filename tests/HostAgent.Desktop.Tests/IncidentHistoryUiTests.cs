@@ -1190,6 +1190,42 @@ public sealed class IncidentHistoryUiTests
         finally { window.Close(); }
     });
 
+    [Theory]
+    [InlineData(850, 620)]
+    [InlineData(1280, 880)]
+    public Task Incident_report_controls_remain_reachable_from_page_scroll(int width, int height) => StaTest.RunAsync(() =>
+    {
+        var now = DateTimeOffset.UtcNow;
+        var snapshot = new DashboardSnapshot(now, "Shadow", true, false, null, null, null,
+            [], [], [], null, [], [], [], []);
+        var controller = new DashboardController((payload, _) => ValueTask.FromResult(
+            ViewProtocol.Parse(payload).Command == "overview"
+                ? AdminProtocol.Reply(true, "overview", snapshot)
+                : AdminProtocol.Reply(true, "history", Array.Empty<ViewMetric>())));
+        var window = new MainWindow(controller, TestLocalization.CzechStandard()) { Width = width, Height = height };
+        try
+        {
+            window.Show();
+            Drain();
+            var tabs = Assert.IsAssignableFrom<TabControl>(window.FindName("DashboardTabs"));
+            tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(tab => Equals(tab.Tag, DesktopRoute.Events));
+            Drain();
+            var scroll = Assert.IsType<ScrollViewer>(window.FindName("EventsPageScroll"));
+            var report = Assert.IsType<IncidentReportCenterView>(window.FindName("IncidentReportCenterView"));
+            foreach (var name in new[] { "BuildPreviewButton", "ChooseDestinationButton" })
+            {
+                var button = Assert.IsType<Button>(report.FindName(name));
+                button.BringIntoView();
+                Drain();
+                var bounds = button.TransformToAncestor(scroll).TransformBounds(new Rect(button.RenderSize));
+                Assert.True(button.ActualHeight > 0);
+                Assert.True(bounds.Top >= -1 && bounds.Bottom <= scroll.ViewportHeight + 1,
+                    $"{name} clipped at {width}x{height}: {bounds} / {scroll.ViewportHeight}");
+            }
+        }
+        finally { window.Close(); }
+    });
+
     private static void Drain() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
 
     private static void PumpUntil(Func<bool> condition,Func<string>? diagnostics=null)
