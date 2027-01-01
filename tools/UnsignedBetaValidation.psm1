@@ -6,12 +6,12 @@ $script:UnsignedBetaMaximumArchiveEntries = 12000
 $script:UnsignedBetaMaximumArchiveBytes = $script:UnsignedBetaMaximumPayloadBytes + $script:UnsignedBetaMaximumManifestBytes + ([long]$script:UnsignedBetaMaximumArchiveEntries * 4096)
 $script:UnsignedBetaMaximumPathLength = 240
 
-# Explicit disjoint public 1.2.24, DEV 1.2.20 and internal-only historical/private versions.
+# Explicit disjoint public 1.2.25, DEV 1.2.20 and internal-only historical/private versions.
 function Assert-UnsignedBetaPackageVersion {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Version, [switch]$InternalLocal, [switch]$OfflineDevVm)
     if($InternalLocal -and $OfflineDevVm){throw 'beta_version_invalid'}
-    $allowed=if($InternalLocal){@('1.2.20','1.2.21','1.2.22','1.2.23')}elseif($OfflineDevVm){@('1.2.20')}else{@('1.2.24')}
+    $allowed=if($InternalLocal){@('1.2.20','1.2.21','1.2.22','1.2.23','1.2.24')}elseif($OfflineDevVm){@('1.2.20')}else{@('1.2.25')}
     if($Version -cnotin $allowed){throw 'beta_version_invalid'}
 }
 
@@ -19,7 +19,7 @@ function Assert-UnsignedBetaActivationTools {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Version, [Parameter(Mandatory)][string[]]$ManifestPaths, [switch]$InternalLocal, [switch]$OfflineDevVm)
     Assert-UnsignedBetaPackageVersion -Version $Version -InternalLocal:$InternalLocal -OfflineDevVm:$OfflineDevVm
-    if ($OfflineDevVm -or ($InternalLocal -and $Version -cnotin @('1.2.22','1.2.23'))) { return }
+    if ($OfflineDevVm -or ($InternalLocal -and $Version -cnotin @('1.2.22','1.2.23','1.2.24'))) { return }
     foreach ($requiredTool in @('tools/Install-UnsignedBeta.ps1','tools/Test-UnsignedBeta.ps1','tools/UnsignedBetaValidation.psm1','tools/Test-Installer.ps1')) {
         if (@($ManifestPaths | Where-Object { $_ -ceq $requiredTool }).Count -ne 1) { throw 'beta_activation_tool_missing' }
     }

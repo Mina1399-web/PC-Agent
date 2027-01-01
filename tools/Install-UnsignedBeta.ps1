@@ -75,7 +75,7 @@ function Assert-PublicBetaReceipt([System.Collections.IDictionary]$receipt){
         [string]$receipt.workflowRunId -cnotmatch '^[1-9][0-9]*$' -or [string]$receipt.workflowRunAttempt -cnotmatch '^[1-9][0-9]*$'){Fail 'beta_install_receipt_invalid'}
     if($receipt.format -ne 1 -or $receipt.status -cne 'UNSIGNED_BETA_ARTIFACT_CANDIDATE' -or $receipt.channel -cne 'unsigned-beta' -or
         $receipt.signed -isnot [bool] -or $receipt.signed -or $receipt.prerelease -isnot [bool] -or -not $receipt.prerelease -or
-        $receipt.version -cne '1.2.24' -or $receipt.repository -cne 'Mina1399-web/PC-Agent' -or $receipt.installerExecuted -isnot [bool] -or $receipt.installerExecuted -or
+        $receipt.version -cne '1.2.25' -or $receipt.repository -cne 'Mina1399-web/PC-Agent' -or $receipt.installerExecuted -isnot [bool] -or $receipt.installerExecuted -or
         $receipt.sourceCommit -cnotmatch '^[a-f0-9]{40}$' -or $receipt.sourceTree -cnotmatch '^[a-f0-9]{40}$' -or
         $receipt.manifestSha256 -cnotmatch '^[A-Fa-f0-9]{64}$' -or $receipt.msiSha256 -cnotmatch '^[A-Fa-f0-9]{64}$' -or $receipt.zipSha256 -cnotmatch '^[A-Fa-f0-9]{64}$'){Fail 'beta_install_receipt_invalid'}
 }
@@ -86,7 +86,7 @@ function Assert-InternalBetaReceipt([System.Collections.IDictionary]$receipt){
     if((@($receipt.Keys|Sort-Object)-join '|') -cne (@($required|Sort-Object)-join '|') -or
         $receipt.format -ne 3 -or $receipt.status -cne 'INTERNAL_UNSIGNED_PREBETA_CANDIDATE' -or
         $receipt.channel -cne 'internal-unsigned-prebeta' -or $receipt.distribution -cne 'local-only' -or
-        $receipt.buildMode -cne 'internal-local-offline' -or $receipt.version -cnotin @('1.2.22','1.2.23') -or $receipt.productVersion -cne $receipt.version -or
+        $receipt.buildMode -cne 'internal-local-offline' -or $receipt.version -cnotin @('1.2.22','1.2.23','1.2.24') -or $receipt.productVersion -cne $receipt.version -or
         $receipt.upgradeCode -cne '{E839C131-FD8D-45AA-927E-A2364BD39AE2}' -or $receipt.sdkVersion -cne '10.0.401' -or
         $receipt.sourceCommit -cnotmatch '^[a-f0-9]{40}$' -or $receipt.sourceTree -cnotmatch '^[a-f0-9]{40}$'){Fail 'beta_install_internal_receipt_invalid'}
     foreach($flag in 'signed','installerExecuted','uploaded','released','signedArtifact'){
@@ -218,14 +218,14 @@ function Write-CommitWitness([System.Collections.IDictionary]$Observation,[strin
 function Assert-UpgradePreflight([System.Collections.IDictionary]$Observation,[System.Collections.IDictionary]$Target){
     $required=@('status','activationRoute','productCode','productVersion','serviceSha256','helperSha256','installOperationId','installPurpose','installerPreflightAtUtc','priorOperationId')
     if((@($Observation.Keys|Sort-Object)-join '|') -cne (@($required|Sort-Object)-join '|') -or $Observation.status -cne 'registered_writer_observed' -or
-        $Observation.productVersion -cnotmatch '^1\.2\.(21|22|23)$' -or $Observation.serviceSha256 -cnotmatch '^[A-F0-9]{64}$' -or $Observation.helperSha256 -cnotmatch '^[A-F0-9]{64}$' -or
+        $Observation.productVersion -cnotmatch '^1\.2\.(21|22|23|24)$' -or $Observation.serviceSha256 -cnotmatch '^[A-F0-9]{64}$' -or $Observation.helperSha256 -cnotmatch '^[A-F0-9]{64}$' -or
         $Observation.installPurpose -cnotin @('FreshInstall','Upgrade','LegacyMigration') -or [version]$Target.productVersion -le [version]$Observation.productVersion){Fail 'beta_install_upgrade_source_not_approved'}
     $product=Convert-CanonicalOperation $Observation.productCode;$null=Convert-CanonicalOperation $Observation.installOperationId
     $null=Convert-CanonicalUtc $Observation.installerPreflightAtUtc
     if($null -ne $Observation.priorOperationId){$null=Convert-CanonicalOperation $Observation.priorOperationId}
     if($product -ceq $Target.productCode){Fail 'beta_install_upgrade_source_not_approved'}
     if($Observation.activationRoute -ceq 'preaudit-baseline' -and $Observation.productVersion -ceq '1.2.21' -and $Target.productVersion -ceq '1.2.22'){return 'preaudit-baseline'}
-    if($Observation.activationRoute -ceq 'activated-upgrade' -and (($Observation.productVersion -ceq '1.2.22' -and $Target.productVersion -ceq '1.2.23') -or ($Observation.productVersion -ceq '1.2.23' -and $Target.productVersion -ceq '1.2.24'))){return 'activated-upgrade'}
+    if($Observation.activationRoute -ceq 'activated-upgrade' -and (($Observation.productVersion -ceq '1.2.22' -and $Target.productVersion -ceq '1.2.23') -or ($Observation.productVersion -ceq '1.2.23' -and $Target.productVersion -ceq '1.2.24') -or ($Observation.productVersion -ceq '1.2.24' -and $Target.productVersion -ceq '1.2.25'))){return 'activated-upgrade'}
     Fail 'beta_install_upgrade_source_not_approved'
 }
 function Assert-PreAuditObservation([System.Collections.IDictionary]$Observation){
