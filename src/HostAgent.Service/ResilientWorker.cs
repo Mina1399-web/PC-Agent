@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Hosting;
 namespace HostAgent.Service;
 public sealed class ResilientWorker(Func<CancellationToken,Task> cycle,TimeSpan interval,TimeSpan deadline,
-    TimeProvider clock,Action<string> report) : BackgroundService
+    TimeProvider clock,Action<string> report,Action? successfulCycle=null) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -23,6 +23,7 @@ public sealed class ResilientWorker(Func<CancellationToken,Task> cycle,TimeSpan 
                 {
                     await running.WaitAsync(deadline,clock,stoppingToken);
                     if (failures>0) report("cycle_recovered");
+                    if (!linked.IsCancellationRequested) successfulCycle?.Invoke();
                     failures=0;
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

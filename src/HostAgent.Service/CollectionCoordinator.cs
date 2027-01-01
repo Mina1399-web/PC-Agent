@@ -71,7 +71,8 @@ internal sealed class CollectionCoordinator : BackgroundService
         using var worker=new ResilientWorker(token=>RunCycleAsync(null,token).AsTask(),
             TimeSpan.FromSeconds(_configuration.CollectionIntervalSeconds),TimeSpan.FromMinutes(2),TimeProvider.System,
             code=>{_health.Set("collection_worker",code is "cycle_failed" or "cycle_timeout");
-                _logger.LogWarning("Collection worker {Code}.",code);});
+                if (code is "cycle_failed" or "cycle_timeout" or "worker_stopped") _health.InvalidatePrinterCycle();
+                _logger.LogWarning("Collection worker {Code}.",code);}, _health.MarkCollectionCycleCompleted);
         await worker.StartAsync(stoppingToken);
         await worker.ExecuteTask!;
     }

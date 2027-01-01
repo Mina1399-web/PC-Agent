@@ -18,11 +18,12 @@ public sealed class ServiceLifecycleTests(ITestOutputHelper output)
     public async Task Successful_collection_cycle_duration_is_included_in_sampling_interval()
     {
         var clock = new SamplingClock();
+        var completed = 0;
         using var worker = new ResilientWorker(_ =>
         {
             clock.Advance(TimeSpan.FromSeconds(20));
             return Task.CompletedTask;
-        }, TimeSpan.FromSeconds(60), TimeSpan.FromMinutes(2), clock, _ => { });
+        }, TimeSpan.FromSeconds(60), TimeSpan.FromMinutes(2), clock, _ => { }, () => Interlocked.Increment(ref completed));
         await worker.StartAsync(default);
         try
         {
@@ -30,6 +31,7 @@ public sealed class ServiceLifecycleTests(ITestOutputHelper output)
             // CPU evidence requires five samples within five minutes. Waiting a
             // full minute AFTER a slow collection silently makes that impossible.
             Assert.Equal(TimeSpan.FromSeconds(40), delay);
+            Assert.Equal(1, Volatile.Read(ref completed));
         }
         finally { await worker.StopAsync(default).WaitAsync(TimeSpan.FromSeconds(2)); }
     }
@@ -229,15 +231,17 @@ public sealed class ServiceLifecycleTests(ITestOutputHelper output)
         var calls=0;
         var blocked=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var timedOut=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var completed=0;
         using var worker=new ResilientWorker(_=>{Interlocked.Increment(ref calls);return blocked.Task;},
             TimeSpan.FromMilliseconds(20),TimeSpan.FromMilliseconds(60),TimeProvider.System,
-            code=>{if(code=="cycle_timeout")timedOut.TrySetResult();});
+            code=>{if(code=="cycle_timeout")timedOut.TrySetResult();},()=>Interlocked.Increment(ref completed));
         await worker.StartAsync(default);
         try
         {
             Assert.Same(timedOut.Task,await Task.WhenAny(timedOut.Task,Task.Delay(TimeSpan.FromSeconds(3))));
             await Task.Delay(100);
             Assert.Equal(1,calls);
+            Assert.Equal(0,Volatile.Read(ref completed));
             var observed=System.Diagnostics.Stopwatch.StartNew();
             var stopping=worker.StopAsync(default);
             try {await stopping.WaitAsync(TimeSpan.FromSeconds(3));}
