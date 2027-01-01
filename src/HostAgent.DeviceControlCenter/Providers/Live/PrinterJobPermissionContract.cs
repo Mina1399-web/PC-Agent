@@ -32,8 +32,10 @@ internal interface IPrinterJobPermissionNative
 // flag, or redirect confirmation to a newly opened, potentially recycled ID.
 internal sealed record PrinterJobPermissionTicket(PrinterJobControlTarget Target,
     PrinterJobControlAction Action,DateTimeOffset ExpiresAtUtc);
+internal enum PrintJobPreparationDenial { None, PolicyUnavailableOrRestricted, InteractiveActorUnavailable, NativeJobPermissionDenied, PreparationContextChanged }
 internal sealed record PrinterJobPermissionResult(PrintJobPermissionStatus Status,
-    PrinterJobPermissionTicket? Ticket=null,bool SystemMayHaveChanged=false);
+    PrinterJobPermissionTicket? Ticket=null,bool SystemMayHaveChanged=false,
+    PrintJobPreparationDenial PreparationDenial=PrintJobPreparationDenial.None);
 
 internal sealed class PrinterJobPermissionContract
 {
@@ -169,19 +171,20 @@ internal sealed class PrinterJobPermissionContract
     {
         execution=null;
         var fence=session.Preparation;
-        if(fence.Stopped||!PolicyAllows())return new(PrintJobPermissionStatus.Denied);
+        if(fence.Stopped)return new(PrintJobPermissionStatus.Denied);
+        if(!PolicyAllows())return new(PrintJobPermissionStatus.Denied,PreparationDenial:PrintJobPreparationDenial.PolicyUnavailableOrRestricted);
         var actor=_native.InteractiveActor();
-        if(string.IsNullOrWhiteSpace(actor))return new(PrintJobPermissionStatus.Denied);
+        if(string.IsNullOrWhiteSpace(actor))return new(PrintJobPermissionStatus.Denied,PreparationDenial:PrintJobPreparationDenial.InteractiveActorUnavailable);
         var reservation=_reservations.TryAcquire(target);
         using var lease=reservation.Lease;
         if(lease is null)return new(reservation.Busy?PrintJobPermissionStatus.Busy:PrintJobPermissionStatus.Unavailable);
         if(!QueueMatches(target)||fence.Stopped)return new(PrintJobPermissionStatus.StaleIdentity);
         var opened=_native.OpenJob(target.PrinterStableId!,target.JobId);
         using var handle=opened.Handle;
-        if(handle is null)return new(opened.AccessDenied?PrintJobPermissionStatus.Denied:PrintJobPermissionStatus.Unavailable);
+        if(handle is null)return new(opened.AccessDenied?PrintJobPermissionStatus.Denied:PrintJobPermissionStatus.Unavailable,PreparationDenial:opened.AccessDenied?PrintJobPreparationDenial.NativeJobPermissionDenied:PrintJobPreparationDenial.None);
         var job=handle.Read();
         if(!Matches(target,job)||!ActionValid(action,job!.State))return new(PrintJobPermissionStatus.StaleIdentity);
-        if(!QueueMatches(target)||!ActorAndPolicyMatch(actor)||fence.Stopped)return new(PrintJobPermissionStatus.Denied);
+        if(!QueueMatches(target)||!ActorAndPolicyMatch(actor)||fence.Stopped)return new(PrintJobPermissionStatus.Denied,PreparationDenial:PrintJobPreparationDenial.PreparationContextChanged);
         PrinterJobPermissionTicket ticket;
         lock(_state)
         {
