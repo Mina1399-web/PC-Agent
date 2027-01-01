@@ -97,9 +97,9 @@ public static class SecretRegisteredWriterObserver
     {
         // Explicit release lanes. The exact pre-audit package hashes are checked
         // independently by the wrapper, before its protected proof is created.
-        if(target!=new Version(1,2,22)&&target!=new Version(1,2,23)||target<=current.ProductVersion)return null;
-        if(activation==SecretUpgradeActivationState.NoActivation&&current.ProductVersion==new Version(1,2,21))return new("preaudit-baseline",current);
-        if(activation==SecretUpgradeActivationState.Activated&&current.ProductVersion==new Version(1,2,22)&&target==new Version(1,2,23))return new("activated-upgrade",current);
+        if(target<=current.ProductVersion)return null;
+        if(activation==SecretUpgradeActivationState.NoActivation&&current.ProductVersion==new Version(1,2,21)&&target==new Version(1,2,22))return new("preaudit-baseline",current);
+        if(activation==SecretUpgradeActivationState.Activated&&((current.ProductVersion==new Version(1,2,22)&&target==new Version(1,2,23))||(current.ProductVersion==new Version(1,2,23)&&target==new Version(1,2,24))))return new("activated-upgrade",current);
         return null;
     }
     internal static SecretRegisteredWriterObservation? Capture(Func<HelperProtectedPolicyCapture?> take,

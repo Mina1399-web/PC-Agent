@@ -14,7 +14,7 @@ function Pass([string]$Name){$script:passed++;"PASS $Name"}
 function ExpectFailure([scriptblock]$Test,[string]$Code){
     try{& $Test;throw 'missing_failure'}catch{if($_.Exception.Message -cne $Code){throw}}
 }
-$receipt=[ordered]@{format=1;status='UNSIGNED_BETA_ARTIFACT_CANDIDATE';channel='unsigned-beta';signed=$false;prerelease=$true;version='1.2.23';sourceRef='refs/heads/main';sourceCommit=('a'*40);sourceTree=('b'*40);repository='Mina1399-web/PC-Agent';workflow='HostAgent unsigned beta package';workflowRunId='123';workflowRunAttempt='1';manifestSha256=('C'*64);msiSha256=('D'*64);zipSha256=('E'*64);installerExecuted=$false}
+$receipt=[ordered]@{format=1;status='UNSIGNED_BETA_ARTIFACT_CANDIDATE';channel='unsigned-beta';signed=$false;prerelease=$true;version='1.2.24';sourceRef='refs/heads/main';sourceCommit=('a'*40);sourceTree=('b'*40);repository='Mina1399-web/PC-Agent';workflow='HostAgent unsigned beta package';workflowRunId='123';workflowRunAttempt='1';manifestSha256=('C'*64);msiSha256=('D'*64);zipSha256=('E'*64);installerExecuted=$false}
 Assert-PublicBetaReceipt $receipt;Pass 'Exact public beta receipt accepted'
 foreach($case in @(@{key='channel';value='internal-unsigned-prebeta'},@{key='signed';value=$true},@{key='version';value='1.2.19'},@{key='sourceRef';value='refs/heads/dev'},@{key='installerExecuted';value=$true},@{key='workflow';value='DEV'},@{key='repository';value='other/repo'})){
     $bad=@{};foreach($key in $receipt.Keys){$bad[$key]=$receipt[$key]};$bad[$case.key]=$case.value
@@ -43,7 +43,7 @@ foreach($field in 'msiSha256','manifestSha256','sourceCommit','sourceTree','obse
 }
 ExpectFailure {Assert-PreAuditBaselineRecord $baseline $baseline $now.AddSeconds(-1)} 'beta_install_preaudit_baseline_unverified';Pass 'Refuse future baseline'
 
-$target=[ordered]@{productCode='11111111-2222-3333-4444-555555555555';productVersion='1.2.23';serviceSha256=('A'*64);helperSha256=('B'*64);
+$target=[ordered]@{productCode='11111111-2222-3333-4444-555555555555';productVersion='1.2.24';serviceSha256=('A'*64);helperSha256=('B'*64);
     receiptSha256=('C'*64);msiSha256=('D'*64);manifestSha256=('E'*64);zipSha256=('F'*64);sourceCommit=('a'*40);sourceTree=('b'*40)}
 $boot=[ordered]@{bootRecordId='100';bootAtUtc='2026-12-31T18:00:00.0000000+00:00';bootEventAtUtc='2026-12-31T18:00:02.0000000+00:00'}
 $next=[ordered]@{bootRecordId='150';bootAtUtc='2026-12-31T21:00:00.0000000+00:00';bootEventAtUtc='2026-12-31T21:00:02.0000000+00:00'}
@@ -71,17 +71,23 @@ $freshObserved=Convert-ClosedJsonObject ($observed|ConvertTo-Json -Compress);$fr
 Assert-PendingRebootCompletion $fresh $target $next $completeAt $freshObserved;Pass 'Fresh completion has no prior op'
 
 $internal=[ordered]@{format=3;status='INTERNAL_UNSIGNED_PREBETA_CANDIDATE';channel='internal-unsigned-prebeta';distribution='local-only';buildMode='internal-local-offline';
-    signed=$false;prerelease=$true;version='1.2.22';sourceCommit=('a'*40);sourceTree=('b'*40);sdkVersion='10.0.401';wixRuntime=@{framework='synthetic'};
+    signed=$false;prerelease=$true;version='1.2.23';sourceCommit=('a'*40);sourceTree=('b'*40);sdkVersion='10.0.401';wixRuntime=@{framework='synthetic'};
     dependencyInventorySha256=('A'*64);nugetHashProvider=@{kind='synthetic'};nugetAllowlistSha256=('B'*64);nugetSourcePackageCount=10;nugetRestoredPackageCount=9;
-    productCode='{11111111-2222-3333-4444-555555555555}';upgradeCode='{E839C131-FD8D-45AA-927E-A2364BD39AE2}';productVersion='1.2.22';toolPins=@{test='synthetic'};
+    productCode='{11111111-2222-3333-4444-555555555555}';upgradeCode='{E839C131-FD8D-45AA-927E-A2364BD39AE2}';productVersion='1.2.23';toolPins=@{test='synthetic'};
     manifestSha256=('C'*64);msiSha256=('D'*64);zipSha256=('E'*64);installerExecuted=$false;uploaded=$false;released=$false;signedArtifact=$false}
-Assert-InternalBetaReceipt $internal;Pass 'Exact internal 1.2.22 private receipt'
+Assert-InternalBetaReceipt $internal;Pass 'Exact internal 1.2.23 private receipt'
 ExpectFailure {Assert-PublicBetaReceipt $internal} 'beta_install_receipt_invalid';Pass 'Refuse internal receipt in public mode'
 ExpectFailure {Assert-InternalBetaReceipt $receipt} 'beta_install_internal_receipt_invalid';Pass 'Refuse public receipt in internal mode'
 foreach($field in 'version','productVersion','productCode','upgradeCode','distribution','channel','buildMode','sourceCommit','sourceTree','manifestSha256','msiSha256','zipSha256','installerExecuted','uploaded','released','signedArtifact'){
     $bad=@{};foreach($key in $internal.Keys){$bad[$key]=$internal[$key]};$bad[$field]='invalid'
     ExpectFailure {Assert-InternalBetaReceipt $bad} 'beta_install_internal_receipt_invalid';Pass ('Refuse internal '+$field)
 }
+$badPublic=@{};foreach($key in $receipt.Keys){$badPublic[$key]=$receipt[$key]};$badPublic.version='1.2.23'
+ExpectFailure {Assert-PublicBetaReceipt $badPublic} 'beta_install_receipt_invalid';Pass 'Refuse private-version public receipt'
+$badPrivate=@{};foreach($key in $internal.Keys){$badPrivate[$key]=$internal[$key]};$badPrivate.version='1.2.24';$badPrivate.productVersion='1.2.24'
+ExpectFailure {Assert-InternalBetaReceipt $badPrivate} 'beta_install_internal_receipt_invalid';Pass 'Refuse public-version local receipt'
+$badPrivate.version='1.2.22';$badPrivate.productVersion='1.2.23'
+ExpectFailure {Assert-InternalBetaReceipt $badPrivate} 'beta_install_internal_receipt_invalid';Pass 'Refuse mismatched local version evidence'
 $internalManifest=[ordered]@{}
 foreach($key in 'format','channel','distribution','buildMode','signed','prerelease','version','sourceCommit','sourceTree','sdkVersion','dependencyInventorySha256','nugetAllowlistSha256','nugetSourcePackageCount','nugetRestoredPackageCount','nugetHashProvider','toolPins'){$internalManifest[$key]=$internal[$key]}
 Assert-InternalBetaManifestReceipt $internalManifest $internal;Pass 'Exact private manifest identity'
@@ -117,5 +123,15 @@ $upgradeTarget=@{productCode='11111111-2222-3333-4444-555555555558';productVersi
 if((Assert-UpgradePreflight $upgrade $upgradeTarget) -cne 'activated-upgrade'){throw 'upgrade_route_invalid'};Pass 'Activated upgrade requires exact observed newer version'
 $upgrade.activationRoute='preaudit-baseline';ExpectFailure {Assert-UpgradePreflight $upgrade $upgradeTarget} 'beta_install_upgrade_source_not_approved';Pass 'Refuse preaudit route for already activated version'
 $upgrade.activationRoute='activated-upgrade';$upgradeTarget.productVersion='1.2.22';ExpectFailure {Assert-UpgradePreflight $upgrade $upgradeTarget} 'beta_install_upgrade_source_not_approved';Pass 'Refuse equal version'
+$upgradeTarget.productVersion='1.2.24'
+ExpectFailure {Assert-UpgradePreflight $upgrade $upgradeTarget} 'beta_install_upgrade_source_not_approved';Pass 'Refuse skipping private successor'
+$upgrade.productVersion='1.2.23'
+if((Assert-UpgradePreflight $upgrade $upgradeTarget) -cne 'activated-upgrade'){throw 'successor_route_invalid'};Pass 'Exact activated private to public successor'
+$upgrade.activationRoute='preaudit-baseline'
+ExpectFailure {Assert-UpgradePreflight $upgrade $upgradeTarget} 'beta_install_upgrade_source_not_approved';Pass 'Refuse unactivated private successor'
+$upgrade.productVersion='1.2.21';$upgradeTarget.productVersion='1.2.23'
+ExpectFailure {Assert-UpgradePreflight $upgrade $upgradeTarget} 'beta_install_upgrade_source_not_approved';Pass 'Refuse preaudit version skip'
+$upgradeTarget.productVersion='1.2.22'
+if((Assert-UpgradePreflight $upgrade $upgradeTarget) -cne 'preaudit-baseline'){throw 'baseline_route_invalid'};Pass 'Preserve exact preaudit migration'
 if($source.IndexOf('observe-writer-upgrade',[StringComparison]::Ordinal) -gt $start -or $source.IndexOf('Assert-UpgradePreflight $prior',[StringComparison]::Ordinal) -gt $start){throw 'upgrade_preflight_order_invalid'};Pass 'Upgrade preflight precedes MSI launch'
 "$passed pure/source checks passed; no MSI or live receipt creation."
