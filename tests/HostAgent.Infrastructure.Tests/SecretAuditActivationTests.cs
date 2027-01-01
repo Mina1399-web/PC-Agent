@@ -45,6 +45,42 @@ public sealed partial class SecretRecoveryMigrationTests
     }
 
     [Fact]
+    public async Task Private_successor_must_be_witness_activated_before_public_upgrade()
+    {
+        await using var f=new Fixture();await f.Initialize();var first=Activation();var second=Upgrade(first,23);
+        await using var c=await f.Open();
+        var initial=new ServiceWriterActivationEvidence(first,null,PolicyGenerationJournalV2RecordPurpose.FreshInstall);
+        Assert.True(SqliteHostAgentStore.CommitWitnessedActivation(c,()=>initial,default));
+        var observed=new SecretRegisteredWriterObservation(second.Identity.ProductCode,second.ProductVersion,
+            second.Identity.ServiceBinarySha256,second.Identity.HelperBinarySha256,second.InstallOperationId,
+            PolicyGenerationJournalV2RecordPurpose.Upgrade,first.CommittedAtUtc,first.InstallOperationId);
+        var target=new Version(1,2,24);
+        await using(var read=c.BeginTransaction(deferred:true))
+        {
+            var state=await SqliteHostAgentStore.InspectUpgradeActivationAsync(c,read,observed,default);
+            Assert.Equal(SecretUpgradeActivationState.Unverified,state);
+            Assert.Null(SecretRegisteredWriterObserver.ClassifyUpgrade(observed,target,state));
+        }
+        var successor=new ServiceWriterActivationEvidence(second,new(first.Identity,first.InstallOperationId),PolicyGenerationJournalV2RecordPurpose.Upgrade);
+        Assert.False(SqliteHostAgentStore.CommitWitnessedActivation(c,()=>successor with{Prior=new(first.Identity,Guid.NewGuid())},default));
+        Assert.True(SqliteHostAgentStore.CommitWitnessedActivation(c,()=>successor,default));
+        await using(var read=c.BeginTransaction(deferred:true))
+        {
+            var state=await SqliteHostAgentStore.InspectUpgradeActivationAsync(c,read,observed,default);
+            Assert.Equal(SecretUpgradeActivationState.Activated,state);
+            Assert.Equal("activated-upgrade",SecretRegisteredWriterObserver.ClassifyUpgrade(observed,target,state)?.Route);
+            foreach(var bad in new[]{observed with{InstallOperationId=Guid.NewGuid()},observed with{ServiceSha256=new string('E',64)},observed with{HelperSha256=new string('F',64)},observed with{InstallerPreflightAtUtc=second.CommittedAtUtc.AddMinutes(1)}})
+            {
+                var invalid=await SqliteHostAgentStore.InspectUpgradeActivationAsync(c,read,bad,default);
+                Assert.Equal(SecretUpgradeActivationState.Unverified,invalid);
+                Assert.Null(SecretRegisteredWriterObserver.ClassifyUpgrade(bad,target,invalid));
+            }
+        }
+        Assert.Equal(1,await Count(c,"SELECT COUNT(*) FROM hostagent_secret_activation_v2;"));
+        Assert.Equal(1,await Count(c,"SELECT COUNT(*) FROM hostagent_secret_activation_successor_v2;"));
+    }
+
+    [Fact]
     public async Task Witnessed_activation_no_evidence_cancellation_and_partial_schema_refuse()
     {
         await using var f=new Fixture();await f.Initialize();var proof=Activation();
@@ -242,6 +278,13 @@ public sealed partial class SecretRecoveryMigrationTests
     [InlineData(22,22,(int)SecretUpgradeActivationState.Activated,null)]
     [InlineData(22,21,(int)SecretUpgradeActivationState.Activated,null)]
     [InlineData(22,24,(int)SecretUpgradeActivationState.Activated,null)]
+    [InlineData(21,23,(int)SecretUpgradeActivationState.NoActivation,null)]
+    [InlineData(21,24,(int)SecretUpgradeActivationState.NoActivation,null)]
+    [InlineData(23,24,(int)SecretUpgradeActivationState.Activated,"activated-upgrade")]
+    [InlineData(23,24,(int)SecretUpgradeActivationState.NoActivation,null)]
+    [InlineData(23,24,(int)SecretUpgradeActivationState.Unverified,null)]
+    [InlineData(23,23,(int)SecretUpgradeActivationState.Activated,null)]
+    [InlineData(23,25,(int)SecretUpgradeActivationState.Activated,null)]
     public void Upgrade_routes_only_exact_supported_versions(int current,int next,int activation,string? route)
     {
         var observed=new SecretRegisteredWriterObservation(Guid.NewGuid(),new Version(1,2,current),new string('A',64),new string('B',64),Guid.NewGuid(),

@@ -16,7 +16,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 30
     env:
-      BETA_VERSION: '1.2.23'
+      BETA_VERSION: '1.2.24'
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       DOTNET_NOLOGO: '1'
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -50,9 +50,9 @@ jobs:
       - name: Preserve unsigned beta artifact and receipt
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: HostAgent-1.2.23-unsigned-beta-${{ github.sha }}
+          name: HostAgent-1.2.24-unsigned-beta-${{ github.sha }}
           path: |
-            ${{ runner.temp }}/HostAgent-1.2.23-unsigned-beta.zip
-            ${{ runner.temp }}/HostAgent-1.2.23-unsigned-beta-receipt.json
+            ${{ runner.temp }}/HostAgent-1.2.24-unsigned-beta.zip
+            ${{ runner.temp }}/HostAgent-1.2.24-unsigned-beta-receipt.json
           if-no-files-found: error
           retention-days: 30
