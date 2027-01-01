@@ -30,7 +30,8 @@ internal sealed class NamedPrinterJobReservation:IPrinterJobReservationProvider
     private const uint WaitObject0=0,WaitAbandoned=0x80,WaitTimeout=0x102;
     internal const uint MutexRights=0x00100000|0x00020000|0x1; // synchronize/read-control/modify
     internal const uint NamespaceRights=0x000F0000|0x000F; // directory standard-required/query/traverse/create object/subdirectory
-    private const uint OwnerAndDacl=0x1|0x4;
+    // DescriptorMatches verifies owner AND group as well as the protected DACL.
+    private const uint OwnerGroupAndDacl=0x1|0x2|0x4;
     private const int KernelObject=6;
     private const uint MaximumDescriptor=64*1024;
 
@@ -131,7 +132,7 @@ internal sealed class NamedPrinterJobReservation:IPrinterJobReservationProvider
         IntPtr descriptor=IntPtr.Zero;
         try
         {
-            if(GetSecurityInfo(handle,KernelObject,OwnerAndDacl,out _,out _,out _,out _,out descriptor)!=0||
+            if(GetSecurityInfo(handle,KernelObject,OwnerGroupAndDacl,out _,out _,out _,out _,out descriptor)!=0||
                 descriptor==IntPtr.Zero)return false;
             var bytes=GetSecurityDescriptorLength(descriptor);
             if(bytes==0||bytes>MaximumDescriptor)return false;
