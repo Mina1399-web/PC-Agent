@@ -81,8 +81,8 @@ try
     if(args[0]=="observe-writer-upgrade")
     {
         if(serviceResultPipe is not null||args.Length!=2||!Version.TryParse(args[1],out var target)||target.Build<0||target.Revision!=-1||target.ToString(3)!=args[1]){Console.Error.WriteLine("invalid_usage");return 2;}
-        var result=SecretRegisteredWriterObserver.ObserveUpgrade(target);
-        if(result is null){Console.Error.WriteLine("registered_upgrade_unverified");return 1;}
+        var result=SecretRegisteredWriterObserver.ObserveUpgrade(target,out var reason);
+        if(result is null){Console.Error.WriteLine("registered_upgrade_unverified:"+reason);return 1;}
         var observed=result.Installation;
         Console.WriteLine(JsonSerializer.Serialize(new{status="registered_writer_observed",activationRoute=result.Route,productCode=observed.ProductCode.ToString("D"),
             productVersion=observed.ProductVersion.ToString(3),serviceSha256=observed.ServiceSha256,helperSha256=observed.HelperSha256,
