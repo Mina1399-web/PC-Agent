@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory)][string]$WixPath,
     [Parameter(Mandatory)][string]$DtfRoot,
     [Parameter(Mandatory)][string]$WixSourceArchive,
-    [string]$Version = '1.2.25'
+    [string]$Version = '1.2.26'
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -13,7 +13,7 @@ Import-Module (Join-Path $PSScriptRoot 'signing/HostedSubmission.psm1') -Force
 $stage = 'host'
 try {
     $source = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..')).TrimEnd('\', '/')
-    if ($Version -cne '1.2.25') { throw 'beta_version_invalid' }
+    if ($Version -cne '1.2.26') { throw 'beta_version_invalid' }
     if ($env:GITHUB_ACTIONS -cne 'true' -or $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or
         $env:GITHUB_REF -cne 'refs/heads/main' -or
         $env:GITHUB_REPOSITORY -cne 'Mina1399-web/PC-Agent' -or
@@ -97,7 +97,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Test-Installer.ps1') -Destination (Join-Path $output 'tools/Test-Installer.ps1')
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Install-UnsignedBeta.ps1') -Destination (Join-Path $output 'tools/Install-UnsignedBeta.ps1')
     $readme = @"
-Host Agent 1.2.25 beta — UNSIGNED PRE-RELEASE
+Host Agent 1.2.26 beta — UNSIGNED PRE-RELEASE
 
 This is an experimental volunteer-test build. It is not a stable release and has not been digitally signed. Windows may show an unknown-publisher warning or block the application. Do not disable or bypass Windows protections, security policy, Smart App Control, Defender, Code Integrity or UAC. If Windows blocks it, stop and use the feedback link on the official release page.
 
