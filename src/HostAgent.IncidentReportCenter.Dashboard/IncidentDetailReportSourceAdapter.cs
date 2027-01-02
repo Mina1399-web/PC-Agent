@@ -77,7 +77,17 @@ public static class IncidentDetailReportSourceAdapter
                 => ReportModels.IncidentKind.ServiceUnavailable,
             "unexpected_shutdown_event" when scope is "direct_observation"
                 => ReportModels.IncidentKind.UnexpectedShutdown,
-            "other_diagnosis" when scope is "probable_cause_estimate" or "direct_observation"
+            // Known dispatcher-projected observations without a supported, typed report model.
+            // Preserve only generic evidence; never infer a cause, unit, action or identity.
+            "cpu_host_saturation" or "cpu_process_saturation" or "memory_pressure" or "device_health_problem"
+                or "whea_event_recorded" or "gateway_failure" or "dns_failure" or "internet_connectivity_failure"
+                or "gateway_unreachable" or "dns_resolution_failure" or "internet_unreachable" or "network_unavailable"
+                when scope is "probable_cause_estimate" => ReportModels.IncidentKind.UnclassifiedObservation,
+            "disk_failure_predicted" or "defender_protection_limited" or "secure_boot_not_enabled" or "firewall_profile_disabled"
+                when scope is "direct_observation" => ReportModels.IncidentKind.UnclassifiedObservation,
+            "windows_bugcheck" or "bugcheck_irql_not_less_or_equal" when scope is "stop_code_classification_only"
+                => ReportModels.IncidentKind.UnclassifiedObservation,
+            "other_diagnosis" when scope is "probable_cause_estimate" or "direct_observation" or "stop_code_classification_only"
                 => ReportModels.IncidentKind.UnclassifiedObservation,
             _ => default
         };
