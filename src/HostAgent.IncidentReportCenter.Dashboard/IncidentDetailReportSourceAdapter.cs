@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using DashboardModels = HostAgent.Core.Dashboard;
 using ReportModels = HostAgent.IncidentReportCenter;
 
@@ -29,12 +30,14 @@ public static class IncidentDetailReportSourceAdapter
         var observedAtUtc = incident.AtUtc.ToUniversalTime();
         if (observedAtUtc > now || !TryGetOpenedAtUtc(incident, now, observedAtUtc, out var openedAtUtc))
             return null;
+        var evidenceItems = MapEvidence(kind, detail.Evidence, openedAtUtc);
         return new ReportModels.IncidentReportSource(
-            Kind: kind, Severity: severity, Confidence: ReportModels.ReportConfidence.Low,
+            Kind: kind, Severity: severity, Confidence: kind == ReportModels.IncidentKind.UnclassifiedObservation
+                ? ReportModels.ReportConfidence.Unknown : ReportModels.ReportConfidence.Low,
             RecommendedAction: ReportModels.RecommendedAction.None,
             Impact: ReportModels.ReportImpact.Unknown,
             OpenedAtUtc: openedAtUtc, ObservedAtUtc: observedAtUtc,
-            Evidence: Array.Empty<ReportModels.IncidentReportEvidence>());
+            Evidence: evidenceItems);
     }
 
     public static ReportModels.IncidentReportSource Adapt(
@@ -74,11 +77,46 @@ public static class IncidentDetailReportSourceAdapter
                 => ReportModels.IncidentKind.ServiceUnavailable,
             "unexpected_shutdown_event" when scope is "direct_observation"
                 => ReportModels.IncidentKind.UnexpectedShutdown,
+            "other_diagnosis" when scope is "probable_cause_estimate" or "direct_observation"
+                => ReportModels.IncidentKind.UnclassifiedObservation,
             _ => default
         };
         return kind is ReportModels.IncidentKind.DiskPressure
             or ReportModels.IncidentKind.ServiceUnavailable
-            or ReportModels.IncidentKind.UnexpectedShutdown;
+            or ReportModels.IncidentKind.UnexpectedShutdown
+            or ReportModels.IncidentKind.UnclassifiedObservation;
+    }
+
+    // Dashboard evidence exposes redacted source categories, not original metric semantics.
+    // Never pass numeric values, raw messages, identifiers or structured private metadata through.
+    // Coverage is unknown because the dashboard contract has no per-item coverage proof.
+    private static IReadOnlyList<ReportModels.IncidentReportEvidence> MapEvidence(
+        ReportModels.IncidentKind kind, IReadOnlyList<DashboardModels.ViewEvidence> evidence,
+        DateTimeOffset openedAtUtc)
+    {
+        var mapped = new List<ReportModels.IncidentReportEvidence>();
+        foreach (var item in evidence)
+        {
+            var timestamp = item.AtUtc.ToUniversalTime();
+            // Preserve the report's current valid time range; do not rewrite older evidence timestamps.
+            if (timestamp < openedAtUtc) continue;
+            var evidenceKind = (kind, item.Source) switch
+            {
+                (ReportModels.IncidentKind.DiskPressure, "disk") => ReportModels.EvidenceKind.DiskFreeSpace,
+                (ReportModels.IncidentKind.ServiceUnavailable, "service") => ReportModels.EvidenceKind.ServiceState,
+                (ReportModels.IncidentKind.ServiceUnavailable or ReportModels.IncidentKind.DiskPressure or
+                    ReportModels.IncidentKind.UnexpectedShutdown, "eventlog") => ReportModels.EvidenceKind.RecordedEvent,
+                (ReportModels.IncidentKind.UnclassifiedObservation, "eventlog") => ReportModels.EvidenceKind.RecordedEvent,
+                (ReportModels.IncidentKind.UnclassifiedObservation, "diagnostic" or "cpu" or "memory" or "disk" or "service" or
+                    "defender.protection" or "secure_boot_status" or "firewall.profile.domain" or
+                    "firewall.profile.private" or "firewall.profile.public" or "device_health_summary" or
+                    "device_health_finding") => ReportModels.EvidenceKind.RecordedObservation,
+                _ => (ReportModels.EvidenceKind?)null
+            };
+            if (evidenceKind is { } safeKind)
+                mapped.Add(new(safeKind, ReportModels.EvidenceCoverage.Unknown, timestamp));
+        }
+        return mapped;
     }
 
     private static bool TryGetOpenedAtUtc(

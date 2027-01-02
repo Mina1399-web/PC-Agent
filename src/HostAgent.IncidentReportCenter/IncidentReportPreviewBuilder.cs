@@ -297,6 +297,7 @@ public static class IncidentReportPreviewBuilder
             IncidentKind.ServiceUnavailable => "Služba byla hlášena jako nedostupná.",
             IncidentKind.DiskPressure => "Byl zaznamenán nedostatek místa na disku.",
             IncidentKind.UnexpectedShutdown => "Bylo zaznamenáno neočekávané vypnutí systému.",
+            IncidentKind.UnclassifiedObservation => "Byl zaznamen\u00e1n dal\u0161\u00ed diagnostick\u00fd stav bez ur\u010den\u00e9ho typu.",
             _ => "Neznámý typ incidentu."
         },
         ReportLanguage.German => kind switch
@@ -305,6 +306,7 @@ public static class IncidentReportPreviewBuilder
             IncidentKind.ServiceUnavailable => "Ein Dienst wurde als nicht verfügbar gemeldet.",
             IncidentKind.DiskPressure => "Es wurde geringer freier Speicherplatz beobachtet.",
             IncidentKind.UnexpectedShutdown => "Es wurde ein unerwartetes Herunterfahren beobachtet.",
+            IncidentKind.UnclassifiedObservation => "Ein weiterer diagnostischer Zustand ohne bestimmten Typ wurde erfasst.",
             _ => "Unbekannter Vorfalltyp."
         },
         _ => kind switch
@@ -313,6 +315,7 @@ public static class IncidentReportPreviewBuilder
             IncidentKind.ServiceUnavailable => "A service was reported unavailable.",
             IncidentKind.DiskPressure => "Low free disk space was observed.",
             IncidentKind.UnexpectedShutdown => "An unexpected shutdown was observed.",
+            IncidentKind.UnclassifiedObservation => "An additional diagnostic observation was recorded; its type is not established.",
             _ => "Unknown incident kind."
         }
     };

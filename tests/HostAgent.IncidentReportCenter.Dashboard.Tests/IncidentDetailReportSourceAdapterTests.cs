@@ -66,7 +66,6 @@ public sealed class IncidentDetailReportSourceAdapterTests
     [Theory]
     [InlineData(null)]
     [InlineData("")]
-    [InlineData("other_diagnosis")]
     [InlineData("disk_capacity_extra")]
     [InlineData("disk_failure_predicted")]
     [InlineData("service_stopped_extra")]
@@ -285,7 +284,10 @@ public sealed class IncidentDetailReportSourceAdapterTests
         var source = Assert.IsType<ReportModels.IncidentReportSource>(
             Adapter.TryAdapt(IncidentId, detail, Now));
         var json = JsonSerializer.Serialize(source);
-        Assert.Empty(source.Evidence);
+        var mapped = Assert.Single(source.Evidence);
+        Assert.Equal(ReportModels.EvidenceKind.DiskFreeSpace, mapped.Kind);
+        Assert.Null(mapped.NumericValue);
+        Assert.Null(mapped.UntrustedRawMessage);
         Assert.Equal(ReportModels.ReportConfidence.Low, source.Confidence);
         Assert.Equal(ReportModels.ReportImpact.Unknown, source.Impact);
         Assert.Null(source.UntrustedIncidentId);
@@ -298,9 +300,66 @@ public sealed class IncidentDetailReportSourceAdapterTests
         Assert.False(json.Contains(IncidentId, StringComparison.Ordinal));
         Assert.False(json.Contains("SENTINEL", StringComparison.Ordinal));
         Assert.False(json.Contains("disk-name", StringComparison.Ordinal));
+        Assert.False(json.Contains("99", StringComparison.Ordinal));
+        Assert.False(json.Contains("42.5", StringComparison.Ordinal));
         Assert.False(json.Contains("probable_cause_estimate", StringComparison.Ordinal));
         Assert.False(json.Contains("direct_observation", StringComparison.Ordinal));
     }
+
+    [Theory]
+    [InlineData("service_stopped", "probable_cause_estimate", "service", ReportModels.EvidenceKind.ServiceState)]
+    [InlineData("service_crash", "probable_cause_estimate", "eventlog", ReportModels.EvidenceKind.RecordedEvent)]
+    [InlineData("unexpected_shutdown_event", "direct_observation", "eventlog", ReportModels.EvidenceKind.RecordedEvent)]
+    [InlineData("disk_capacity", "probable_cause_estimate", "disk", ReportModels.EvidenceKind.DiskFreeSpace)]
+    public void Maps_Only_Allowlisted_Evidence_Without_Raw_Values(string code, string scope, string category, ReportModels.EvidenceKind kind)
+    {
+        var detail = Create(code, scope, evidence: [new(category, 987654, Now.AddMinutes(-6)),
+            new("SENTINEL_SOURCE", 123456, Now.AddMinutes(-4)),
+            new(category, 654321, Now.AddMinutes(-30))]);
+        var source = Assert.IsType<ReportModels.IncidentReportSource>(Adapter.TryAdapt(IncidentId, detail, Now));
+        var evidence = Assert.Single(source.Evidence);
+        Assert.Equal(kind, evidence.Kind);
+        Assert.Equal(ReportModels.EvidenceCoverage.Unknown, evidence.Coverage);
+        Assert.Equal(Now.AddMinutes(-6), evidence.ObservedAtUtc);
+        Assert.Null(evidence.NumericValue);
+        Assert.Null(evidence.UntrustedRawMessage);
+        var preview = ReportModels.IncidentReportPreviewBuilder.Build(source, ReportModels.ReportLanguage.English, Now);
+        Assert.DoesNotContain("SENTINEL", preview.JsonPreview);
+        Assert.DoesNotContain("987654", preview.JsonPreview);
+        Assert.DoesNotContain("654321", preview.JsonPreview);
+    }
+
+    [Theory]
+    [InlineData("probable_cause_estimate", ReportModels.ReportLanguage.English)]
+    [InlineData("direct_observation", ReportModels.ReportLanguage.Czech)]
+    [InlineData("probable_cause_estimate", ReportModels.ReportLanguage.German)]
+    public void Other_Diagnosis_Exports_Only_Unclassified_Observation(string scope, ReportModels.ReportLanguage language)
+    {
+        var detail = Create("other_diagnosis", scope, confidence: 99, service: "SENTINEL_SERVICE",
+            disk: "SENTINEL_PATH", evidence: [new("diagnostic", 919191, Now.AddMinutes(-6)), new("eventlog", 818181, Now.AddMinutes(-5)),
+                new("SENTINEL_SOURCE", 717171, Now.AddMinutes(-4))]);
+        var source = Assert.IsType<ReportModels.IncidentReportSource>(Adapter.TryAdapt(IncidentId, detail, Now));
+        Assert.Equal(ReportModels.IncidentKind.UnclassifiedObservation, source.Kind);
+        Assert.Equal(ReportModels.ReportConfidence.Unknown, source.Confidence);
+        Assert.Equal(ReportModels.ReportImpact.Unknown, source.Impact);
+        Assert.Equal(ReportModels.RecommendedAction.None, source.RecommendedAction);
+        Assert.Equal(2, source.Evidence.Count);
+        Assert.Equal(ReportModels.EvidenceKind.RecordedObservation, source.Evidence[0].Kind);
+        Assert.Equal(ReportModels.EvidenceKind.RecordedEvent, source.Evidence[1].Kind);
+        Assert.All(source.Evidence, item => { Assert.Null(item.NumericValue); Assert.Null(item.UntrustedRawMessage); });
+        var preview = ReportModels.IncidentReportPreviewBuilder.Build(source, language, Now);
+        using var json = JsonDocument.Parse(preview.JsonPreview);
+        Assert.Equal("UnclassifiedObservation", json.RootElement.GetProperty("incident").GetProperty("kind").GetString());
+        Assert.Equal("NotEstablished", json.RootElement.GetProperty("diagnosis").GetProperty("inferredCause").GetString());
+        Assert.DoesNotContain("SENTINEL", preview.JsonPreview);
+        Assert.DoesNotContain("919191", preview.JsonPreview);
+        Assert.DoesNotContain("818181", preview.JsonPreview);
+        Assert.DoesNotContain("717171", preview.JsonPreview);
+    }
+
+    [Fact]
+    public void Other_Diagnosis_Rejects_Unknown_Scope()
+        => Assert.Null(Adapter.TryAdapt(IncidentId, Create("other_diagnosis", "unknown"), Now));
 
     [Fact]
     public void Rejects_Empty_Guid_Even_When_Identities_Match()
