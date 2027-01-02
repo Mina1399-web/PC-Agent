@@ -6,9 +6,41 @@
         <StackPanel>
             <TextBlock x:Name="HeadingText" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
             <TextBlock x:Name="IntroText" Style="{DynamicResource Caption}" TextWrapping="Wrap" Margin="0,4,0,10"/>
-            <Button x:Name="BuildPreviewButton" HorizontalAlignment="Left" Click="BuildPreviewClick"/>
-            <TextBlock x:Name="PreviewStatusText" TextWrapping="Wrap" Margin="0,8,0,4"
+            <WrapPanel>
+                <Button x:Name="BuildPreviewButton" Margin="0,0,8,4" Click="BuildPreviewClick"/>
+                <Button x:Name="ChooseDestinationButton" Margin="0,0,8,4"
+                        Click="ChooseExportDestinationClick" IsEnabled="False"/>
+            </WrapPanel>
+            <TextBlock x:Name="PreviewStatusText" TextWrapping="Wrap" Margin="0,4,0,4"
                        AutomationProperties.LiveSetting="Polite"/>
+            <TextBlock x:Name="ExportConsentBoundaryText" Style="{DynamicResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+            <TextBlock x:Name="ExportStatusText" TextWrapping="Wrap" Margin="0,8,0,0"
+                       AutomationProperties.LiveSetting="Polite"/>
+            <!-- Keep the consent summary, bound destination and action buttons together,
+                 before long technical evidence. Neither opening details nor scrolling grants consent. -->
+            <StackPanel x:Name="ExportPanel" Visibility="Collapsed" Margin="0,8,0,0">
+                <StackPanel x:Name="ExportConsentCore">
+                    <TextBlock x:Name="ExportReviewHeading" FontWeight="SemiBold" FontSize="18" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="ExportDestinationLabel" Style="{DynamicResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    <TextBlock x:Name="ExportDestinationText" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="ExportSummaryText" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    <TextBlock x:Name="ExportExpiryText" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    <TextBlock x:Name="ExportPayloadSha256Text" Style="{DynamicResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    <WrapPanel x:Name="ExportConsentActions" Margin="0,8,0,4">
+                        <Button x:Name="ConfirmExportButton" Margin="0,0,8,4" Click="ConfirmExportClick"/>
+                        <Button x:Name="CancelExportButton" Margin="0,0,8,4" Click="CancelExportClick"/>
+                    </WrapPanel>
+                </StackPanel>
+                <Expander x:Name="ExportDetailsExpander" IsExpanded="False" Margin="0,4,0,0">
+                    <StackPanel Margin="8">
+                        <TextBlock x:Name="ExportIncludedFieldsText" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                        <TextBlock x:Name="ExportOmittedFieldsText" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                        <TextBlock x:Name="ExportJsonPreviewHeader" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                        <TextBox x:Name="ExportJsonPreviewText" IsReadOnly="True" TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled"/>
+                    </StackPanel>
+                </Expander>
+            </StackPanel>
             <StackPanel x:Name="PreviewPanel" Visibility="Collapsed" Margin="0,4,0,0">
                 <TextBlock x:Name="WhatHappenedText" TextWrapping="Wrap" Margin="0,8,0,0"/>
                 <TextBlock x:Name="ObservedFactsText" TextWrapping="Wrap" Margin="0,4,0,0"/>
@@ -16,26 +48,12 @@
                 <TextBlock x:Name="ConfidenceFreshnessText" Style="{DynamicResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                 <TextBlock x:Name="ReportTimeText" Style="{DynamicResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                 <TextBlock x:Name="LimitationsText" Style="{DynamicResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0"/>
-                <TextBlock x:Name="IncludedFieldsText" TextWrapping="Wrap" Margin="0,8,0,0"/>
-                <TextBlock x:Name="ExcludedFieldsText" TextWrapping="Wrap" Margin="0,4,0,0"/>
-            </StackPanel>
-            <Button x:Name="ChooseDestinationButton" HorizontalAlignment="Left" Margin="0,12,0,0"
-                    Click="ChooseExportDestinationClick" IsEnabled="False"/>
-            <TextBlock x:Name="ExportConsentBoundaryText" Style="{DynamicResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0"/>
-            <TextBlock x:Name="ExportStatusText" TextWrapping="Wrap" Margin="0,8,0,0"/>
-            <StackPanel x:Name="ExportPanel" Visibility="Collapsed" Margin="0,4,0,0">
-                <TextBlock x:Name="ExportDestinationText" TextWrapping="Wrap"/>
-                <TextBlock x:Name="ExportPayloadSha256Text" TextWrapping="Wrap" Margin="0,4,0,0"/>
-                <TextBlock x:Name="ExportIncludedFieldsText" TextWrapping="Wrap" Margin="0,4,0,0"/>
-                <TextBlock x:Name="ExportOmittedFieldsText" TextWrapping="Wrap" Margin="0,4,0,0"/>
-                <TextBlock x:Name="ExportExpiryText" TextWrapping="Wrap" Margin="0,4,0,0"/>
-                <TextBlock x:Name="ExportJsonPreviewHeader" TextWrapping="Wrap" Margin="0,8,0,0"/>
-                <TextBox x:Name="ExportJsonPreviewText" IsReadOnly="True" TextWrapping="Wrap"
-                         MaxHeight="220" VerticalScrollBarVisibility="Auto"/>
-                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                    <Button x:Name="ConfirmExportButton" Margin="0,0,8,0" Click="ConfirmExportClick"/>
-                    <Button x:Name="CancelExportButton" Click="CancelExportClick"/>
-                </StackPanel>
+                <Expander x:Name="PreviewDetailsExpander" IsExpanded="False" Margin="0,8,0,0">
+                    <StackPanel Margin="8">
+                        <TextBlock x:Name="IncludedFieldsText" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="ExcludedFieldsText" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </Expander>
             </StackPanel>
         </StackPanel>
     </Border>

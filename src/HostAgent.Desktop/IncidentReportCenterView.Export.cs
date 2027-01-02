@@ -151,8 +151,10 @@ public partial class IncidentReportCenterView
         {
             _exportResolveInFlight = false;
             _exportResolveCancellation = null;
+            var reveal = !cts.IsCancellationRequested && _exportGeneration == context.Generation;
             cts.Dispose();
             RenderExport();
+            if (reveal) RevealExportReview();
         }
     }
 
@@ -337,10 +339,23 @@ public partial class IncidentReportCenterView
         var pending = _pendingConfirmation ?? _visibleWrite;
         ExportPanel.Visibility = pending is not null || ExportWriteBusy || _exportResolveInFlight
             ? Visibility.Visible : Visibility.Collapsed;
+        // A pending export has its own authoritative preparation. Do not retain
+        // the earlier preview summary alongside it, especially when times differ.
+        PreviewPanel.Visibility = pending is null && _preview is not null ? Visibility.Visible : Visibility.Collapsed;
+        PreviewStatusText.Visibility = pending is null ? Visibility.Visible : Visibility.Collapsed;
+        ExportReviewHeading.Visibility = pending is null ? Visibility.Collapsed : Visibility.Visible;
+        ExportDestinationLabel.Visibility = pending is null ? Visibility.Collapsed : Visibility.Visible;
         ExportDestinationText.Text = pending?.Destination.Display ?? string.Empty;
+        ExportSummaryText.Text = pending is null ? string.Empty : HumanExportSummary(pending.Preparation.Display);
+        // Exact data remains open by default for each new preparation, but no
+        // longer pushes consent controls below it. A user can collapse it.
+        if (pending is not null && ExportDetailsExpander.Visibility != Visibility.Visible)
+            ExportDetailsExpander.IsExpanded = true;
+        ExportDetailsExpander.Visibility = pending is null ? Visibility.Collapsed : Visibility.Visible;
+        if (pending is null) ExportDetailsExpander.IsExpanded = false;
         ExportPayloadSha256Text.Text = pending is null ? string.Empty : Text("ExportPayloadSha256") + " " + pending.Preparation.PayloadSha256;
         ExportExpiryText.Text = pending is null ? string.Empty : Text("ExportExpiry") + " " +
-            pending.ExpiresAtUtc.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", Culture);
+            DesktopLocalization.FormatLocalTimestamp(pending.ExpiresAtUtc, Culture);
         ExportJsonPreviewText.Text = pending?.Preparation.Display.JsonPreview ?? string.Empty;
         ExportIncludedFieldsText.Text = pending is null ? string.Empty : Text("IncludedFields") + " " + string.Join(Environment.NewLine,
             pending.Preparation.Display.IncludedFields.Select(field => field.Name + ": " +
@@ -358,6 +373,24 @@ public partial class IncidentReportCenterView
             }
             _exportTimer.Start();
         }
+    }
+
+    private void RevealExportReview()
+    {
+        // Scroll once after a user's destination selection, without moving focus
+        // or granting consent. Do not repeat this on timer/refresh or after a
+        // pending context was replaced while layout was queued.
+        var pending = _pendingConfirmation;
+        var generation = _exportGeneration;
+        if (!IsLoaded || !IsVisible || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (!IsLoaded || !IsVisible || generation != _exportGeneration || !ReferenceEquals(pending, _pendingConfirmation)) return;
+            if (pending is not null && ConfirmExportButton.IsEnabled)
+                ExportConsentCore.BringIntoView();
+            else
+                ExportStatusText.BringIntoView();
+        }));
     }
 
     internal async Task<bool> BeginCanonicalExportAsync(string? incidentId, ViewIncidentDetail? detail)

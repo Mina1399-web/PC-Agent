@@ -168,6 +168,10 @@ public partial class IncidentReportCenterView : UserControl
         ConfirmExportButton.Content = Text("ConfirmExport");
         CancelExportButton.Content = Text("CancelExport");
         ExportJsonPreviewHeader.Text = Text("ExportJsonPreview");
+        ExportReviewHeading.Text = Text("ExportReviewHeading");
+        ExportDestinationLabel.Text = Text("ExportDestinationLabel");
+        ExportDetailsExpander.Header = Text("ExportDetails");
+        PreviewDetailsExpander.Header = Text("PreviewDetails");
         AutomationProperties.SetName(ChooseDestinationButton, Text("ChooseExportDestinationAutomationName"));
         AutomationProperties.SetName(ConfirmExportButton, Text("ConfirmExport"));
         AutomationProperties.SetHelpText(ConfirmExportButton, Text("ConfirmExportHelp"));
@@ -233,6 +237,7 @@ public partial class IncidentReportCenterView : UserControl
         };
         if (preview is null)
         {
+            PreviewDetailsExpander.IsExpanded = false;
             WhatHappenedText.Text = string.Empty;
             ObservedFactsText.Text = string.Empty;
             PossibleCauseText.Text = string.Empty;
@@ -244,11 +249,11 @@ public partial class IncidentReportCenterView : UserControl
             return;
         }
 
-        WhatHappenedText.Text = Text("WhatHappened") + " " + preview.Summary.WhatHappened + " " + preview.Summary.Severity;
-        ObservedFactsText.Text = Text("ObservedFacts") + " " + preview.Summary.ObservedFacts;
+        WhatHappenedText.Text = Text("WhatHappened") + " " + HumanWhatHappened(preview);
+        ObservedFactsText.Text = Text("ObservedFacts") + " " + HumanEvidence(preview);
         PossibleCauseText.Text = Text("PossibleCause") + " " + preview.Summary.InferredCause;
-        ConfidenceFreshnessText.Text = preview.Summary.Confidence + ". " + preview.Summary.Freshness + ".";
-        ReportTimeText.Text = Text("ReportTime") + " " + preview.Summary.Time;
+        ConfidenceFreshnessText.Text = HumanConfidenceAndFreshness(preview);
+        ReportTimeText.Text = HumanReportTime(preview);
         LimitationsText.Text = Text("Limitations") + " " + preview.Summary.Limitations + " " + Text("EvidenceLimitations");
         IncludedFieldsText.Text = Text("IncludedFields") + Environment.NewLine
             + string.Join(Environment.NewLine, preview.IncludedFields.Select(field => $"• {field.Name}: " +
@@ -256,4 +261,53 @@ public partial class IncidentReportCenterView : UserControl
         ExcludedFieldsText.Text = Text("ExcludedFields") + Environment.NewLine
             + string.Join(Environment.NewLine, preview.ExcludedFields.Select(field => $"• {field.Name}: {field.Reason}"));
     }
+
+    private static string? FieldValue(IncidentReportPreview preview, string code)
+        => preview.IncludedFields.FirstOrDefault(field => field.Code == code)?.Value;
+
+    private string HumanValue(string? value, string domain) => (domain, value) switch
+    {
+        ("severity", "Information") => Text("HumanInformation"),
+        ("severity", "Warning") => Text("HumanWarning"),
+        ("severity", "High") => Text("HumanHigh"),
+        ("severity", "Critical") => Text("HumanCritical"),
+        ("confidence", "Low") => Text("HumanLow"),
+        ("confidence", "Medium") => Text("HumanMedium"),
+        ("confidence", "High") => Text("HumanHigh"),
+        ("coverage", "Complete") => Text("HumanComplete"),
+        ("coverage", "Partial") => Text("HumanPartial"),
+        ("freshness", "Fresh") => Text("HumanFresh"),
+        ("freshness", "Stale") => Text("HumanStale"),
+        _ => Text("HumanUnknown")
+    };
+
+    private string HumanWhatHappened(IncidentReportPreview preview)
+        => preview.Summary.WhatHappened + " " +
+            Text("HumanSeverity", HumanValue(FieldValue(preview, "incident.severity"), "severity"));
+
+    private string HumanEvidence(IncidentReportPreview preview)
+        => Text("HumanEvidence",
+            int.TryParse(FieldValue(preview, "diagnosis.evidenceCount"), NumberStyles.None,
+                CultureInfo.InvariantCulture, out var count) && count >= 0
+                ? count.ToString(Culture) : Text("HumanUnknown"),
+            HumanValue(FieldValue(preview, "diagnosis.coverage"), "coverage"));
+
+    private string HumanConfidenceAndFreshness(IncidentReportPreview preview)
+        => Text("HumanConfidenceAndFreshness",
+            HumanValue(FieldValue(preview, "diagnosis.confidence"), "confidence"),
+            HumanValue(FieldValue(preview, "diagnosis.freshness"), "freshness"));
+
+    private string HumanReportTime(IncidentReportPreview preview)
+    {
+        string LocalTime(string field) => DateTimeOffset.TryParseExact(FieldValue(preview, field),
+            "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out var timestamp)
+            ? DesktopLocalization.FormatLocalTimestamp(timestamp, Culture)
+            : Text("HumanUnknown");
+        return Text("HumanReportTime", LocalTime("incident.openedAtUtc"), LocalTime("incident.observedAtUtc"));
+    }
+
+    private string HumanExportSummary(IncidentReportPreview preview)
+        => string.Join(Environment.NewLine, HumanWhatHappened(preview), HumanEvidence(preview),
+            HumanConfidenceAndFreshness(preview), HumanReportTime(preview),
+            preview.Summary.InferredCause, Text("HumanExportPrivacy"));
 }

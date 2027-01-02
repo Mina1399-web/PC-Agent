@@ -12,7 +12,7 @@
   <data name="StatusPreviewUnavailable" xml:space="preserve"><value>Pro vybraný incident nelze bezpečně vytvořit náhled. Předchozí náhled se nezobrazuje.</value></data>
   <data name="StatusSelectionChanged" xml:space="preserve"><value>Vybraný incident se změnil. Předchozí náhled byl vymazán.</value></data>
   <data name="PreviewDestinationValue" xml:space="preserve"><value>Náhled jen pro čtení v paměti; žádná cesta v systému souborů.</value></data>
-  <data name="EvidenceLimitations" xml:space="preserve"><value>Omezení důkazů: časy jsou v UTC; jistota, pokrytí, aktuálnost a počet důkazů mohou být neznámé nebo omezené. Příčina není odvozena.</value></data>
+  <data name="EvidenceLimitations" xml:space="preserve"><value>Omezení důkazů: časy v exportovaném JSON jsou v UTC; jistota, pokrytí, aktuálnost a počet důkazů mohou být neznámé nebo omezené. Příčina není odvozena.</value></data>
   <data name="WhatHappened" xml:space="preserve"><value>Co se stalo:</value></data>
   <data name="ObservedFacts" xml:space="preserve"><value>Pozorovaná fakta:</value></data>
   <data name="PossibleCause" xml:space="preserve"><value>Možná příčina:</value></data>
@@ -28,7 +28,7 @@
   <data name="CancelExport" xml:space="preserve"><value>Zrušit</value></data>
   <data name="ExportJsonPreview" xml:space="preserve"><value>Přesný JSON k zápisu</value></data>
   <data name="ExportPayloadSha256" xml:space="preserve"><value>SHA-256 datové části:</value></data>
-  <data name="ExportExpiry" xml:space="preserve"><value>Souhlas vyprší (UTC):</value></data>
+  <data name="ExportExpiry" xml:space="preserve"><value>Souhlas vyprší (místní čas):</value></data>
   <data name="StatusExportSelectDestination" xml:space="preserve"><value>Vyberte nové umístění a potom zkontrolujte přesný náhled exportu.</value></data>
   <data name="StatusExportPending" xml:space="preserve"><value>Export čeká. Potvrďte jednou nebo zrušte.</value></data>
   <data name="StatusExportDestinationInvalid" xml:space="preserve"><value>Cíl nebyl přijat. Vyberte nové umístění .json.</value></data>
@@ -48,7 +48,27 @@
   <data name="ExportJsonFilter" xml:space="preserve"><value>Soubor JSON (*.json)|*.json</value></data>
   <data name="StatusExportWriting" xml:space="preserve"><value>Probíhá ověření exportu. Zrušení může zanechat neověřený soubor.</value></data>
   <data name="ChooseExportDirectory" xml:space="preserve"><value>Vyberte nebo vytvořte složku pro export</value></data>
-  <data name="EnterExportFileName" xml:space="preserve"><value>Cílovou složku můžete vytvořit přímo zde. HostAgent nevytvoří ani nezapíše soubor .json před kontrolou a potvrzením přesného náhledu.</value></data>
-  <data name="ExportConsentBoundary" xml:space="preserve"><value>Cílovou složku můžete vytvořit ve výběru. HostAgent vytvoří nový soubor .json až po vašem konečném potvrzení.</value></data>
+  <data name="EnterExportFileName" xml:space="preserve"><value>Vyberte ověřenou soukromou místní složku. Nově vytvořená složka může zdědit oprávnění a být odmítnuta. Soubor .json se vytvoří a zapíše až po kontrole a konečném potvrzení.</value></data>
+  <data name="ExportConsentBoundary" xml:space="preserve"><value>Použijte ověřenou soukromou místní složku. Nová složka může zdědit oprávnění a být odmítnuta. HostAgent vytvoří nový .json až po konečném potvrzení.</value></data>
   <data name="SelectExportFileName" xml:space="preserve"><value>Vybrat název</value></data>
+  <data name="ExportDestinationLabel" xml:space="preserve"><value>Soubor, který se vytvoří (bez přepsání)</value></data>
+  <data name="ExportDetails" xml:space="preserve"><value>Zobrazit přesný JSON a zahrnuté a vynechané údaje (technické, UTC)</value></data>
+  <data name="ExportReviewHeading" xml:space="preserve"><value>Zkontrolujte a potvrďte tento přesný místní export</value></data>
+  <data name="HumanComplete" xml:space="preserve"><value>Úplné</value></data>
+  <data name="HumanConfidenceAndFreshness" xml:space="preserve"><value>Jistota: {0}. Aktuálnost důkazů: {1}.</value></data>
+  <data name="HumanCritical" xml:space="preserve"><value>Kritická</value></data>
+  <data name="HumanEvidence" xml:space="preserve"><value>Náhled obsahuje {0} položek důkazů. Pokrytí: {1}.</value></data>
+  <data name="HumanExportPrivacy" xml:space="preserve"><value>Hlášení neobsahuje syrové identifikátory, názvy počítače a uživatele, cesty ani syrové zprávy. Přesný JSON a údaje lze zkontrolovat níže.</value></data>
+  <data name="HumanFresh" xml:space="preserve"><value>Aktuální</value></data>
+  <data name="HumanHigh" xml:space="preserve"><value>Vysoká</value></data>
+  <data name="HumanInformation" xml:space="preserve"><value>Informace</value></data>
+  <data name="HumanLow" xml:space="preserve"><value>Nízká</value></data>
+  <data name="HumanMedium" xml:space="preserve"><value>Střední</value></data>
+  <data name="HumanPartial" xml:space="preserve"><value>Částečné</value></data>
+  <data name="HumanReportTime" xml:space="preserve"><value>Zahájeno (místní čas): {0}; pozorováno: {1}.</value></data>
+  <data name="HumanSeverity" xml:space="preserve"><value>Závažnost: {0}.</value></data>
+  <data name="HumanStale" xml:space="preserve"><value>Zastaralá</value></data>
+  <data name="HumanUnknown" xml:space="preserve"><value>Nelze určit</value></data>
+  <data name="HumanWarning" xml:space="preserve"><value>Varování</value></data>
+  <data name="PreviewDetails" xml:space="preserve"><value>Zobrazit zahrnuté a vynechané údaje (technické, UTC)</value></data>
 </root>
