@@ -1443,7 +1443,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data xml:space="preserve" name="SmartDeviceUnavailable"><value>{0}: SMART prediction is unavailable.</value></data>
   <data xml:space="preserve" name="SmartFailurePredicted"><value>{0}: the device predicts failure. Back up important data and check the physical disk.</value></data>
   <data xml:space="preserve" name="SmartNoFailurePredicted"><value>{0}: no failure predicted by this interface. This is not a full hardware health check.</value></data>
-  <data xml:space="preserve" name="SmartNotRead"><value>SMART has not been queried in this session.</value></data>
+  <data xml:space="preserve" name="SmartNotRead"><value>SMART prediction is read only when requested. Use the read button; an unread state does not establish disk health.</value></data>
   <data xml:space="preserve" name="SmartPredictionUnavailable"><value>SMART prediction is unavailable with this device, driver or account. This does not establish disk health.</value></data>
   <data xml:space="preserve" name="SmartPredictionStale"><value>SMART prediction data is stale and is not shown as current evidence.</value></data>
   <data xml:space="preserve" name="SmartPredictionInvalid"><value>SMART prediction data was invalid. Disk capacity evidence remains separate.</value></data>
@@ -1474,7 +1474,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="WinInventoryProcesses" xml:space="preserve"><value>Processes</value></data>
   <data name="WinInventoryFilter" xml:space="preserve"><value>Filter this list</value></data>
   <data name="WinInventoryDetail" xml:space="preserve"><value>Details</value></data>
-  <data name="WinInventoryValue" xml:space="preserve"><value>Measurement / time</value></data>
+  <data name="WinInventoryValue" xml:space="preserve"><value>Value / detail</value></data>
   <data name="WinInventoryLoading" xml:space="preserve"><value>Reading live data from this PC…</value></data>
   <data name="WinInventoryUnavailable" xml:space="preserve"><value>Data is unavailable.</value></data>
   <data name="WinInventoryPartial" xml:space="preserve"><value>Some Windows inventory data could not be read.</value></data>
@@ -1587,7 +1587,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="ModeChangeBlockedWhileActionRuns" xml:space="preserve"><value>The current action or maintenance window is still open. Wait for its result and close that window before changing modes.</value></data>
   <data name="ModePreferenceSaveFailed" xml:space="preserve"><value>The interface mode could not be saved. The current mode remains active.</value></data>
   <data name="DeveloperModeActiveCloseToReturn" xml:space="preserve"><value>Developer mode is active. Close this maintenance window, then use the header button to return to Standard.</value></data>
-  <data name="DesignOtherDiagnosis" xml:space="preserve"><value>Other recorded condition</value></data>
+  <data name="DesignOtherDiagnosis" xml:space="preserve"><value>Recorded observation — cause unclassified</value></data>
   <data name="DesignDeviceHealthProblem" xml:space="preserve"><value>Windows-reported device problem</value></data>
   <data name="UnclassifiedDiagnostic" xml:space="preserve"><value>Unclassified diagnostic item</value></data>
   <data name="UnclassifiedCollectionLimitation" xml:space="preserve"><value>An additional collection limitation was reported.</value></data>
@@ -1626,14 +1626,15 @@ If the name is now used by another value, Host Agent will leave it unchanged. Co
   <data name="WinStartupOccupiedResult" xml:space="preserve"><value>The startup name is already in use. Nothing was overwritten.</value></data>
   <data name="WinStartupUnsupportedResult" xml:space="preserve"><value>This startup item cannot be changed here. No change was made.</value></data>
   <data name="WinStartupRecoveryResult" xml:space="preserve"><value>The change could not be confirmed. The saved recovery record was kept; refresh before trying again.</value></data>
-  <data name="WinInventoryProcessesCapability" xml:space="preserve"><value>Read-only inventory. Select a process to fill its identity for a typed action; a selected incident and registered target are still required.</value></data>
-  <data name="WinInventoryServicesCapability" xml:space="preserve"><value>Read-only inventory. Service recovery is offered only for fresh matching evidence and always needs separate approval.</value></data>
+  <data name="WinInventoryProcessesCapability" xml:space="preserve"><value>Read-only inventory. Selecting a process fills its exact PID and start time for a typed action; the action and registered alias must still be chosen explicitly.</value></data>
+  <data name="WinInventoryServicesCapability" xml:space="preserve"><value>Read-only inventory. Selecting a service prepares the review form but does not fill or infer the registered alias; service recovery still needs fresh matching evidence and separate approval.</value></data>
   <data name="WinInventoryDisksCapability" xml:space="preserve"><value>Read-only inventory. An in-app cleanup preview is available only for the user profile volume with a current low-space finding.</value></data>
   <data name="WinInventoryNetworkCapability" xml:space="preserve"><value>Read-only adapter inventory. Active network probes are separate and require Developer mode.</value></data>
   <data name="WinInventoryEventsCapability" xml:space="preserve"><value>Read-only list of recent Windows system events.</value></data>
   <data name="PrepareProcessAction" xml:space="preserve"><value>Prepare process action</value></data>
   <data name="OpenWindowsManagement" xml:space="preserve"><value>Open Windows management in Host Agent</value></data>
   <data name="NoIncidentSelected" xml:space="preserve"><value>No incident selected. Choose one from Incidents before preparing an action.</value></data>
+  <data name="HistoricalIncidentCannotPrepareAction" xml:space="preserve"><value>The selected incident is from history and is not in the current overview. It is evidence only and cannot be used to prepare an action; choose a current incident.</value></data>
   <data name="IncidentSummary" xml:space="preserve"><value>{0} · latest diagnosis {1}</value></data>
   <data name="TechnicalDetails" xml:space="preserve"><value>Technical details</value></data>
   <data name="TechnicalIncidentIdentifiers" xml:space="preserve"><value>Incident ID: {0}\nInternal code: {1}</value></data>
@@ -1646,7 +1647,7 @@ If the name is now used by another value, Host Agent will leave it unchanged. Co
   <data name="InAppStartupListCanHelpIdentifyPossibleCausesButIsReadOnly" xml:space="preserve"><value>The in-app startup list can help identify possible causes. It is read-only; this recommendation makes no changes.</value></data>
   <data name="InAppAppListCanHelpReviewMemoryUseButIsReadOnly" xml:space="preserve"><value>The in-app application list can help review memory use. It is read-only; this recommendation closes no applications.</value></data>
   <data name="PrepareServiceAction" xml:space="preserve"><value>Prepare service action</value></data>
-  <data name="WinPrepareServiceActionHelp" xml:space="preserve"><value>Copies the selected service identifier to the review form. It must match an administrator-approved alias; the helper validates it before any action.</value></data>
+  <data name="WinPrepareServiceActionHelp" xml:space="preserve"><value>Prepares the review form for the selected service without filling or inferring the registered alias. Enter the administrator-approved alias; the helper validates it before any action.</value></data>
   <data name="WinServiceStartRequiresGuidedReview" xml:space="preserve"><value>Service start and restart are currently available only through the incident review, which displays and binds the full dependency list. Stop and process actions remain here.</value></data>
   <data name="ServiceReviewTitle" xml:space="preserve"><value>Review one service recovery</value></data>
   <data name="ServiceReviewSubtitle" xml:space="preserve"><value>Elevated Host Agent review</value></data>
@@ -1742,7 +1743,7 @@ If the name is now used by another value, Host Agent will leave it unchanged. Co
   <data name="MaintenanceUnknownReason" xml:space="preserve"><value>The reason could not be safely determined.</value></data>
   <data name="ActionReceipts" xml:space="preserve"><value>Per-item action receipts</value></data>
   <data name="MaintenanceReason_destination_already_exists" xml:space="preserve"><value>The destination already exists; nothing was overwritten.</value></data>
-  <data name="MovePreviewedFilesToQuarantine" xml:space="preserve"><value>Move {0} eligible files to quarantine</value></data>
+  <data name="MovePreviewedFilesToQuarantine" xml:space="preserve"><value>Move eligible files to quarantine (count: {0})</value></data>
   <data name="MaintenanceReason_quarantine_root_unavailable" xml:space="preserve"><value>The quarantine folder is unavailable.</value></data>
   <data name="MaintenanceReason_source_metadata_changed" xml:space="preserve"><value>The file metadata changed after preview.</value></data>
   <data name="MaintenanceReason_outcome_unverified" xml:space="preserve"><value>The outcome could not be verified.</value></data>
@@ -1854,6 +1855,19 @@ Quarantine folder: {1}</value></data>
   <data name="ProcessRankingCoverage" xml:space="preserve"><value>Measurements are available for {0} of {1} returned processes; showing at most 10.</value></data>
   <data name="ProcessListPartialCoverage" xml:space="preserve"><value>The process list is incomplete. The rows below show only the processes returned in the available sample.</value></data>
   <data name="ProcessMemoryMetricDefinition" xml:space="preserve"><value>Memory is the working set reported by Windows for each sampled process. It is not private memory or total system memory.</value></data>
+  <data name="IncidentEvidenceCpuCategory" xml:space="preserve"><value>Processor</value></data>
+  <data name="IncidentHistoryLifecycleReadOnly" xml:space="preserve"><value>Saved incident states and evidence are read-only here. Manual acknowledgement, editing, resolution and import are not supported. Repair requests follow a separate approval and verification workflow.</value></data>
+  <data name="IncidentHistoryObservationHeader" xml:space="preserve"><value>Recorded observation</value></data>
+  <data name="IncidentHistoryUpdatedLocal" xml:space="preserve"><value>Updated (local time)</value></data>
+  <data name="IncidentRecordedEvidenceHeader" xml:space="preserve"><value>{0}&#10;&#10;Recorded evidence (source / UTC):&#10;</value></data>
+  <data name="IncidentRecordedEvidenceWithoutInterpretedValue" xml:space="preserve"><value>{0} / {1} — no independently interpretable value for this record.</value></data>
+  <data name="IncidentServiceIdentityUnknown" xml:space="preserve"><value>Recorded service name unavailable</value></data>
+  <data name="IncidentServiceObservationRow" xml:space="preserve"><value>{0} · {1} · {2}</value></data>
+  <data name="IncidentServiceObservationSummary" xml:space="preserve"><value>Observation: {0}&#10;Saved state: {1}&#10;Recorded rule score: {2} (not proof of the cause).&#10;</value></data>
+  <data name="IncidentServiceObservationScope" xml:space="preserve"><value>A service event was recorded. The current service state and the cause are not established by this record.</value></data>
+  <data name="IncidentUnclassifiedScoreUnavailable" xml:space="preserve"><value>Unclassified</value></data>
+  <data name="IncidentUnclassifiedObservationSummary" xml:space="preserve"><value>Observation: {0}&#10;Saved state: {1}&#10;Specific classification is unavailable.&#10;</value></data>
+  <data name="IncidentUnclassifiedObservationScope" xml:space="preserve"><value>The observation is recorded, but its specific meaning and cause are not established.</value></data>
   <data name="IncidentHistoryIntro" xml:space="preserve"><value>Select a saved incident to review its evidence.</value></data>
   <data name="WerEventLinksIntro" xml:space="preserve"><value>Saved Windows crash records linked to this incident. A partial event read may contain only some records.</value></data>
   <data name="ViewSavedWerEvent" xml:space="preserve"><value>View saved record from {0} (record {1})</value></data>
@@ -1865,10 +1879,10 @@ Quarantine folder: {1}</value></data>
   <data name="IncidentHistoryRefresh" xml:space="preserve"><value>Refresh history</value></data>
   <data name="IncidentHistoryOlder" xml:space="preserve"><value>Load older incidents</value></data>
   <data name="IncidentHistoryCreated" xml:space="preserve"><value>Created (UTC)</value></data>
-  <data name="IncidentHistoryCreatedNewest" xml:space="preserve"><value>Created (UTC), newest first</value></data>
-  <data name="IncidentHistorySortOrder" xml:space="preserve"><value>Rows are shown newest first by creation time in UTC. If two incidents share a creation time, the incident with the later ID appears first.</value></data>
-  <data name="IncidentHistoryLatestDiagnosis" xml:space="preserve"><value>Latest diagnosis (UTC)</value></data>
-  <data name="IncidentHistoryDiagnosisTimeHelp" xml:space="preserve"><value>The time shown is when the latest diagnosis was observed. It is not the incident creation time.</value></data>
+  <data name="IncidentHistoryCreatedNewest" xml:space="preserve"><value>Created (local time), newest first</value></data>
+  <data name="IncidentHistorySortOrder" xml:space="preserve"><value>Rows are shown newest first by their stored UTC creation instant, displayed in local time with offset. If two incidents share an instant, the incident with the later ID appears first.</value></data>
+  <data name="IncidentHistoryLatestDiagnosis" xml:space="preserve"><value>Latest diagnosis (local time)</value></data>
+  <data name="IncidentHistoryDiagnosisTimeHelp" xml:space="preserve"><value>The local time and offset indicate when the latest diagnosis was observed, not when the incident was created.</value></data>
   <data name="IncidentHistoryUpdated" xml:space="preserve"><value>Updated (UTC)</value></data>
   <data name="IncidentHistoryLegacy" xml:space="preserve"><value>The service supports only the recent-incident list.</value></data>
   <data name="IncidentHistoryLoading" xml:space="preserve"><value>Loading saved incident history…</value></data>
@@ -1980,7 +1994,7 @@ Quarantine folder: {1}</value></data>
   <data name="NetDetailLoss" xml:space="preserve"><value>ICMP packet loss: {0:0.##} %</value></data>
   <data name="HardwareInventoryTitle" xml:space="preserve"><value>Hardware inventory</value></data>
   <data name="HardwareInventoryRead" xml:space="preserve"><value>Load hardware inventory</value></data>
-  <data name="HardwareInventoryPrompt" xml:space="preserve"><value>Load the hardware inventory reported by Windows.</value></data>
+  <data name="HardwareInventoryPrompt" xml:space="preserve"><value>Open System or use the read button to load the service cache. The displayed timestamp belongs to the actual observation, not the cache read.</value></data>
   <data name="HardwareInventoryCurrentSnapshot" xml:space="preserve"><value>Current snapshot</value></data>
   <data name="HardwareInventoryHistoryHeader" xml:space="preserve"><value>Earlier hardware records ({0})</value></data>
   <data name="HardwareInventoryHistoryDetails" xml:space="preserve"><value>Earlier hardware records, with source and measurement times</value></data>
@@ -2529,7 +2543,7 @@ Quarantine folder: {1}</value></data>
   <data name="OrbitPowerControlCancelPending" xml:space="preserve"><value>Request cancellation</value></data>
   <data name="OrbitPowerPreviewActivePlan" xml:space="preserve"><value>Active plan for this setting: {0}</value></data>
   <data name="ReadNvmeOsStatus" xml:space="preserve"><value>Read Windows NVMe status</value></data>
-  <data name="NvmeOsStatusNotRead" xml:space="preserve"><value>Windows NVMe status not read.</value></data>
+  <data name="NvmeOsStatusNotRead" xml:space="preserve"><value>Windows NVMe OS disk status is read only when requested. This is not SMART; not read does not mean healthy.</value></data>
   <data name="NvmeOsStatusReading" xml:space="preserve"><value>Reading Windows storage status…</value></data>
   <data name="NvmeOsStatusSource" xml:space="preserve"><value>Windows storage status (MSFT_Disk; OS disk, not SMART).</value></data>
   <data name="NvmeOsStatusUnknown" xml:space="preserve"><value>Current Windows NVMe status is unknown or unavailable.</value></data>
@@ -2573,4 +2587,5 @@ Quarantine folder: {1}</value></data>
   <data name="WinStartupVerifiedDisable" xml:space="preserve"><value>Independent readback found the Run value absent and its exact original recovery record present.</value></data>
   <data name="WinStartupVerifiedRestore" xml:space="preserve"><value>Independent readback found the exact original registry value restored.</value></data>
   <data name="WinStartupUncertain" xml:space="preserve"><value>The outcome is uncertain; check the current value and recovery record before any retry.</value></data>
+  <data name="MaintenanceModeHint" xml:space="preserve"><value>Maintenance is available in Developer mode. Use the mode button above to enable it.</value></data>
 </root>

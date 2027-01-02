@@ -71,7 +71,6 @@ public partial class MainWindow
     {
         route ??= (DashboardTabs.SelectedItem as TabItem)?.Tag as DesktopRoute?;
         if (route is null) return;
-        OrbitHomeButton.Visibility = route == DesktopRoute.Situation ? Visibility.Collapsed : Visibility.Visible;
         RouteTitleText.Text = T(route.Value switch
         {
             DesktopRoute.Situation => "DesignNavSituation",
@@ -83,15 +82,10 @@ public partial class MainWindow
         });
     }
 
-    private void OrbitHomeClick(object sender, RoutedEventArgs e)
-    {
-        NavigateTo(DesktopRoute.Situation);
-        SubsystemView.FocusSelectedArea();
-    }
-
     private void OpenHardwareDetails()
     {
         NavigateTo(DesktopRoute.System, focus: false);
+        LoadHardwareInventoryOnExplicitEntry();
         Dispatcher.BeginInvoke(new Action(() =>
         {
             SystemHardwareInventoryView.BringIntoView();

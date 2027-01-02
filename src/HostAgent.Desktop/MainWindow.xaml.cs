@@ -285,6 +285,8 @@ public partial class MainWindow:Window
         if(sender is not Button { Tag: DesktopRoute route })return;
         if(FindTab(route)is not{}tab||!tab.IsEnabled)return;
         NavigateTo(route);
+        if(route == DesktopRoute.System) LoadHardwareInventoryOnExplicitEntry();
+        if(route == DesktopRoute.Situation) SubsystemView.FocusSelectedArea();
     }
 
     private void DesktopModeClick(object sender,RoutedEventArgs e)
@@ -356,21 +358,35 @@ public partial class MainWindow:Window
             SubsystemView.RequestLocalNotificationControllerRefresh();
             if(view is not null)
             {
-                _defenderStatus=await _controller.ReadAsync<ViewDefenderStatus>("defender-status",new{},_closing.Token);
-                RenderDefenderStatus();
-                _firewallPosture=await _controller.ReadAsync<ViewFirewallPosture>("firewall-posture",new{},_closing.Token);
-                RenderFirewallPosture();
-                _secureBootStatus=await _controller.ReadAsync<ViewSecureBootStatus>("secure-boot-status",new{},_closing.Token);
-                _tpmBitLockerStatus=await _controller.ReadAsync<ViewTpmBitLockerStatus>("tpm-bitlocker-status",new{},_closing.Token);
+                var defenderStatus=await _controller.ReadAsync<ViewDefenderStatus>("defender-status",new{},_closing.Token);
+                var firewallPosture=await _controller.ReadAsync<ViewFirewallPosture>("firewall-posture",new{},_closing.Token);
+                var secureBootStatus=await _controller.ReadAsync<ViewSecureBootStatus>("secure-boot-status",new{},_closing.Token);
+                var tpmBitLockerStatus=await _controller.ReadAsync<ViewTpmBitLockerStatus>("tpm-bitlocker-status",new{},_closing.Token);
                 var gpuEngineStatus=await _controller.ReadAsync<ViewGpuEngineStatus>("gpu-engine-status",new{},_closing.Token);
-                SubsystemView.SetGpuEngineStatus(gpuEngineStatus);
-                SubsystemView.SetSecuritySources(_defenderStatus, _firewallPosture, _secureBootStatus, _tpmBitLockerStatus);
-                _cpuHistory=await _controller.ReadAsync<ViewMetric[]>("history",new{metric="cpu"},_closing.Token)??[];
+                var cpuHistory=await _controller.ReadAsync<ViewMetric[]>("history",new{metric="cpu"},_closing.Token)??[];
                 var memoryHistory=await _controller.ReadAsync<ViewMetric[]>("history",new{metric="memory"},_closing.Token);
-                _memoryHistoryLoaded=memoryHistory is not null;
-                _memoryHistory=memoryHistory??[];
-                SubsystemView.SetRamHistory(_memoryHistory,_memoryHistoryLoaded);
-                DrawChart();
+                // Publish the batch only after the remaining refresh reads finish and its
+                // overview is still current. Both security surfaces share this actual clock.
+                var securityNow=DateTimeOffset.UtcNow;
+                if(!ViewFreshness.IsFresh(view.GeneratedAtUtc,securityNow))
+                {
+                    _renderedView=null; _renderedState="stale";
+                    RenderSnapshot(null,false);
+                }
+                else
+                {
+                    _defenderStatus=defenderStatus; _firewallPosture=firewallPosture;
+                    _secureBootStatus=secureBootStatus; _tpmBitLockerStatus=tpmBitLockerStatus;
+                    RenderDefenderStatus(securityNow);
+                    RenderFirewallPosture(securityNow);
+                    SubsystemView.SetSecuritySources(defenderStatus, firewallPosture, secureBootStatus, tpmBitLockerStatus, securityNow);
+                    SubsystemView.SetGpuEngineStatus(gpuEngineStatus);
+                    _cpuHistory=cpuHistory;
+                    _memoryHistoryLoaded=memoryHistory is not null;
+                    _memoryHistory=memoryHistory??[];
+                    SubsystemView.SetRamHistory(_memoryHistory,_memoryHistoryLoaded);
+                    DrawChart();
+                }
             }
         }
         catch(OperationCanceledException) when(_closing.IsCancellationRequested){}
@@ -390,6 +406,12 @@ public partial class MainWindow:Window
             {
                 view=null;
                 _renderedState="stale";
+            }
+            if(view is null)
+            {
+                _defenderStatus=null; _firewallPosture=null; _secureBootStatus=null; _tpmBitLockerStatus=null;
+                SubsystemView.SetSecuritySources(null, null, observedNow: now);
+                SubsystemView.SetGpuEngineStatus(null);
             }
             RenderHardwareInventory();
             RenderDeviceHealth();
@@ -457,16 +479,10 @@ public partial class MainWindow:Window
             DrawChart();
             if(_refreshFailed){StatusText.Text=T("CouldNotRefreshTheDataAnotherAttemptWillRunAutomatically");UpdateOperationReadiness();}
     }
-    private void RenderDefenderStatus()
+    private void RenderDefenderStatus(DateTimeOffset? observedNow = null)
     {
         var status = _defenderStatus;
-        var now = DateTimeOffset.UtcNow;
-        var state = status?.State;
-        if (status is not null && status.ObservedAtUtc is not { })
-            state = "unavailable";
-        else if (status?.ObservedAtUtc is { } observed &&
-            (observed > now || now - observed > TimeSpan.FromMinutes(15)))
-                state = "stale";
+        var state = SituationSubsystemView.DefenderOrbitState(status, observedNow ?? DateTimeOffset.UtcNow);
 
         DefenderStatusText.Text = T(state switch
         {
@@ -476,6 +492,7 @@ public partial class MainWindow:Window
             "partial" => "DefenderStatusPartial",
             "access_denied" => "DefenderStatusAccessDenied",
             "stale" => "DefenderStatusStale",
+            "unknown" => "OrbitSecurityUnknown",
             _ => "DefenderStatusUnavailable"
         });
         DefenderEvidenceMetaText.Text = status is null
@@ -496,16 +513,10 @@ public partial class MainWindow:Window
         "read_timeout" or "timeout" => "DefenderReasonReadTimeout",
         _ => "DefenderReasonUnavailable"
     });
-    private void RenderFirewallPosture()
+    private void RenderFirewallPosture(DateTimeOffset? observedNow = null)
     {
        var posture = _firewallPosture;
-       var now = DateTimeOffset.UtcNow;
-       var state = posture?.State;
-       if (posture is not null && posture.ObservedAtUtc is not { })
-           state = "unavailable";
-       else if (posture?.ObservedAtUtc is { } observed &&
-           (observed > now || now - observed > TimeSpan.FromMinutes(15)))
-           state = "stale";
+       var state = SituationSubsystemView.FirewallOrbitState(posture, observedNow ?? DateTimeOffset.UtcNow);
        FirewallStatusText.Text = T(state switch
        {
            "available" => "FirewallStatusAvailable",
@@ -841,12 +852,24 @@ public partial class MainWindow:Window
                 && x.DefenderStatus is null && x.SecureBootStatus is null && x.FirewallPosture is null
                 && x.ProcessCpuContributor is null && !IsValidWerEvent(x.WerEvent)
                 && !IsValidSavedWindowsEvent(x,detail.Incident.AtUtc)).ToArray();
-            DetailText.Text=T("IncidentCodeStatusConfidence",T("IncidentSummary",TechnicalText.Format(detail.Incident.Code,Localization.Culture),FormatUtcTime(detail.Incident.AtUtc)),TechnicalText.Format(detail.Incident.Code,Localization.Culture),TechnicalText.Format(detail.Incident.State,Localization.Culture),detail.Incident.Confidence)+
-                (detail.Incident.AffectedService is{} service?T("AffectedService",service):string.Empty)+
-                T("LimitedEvidenceSourceValueUTC",scope)+
+            if (IncidentObservationText.IsUnclassifiedObservation(detail.Incident))
+                scope = T("IncidentUnclassifiedObservationScope");
+            else if (IncidentObservationText.IsServiceObservation(detail.Incident))
+                scope = T("IncidentServiceObservationScope");
+            var observationOnly = IncidentObservationText.IsUnclassifiedObservation(detail.Incident)
+                || IncidentObservationText.IsServiceObservation(detail.Incident);
+            var incidentSummary = T("IncidentSummary",TechnicalText.Format(detail.Incident.Code,Localization.Culture),FormatUtcTime(detail.Incident.AtUtc));
+            var status = TechnicalText.Format(detail.Incident.State,Localization.Culture);
+            DetailText.Text=(IncidentObservationText.IsUnclassifiedObservation(detail.Incident)
+                ? T("IncidentUnclassifiedObservationSummary", incidentSummary, status)
+                : IncidentObservationText.IsServiceObservation(detail.Incident)
+                    ? T("IncidentServiceObservationSummary", incidentSummary, status, detail.Incident.Confidence)
+                    : T("IncidentCodeStatusConfidence", incidentSummary, TechnicalText.Format(detail.Incident.Code,Localization.Culture), status,detail.Incident.Confidence))+
+                IncidentObservationText.FormatServiceIdentity(detail.Incident,Localization.Culture)+
+                T(observationOnly ? "IncidentRecordedEvidenceHeader" : "LimitedEvidenceSourceValueUTC",scope)+
                 FormatProcessCpuContributorSummary(processCpuContributorEvidence)+
                 FormatSavedWindowsEventSummary(savedShutdownEvidence)+
-                string.Join("\n",regularEvidence.Select(x=>T("EvidenceValues",x.Source,x.Value?.ToString(Localization.Culture)??"—",FormatUtcTime(x.AtUtc))))+
+                string.Join("\n",regularEvidence.Select(x=>IncidentObservationText.FormatEvidence(detail.Incident,x,Localization.Culture)))+
                 FormatDeviceHealthEvidence(deviceEvidence)+
                 FormatDiskHealthEvidence(diskHealthEvidence)+
                 FormatDefenderEvidence(defenderEvidence)+
@@ -1370,7 +1393,7 @@ public partial class MainWindow:Window
         if(incident is null)
         {
             _selectedOperationIncidentId=null;
-            OperationIncidentSummary.Text=T("NoIncidentSelected");
+            OperationIncidentSummary.Text=T(selected is null?"NoIncidentSelected":"HistoricalIncidentCannotPrepareAction");
         }
         else
         {
@@ -1382,13 +1405,11 @@ public partial class MainWindow:Window
     }
     private async Task Investigate()
         => await LoadWindowsInvestigation();
-    private void ExportClick(object sender,RoutedEventArgs e)
+    private async void ExportClick(object sender,RoutedEventArgs e)
     {
-        if(_selectedDetail is not {} detail){Messages.Show(this,T("FirstSelectAnIncidentWithAvailableDetails"));return;}
-        var path=LocalizedMessages.ChooseReportPath(this,Localization,"host-agent-incident-"+detail.Incident.Id+".json");
-        if(path is null)return;
-        try {File.WriteAllText(path,DashboardController.Export(detail));}
-        catch {Messages.Show(this,T("CouldNotSaveTheReport"));}
+        if(_selectedDetail is not {} detail || !IsCurrentIncidentExportContext(detail.Incident?.Id, detail))
+        {Messages.Show(this,T("FirstSelectAnIncidentWithAvailableDetails"));return;}
+        await IncidentReportCenterView.BeginCanonicalExportAsync(detail.Incident?.Id, detail);
     }
     private async void OperationClick(object sender,RoutedEventArgs e)
     {
@@ -1844,23 +1865,24 @@ public partial class MainWindow:Window
         if(WindowsInventoryGrid.SelectedItem is not WindowsInventoryRow {ProcessId:{} pid,ProcessStartTimeUtcTicks:{} ticks})return;
         if(!RequireDeveloperMode())return;
         NavigateTo(DesktopRoute.Maintenance,focus:false);
+        OperationChoice.SelectedIndex=-1;
+        AliasInput.Clear();
         PidInput.Text=pid.ToString(CultureInfo.InvariantCulture);
         TicksInput.Text=ticks.ToString(CultureInfo.InvariantCulture);
-        OperationChoice.SelectedIndex=3;
-        AliasInput.Focus();
+        OperationChoice.Focus();
         UpdateOperationReadiness();
     }
 
     private void PrepareServiceActionClick(object sender,RoutedEventArgs e)
     {
         if(WindowsInventoryArea.SelectedItem is not ComboBoxItem {Tag:"Services"}
-            ||WindowsInventoryGrid.SelectedItem is not WindowsInventoryRow service)return;
+            ||WindowsInventoryGrid.SelectedItem is not WindowsInventoryRow)return;
         if(!RequireDeveloperMode())return;
         NavigateTo(DesktopRoute.Maintenance,focus:false);
         OperationChoice.SelectedIndex=-1;
         PidInput.Clear();TicksInput.Clear();
-        AliasInput.Text=service.Name;
-        AliasInput.Focus();
+        AliasInput.Clear();
+        OperationChoice.Focus();
         UpdateOperationReadiness();
     }
 

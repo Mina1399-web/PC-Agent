@@ -1440,7 +1440,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data xml:space="preserve" name="SmartDeviceUnavailable"><value>{0}: SMART-Prognose ist nicht verfügbar.</value></data>
   <data xml:space="preserve" name="SmartFailurePredicted"><value>{0}: Das Gerät meldet einen erwarteten Ausfall. Wichtige Daten sichern und den physischen Datenträger prüfen.</value></data>
   <data xml:space="preserve" name="SmartNoFailurePredicted"><value>{0}: Diese Schnittstelle meldet keinen erwarteten Ausfall. Dies ist keine vollständige Hardwareprüfung.</value></data>
-  <data xml:space="preserve" name="SmartNotRead"><value>SMART wurde in dieser Sitzung noch nicht abgefragt.</value></data>
+  <data xml:space="preserve" name="SmartNotRead"><value>Die SMART-Prognose wird nur auf Anforderung gelesen. Verwenden Sie die Leseschaltfläche; ein ungelesener Zustand bedeutet nicht gesund.</value></data>
   <data xml:space="preserve" name="SmartPredictionUnavailable"><value>SMART-Prognose ist für dieses Gerät, diesen Treiber oder dieses Konto nicht verfügbar. Der Zustand des Datenträgers ist damit nicht bestätigt.</value></data>
   <data xml:space="preserve" name="SmartPredictionStale"><value>SMART-Prognosedaten sind veraltet und werden nicht als aktueller Nachweis angezeigt.</value></data>
   <data xml:space="preserve" name="SmartPredictionInvalid"><value>SMART-Prognosedaten waren ungültig. Der Nachweis der Datenträgerkapazität bleibt davon getrennt.</value></data>
@@ -1471,7 +1471,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="WinInventoryProcesses" xml:space="preserve"><value>Prozesse</value></data>
   <data name="WinInventoryFilter" xml:space="preserve"><value>Liste filtern</value></data>
   <data name="WinInventoryDetail" xml:space="preserve"><value>Details</value></data>
-  <data name="WinInventoryValue" xml:space="preserve"><value>Messwert / Zeit</value></data>
+  <data name="WinInventoryValue" xml:space="preserve"><value>Wert / Detail</value></data>
   <data name="WinInventoryLoading" xml:space="preserve"><value>Aktuelle Daten dieses PCs werden gelesen…</value></data>
   <data name="WinInventoryUnavailable" xml:space="preserve"><value>Daten sind nicht verfügbar.</value></data>
   <data name="WinInventoryPartial" xml:space="preserve"><value>Einige Windows-Inventardaten konnten nicht gelesen werden.</value></data>
@@ -1584,7 +1584,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="ModeChangeBlockedWhileActionRuns" xml:space="preserve"><value>Eine Aktion läuft noch oder das Wartungsfenster ist geöffnet. Warten Sie auf das Ergebnis und schließen Sie das Fenster, bevor Sie den Modus ändern.</value></data>
   <data name="ModePreferenceSaveFailed" xml:space="preserve"><value>Der Oberflächenmodus konnte nicht gespeichert werden. Der aktuelle Modus bleibt aktiv.</value></data>
   <data name="DeveloperModeActiveCloseToReturn" xml:space="preserve"><value>Der Entwicklermodus ist aktiv. Schließen Sie dieses Wartungsfenster und wechseln Sie über die Schaltfläche im Kopfbereich zurück zu Standard.</value></data>
-  <data name="DesignOtherDiagnosis" xml:space="preserve"><value>Anderer erfasster Zustand</value></data>
+  <data name="DesignOtherDiagnosis" xml:space="preserve"><value>Aufgezeichneter Zustand — Ursache nicht klassifiziert</value></data>
   <data name="DesignDeviceHealthProblem" xml:space="preserve"><value>Von Windows gemeldetes Geräteproblem</value></data>
   <data name="UnclassifiedDiagnostic" xml:space="preserve"><value>Nicht zugeordneter Diagnosestatus</value></data>
   <data name="UnclassifiedCollectionLimitation" xml:space="preserve"><value>Es wurde eine weitere Einschränkung der Datenerfassung gemeldet.</value></data>
@@ -1623,14 +1623,15 @@ Falls der Name bereits durch einen anderen Wert belegt ist, wird nichts übersch
   <data name="WinStartupOccupiedResult" xml:space="preserve"><value>Der Autostart-Name wird bereits verwendet. Es wurde nichts überschrieben.</value></data>
   <data name="WinStartupUnsupportedResult" xml:space="preserve"><value>Dieser Autostart-Eintrag kann hier nicht geändert werden. Es wurde nichts geändert.</value></data>
   <data name="WinStartupRecoveryResult" xml:space="preserve"><value>Die Änderung konnte nicht bestätigt werden. Der Wiederherstellungsdatensatz bleibt gespeichert; bitte vor einem neuen Versuch aktualisieren.</value></data>
-  <data name="WinInventoryProcessesCapability" xml:space="preserve"><value>Schreibgeschützte Liste. Wählen Sie einen Prozess aus, um seine Identität für eine typisierte Aktion zu übernehmen; ein ausgewählter Vorfall und ein registriertes Ziel sind weiterhin erforderlich.</value></data>
-  <data name="WinInventoryServicesCapability" xml:space="preserve"><value>Schreibgeschützte Liste. Eine Dienstwiederherstellung wird nur bei aktuellen passenden Nachweisen angeboten und benötigt stets eine separate Freigabe.</value></data>
+  <data name="WinInventoryProcessesCapability" xml:space="preserve"><value>Schreibgeschützte Liste. Bei Auswahl eines Prozesses werden exakte PID und Startzeit für eine typisierte Aktion übernommen; Aktion und registrierter Alias müssen weiterhin ausdrücklich gewählt werden.</value></data>
+  <data name="WinInventoryServicesCapability" xml:space="preserve"><value>Schreibgeschützte Liste. Bei Auswahl eines Dienstes wird das Prüfungsformular vorbereitet, der registrierte Alias aber weder eingetragen noch abgeleitet; eine Dienstwiederherstellung benötigt weiterhin aktuelle passende Nachweise und eine separate Freigabe.</value></data>
   <data name="WinInventoryDisksCapability" xml:space="preserve"><value>Schreibgeschützte Liste. Eine Bereinigungsvorschau in der App ist nur für das Benutzerprofil-Laufwerk bei einem aktuellen Speicherplatzmangel verfügbar.</value></data>
   <data name="WinInventoryNetworkCapability" xml:space="preserve"><value>Schreibgeschützte Adapterliste. Aktive Netzwerktests sind getrennt und erfordern den Entwicklermodus.</value></data>
   <data name="WinInventoryEventsCapability" xml:space="preserve"><value>Schreibgeschützte Liste der letzten Windows-Systemereignisse.</value></data>
   <data name="PrepareProcessAction" xml:space="preserve"><value>Prozessaktion vorbereiten</value></data>
   <data name="OpenWindowsManagement" xml:space="preserve"><value>Windows-Verwaltung in Host Agent öffnen</value></data>
   <data name="NoIncidentSelected" xml:space="preserve"><value>Kein Vorfall ausgewählt. Wählen Sie unter Vorfälle einen Eintrag aus, bevor Sie eine Aktion vorbereiten.</value></data>
+  <data name="HistoricalIncidentCannotPrepareAction" xml:space="preserve"><value>Der ausgewählte Vorfall stammt aus dem Verlauf und ist nicht in der aktuellen Übersicht. Er dient nur als Nachweis und kann nicht zur Vorbereitung einer Aktion verwendet werden; wählen Sie einen aktuellen Vorfall.</value></data>
   <data name="IncidentSummary" xml:space="preserve"><value>{0} · letzte Diagnose {1}</value></data>
   <data name="TechnicalDetails" xml:space="preserve"><value>Technische Details</value></data>
   <data name="TechnicalIncidentIdentifiers" xml:space="preserve"><value>Vorfall-ID: {0}\nInterner Code: {1}</value></data>
@@ -1643,7 +1644,7 @@ Falls der Name bereits durch einen anderen Wert belegt ist, wird nichts übersch
   <data name="InAppStartupListCanHelpIdentifyPossibleCausesButIsReadOnly" xml:space="preserve"><value>Die Autostartliste in der App kann bei der Ursachenprüfung helfen. Sie ist schreibgeschützt; diese Empfehlung ändert nichts.</value></data>
   <data name="InAppAppListCanHelpReviewMemoryUseButIsReadOnly" xml:space="preserve"><value>Die App-Liste kann helfen, den Speicherverbrauch zu prüfen. Sie ist schreibgeschützt; diese Empfehlung schließt keine Apps.</value></data>
   <data name="PrepareServiceAction" xml:space="preserve"><value>Dienstaktion vorbereiten</value></data>
-  <data name="WinPrepareServiceActionHelp" xml:space="preserve"><value>Die ausgewählte Dienstkennung wird in das Prüfungsformular übernommen. Sie muss einem vom Administrator genehmigten Alias entsprechen; der Helper prüft dies vor jeder Aktion.</value></data>
+  <data name="WinPrepareServiceActionHelp" xml:space="preserve"><value>Bereitet das Prüfungsformular für den ausgewählten Dienst vor, ohne den registrierten Alias einzutragen oder abzuleiten. Geben Sie den vom Administrator genehmigten Alias ein; der Helper prüft ihn vor jeder Aktion.</value></data>
   <data name="WinServiceStartRequiresGuidedReview" xml:space="preserve"><value>Dienststart und Neustart sind derzeit nur über die Vorfallprüfung verfügbar, die die vollständige Abhängigkeitsliste anzeigt und in die Genehmigung aufnimmt. Dienststopp und Prozessaktionen bleiben hier verfügbar.</value></data>
   <data name="ServiceReviewTitle" xml:space="preserve"><value>Wiederherstellung eines Dienstes prüfen</value></data>
   <data name="ServiceReviewSubtitle" xml:space="preserve"><value>Erhöhte Prüfung durch Host Agent</value></data>
@@ -1739,7 +1740,7 @@ Falls der Name bereits durch einen anderen Wert belegt ist, wird nichts übersch
   <data name="MaintenanceUnknownReason" xml:space="preserve"><value>Der Grund konnte nicht sicher festgestellt werden.</value></data>
   <data name="ActionReceipts" xml:space="preserve"><value>Ergebnis je Datei</value></data>
   <data name="MaintenanceReason_destination_already_exists" xml:space="preserve"><value>Das Ziel ist bereits vorhanden; nichts wurde überschrieben.</value></data>
-  <data name="MovePreviewedFilesToQuarantine" xml:space="preserve"><value>{0} geeignete Dateien in Quarantäne verschieben</value></data>
+  <data name="MovePreviewedFilesToQuarantine" xml:space="preserve"><value>Geeignete Dateien in Quarantäne verschieben (Anzahl: {0})</value></data>
   <data name="MaintenanceReason_quarantine_root_unavailable" xml:space="preserve"><value>Der Quarantäneordner ist nicht verfügbar.</value></data>
   <data name="MaintenanceReason_source_metadata_changed" xml:space="preserve"><value>Die Dateimetadaten haben sich seit der Vorschau geändert.</value></data>
   <data name="MaintenanceReason_outcome_unverified" xml:space="preserve"><value>Das Ergebnis konnte nicht überprüft werden.</value></data>
@@ -1851,6 +1852,19 @@ Quarantäneordner: {1}</value></data>
   <data name="ProcessRankingCoverage" xml:space="preserve"><value>Messwerte liegen für {0} von {1} zurückgegebenen Prozessen vor; angezeigt werden höchstens 10.</value></data>
   <data name="ProcessListPartialCoverage" xml:space="preserve"><value>Die Prozessliste ist unvollständig. Die Zeilen unten zeigen nur die im verfügbaren Datensatz zurückgegebenen Prozesse.</value></data>
   <data name="ProcessMemoryMetricDefinition" xml:space="preserve"><value>Der Speicherwert ist der von Windows gemeldete Arbeitssatz des jeweiligen erfassten Prozesses. Er entspricht weder dem privaten Speicher noch dem gesamten Systemspeicher.</value></data>
+  <data name="IncidentEvidenceCpuCategory" xml:space="preserve"><value>Prozessor</value></data>
+  <data name="IncidentHistoryLifecycleReadOnly" xml:space="preserve"><value>Gespeicherte Vorfallzustände und Nachweise sind hier schreibgeschützt. Manuelles Bestätigen, Bearbeiten, Lösen und Importieren wird nicht unterstützt. Reparaturanfragen haben einen separaten Freigabe- und Prüfablauf.</value></data>
+  <data name="IncidentHistoryObservationHeader" xml:space="preserve"><value>Aufgezeichneter Zustand</value></data>
+  <data name="IncidentHistoryUpdatedLocal" xml:space="preserve"><value>Aktualisiert (Ortszeit)</value></data>
+  <data name="IncidentRecordedEvidenceHeader" xml:space="preserve"><value>{0}&#10;&#10;Aufgezeichnete Nachweise (Quelle / UTC):&#10;</value></data>
+  <data name="IncidentRecordedEvidenceWithoutInterpretedValue" xml:space="preserve"><value>{0} / {1} — kein eigenständig interpretierbarer Wert für diesen Eintrag.</value></data>
+  <data name="IncidentServiceIdentityUnknown" xml:space="preserve"><value>Aufgezeichneter Dienstname nicht verfügbar</value></data>
+  <data name="IncidentServiceObservationRow" xml:space="preserve"><value>{0} · {1} · {2}</value></data>
+  <data name="IncidentServiceObservationSummary" xml:space="preserve"><value>Beobachtung: {0}&#10;Gespeicherter Zustand: {1}&#10;Aufgezeichneter Regelwert: {2} (kein Nachweis der Ursache).&#10;</value></data>
+  <data name="IncidentServiceObservationScope" xml:space="preserve"><value>Ein Dienstereignis wurde aufgezeichnet. Der aktuelle Dienstzustand und die Ursache sind daraus nicht ableitbar.</value></data>
+  <data name="IncidentUnclassifiedScoreUnavailable" xml:space="preserve"><value>Nicht klassifiziert</value></data>
+  <data name="IncidentUnclassifiedObservationSummary" xml:space="preserve"><value>Beobachtung: {0}&#10;Gespeicherter Zustand: {1}&#10;Konkrete Klassifizierung nicht verfügbar.&#10;</value></data>
+  <data name="IncidentUnclassifiedObservationScope" xml:space="preserve"><value>Der Zustand wurde aufgezeichnet, seine konkrete Bedeutung und Ursache sind jedoch nicht geklärt.</value></data>
   <data name="IncidentHistoryIntro" xml:space="preserve"><value>Wählen Sie einen gespeicherten Vorfall aus, um seine Belege zu prüfen.</value></data>
   <data name="WerEventLinksIntro" xml:space="preserve"><value>Gespeicherte Windows-Absturzberichte, die mit diesem Vorfall verknüpft sind. Bei einer unvollständigen Ereignisprotokoll-Abfrage sind möglicherweise nur einige Einträge verfügbar.</value></data>
   <data name="ViewSavedWerEvent" xml:space="preserve"><value>Gespeicherten Eintrag vom {0} (Datensatz {1}) anzeigen</value></data>
@@ -1862,10 +1876,10 @@ Quarantäneordner: {1}</value></data>
   <data name="IncidentHistoryRefresh" xml:space="preserve"><value>Verlauf aktualisieren</value></data>
   <data name="IncidentHistoryOlder" xml:space="preserve"><value>Ältere Vorfälle laden</value></data>
   <data name="IncidentHistoryCreated" xml:space="preserve"><value>Erstellt (UTC)</value></data>
-  <data name="IncidentHistoryCreatedNewest" xml:space="preserve"><value>Erstellt (UTC), neueste zuerst</value></data>
-  <data name="IncidentHistorySortOrder" xml:space="preserve"><value>Die Einträge sind nach Erstellungszeit in UTC absteigend sortiert. Bei gleicher Erstellungszeit steht die höhere Vorfall-ID zuerst.</value></data>
-  <data name="IncidentHistoryLatestDiagnosis" xml:space="preserve"><value>Letzte Diagnose (UTC)</value></data>
-  <data name="IncidentHistoryDiagnosisTimeHelp" xml:space="preserve"><value>Die angezeigte Zeit gibt an, wann die letzte Diagnose erfasst wurde. Es ist nicht die Erstellungszeit des Vorfalls.</value></data>
+  <data name="IncidentHistoryCreatedNewest" xml:space="preserve"><value>Erstellt (Ortszeit), neueste zuerst</value></data>
+  <data name="IncidentHistorySortOrder" xml:space="preserve"><value>Die Einträge sind nach gespeichertem UTC-Erstellungszeitpunkt absteigend sortiert und werden in Ortszeit mit Zeitversatz angezeigt. Bei gleichem Zeitpunkt steht die höhere Vorfall-ID zuerst.</value></data>
+  <data name="IncidentHistoryLatestDiagnosis" xml:space="preserve"><value>Letzte Diagnose (Ortszeit)</value></data>
+  <data name="IncidentHistoryDiagnosisTimeHelp" xml:space="preserve"><value>Ortszeit und Zeitversatz geben den Zeitpunkt der letzten Diagnose an, nicht den Erstellungszeitpunkt des Vorfalls.</value></data>
   <data name="IncidentHistoryUpdated" xml:space="preserve"><value>Aktualisiert (UTC)</value></data>
   <data name="IncidentHistoryLegacy" xml:space="preserve"><value>Der Dienst unterstützt nur die Liste der letzten Vorfälle.</value></data>
   <data name="IncidentHistoryLoading" xml:space="preserve"><value>Gespeicherter Vorfallverlauf wird geladen…</value></data>
@@ -1977,7 +1991,7 @@ Quarantäneordner: {1}</value></data>
   <data name="NetDetailLoss" xml:space="preserve"><value>ICMP-Paketverlust: {0:0.##} %</value></data>
   <data name="HardwareInventoryTitle" xml:space="preserve"><value>Hardwareinventar</value></data>
   <data name="HardwareInventoryRead" xml:space="preserve"><value>Hardwareinventar laden</value></data>
-  <data name="HardwareInventoryPrompt" xml:space="preserve"><value>Laden Sie das von Windows gemeldete Hardwareinventar.</value></data>
+  <data name="HardwareInventoryPrompt" xml:space="preserve"><value>Öffnen Sie System oder verwenden Sie die Leseschaltfläche, um den Dienst-Cache zu laden. Der Zeitstempel gehört zur tatsächlichen Beobachtung, nicht zum Cache-Lesen.</value></data>
   <data name="HardwareInventoryCurrentSnapshot" xml:space="preserve"><value>Aktuelle Erfassung</value></data>
   <data name="HardwareInventoryHistoryHeader" xml:space="preserve"><value>Frühere Hardwareeinträge ({0})</value></data>
   <data name="HardwareInventoryHistoryDetails" xml:space="preserve"><value>Frühere Hardwareeinträge mit Quelle und Messzeit</value></data>
@@ -2526,7 +2540,7 @@ Quarantäneordner: {1}</value></data>
   <data name="OrbitPowerControlCancelPending" xml:space="preserve"><value>Abbruch anfordern</value></data>
   <data name="OrbitPowerPreviewActivePlan" xml:space="preserve"><value>Aktiver Plan für diese Einstellung: {0}</value></data>
   <data name="ReadNvmeOsStatus" xml:space="preserve"><value>NVMe-Status von Windows lesen</value></data>
-  <data name="NvmeOsStatusNotRead" xml:space="preserve"><value>NVMe-Status von Windows noch nicht gelesen.</value></data>
+  <data name="NvmeOsStatusNotRead" xml:space="preserve"><value>Der Windows-NVMe-Datenträgerstatus wird nur auf Anforderung gelesen. Dies ist nicht SMART; ungelesen bedeutet nicht gesund.</value></data>
   <data name="NvmeOsStatusReading" xml:space="preserve"><value>Windows-Speicherstatus wird gelesen…</value></data>
   <data name="NvmeOsStatusSource" xml:space="preserve"><value>Von Windows gemeldeter Speicherstatus (MSFT_Disk; OS-Datenträger, nicht SMART).</value></data>
   <data name="NvmeOsStatusUnknown" xml:space="preserve"><value>Aktueller Windows-NVMe-Status ist unbekannt oder nicht verfügbar.</value></data>
@@ -2570,4 +2584,5 @@ Quarantäneordner: {1}</value></data>
   <data name="WinStartupVerifiedDisable" xml:space="preserve"><value>Unabhängiges Auslesen bestätigt fehlenden Run-Wert und exakten Wiederherstellungsdatensatz.</value></data>
   <data name="WinStartupVerifiedRestore" xml:space="preserve"><value>Unabhängiges Auslesen bestätigt den exakten ursprünglichen Registrierungswert.</value></data>
   <data name="WinStartupUncertain" xml:space="preserve"><value>Ergebnis ungewiss; vor Wiederholung aktuellen Wert und Wiederherstellungsdatensatz prüfen.</value></data>
+  <data name="MaintenanceModeHint" xml:space="preserve"><value>Wartung ist im Entwicklermodus verfügbar. Aktivieren Sie ihn über die Modus-Schaltfläche oben.</value></data>
 </root>

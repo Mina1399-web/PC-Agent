@@ -169,6 +169,7 @@ public partial class SituationSubsystemView : UserControl
     private bool _notificationNeedsReload;
     private string _notificationSettingsStatusKey = "OrbitNotificationPersistenceDefaultOff";
     private DateTimeOffset _now;
+    private DateTimeOffset _securityNow;
     private DateTimeOffset? _networkDiagnosticsCompletedAt;
     private bool _syncingChoices;
     private bool _settingDetailState;
@@ -862,6 +863,7 @@ public partial class SituationSubsystemView : UserControl
         _snapshot = snapshot;
         _localization = localization;
         _now = now;
+        _securityNow = now;
         ObserveOrbitPowerControlContext();
         RequestLocalNotificationControllerRefresh();
         foreach (var id in Enum.GetValues<Subsystem>())
@@ -1337,8 +1339,10 @@ public partial class SituationSubsystemView : UserControl
     internal IReadOnlyList<MinimalPayloadPreview> NotificationPreviewsForTesting => _notificationPreviews ?? [];
 
     internal void SetSecuritySources(ViewDefenderStatus? defender, ViewFirewallPosture? firewall,
-        ViewSecureBootStatus? secureBoot = null, ViewTpmBitLockerStatus? tpmBitLocker = null)
+        ViewSecureBootStatus? secureBoot = null, ViewTpmBitLockerStatus? tpmBitLocker = null,
+        DateTimeOffset? observedNow = null)
     {
+        _securityNow = observedNow ?? _now;
         _defenderStatus = defender;
         _firewallPosture = firewall;
         _secureBootStatus = secureBoot;
@@ -1623,11 +1627,11 @@ public partial class SituationSubsystemView : UserControl
             Subsystem.Processes => ReadProcesses(loc).Value is not null || ReadServices(loc).Value is not null,
         Subsystem.Gpu => _gpuEngineStatus is { State: "available" or "partial" }
             && _gpuEngineStatus.Engines.Any(engine => engine.State == "available" && engine.UtilizationPercent.HasValue),
-            Subsystem.Security => DefenderOrbitState(_defenderStatus, _now) is "active" or "passive" or "disabled" or "partial"
-                || FirewallOrbitState(_firewallPosture, _now) is "available" or "partial"
-                || SecureBootOrbitState(_secureBootStatus, _now) is "enabled" or "disabled" or "unsupported"
-                || TpmOrbitState(_tpmBitLockerStatus?.Tpm, _now) is "available" or "partial"
-                || BitLockerOrbitState(_tpmBitLockerStatus?.BitLocker, _now) is "available" or "partial",
+            Subsystem.Security => DefenderOrbitState(_defenderStatus, _securityNow) is "active" or "passive" or "disabled" or "partial"
+                || FirewallOrbitState(_firewallPosture, _securityNow) is "available" or "partial"
+                || SecureBootOrbitState(_secureBootStatus, _securityNow) is "enabled" or "disabled" or "unsupported"
+                || TpmOrbitState(_tpmBitLockerStatus?.Tpm, _securityNow) is "available" or "partial"
+                || BitLockerOrbitState(_tpmBitLockerStatus?.BitLocker, _securityNow) is "available" or "partial",
             _ => ReadArea(id, loc).Value is not null
         };
 
@@ -1675,7 +1679,7 @@ public partial class SituationSubsystemView : UserControl
         if (_selected == Subsystem.Security)
         {
             DetailStatus.Text = loc.Text("OrbitSecurityScope");
-            RenderSecurityDetails(loc, _now);
+            RenderSecurityDetails(loc, _securityNow);
             return;
         }
         if (_selected == Subsystem.Gpu)
@@ -2723,11 +2727,11 @@ public partial class SituationSubsystemView : UserControl
         {
             var states = new[]
             {
-                DefenderOrbitState(_defenderStatus, _now),
-                FirewallOrbitState(_firewallPosture, _now),
-                SecureBootOrbitState(_secureBootStatus, _now),
-                TpmOrbitState(_tpmBitLockerStatus?.Tpm, _now),
-                BitLockerOrbitState(_tpmBitLockerStatus?.BitLocker, _now)
+                DefenderOrbitState(_defenderStatus, _securityNow),
+                FirewallOrbitState(_firewallPosture, _securityNow),
+                SecureBootOrbitState(_secureBootStatus, _securityNow),
+                TpmOrbitState(_tpmBitLockerStatus?.Tpm, _securityNow),
+                BitLockerOrbitState(_tpmBitLockerStatus?.BitLocker, _securityNow)
             };
             if (states.Any(state => state is "active" or "passive" or "disabled" or "available" or "partial" or "enabled" or "unsupported"))
                 return "DataTrustPartial";
@@ -2949,7 +2953,7 @@ public partial class SituationSubsystemView : UserControl
         _ => "BitLockerValueUnknown"
     };
 
-    private static string DefenderOrbitState(ViewDefenderStatus? status, DateTimeOffset now)
+    internal static string DefenderOrbitState(ViewDefenderStatus? status, DateTimeOffset now)
     {
         if (status is null) return "unavailable";
         if (status.State == "stale") return "stale";
@@ -2961,7 +2965,7 @@ public partial class SituationSubsystemView : UserControl
             ? status.State : "unavailable";
     }
 
-    private static string FirewallOrbitState(ViewFirewallPosture? posture, DateTimeOffset now)
+    internal static string FirewallOrbitState(ViewFirewallPosture? posture, DateTimeOffset now)
     {
         if (posture is null) return "unavailable";
         if (posture.State == "stale") return "stale";

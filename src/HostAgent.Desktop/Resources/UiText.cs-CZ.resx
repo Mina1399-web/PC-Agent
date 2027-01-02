@@ -1440,7 +1440,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data xml:space="preserve" name="SmartDeviceUnavailable"><value>{0}: SMART predikce není dostupná.</value></data>
   <data xml:space="preserve" name="SmartFailurePredicted"><value>{0}: disk předpovídá selhání. Zálohujte důležitá data a prověřte fyzický disk.</value></data>
   <data xml:space="preserve" name="SmartNoFailurePredicted"><value>{0}: toto rozhraní nepředpovídá selhání. Nejde o úplnou kontrolu zdraví hardwaru.</value></data>
-  <data xml:space="preserve" name="SmartNotRead"><value>SMART zatím nebyl v tomto okně dotázán.</value></data>
+  <data xml:space="preserve" name="SmartNotRead"><value>Predikce SMART se načítá na vyžádání. Použijte tlačítko načtení; nepřečtený stav neznamená zdravý disk.</value></data>
   <data xml:space="preserve" name="SmartPredictionUnavailable"><value>SMART predikce není pro tento disk, ovladač nebo účet dostupná. Zdraví disku tím není ověřené.</value></data>
   <data xml:space="preserve" name="SmartPredictionStale"><value>Data SMART predikce jsou zastaralá a nejsou zobrazena jako aktuální důkaz.</value></data>
   <data xml:space="preserve" name="SmartPredictionInvalid"><value>Data SMART predikce byla neplatná. Důkaz o kapacitě disku zůstává oddělený.</value></data>
@@ -1471,7 +1471,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="WinInventoryProcesses" xml:space="preserve"><value>Procesy</value></data>
   <data name="WinInventoryFilter" xml:space="preserve"><value>Filtrovat seznam</value></data>
   <data name="WinInventoryDetail" xml:space="preserve"><value>Podrobnosti</value></data>
-  <data name="WinInventoryValue" xml:space="preserve"><value>Měření / čas</value></data>
+  <data name="WinInventoryValue" xml:space="preserve"><value>Hodnota / detail</value></data>
   <data name="WinInventoryLoading" xml:space="preserve"><value>Načítám živá data z tohoto počítače…</value></data>
   <data name="WinInventoryUnavailable" xml:space="preserve"><value>Údaje nejsou dostupné.</value></data>
   <data name="WinInventoryPartial" xml:space="preserve"><value>Některé údaje inventáře Windows se nepodařilo načíst.</value></data>
@@ -1584,7 +1584,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="ModeChangeBlockedWhileActionRuns" xml:space="preserve"><value>Probíhá akce nebo je otevřené okno údržby. Před změnou režimu počkejte na výsledek a zavřete toto okno.</value></data>
   <data name="ModePreferenceSaveFailed" xml:space="preserve"><value>Režim rozhraní se nepodařilo uložit. Dosavadní režim zůstává aktivní.</value></data>
   <data name="DeveloperModeActiveCloseToReturn" xml:space="preserve"><value>Vývojářský režim je aktivní. Zavřete toto okno údržby a tlačítkem v záhlaví se vraťte ke standardnímu režimu.</value></data>
-  <data name="DesignOtherDiagnosis" xml:space="preserve"><value>Jiný zaznamenaný stav</value></data>
+  <data name="DesignOtherDiagnosis" xml:space="preserve"><value>Zaznamenaný stav — příčina nezařazena</value></data>
   <data name="DesignDeviceHealthProblem" xml:space="preserve"><value>Windows hlásí problém zařízení</value></data>
   <data name="UnclassifiedDiagnostic" xml:space="preserve"><value>Nezařazený diagnostický stav</value></data>
   <data name="UnclassifiedCollectionLimitation" xml:space="preserve"><value>Bylo hlášeno další omezení sběru dat.</value></data>
@@ -1623,14 +1623,15 @@ Pokud je název obsazen jinou hodnotou, HostAgent jej nepřepíše. Pokračovat?
   <data name="WinStartupOccupiedResult" xml:space="preserve"><value>Název položky po spuštění je již obsazen. Nic nebylo přepsáno.</value></data>
   <data name="WinStartupUnsupportedResult" xml:space="preserve"><value>Tuto položku zde nelze změnit. Nic nebylo upraveno.</value></data>
   <data name="WinStartupRecoveryResult" xml:space="preserve"><value>Změnu se nepodařilo ověřit. Záznam pro obnovení zůstal uložen; před dalším pokusem seznam obnovte.</value></data>
-  <data name="WinInventoryProcessesCapability" xml:space="preserve"><value>Seznam pouze pro čtení. Výběrem procesu předvyplníte jeho identitu pro typovaný zásah; stále je nutná vybraná událost a registrovaný cíl.</value></data>
-  <data name="WinInventoryServicesCapability" xml:space="preserve"><value>Seznam pouze pro čtení. Obnova služby se nabídne jen při aktuálních odpovídajících důkazech a vždy vyžaduje samostatné schválení.</value></data>
+  <data name="WinInventoryProcessesCapability" xml:space="preserve"><value>Seznam pouze pro čtení. Výběrem procesu předvyplníte přesné PID a čas spuštění pro typovaný zásah; zásah a registrovaný alias musíte stále zvolit sami.</value></data>
+  <data name="WinInventoryServicesCapability" xml:space="preserve"><value>Seznam pouze pro čtení. Výběrem služby připravíte formulář k posouzení, ale registrovaný alias se nedoplní ani neodhadne; obnova služby stále vyžaduje aktuální odpovídající důkazy a samostatné schválení.</value></data>
   <data name="WinInventoryDisksCapability" xml:space="preserve"><value>Seznam pouze pro čtení. Náhled čištění v aplikaci je dostupný jen pro svazek uživatelského profilu při aktuálním nálezu nedostatku místa.</value></data>
   <data name="WinInventoryNetworkCapability" xml:space="preserve"><value>Pouze seznam síťových adaptérů. Aktivní síťové testy jsou oddělené a vyžadují režim Vývojář.</value></data>
   <data name="WinInventoryEventsCapability" xml:space="preserve"><value>Pouze seznam posledních systémových událostí Windows.</value></data>
   <data name="PrepareProcessAction" xml:space="preserve"><value>Připravit zásah pro proces</value></data>
   <data name="OpenWindowsManagement" xml:space="preserve"><value>Otevřít správu Windows v Host Agentu</value></data>
   <data name="NoIncidentSelected" xml:space="preserve"><value>Není vybraná žádná událost. Před přípravou zásahu vyberte událost v části Události.</value></data>
+  <data name="HistoricalIncidentCannotPrepareAction" xml:space="preserve"><value>Vybraná událost je z historie a není v aktuálním přehledu. Slouží pouze jako důkaz a nelze ji použít k přípravě zásahu; vyberte aktuální událost.</value></data>
   <data name="IncidentSummary" xml:space="preserve"><value>{0} · poslední vyhodnocení {1}</value></data>
   <data name="TechnicalDetails" xml:space="preserve"><value>Technické podrobnosti</value></data>
   <data name="TechnicalIncidentIdentifiers" xml:space="preserve"><value>ID události: {0}\nInterní kód: {1}</value></data>
@@ -1643,7 +1644,7 @@ Pokud je název obsazen jinou hodnotou, HostAgent jej nepřepíše. Pokračovat?
   <data name="InAppStartupListCanHelpIdentifyPossibleCausesButIsReadOnly" xml:space="preserve"><value>Seznam položek po spuštění v aplikaci může pomoci určit možné příčiny. Je pouze pro čtení; toto doporučení nic nemění.</value></data>
   <data name="InAppAppListCanHelpReviewMemoryUseButIsReadOnly" xml:space="preserve"><value>Seznam aplikací v programu pomůže prohlédnout využití paměti. Je pouze pro čtení; toto doporučení žádnou aplikaci neukončí.</value></data>
   <data name="PrepareServiceAction" xml:space="preserve"><value>Připravit zásah pro službu</value></data>
-  <data name="WinPrepareServiceActionHelp" xml:space="preserve"><value>Vybraný identifikátor služby se zkopíruje do formuláře k posouzení. Musí odpovídat aliasu schválenému správcem; pomocný proces jej před zásahem ověří.</value></data>
+  <data name="WinPrepareServiceActionHelp" xml:space="preserve"><value>Připraví formulář k posouzení pro vybranou službu bez doplnění nebo odhadu registrovaného aliasu. Zadejte alias schválený správcem; pomocný proces jej před zásahem ověří.</value></data>
   <data name="WinServiceStartRequiresGuidedReview" xml:space="preserve"><value>Spuštění a restart služby jsou nyní dostupné jen přes incidentní revizi, která zobrazí a zahrne do schválení celý seznam závislostí. Zastavení služby a akce s procesy zůstávají zde.</value></data>
   <data name="ServiceReviewTitle" xml:space="preserve"><value>Posoudit obnovení jedné služby</value></data>
   <data name="ServiceReviewSubtitle" xml:space="preserve"><value>Zvýšená kontrola Host Agentu</value></data>
@@ -1739,7 +1740,7 @@ Pokud je název obsazen jinou hodnotou, HostAgent jej nepřepíše. Pokračovat?
   <data name="MaintenanceUnknownReason" xml:space="preserve"><value>Důvod se nepodařilo bezpečně určit.</value></data>
   <data name="ActionReceipts" xml:space="preserve"><value>Výsledky jednotlivých položek</value></data>
   <data name="MaintenanceReason_destination_already_exists" xml:space="preserve"><value>Cíl již existuje; nic nebylo přepsáno.</value></data>
-  <data name="MovePreviewedFilesToQuarantine" xml:space="preserve"><value>Přesunout {0} způsobilých souborů do karantény</value></data>
+  <data name="MovePreviewedFilesToQuarantine" xml:space="preserve"><value>Přesunout soubory do karantény (počet: {0})</value></data>
   <data name="MaintenanceReason_quarantine_root_unavailable" xml:space="preserve"><value>Složka karantény není dostupná.</value></data>
   <data name="MaintenanceReason_source_metadata_changed" xml:space="preserve"><value>Metadata souboru se od náhledu změnila.</value></data>
   <data name="MaintenanceReason_outcome_unverified" xml:space="preserve"><value>Výsledek se nepodařilo ověřit.</value></data>
@@ -1851,6 +1852,19 @@ Složka karantény: {1}</value></data>
   <data name="ProcessRankingCoverage" xml:space="preserve"><value>Měření je k dispozici u {0} z {1} načtených procesů; zobrazeno je nejvýše 10.</value></data>
   <data name="ProcessListPartialCoverage" xml:space="preserve"><value>Seznam procesů je neúplný. Níže jsou jen procesy vrácené v dostupném vzorku.</value></data>
   <data name="ProcessMemoryMetricDefinition" xml:space="preserve"><value>Paměť představuje pracovní sadu nahlášenou systémem Windows u každého vzorkovaného procesu. Nejde o soukromou paměť ani celkovou paměť systému.</value></data>
+  <data name="IncidentEvidenceCpuCategory" xml:space="preserve"><value>Procesor</value></data>
+  <data name="IncidentHistoryLifecycleReadOnly" xml:space="preserve"><value>Uložené stavy a důkazy zde lze pouze prohlížet. Ruční potvrzení, úprava, vyřešení ani import incidentů nejsou podporovány. Požadavky na opravu mají samostatný postup schválení a ověření.</value></data>
+  <data name="IncidentHistoryObservationHeader" xml:space="preserve"><value>Zaznamenaný stav</value></data>
+  <data name="IncidentHistoryUpdatedLocal" xml:space="preserve"><value>Aktualizováno (místní čas)</value></data>
+  <data name="IncidentRecordedEvidenceHeader" xml:space="preserve"><value>{0}&#10;&#10;Zaznamenané důkazy (zdroj / UTC):&#10;</value></data>
+  <data name="IncidentRecordedEvidenceWithoutInterpretedValue" xml:space="preserve"><value>{0} / {1} — záznam neposkytuje samostatně interpretovatelnou hodnotu.</value></data>
+  <data name="IncidentServiceIdentityUnknown" xml:space="preserve"><value>Název zaznamenané služby není dostupný</value></data>
+  <data name="IncidentServiceObservationRow" xml:space="preserve"><value>{0} · {1} · {2}</value></data>
+  <data name="IncidentServiceObservationSummary" xml:space="preserve"><value>Stav: {0}&#10;Uložený stav incidentu: {1}&#10;Zaznamenané skóre pravidla: {2} (nejde o důkaz příčiny).&#10;</value></data>
+  <data name="IncidentServiceObservationScope" xml:space="preserve"><value>Byla zaznamenána událost služby. Z tohoto záznamu nelze určit její aktuální stav ani příčinu.</value></data>
+  <data name="IncidentUnclassifiedScoreUnavailable" xml:space="preserve"><value>Nezařazeno</value></data>
+  <data name="IncidentUnclassifiedObservationSummary" xml:space="preserve"><value>Stav: {0}&#10;Uložený stav incidentu: {1}&#10;Konkrétní klasifikace není dostupná.&#10;</value></data>
+  <data name="IncidentUnclassifiedObservationScope" xml:space="preserve"><value>Stav byl zaznamenán, ale jeho konkrétní význam ani příčina nejsou určeny.</value></data>
   <data name="IncidentHistoryIntro" xml:space="preserve"><value>Výběrem uloženého incidentu zobrazíte jeho důkazy.</value></data>
   <data name="WerEventLinksIntro" xml:space="preserve"><value>Uložené záznamy o pádu Windows propojené s tímto incidentem. Při částečném čtení protokolu mohou být dostupné jen některé záznamy.</value></data>
   <data name="ViewSavedWerEvent" xml:space="preserve"><value>Zobrazit uložený záznam z {0} (záznam {1})</value></data>
@@ -1862,10 +1876,10 @@ Složka karantény: {1}</value></data>
   <data name="IncidentHistoryRefresh" xml:space="preserve"><value>Obnovit historii</value></data>
   <data name="IncidentHistoryOlder" xml:space="preserve"><value>Načíst starší incidenty</value></data>
   <data name="IncidentHistoryCreated" xml:space="preserve"><value>Vytvořeno (UTC)</value></data>
-  <data name="IncidentHistoryCreatedNewest" xml:space="preserve"><value>Vytvořeno (UTC), nejnovější první</value></data>
-  <data name="IncidentHistorySortOrder" xml:space="preserve"><value>Řádky jsou seřazené od nejnovějších podle času vytvoření v UTC. Při shodném čase je výše incident s pozdějším ID.</value></data>
-  <data name="IncidentHistoryLatestDiagnosis" xml:space="preserve"><value>Poslední vyhodnocení (UTC)</value></data>
-  <data name="IncidentHistoryDiagnosisTimeHelp" xml:space="preserve"><value>Zobrazený čas uvádí poslední vyhodnocení. Nejde o čas vytvoření incidentu.</value></data>
+  <data name="IncidentHistoryCreatedNewest" xml:space="preserve"><value>Vytvořeno (místní čas), nejnovější první</value></data>
+  <data name="IncidentHistorySortOrder" xml:space="preserve"><value>Řádky jsou seřazené podle uloženého okamžiku vytvoření v UTC; zobrazují se v místním čase s posunem. Při shodném čase je výše incident s pozdějším ID.</value></data>
+  <data name="IncidentHistoryLatestDiagnosis" xml:space="preserve"><value>Poslední vyhodnocení (místní čas)</value></data>
+  <data name="IncidentHistoryDiagnosisTimeHelp" xml:space="preserve"><value>Místní čas a posun uvádějí poslední vyhodnocení, nikoli vytvoření incidentu.</value></data>
   <data name="IncidentHistoryUpdated" xml:space="preserve"><value>Aktualizováno (UTC)</value></data>
   <data name="IncidentHistoryLegacy" xml:space="preserve"><value>Služba podporuje jen seznam posledních incidentů.</value></data>
   <data name="IncidentHistoryLoading" xml:space="preserve"><value>Načítá se historie uložených incidentů…</value></data>
@@ -1977,7 +1991,7 @@ Složka karantény: {1}</value></data>
   <data name="NetDetailLoss" xml:space="preserve"><value>Ztráta paketů ICMP: {0:0.##} %</value></data>
   <data name="HardwareInventoryTitle" xml:space="preserve"><value>Přehled hardwaru</value></data>
   <data name="HardwareInventoryRead" xml:space="preserve"><value>Načíst přehled hardwaru</value></data>
-  <data name="HardwareInventoryPrompt" xml:space="preserve"><value>Načtěte přehled hardwaru zjištěného systémem Windows.</value></data>
+  <data name="HardwareInventoryPrompt" xml:space="preserve"><value>Otevřete Systém nebo použijte tlačítko načtení pro zobrazení dat z mezipaměti služby. Čas patří skutečnému pozorování, nikoli načtení mezipaměti.</value></data>
   <data name="HardwareInventoryCurrentSnapshot" xml:space="preserve"><value>Aktuální přehled</value></data>
   <data name="HardwareInventoryHistoryHeader" xml:space="preserve"><value>Dřívější záznamy hardwaru ({0})</value></data>
   <data name="HardwareInventoryHistoryDetails" xml:space="preserve"><value>Dřívější záznamy hardwaru včetně zdroje a času měření</value></data>
@@ -2526,7 +2540,7 @@ Složka karantény: {1}</value></data>
   <data name="OrbitPowerControlCancelPending" xml:space="preserve"><value>Požádat o zrušení</value></data>
   <data name="OrbitPowerPreviewActivePlan" xml:space="preserve"><value>Aktivní plán pro toto nastavení: {0}</value></data>
   <data name="ReadNvmeOsStatus" xml:space="preserve"><value>Načíst stav NVMe podle Windows</value></data>
-  <data name="NvmeOsStatusNotRead" xml:space="preserve"><value>Stav NVMe podle Windows zatím nebyl načten.</value></data>
+  <data name="NvmeOsStatusNotRead" xml:space="preserve"><value>Stav disku NVMe podle Windows se načítá na vyžádání. Nejde o SMART; nepřečtený stav neznamená zdravý disk.</value></data>
   <data name="NvmeOsStatusReading" xml:space="preserve"><value>Načítání stavu úložiště podle Windows…</value></data>
   <data name="NvmeOsStatusSource" xml:space="preserve"><value>Stav úložiště hlášený Windows (MSFT_Disk; disk OS, nikoli SMART).</value></data>
   <data name="NvmeOsStatusUnknown" xml:space="preserve"><value>Aktuální stav NVMe podle Windows je neznámý nebo nedostupný.</value></data>
@@ -2570,4 +2584,5 @@ Složka karantény: {1}</value></data>
   <data name="WinStartupVerifiedDisable" xml:space="preserve"><value>Nezávislé načtení potvrdilo nepřítomnost hodnoty Run a přesný záznam pro obnovení.</value></data>
   <data name="WinStartupVerifiedRestore" xml:space="preserve"><value>Nezávislé načtení potvrdilo obnovení přesné původní hodnoty registru.</value></data>
   <data name="WinStartupUncertain" xml:space="preserve"><value>Výsledek je nejistý; před dalším pokusem zkontrolujte aktuální hodnotu a záznam pro obnovení.</value></data>
+  <data name="MaintenanceModeHint" xml:space="preserve"><value>Údržba je dostupná ve vývojářském režimu. Zapnete jej tlačítkem režimu nahoře.</value></data>
 </root>

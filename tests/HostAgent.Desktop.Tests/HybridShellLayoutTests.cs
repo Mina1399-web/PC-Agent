@@ -25,18 +25,19 @@ public sealed class HybridShellLayoutTests
      "ShellNavSystemButton", "ShellNavMaintenanceButton", "ShellNavWindowsToolsButton"];
 
     private static readonly string[] TileButtons =
-    ["SituationActionSituation", "SituationActionEvents", "SituationActionRecommendations",
+    ["SituationActionEvents", "SituationActionRecommendations",
      "SituationActionSystem", "SituationActionMaintenance", "SituationActionWindowsTools"];
 
     [Fact]
-    public Task Shell_nav_and_situation_tiles_expose_the_six_routes_with_localized_names() =>
+    public Task Shell_nav_has_six_routes_and_overview_tiles_only_navigate_to_other_routes() =>
         WithWindow((window, _) =>
     {
         var shell = Assert.IsType<WrapPanel>(window.FindName("ShellNavigation"));
         var tiles = Assert.IsType<WrapPanel>(window.FindName("SituationActions"));
         var tabs = Tabs(window);
-        AssertButtons(shell, ShellButtons, tabs);
-        AssertButtons(tiles, TileButtons, tabs);
+        AssertButtons(shell, ShellButtons, tabs, 0);
+        AssertButtons(tiles, TileButtons, tabs, 1);
+        Assert.Null(window.FindName("SituationActionSituation"));
         var dashboard = Assert.IsType<StackPanel>(tiles.Parent);
         var metrics = Assert.IsType<UniformGrid>(window.FindName("MetricsGrid"));
         var subsystem = Assert.IsType<SituationSubsystemView>(window.FindName("SubsystemView"));
@@ -59,7 +60,7 @@ public sealed class HybridShellLayoutTests
         {
             Assert.Equal(Routes[index], Assert.IsType<DesktopRoute>(items[index].Tag));
             Assert.Equal(items[index].IsEnabled, buttons[index].IsEnabled);
-            Assert.Equal(items[index].IsEnabled, tiles[index].IsEnabled);
+            if (index > 0) Assert.Equal(items[index].IsEnabled, tiles[index - 1].IsEnabled);
         }
         Assert.False(buttons[4].IsEnabled);
         buttons[4].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -99,21 +100,40 @@ public sealed class HybridShellLayoutTests
         Assert.Equal(1, tabs.SelectedIndex);
     });
 
+    [Fact]
+    public Task Maintenance_mode_hint_is_visible_only_when_route_is_gated() =>
+        WithWindow((window, _) =>
+    {
+        var hint = Assert.IsType<TextBlock>(window.FindName("MaintenanceModeHint"));
+        var button = Assert.IsType<Button>(window.FindName("ShellNavMaintenanceButton"));
+        Assert.False(button.IsEnabled);
+        Assert.Equal(Visibility.Visible, hint.Visibility);
+        Assert.Contains("vývojářském režimu", hint.Text);
+        Assert.True(window.RequestDesktopMode(DesktopMode.Developer));
+        Drain();
+        Assert.True(button.IsEnabled);
+        Assert.Equal(Visibility.Collapsed, hint.Visibility);
+        Assert.True(window.RequestDesktopMode(DesktopMode.Standard));
+        Drain();
+        Assert.False(button.IsEnabled);
+        Assert.Equal(Visibility.Visible, hint.Visibility);
+    });
+
     private static TabControl Tabs(MainWindow window) =>
         Assert.IsType<TabControl>(window.FindName("DashboardTabs"));
 
-    private static void AssertButtons(WrapPanel panel, string[] names, TabControl tabs)
+    private static void AssertButtons(WrapPanel panel, string[] names, TabControl tabs, int routeOffset)
     {
         var items = tabs.Items.Cast<TabItem>().ToArray();
-        Assert.Equal(Routes.Length, panel.Children.Count);
+        Assert.Equal(names.Length, panel.Children.Count);
         for (var index = 0; index < names.Length; index++)
         {
             var button = Assert.IsType<Button>(panel.Children[index]);
             Assert.Equal(names[index], button.Name);
-            Assert.Equal(Routes[index], Assert.IsType<DesktopRoute>(button.Tag));
+            Assert.Equal(Routes[index + routeOffset], Assert.IsType<DesktopRoute>(button.Tag));
             var label = AutomationProperties.GetName(button);
             Assert.False(string.IsNullOrWhiteSpace(label));
-            Assert.Equal(AutomationProperties.GetName(items[index]), label);
+            Assert.Equal(AutomationProperties.GetName(items[index + routeOffset]), label);
             Assert.True(button.Focusable);
         }
     }

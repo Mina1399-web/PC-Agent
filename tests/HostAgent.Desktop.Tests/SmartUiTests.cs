@@ -61,6 +61,9 @@ public sealed class SmartUiTests
             window.Show();
             var smartText = (TextBlock)window.FindName("SmartResultText");
             var nvmeText = (TextBlock)window.FindName("NvmeOsStatusResultText");
+            Assert.Equal(0, smart.Calls);
+            Assert.Equal(language.Text("SmartNotRead"), smartText.Text);
+            Assert.Equal(language.Text("NvmeOsStatusNotRead"), nvmeText.Text);
             Assert.Equal(0, nvme.Calls);
             ((Button)window.FindName("SmartReadButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.Equal(language.Text("SmartPredictionUnavailable"), smartText.Text);

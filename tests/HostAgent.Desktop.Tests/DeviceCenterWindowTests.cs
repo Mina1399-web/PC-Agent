@@ -198,7 +198,7 @@ public sealed class DeviceCenterWindowTests
                     writes.Add((id, fingerprint, muted));
                     return Task.FromResult(new OperationResult(
                         OperationOutcome.Confirmed, "ActionAudioMuteSet", id,
-                        DateTimeOffset.UtcNow, ReadbackSummary: bool.TrueString));
+                        DateTimeOffset.UtcNow, ReadbackSummary: bool.TrueString) { SystemMayHaveChanged = true });
                 },
                 prompt => { confirmations.Add(prompt); return true; },
                 _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()),
@@ -223,6 +223,8 @@ public sealed class DeviceCenterWindowTests
                 Assert.True(write.Muted);
                 Assert.Equal(2, reads);
                 Assert.Contains(localization.Text("OpConfirmed"), Text(window, "AudioOperationStatusText"), StringComparison.Ordinal);
+                Assert.Contains(localization.Text("AudioMuted"), Text(window, "AudioOperationStatusText"), StringComparison.Ordinal);
+                Assert.DoesNotContain(localization.Text("OpSystemMayHaveChanged"), Text(window, "AudioOperationStatusText"), StringComparison.Ordinal);
             }
             finally { window.Close(); }
         }, TimeSpan.FromSeconds(10));
@@ -320,15 +322,18 @@ public sealed class DeviceCenterWindowTests
     }
 
     [Theory]
-    [InlineData("en")]
-    [InlineData("cs-CZ")]
-    [InlineData("de")]
-    public async Task Audio_volume_apply_confirms_exact_selected_endpoint_and_value(string language)
+    [InlineData("en", false)]
+    [InlineData("en", true)]
+    [InlineData("cs-CZ", false)]
+    [InlineData("de", false)]
+    public async Task Audio_volume_apply_confirms_exact_selected_endpoint_and_value(string language, bool duplicateName)
     {
         await StaTest.RunAsync(() =>
         {
-            var endpoint = Endpoint("out-1", "fp-1", muted: false, DateTimeOffset.UtcNow) with { Volume = 0.25f };
-            var snapshot = SnapshotWithAudio(endpoint);
+            var endpoint = Endpoint("out-1", "fp-1", muted: false, DateTimeOffset.UtcNow) with { Volume = 0.25f, DisplayName = "Speakers" };
+            var snapshot = duplicateName
+                ? SnapshotWithAudio(endpoint, Endpoint("out-2", "fp-2", false, DateTimeOffset.UtcNow) with { DisplayName = endpoint.DisplayName })
+                : SnapshotWithAudio(endpoint);
             var writes = new List<(string Id, string? Fingerprint, float Volume)>();
             var prompts = 0;
             var localization = new DeviceCenterLocalization(language);
@@ -345,12 +350,14 @@ public sealed class DeviceCenterWindowTests
                         writes.Add((id, fingerprint, volume));
                         return Task.FromResult(new OperationResult(
                             OperationOutcome.Confirmed, "ActionAudioVolumeSet", id, DateTimeOffset.UtcNow,
-                            ReadbackSummary: volume.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)));
+                            ReadbackSummary: volume.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)) { SystemMayHaveChanged = true });
                     },
                     prompt =>
                     {
                         prompts++;
-                        Assert.Equal(localization.Text("AudioConfirmVolumeTarget", 73, endpoint.DisplayName, "out-1"), prompt);
+                        var label = duplicateName ? localization.Text("AudioTechnicalTarget", endpoint.DisplayName, "out-1") : endpoint.DisplayName;
+                        Assert.Equal(localization.Text("AudioConfirmVolumeFriendly", 73, label), prompt);
+                        Assert.Equal(duplicateName, prompt.Contains("out-1", StringComparison.Ordinal));
                         return true;
                     }));
             window.Show();
@@ -368,7 +375,12 @@ public sealed class DeviceCenterWindowTests
 
                 Assert.Equal(1, prompts);
                 Assert.Equal(new[] { ("out-1", (string?)"fp-1", 0.73f) }, writes);
-                Assert.Contains(localization.Text("OpConfirmed"), Text(window, "AudioOperationStatusText"), StringComparison.Ordinal);
+                var status = Text(window, "AudioOperationStatusText");
+                Assert.Contains(endpoint.DisplayName, status, StringComparison.Ordinal);
+                Assert.Contains(localization.Text("OpConfirmed"), status, StringComparison.Ordinal);
+                Assert.Contains(localization.Text("AudioVolumePercent", 73), status, StringComparison.Ordinal);
+                Assert.DoesNotContain("0.73", status, StringComparison.Ordinal);
+                Assert.DoesNotContain(localization.Text("OpSystemMayHaveChanged"), status, StringComparison.Ordinal);
             }
             finally { window.Close(); }
         }, TimeSpan.FromSeconds(10));
@@ -787,6 +799,7 @@ public sealed class DeviceCenterWindowTests
                 var status = Text(window, "AudioOperationStatusText");
                 Assert.Contains(localization.Text("OpReadbackFailed"), status, StringComparison.Ordinal);
                 Assert.DoesNotContain(localization.Text("OpConfirmed"), status, StringComparison.Ordinal);
+                Assert.Contains(localization.Text("OpSystemMayHaveChanged"), status, StringComparison.Ordinal);
                 Assert.Equal(1, writes);
                 Assert.Equal(2, reads);
             }

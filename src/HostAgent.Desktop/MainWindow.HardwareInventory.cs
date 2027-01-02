@@ -19,6 +19,15 @@ public partial class MainWindow
 
     private readonly Dictionary<string, HardwareInventoryCategory?> _hardwareInventory = new();
     private bool _hardwareInventoryLoading;
+    private bool _hardwareInventoryEntryRequested;
+
+    private void LoadHardwareInventoryOnExplicitEntry()
+    {
+        if (_hardwareInventoryEntryRequested || _closing.IsCancellationRequested) return;
+        _hardwareInventoryEntryRequested = true;
+        if (!_hardwareInventoryLoading && _hardwareInventory.Count == 0)
+            _ = LoadHardwareInventory(); // Existing service cache read only; never triggers a new OS probe.
+    }
 
     private async Task LoadHardwareInventory()
     {

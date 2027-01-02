@@ -246,7 +246,8 @@ public partial class DeviceCenterWindow : Window
         var priorVolume = selected.Volume;
         var requestedPercent = (int)Math.Round(AudioVolumeSlider.Value);
         var requestedVolume = requestedPercent / 100f;
-        var confirmation = T("AudioConfirmVolumeTarget", requestedPercent, selected.DisplayName, targetId);
+        var targetLabel = AudioConfirmationTarget(selected);
+        var confirmation = T("AudioConfirmVolumeFriendly", requestedPercent, targetLabel);
         _operationInProgress = true;
         SetOperationButtonsEnabled(false);
         try
@@ -280,7 +281,7 @@ public partial class DeviceCenterWindow : Window
                 return;
             }
 
-            AudioOperationStatusText.Text = T("OpInProgress");
+            AudioOperationStatusText.Text = T("AudioChangeInProgress");
             var result = await _actions.SetEndpointVolume(targetId, fingerprint, requestedVolume, _windowLifetime.Token);
             if (!IsLoaded) return;
             var reportableResult = IsExactAudioVolumeConfirmation(result, targetId, requestedVolume)
@@ -298,7 +299,7 @@ public partial class DeviceCenterWindow : Window
                         SystemMayHaveChanged = true,
                     }
                     : result;
-            AudioOperationStatusText.Text = DeviceCenterViewLogic.DescribeOperationResult(_localization, reportableResult);
+            AudioOperationStatusText.Text = DescribeAudioReceipt(reportableResult, targetLabel, targetId);
             if (DeviceCenterViewLogic.RequiresRefreshAfterOperation(reportableResult))
                 await RefreshAsync();
         }
@@ -338,8 +339,9 @@ public partial class DeviceCenterWindow : Window
         var targetId = selected.Identity.StableId;
         var fingerprint = selected.IdentityFingerprint;
         var desiredMuted = !selected.Muted!.Value;
-        var confirmKey = desiredMuted ? "AudioConfirmMuteTarget" : "AudioConfirmUnmuteTarget";
-        var confirmation = T(confirmKey, selected.DisplayName, targetId);
+        var confirmKey = desiredMuted ? "AudioConfirmMuteFriendly" : "AudioConfirmUnmuteFriendly";
+        var targetLabel = AudioConfirmationTarget(selected);
+        var confirmation = T(confirmKey, targetLabel);
         _operationInProgress = true;
         SetOperationButtonsEnabled(false);
         try
@@ -372,7 +374,7 @@ public partial class DeviceCenterWindow : Window
                 return;
             }
 
-            AudioOperationStatusText.Text = T("OpInProgress");
+            AudioOperationStatusText.Text = T("AudioChangeInProgress");
             var result = await _actions.SetEndpointMute(
                 targetId, fingerprint, desiredMuted, _windowLifetime.Token);
             if (!IsLoaded) return;
@@ -391,7 +393,7 @@ public partial class DeviceCenterWindow : Window
                         SystemMayHaveChanged = true,
                     }
                     : result;
-            AudioOperationStatusText.Text = DeviceCenterViewLogic.DescribeOperationResult(_localization, reportableResult);
+            AudioOperationStatusText.Text = DescribeAudioReceipt(reportableResult, targetLabel, targetId);
             if (DeviceCenterViewLogic.RequiresRefreshAfterOperation(reportableResult))
                 await RefreshAsync();
         }
@@ -408,6 +410,40 @@ public partial class DeviceCenterWindow : Window
             _operationInProgress = false;
             if (IsLoaded) SetOperationButtonsEnabled(_actions is not null);
         }
+    }
+
+    private string AudioConfirmationTarget(AudioEndpointRecord endpoint)
+    {
+        // Keep the exact stable ID in dispatch and use it visibly when the friendly name is ambiguous.
+        var name = endpoint.DisplayName;
+        var unique = !string.IsNullOrWhiteSpace(name) &&
+            _snapshot!.Audio.Endpoints.Count(candidate => candidate.Kind == AudioEndpointKind.Playback &&
+                string.Equals(candidate.DisplayName, name, StringComparison.OrdinalIgnoreCase)) == 1;
+        return unique ? name : T("AudioTechnicalTarget", name, endpoint.Identity.StableId);
+    }
+
+    private string DescribeAudioReceipt(OperationResult result, string targetLabel, string targetId)
+    {
+        // A Confirmed result reaches this method only after the operation-specific identity/value check.
+        // SystemMayHaveChanged also marks successful writes for refresh; it is not uncertainty then.
+        // Project a localized receipt without changing the original result or its refresh behavior.
+        var display = result;
+        if (result.Outcome == OperationOutcome.Confirmed)
+            display = display with { SystemMayHaveChanged = false };
+
+        if (string.Equals(result.TargetId, targetId, StringComparison.Ordinal))
+        {
+            if (result.ActionCode == "ActionAudioVolumeSet" &&
+                float.TryParse(result.ReadbackSummary, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var actual) &&
+                float.IsFinite(actual) && actual is >= 0f and <= 1f)
+                display = display with { ReadbackSummary = T("AudioVolumePercent", (int)Math.Round(actual * 100d)) };
+            else if (result.ActionCode == "ActionAudioMuteSet" &&
+                bool.TryParse(result.ReadbackSummary, out var muted))
+                display = display with { ReadbackSummary = T(muted ? "AudioMuted" : "AudioNotMuted") };
+        }
+
+        return $"{targetLabel}: {DeviceCenterViewLogic.DescribeOperationResult(_localization, display)}";
     }
 
     private static bool IsExactAudioMuteConfirmation(OperationResult result, string targetId, bool desiredMuted) =>

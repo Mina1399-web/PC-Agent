@@ -140,7 +140,16 @@ public sealed class IncidentHistoryUiTests
             Assert.Equal(Visibility.Visible, timeColumn.Visibility);
             Assert.Equal(Visibility.Collapsed, diagnosisColumn.Visibility);
             Assert.Equal(System.ComponentModel.ListSortDirection.Descending, timeColumn.SortDirection);
+            var notice = Assert.IsAssignableFrom<TextBlock>(window.FindName("IncidentLifecycleCapabilityNotice"));
+            Assert.True(grid.IsReadOnly);
+            Assert.Equal(loc.Text("IncidentHistoryLifecycleReadOnly"), notice.Text);
+            var observationColumn = Assert.IsType<DataGridTextColumn>(window.FindName("IncidentObservationColumn"));
+            Assert.IsType<IncidentObservationConverter>(Assert.IsType<Binding>(observationColumn.Binding).Converter);
+            var updatedColumn = Assert.IsType<DataGridTextColumn>(window.FindName("IncidentUpdatedColumn"));
+            Assert.IsType<IncidentLocalTimeConverter>(Assert.IsType<Binding>(updatedColumn.Binding).Converter);
+            Assert.IsType<IncidentLocalTimeConverter>(Assert.IsType<Binding>(diagnosisColumn.Binding).Converter);
             var timeBinding = Assert.IsType<Binding>(timeColumn.Binding);
+            Assert.IsType<IncidentLocalTimeConverter>(timeBinding.Converter);
             Assert.Equal("CreatedAtUtc", timeBinding.Path!.Path);
             Assert.Equal(loc.Text("IncidentHistoryCreatedNewest"), timeColumn.Header);
             Assert.Contains(loc.Text("IncidentHistorySortOrder"),
@@ -265,7 +274,7 @@ public sealed class IncidentHistoryUiTests
             grid.ScrollIntoView(incident);
             Drain();
             var rendered = Assert.IsAssignableFrom<TextBlock>(diagnosisColumn.GetCellContent(incident));
-            Assert.Equal(diagnosisAt.ToString("g", loc.Culture), rendered.Text);
+            Assert.Equal(DesktopLocalization.FormatLocalTimestamp(diagnosisAt, loc.Culture), rendered.Text);
 
             window.Localization.SelectLanguage("en");
             Drain();
@@ -1068,7 +1077,7 @@ public sealed class IncidentHistoryUiTests
                     requestedIds.Add(request.Body.GetProperty("incidentId").GetString()!);
                     return requestedIds.Count == 1 ? new ValueTask<byte[]>(pending.Task) : ValueTask.FromResult(response switch
                     {
-                        "matching" => Detail(target, "target-evidence"),
+                        "matching" => Detail(target, incidentCode == "windows_bugcheck" ? "target-evidence" : "service"),
                         "mismatched" => Detail(other, "wrong-evidence"),
                         _ => AdminProtocol.Reply(false, "view_request_rejected", null)
                     });
@@ -1103,7 +1112,17 @@ public sealed class IncidentHistoryUiTests
             else Assert.Null(grid.SelectedItem);
 
             var detail = Assert.IsAssignableFrom<TextBox>(window.FindName("DetailText"));
-            if (response == "matching") Assert.Contains("target-evidence", detail.Text);
+            if (response == "matching")
+            {
+                if (incidentCode == "windows_bugcheck") Assert.Contains("target-evidence", detail.Text);
+                else
+                {
+                    var stamp = now.ToUniversalTime().ToString("g", loc.Culture) + " UTC";
+                    Assert.Contains(loc.Text("IncidentRecordedEvidenceWithoutInterpretedValue",
+                        loc.Text("ProcessesAndServices"), stamp), detail.Text);
+                    Assert.DoesNotContain("target-evidence", detail.Text);
+                }
+            }
             else Assert.Equal(loc.Text("DetailsAreUnavailable"), detail.Text);
             var latestText = detail.Text;
             pending.SetResult(Detail(listed, "late-evidence"));
@@ -1224,6 +1243,44 @@ public sealed class IncidentHistoryUiTests
                 Assert.True(bounds.Top >= -1 && bounds.Bottom <= scroll.ViewportHeight + 1,
                     $"{name} clipped at {width}x{height}: {bounds} / {scroll.ViewportHeight}");
             }
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public Task History_only_incident_is_not_used_as_maintenance_action_scope() => StaTest.RunAsync(() =>
+    {
+        var now = DateTimeOffset.UtcNow;
+        var historical = new ViewIncident(Guid.NewGuid().ToString("N"), "Resolved", "service_crash", 90, "High", now.AddHours(-2), 1)
+            { CreatedAtUtc = now.AddHours(-2), UpdatedAtUtc = now.AddHours(-1) };
+        var view = new DashboardSnapshot(now, "Confirmation", false, false, new(now, 10), new(now, 20), new(now, 60),
+            [], [], [], 1, [], [], [], []) { SupportsIncidentHistory = true };
+        var controller = new DashboardController((payload, _) =>
+        {
+            var request = ViewProtocol.Parse(payload);
+            return ValueTask.FromResult(request.Command switch
+            {
+                "overview" => AdminProtocol.Reply(true, "overview", view),
+                "history" => AdminProtocol.Reply(true, "history", Array.Empty<ViewMetric>()),
+                "incident-page" => AdminProtocol.Reply(true, "incident-page", new ViewIncidentPage([historical], null)),
+                _ => AdminProtocol.Reply(false, "view_request_rejected", null)
+            });
+        });
+        var localization = TestLocalization.Czech();
+        var window = new MainWindow(controller, localization);
+        try
+        {
+            window.Show();
+            Drain();
+            var tabs = Assert.IsAssignableFrom<TabControl>(window.FindName("DashboardTabs"));
+            tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(tab => Equals(tab.Tag, DesktopRoute.Events));
+            var grid = Assert.IsAssignableFrom<DataGrid>(window.FindName("IncidentsGrid"));
+            PumpUntil(() => grid.Items.Count == 1 && grid.Items[0] is ViewIncident { Id: var id } && id == historical.Id);
+            grid.SelectedIndex = 0;
+            var summary = Assert.IsAssignableFrom<TextBlock>(window.FindName("OperationIncidentSummary"));
+            PumpUntil(() => summary.Text == localization.Text("HistoricalIncidentCannotPrepareAction"));
+            Assert.DoesNotContain(localization.Text("NoIncidentSelected"), summary.Text, StringComparison.Ordinal);
+            Assert.False(Assert.IsAssignableFrom<Button>(window.FindName("OperationButton")).IsEnabled);
         }
         finally { window.Close(); }
     });
