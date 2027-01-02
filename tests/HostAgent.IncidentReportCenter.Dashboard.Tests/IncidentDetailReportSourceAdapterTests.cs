@@ -357,6 +357,54 @@ public sealed class IncidentDetailReportSourceAdapterTests
         Assert.DoesNotContain("717171", preview.JsonPreview);
     }
 
+    [Theory]
+    [InlineData("cpu_host_saturation", "probable_cause_estimate")]
+    [InlineData("cpu_process_saturation", "probable_cause_estimate")]
+    [InlineData("memory_pressure", "probable_cause_estimate")]
+    [InlineData("device_health_problem", "probable_cause_estimate")]
+    [InlineData("whea_event_recorded", "probable_cause_estimate")]
+    [InlineData("gateway_failure", "probable_cause_estimate")]
+    [InlineData("dns_failure", "probable_cause_estimate")]
+    [InlineData("internet_connectivity_failure", "probable_cause_estimate")]
+    [InlineData("gateway_unreachable", "probable_cause_estimate")]
+    [InlineData("dns_resolution_failure", "probable_cause_estimate")]
+    [InlineData("internet_unreachable", "probable_cause_estimate")]
+    [InlineData("network_unavailable", "probable_cause_estimate")]
+    [InlineData("disk_failure_predicted", "direct_observation")]
+    [InlineData("defender_protection_limited", "direct_observation")]
+    [InlineData("secure_boot_not_enabled", "direct_observation")]
+    [InlineData("firewall_profile_disabled", "direct_observation")]
+    [InlineData("windows_bugcheck", "stop_code_classification_only")]
+    [InlineData("bugcheck_irql_not_less_or_equal", "stop_code_classification_only")]
+    [InlineData("other_diagnosis", "stop_code_classification_only")]
+    public void Known_Dispatcher_Observations_Export_Without_Inventing_Classifications(string code, string scope)
+    {
+        var detail = Create(code, scope, confidence: 99, service: "SENTINEL_SERVICE", disk: "SENTINEL_PATH",
+            evidence: [new("diagnostic", 919191, Now.AddMinutes(-6)), new("SENTINEL_SOURCE", 717171, Now.AddMinutes(-4))]);
+        var source = Assert.IsType<ReportModels.IncidentReportSource>(Adapter.TryAdapt(IncidentId, detail, Now));
+        Assert.Equal(ReportModels.IncidentKind.UnclassifiedObservation, source.Kind);
+        Assert.Equal(ReportModels.ReportConfidence.Unknown, source.Confidence);
+        Assert.Equal(ReportModels.ReportImpact.Unknown, source.Impact);
+        Assert.Equal(ReportModels.RecommendedAction.None, source.RecommendedAction);
+        var evidence = Assert.Single(source.Evidence);
+        Assert.Equal(ReportModels.EvidenceKind.RecordedObservation, evidence.Kind);
+        Assert.Equal(Now.AddMinutes(-6), evidence.ObservedAtUtc);
+        Assert.Null(evidence.NumericValue);
+        Assert.Null(evidence.UntrustedRawMessage);
+        var preview = ReportModels.IncidentReportPreviewBuilder.Build(source, ReportModels.ReportLanguage.English, Now);
+        Assert.DoesNotContain("SENTINEL", preview.JsonPreview);
+        Assert.DoesNotContain(code, preview.JsonPreview);
+        Assert.DoesNotContain(IncidentId, preview.JsonPreview);
+        Assert.DoesNotContain("919191", preview.JsonPreview);
+        Assert.DoesNotContain("717171", preview.JsonPreview);
+        if (code != "other_diagnosis")
+        {
+            foreach (var otherScope in new[] { "probable_cause_estimate", "direct_observation", "stop_code_classification_only", "unknown" })
+                if (otherScope != scope) Assert.Null(Adapter.TryAdapt(IncidentId, Create(code, otherScope), Now));
+        }
+        else Assert.Null(Adapter.TryAdapt(IncidentId, Create(code, "unknown"), Now));
+    }
+
     [Fact]
     public void Other_Diagnosis_Rejects_Unknown_Scope()
         => Assert.Null(Adapter.TryAdapt(IncidentId, Create("other_diagnosis", "unknown"), Now));

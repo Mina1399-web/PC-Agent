@@ -19,6 +19,8 @@ internal sealed record IncidentExportDestination(
     DateTimeOffset IssuedAtUtc, DateTimeOffset ExpiresAtUtc,
     IncidentExportLocalDestinationHandle? NativeHandle = null);
 
+internal sealed record IncidentExportDestinationResult(IncidentExportDestination? Destination, IncidentExportUiDestinationDenialReason DenialReason);
+
 internal sealed record IncidentExportUiReceipt(Guid ReservationId, string PreparationId,
     string DestinationSha256, string ContentSha256, int ContentByteLength, DateTimeOffset VerifiedAtUtc);
 
@@ -27,7 +29,7 @@ internal sealed record IncidentExportUiWriteResult(IncidentExportLocalWriteStatu
 
 internal interface IIncidentExportController
 {
-    Task<IncidentExportDestination?> ResolveAsync(string directoryPath, string fileName, CancellationToken token);
+    Task<IncidentExportDestinationResult> ResolveAsync(string directoryPath, string fileName, CancellationToken token);
     IncidentExportPreparation Prepare(IncidentReportSource source, ReportLanguage language, IncidentExportDestination destination);
     IncidentExportConsentGrant GrantConsent(IncidentExportPreparation preparation, IncidentExportDestination destination);
     IncidentExportConfirmationResult Confirm(IncidentExportPreparation preparation, IncidentExportConsentGrant consent, IncidentExportDestination destination);
@@ -38,15 +40,17 @@ internal interface IIncidentExportController
 
 internal sealed class IncidentExportController(IncidentExportLocalUiAdapter adapter) : IIncidentExportController
 {
-    public async Task<IncidentExportDestination?> ResolveAsync(string directoryPath, string fileName, CancellationToken token)
+    public async Task<IncidentExportDestinationResult> ResolveAsync(string directoryPath, string fileName, CancellationToken token)
     {
         // Metadata-only resolver, bounded caller wait. A late native metadata read cannot
         // write anything and its ticket is never accepted into the canceled UI context.
         var selection = await Task.Run(() => adapter.Resolve(directoryPath, fileName), token)
             .WaitAsync(TimeSpan.FromSeconds(5), token).ConfigureAwait(false);
         var handle = selection.Destination;
-        return handle is null ? null : new(handle.DestinationDisplay, handle.Identity,
-            handle.DestinationSha256, handle.IssuedAtUtc, handle.ExpiresAtUtc, handle);
+        return selection.IsResolved && handle is not null && selection.DenialReason == IncidentExportUiDestinationDenialReason.None
+            ? new(new(handle.DestinationDisplay, handle.Identity, handle.DestinationSha256, handle.IssuedAtUtc, handle.ExpiresAtUtc, handle),
+                IncidentExportUiDestinationDenialReason.None)
+            : new(null, selection.DenialReason);
     }
 
     public IncidentExportPreparation Prepare(IncidentReportSource source, ReportLanguage language, IncidentExportDestination destination)

@@ -59,6 +59,32 @@ public sealed class IncidentReportExportCenterUiTests
         Assert.Equal(string.Empty, Find<TextBox>(f.View, "ExportJsonPreviewText").Text);
     });
 
+    [Theory]
+    [InlineData("en", IncidentExportUiDestinationDenialReason.DirectoryNotTrusted, "StatusExportDestinationPrivateRequired")]
+    [InlineData("cs-CZ", IncidentExportUiDestinationDenialReason.DirectoryNotTrusted, "StatusExportDestinationPrivateRequired")]
+    [InlineData("de", IncidentExportUiDestinationDenialReason.DirectoryNotTrusted, "StatusExportDestinationPrivateRequired")]
+    [InlineData("en", IncidentExportUiDestinationDenialReason.LeafAlreadyExists, "StatusExportDestinationAlreadyExists")]
+    [InlineData("en", IncidentExportUiDestinationDenialReason.ReparsePointAncestor, "StatusExportDestinationLocalRequired")]
+    [InlineData("en", IncidentExportUiDestinationDenialReason.DirectoryMissing, "StatusExportDestinationFolderMissing")]
+    [InlineData("en", IncidentExportUiDestinationDenialReason.FileNameNotJson, "StatusExportDestinationFilenameInvalid")]
+    [InlineData("en", IncidentExportUiDestinationDenialReason.EvidenceChanged, "StatusExportDestinationRecheck")]
+    [InlineData("en", (IncidentExportUiDestinationDenialReason)999, "StatusExportDestinationInvalid")]
+    public Task Rejected_destination_explains_safe_reason_without_consent_or_write(string language,
+        IncidentExportUiDestinationDenialReason reason, string expectedKey) => StaTest.RunTaskAsync(async () =>
+    {
+        var f = new Fixture(language); f.SelectAndBuild(); f.Controller.ResolveDenial = reason;
+        Assert.False(await f.Choose());
+        var catalog = new System.Resources.ResourceManager("HostAgent.Desktop.Resources.IncidentReportText", typeof(IncidentReportCenterView).Assembly);
+        Assert.Equal(catalog.GetString(expectedKey, CultureInfo.GetCultureInfo(language)), f.Status);
+        Assert.DoesNotContain(DirectoryPath, f.Status);
+        Assert.DoesNotContain(FileName, f.Status);
+        Assert.Null(f.Controller.LastPreparation);
+        Assert.False(Find<Button>(f.View, "ConfirmExportButton").IsEnabled);
+        Assert.False(await f.Confirm());
+        Assert.Equal(0, f.Controller.WriteCalls);
+        Assert.False(f.Controller.TargetJsonCreated);
+    });
+
     [Fact]
     public Task Canonical_entry_builds_preview_then_stops_before_write() => StaTest.RunTaskAsync(async () =>
     {
@@ -418,6 +444,7 @@ public sealed class IncidentReportExportCenterUiTests
         internal TaskCompletionSource? ResolveGate, WriteGate;
         internal Func<IncidentExportUiReceipt, IncidentExportUiReceipt?>? MutateReceipt;
         internal IncidentExportUiWriteResult? FixedOutcome;
+        internal IncidentExportUiDestinationDenialReason ResolveDenial;
         internal bool TargetJsonCreated;
         internal IncidentExportPreparation? LastPreparation;
         internal IncidentExportApprovedPayload? LastPayload;
@@ -425,13 +452,14 @@ public sealed class IncidentReportExportCenterUiTests
         internal CancellationToken LastWriteToken;
         internal Func<bool>? LastAuthorityCurrent;
         public bool IsWriteInFlight { get; set; }
-        public async Task<IncidentExportDestination?> ResolveAsync(string directoryPath, string fileName, CancellationToken token)
+        public async Task<IncidentExportDestinationResult> ResolveAsync(string directoryPath, string fileName, CancellationToken token)
         {
             ResolveCalls++;
             if (ResolveGate is { } gate) await gate.Task;
             var opaque = Guid.NewGuid().ToString("N");
-            return new(directoryPath + "\\" + fileName, IncidentExportDestinationIdentity.FromOpaqueToken(opaque),
-                Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(opaque))), clock(), clock().AddMinutes(2));
+            if (ResolveDenial != IncidentExportUiDestinationDenialReason.None) return new(null, ResolveDenial);
+            return new(new(directoryPath + "\\" + fileName, IncidentExportDestinationIdentity.FromOpaqueToken(opaque),
+                Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(opaque))), clock(), clock().AddMinutes(2)), IncidentExportUiDestinationDenialReason.None);
         }
         public IncidentExportPreparation Prepare(IncidentReportSource source, ReportLanguage language, IncidentExportDestination destination)
             => LastPreparation = _consent.Prepare(source, language, destination.Identity);

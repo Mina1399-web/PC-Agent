@@ -32,6 +32,12 @@
   <data name="StatusExportSelectDestination" xml:space="preserve"><value>Wählen Sie ein neues Ziel und prüfen Sie anschließend die exakte Exportvorschau.</value></data>
   <data name="StatusExportPending" xml:space="preserve"><value>Export steht aus. Bestätigen Sie einmal oder brechen Sie ab.</value></data>
   <data name="StatusExportDestinationInvalid" xml:space="preserve"><value>Das Ziel wurde nicht akzeptiert. Wählen Sie ein neues .json-Ziel.</value></data>
+  <data name="StatusExportDestinationPrivateRequired" xml:space="preserve"><value>Der Ordner ist nicht als privat verifiziert. Wählen Sie einen Ordner, in den nur Sie schreiben dürfen; ändern Sie keine bestehenden Zugriffsrechte.</value></data>
+  <data name="StatusExportDestinationLocalRequired" xml:space="preserve"><value>Wählen Sie einen Ordner auf einem lokalen Festlaufwerk, keinen Link, keine Verknüpfung, kein Wechsellaufwerk und keinen Netzwerkspeicherort.</value></data>
+  <data name="StatusExportDestinationAlreadyExists" xml:space="preserve"><value>Am Ziel existiert bereits eine Datei. Wählen Sie einen neuen Dateinamen; nichts wurde überschrieben.</value></data>
+  <data name="StatusExportDestinationFolderMissing" xml:space="preserve"><value>Der ausgewählte Ordner existiert nicht. Wählen Sie einen vorhandenen zulässigen Ordner.</value></data>
+  <data name="StatusExportDestinationFilenameInvalid" xml:space="preserve"><value>Wählen Sie einen gültigen neuen Dateinamen mit der Endung .json.</value></data>
+  <data name="StatusExportDestinationRecheck" xml:space="preserve"><value>Die Zielinformationen sind nicht mehr aktuell. Wählen Sie das Ziel erneut.</value></data>
   <data name="StatusExportIncidentInvalid" xml:space="preserve"><value>Der ausgewählte Incident kann nicht sicher exportiert werden. Erstellen Sie eine neue Vorschau.</value></data>
   <data name="StatusExportExpired" xml:space="preserve"><value>Die Export-Zustimmung ist abgelaufen. Wählen Sie das Ziel erneut.</value></data>
   <data name="StatusExportDenied" xml:space="preserve"><value>Der Export wurde nicht genehmigt. Wählen Sie das Ziel erneut.</value></data>

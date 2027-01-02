@@ -109,11 +109,11 @@ public partial class IncidentReportCenterView
         RenderExport();
         try
         {
-            var destination = await controller.ResolveAsync(directoryPath, fileName, cts.Token);
+            var resolution = await controller.ResolveAsync(directoryPath, fileName, cts.Token);
             if (cts.IsCancellationRequested || !ContextUnchanged(context)) return false;
-            if (destination is null)
+            if (resolution.Destination is not { } destination || resolution.DenialReason != IncidentExportUiDestinationDenialReason.None)
             {
-                _lastExportStatusKey = "StatusExportDestinationInvalid";
+                _lastExportStatusKey = DestinationDenialStatus(resolution.DenialReason);
                 return false;
             }
             if (!TryExportClock(out var now) || now < destination.IssuedAtUtc || now >= destination.ExpiresAtUtc ||
@@ -155,6 +155,23 @@ public partial class IncidentReportCenterView
             RenderExport();
         }
     }
+
+    private static string DestinationDenialStatus(IncidentExportUiDestinationDenialReason reason) => reason switch
+    {
+        IncidentExportUiDestinationDenialReason.DirectoryNotTrusted => "StatusExportDestinationPrivateRequired",
+        IncidentExportUiDestinationDenialReason.ReparsePointLeaf or IncidentExportUiDestinationDenialReason.ReparsePointAncestor
+            or IncidentExportUiDestinationDenialReason.DirectoryPathNotLocalFixed => "StatusExportDestinationLocalRequired",
+        IncidentExportUiDestinationDenialReason.LeafAlreadyExists => "StatusExportDestinationAlreadyExists",
+        IncidentExportUiDestinationDenialReason.DirectoryMissing => "StatusExportDestinationFolderMissing",
+        IncidentExportUiDestinationDenialReason.FileNameInvalid or IncidentExportUiDestinationDenialReason.FileNameTooLong
+            or IncidentExportUiDestinationDenialReason.FileNameReserved or IncidentExportUiDestinationDenialReason.FileNameHasAds
+            or IncidentExportUiDestinationDenialReason.FileNameNotCanonical or IncidentExportUiDestinationDenialReason.FileNameNotJson
+            => "StatusExportDestinationFilenameInvalid",
+        IncidentExportUiDestinationDenialReason.EvidenceChanged or IncidentExportUiDestinationDenialReason.EvidenceStale
+            or IncidentExportUiDestinationDenialReason.EvidenceFromFuture or IncidentExportUiDestinationDenialReason.LifetimeInvalid
+            => "StatusExportDestinationRecheck",
+        _ => "StatusExportDestinationInvalid"
+    };
 
     private static bool DisplayDigestMatches(IncidentExportPreparation preparation) =>
         string.Equals(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(preparation.Display.JsonPreview))),

@@ -118,7 +118,7 @@ public sealed partial class SecretRecoveryMigrationTests
     }
 
     [Fact]
-    public async Task Third_private_successor_requires_exact_witness_before_public_upgrade()
+    public async Task Third_private_successor_requires_exact_witness_before_next_upgrade()
     {
         await using var f=new Fixture();await f.Initialize();var root=Activation();var first=Upgrade(root,23);var second=Upgrade(first,24);var third=Upgrade(second,25);
         await using var c=await f.Open();
@@ -162,6 +162,54 @@ public sealed partial class SecretRecoveryMigrationTests
         }
         Assert.Equal(1,await Count(c,"SELECT COUNT(*) FROM hostagent_secret_activation_v2;"));
         Assert.Equal(3,await Count(c,"SELECT COUNT(*) FROM hostagent_secret_activation_successor_v2;"));
+    }
+
+    [Fact]
+    public async Task Fourth_private_successor_requires_exact_witness_before_public_upgrade()
+    {
+        await using var f=new Fixture();await f.Initialize();var root=Activation();var first=Upgrade(root,23);var second=Upgrade(first,24);var third=Upgrade(second,25);var fourth=Upgrade(third,26);
+        await using var c=await f.Open();
+        Assert.True(SqliteHostAgentStore.CommitWitnessedActivation(c,()=>new(root,null,PolicyGenerationJournalV2RecordPurpose.FreshInstall),default));
+        Assert.True(SqliteHostAgentStore.CommitWitnessedActivation(c,()=>new(first,new(root.Identity,root.InstallOperationId),PolicyGenerationJournalV2RecordPurpose.Upgrade),default));
+        Assert.True(SqliteHostAgentStore.CommitWitnessedActivation(c,()=>new(second,new(first.Identity,first.InstallOperationId),PolicyGenerationJournalV2RecordPurpose.Upgrade),default));
+        Assert.True(SqliteHostAgentStore.CommitWitnessedActivation(c,()=>new(third,new(second.Identity,second.InstallOperationId),PolicyGenerationJournalV2RecordPurpose.Upgrade),default));
+        var observed=new SecretRegisteredWriterObservation(fourth.Identity.ProductCode,fourth.ProductVersion,
+            fourth.Identity.ServiceBinarySha256,fourth.Identity.HelperBinarySha256,fourth.InstallOperationId,
+            PolicyGenerationJournalV2RecordPurpose.Upgrade,third.CommittedAtUtc,third.InstallOperationId);
+        var target=new Version(1,2,27);
+        await using(var read=c.BeginTransaction(deferred:true))
+        {
+            var state=await SqliteHostAgentStore.InspectUpgradeActivationAsync(c,read,observed,default);
+            Assert.Equal(SecretUpgradeActivationState.Unverified,state);
+            Assert.Null(SecretRegisteredWriterObserver.ClassifyUpgrade(observed,target,state));
+        }
+        var successor=new ServiceWriterActivationEvidence(fourth,new(third.Identity,third.InstallOperationId),PolicyGenerationJournalV2RecordPurpose.Upgrade);
+        Assert.False(SqliteHostAgentStore.CommitWitnessedActivation(c,()=>successor with{Prior=new(root.Identity,root.InstallOperationId)},default));
+        Assert.True(SqliteHostAgentStore.CommitWitnessedActivation(c,()=>successor,default));
+        await using(var read=c.BeginTransaction(deferred:true))
+        {
+            var state=await SqliteHostAgentStore.InspectUpgradeActivationAsync(c,read,observed,default);
+            Assert.Equal(SecretUpgradeActivationState.Activated,state);
+            Assert.Equal("activated-upgrade",SecretRegisteredWriterObserver.ClassifyUpgrade(observed,target,state)?.Route);
+            Assert.Null(SecretRegisteredWriterObserver.ClassifyUpgrade(observed,new Version(1,2,26),state));
+            Assert.Null(SecretRegisteredWriterObserver.ClassifyUpgrade(observed,new Version(1,2,25),state));
+            Assert.Null(SecretRegisteredWriterObserver.ClassifyUpgrade(observed,new Version(1,2,28),state));
+            foreach(var bad in new []
+            {
+                observed with{InstallOperationId=Guid.NewGuid()},
+                observed with{ProductCode=Guid.NewGuid()},
+                observed with{ServiceSha256=new string('F',64)},
+                observed with{HelperSha256=new string('F',64)},
+                observed with{InstallerPreflightAtUtc=fourth.CommittedAtUtc.AddSeconds(1)}
+            })
+            {
+                var invalid=await SqliteHostAgentStore.InspectUpgradeActivationAsync(c,read,bad,default);
+                Assert.Equal(SecretUpgradeActivationState.Unverified,invalid);
+                Assert.Null(SecretRegisteredWriterObserver.ClassifyUpgrade(bad,target,invalid));
+            }
+        }
+        Assert.Equal(1,await Count(c,"SELECT COUNT(*) FROM hostagent_secret_activation_v2;"));
+        Assert.Equal(4,await Count(c,"SELECT COUNT(*) FROM hostagent_secret_activation_successor_v2;"));
     }
 
     [Fact]
@@ -381,7 +429,13 @@ public sealed partial class SecretRecoveryMigrationTests
     [InlineData(25,25,(int)SecretUpgradeActivationState.Activated,null)]
     [InlineData(25,24,(int)SecretUpgradeActivationState.Activated,null)]
     [InlineData(25,27,(int)SecretUpgradeActivationState.Activated,null)]
-    [InlineData(26,27,(int)SecretUpgradeActivationState.Activated,null)]
+    [InlineData(26,27,(int)SecretUpgradeActivationState.Activated,"activated-upgrade")]
+    [InlineData(26,27,(int)SecretUpgradeActivationState.NoActivation,null)]
+    [InlineData(26,27,(int)SecretUpgradeActivationState.Unverified,null)]
+    [InlineData(26,26,(int)SecretUpgradeActivationState.Activated,null)]
+    [InlineData(26,25,(int)SecretUpgradeActivationState.Activated,null)]
+    [InlineData(26,28,(int)SecretUpgradeActivationState.Activated,null)]
+    [InlineData(27,28,(int)SecretUpgradeActivationState.Activated,null)]
     public void Upgrade_routes_only_exact_supported_versions(int current,int next,int activation,string? route)
     {
         var observed=new SecretRegisteredWriterObservation(Guid.NewGuid(),new Version(1,2,current),new string('A',64),new string('B',64),Guid.NewGuid(),
