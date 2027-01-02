@@ -1,5 +1,6 @@
 using System.Linq;
 using HostAgent.Core.Dashboard;
+using Guided = HostAgent.GuidedRecommendations;
 
 namespace HostAgent.Desktop;
 
@@ -29,8 +30,39 @@ internal static class RecommendationText
                 Benefit=T("ComparingWEREventsWithTheDumpMayHelpNarrowDownTheCauseOfTheCrash"),Impact=T("AutomaticDriverChangesAreUnavailableThisEvidenceDoesNotIdentifyASpec"),
                 Rollback=T("ThisDiagnosticCheckIsReadOnlyAndDoesNotChangeWindows")
             },
+            "inspect_service_failure"=>ServiceFailure(card,language),
             var code when code.StartsWith("disk_space:",System.StringComparison.Ordinal)=>Disk(card,view,language),
             _=>card with{Title=T("Recommendations"),Evidence=T("DetailsForThisRecommendationAreUnavailable"),Benefit="—",Impact="—",Rollback="—"}
+        };
+    }
+
+    internal static string EmptyStatusKey(DashboardSnapshot view, System.DateTimeOffset now)
+    {
+        if (ViewFreshness.IsFresh(view.GeneratedAtUtc, now)
+            && view.Incidents.Any(incident => incident.AtUtc <= now && incident.ResolvedAtUtc is null
+                && incident.State is ("Detected" or "Active" or "Acknowledged" or "RemediationProposed"
+                    or "RemediationPendingApproval" or "Remediating" or "Escalated")))
+            return "OrbitRecommendationsSummaryOpenIncidentsNoRepair";
+        return OrbitRecommendationEvidenceAvailability.HasCurrentEvidence(view, now)
+            ? "OrbitRecommendationsSummaryEmpty" : "OrbitRecommendationsSummaryEvidenceUnavailable";
+    }
+
+    private static Recommendation ServiceFailure(Recommendation card, DesktopLocalization language)
+    {
+        var guidedLanguage = language.Culture.TwoLetterISOLanguageName switch
+        {
+            "cs" => Guided.GuidedLanguage.Czech,
+            "de" => Guided.GuidedLanguage.German,
+            _ => Guided.GuidedLanguage.English
+        };
+        var code = Guided.RecommendationCode.InspectServiceFailure;
+        return card with
+        {
+            Title = Guided.GuidedRecommendationLocalizer.NarrativeTitle(code, guidedLanguage),
+            Evidence = Guided.GuidedRecommendationLocalizer.ObservedFacts(code, guidedLanguage),
+            Benefit = Guided.GuidedRecommendationLocalizer.PossibleBenefit(code, guidedLanguage),
+            Impact = Guided.GuidedRecommendationLocalizer.Impact(code, guidedLanguage),
+            Rollback = Guided.GuidedRecommendationLocalizer.Risk(code, guidedLanguage)
         };
     }
 

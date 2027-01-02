@@ -86,6 +86,44 @@ public sealed class DashboardRecommendationTests
         Assert.Contains("ovladač",card.Impact);
     }
 
+    [Theory]
+    [InlineData("service_stopped")]
+    [InlineData("service_crash")]
+    public void Service_incidents_receive_only_bound_read_only_investigation(string code)
+    {
+        const string id = "11111111111111111111111111111111";
+        var incident = new ViewIncident(id, "Active", code, 78, "High", Now.AddMinutes(-8), 1)
+            { AffectedService = "PRIVATE_SERVICE_SENTINEL" };
+        var snapshot = Empty with { Incidents = [incident] };
+        var engine = new RecommendationEngine();
+        var card = Assert.Single(engine.Evaluate(snapshot, Now));
+        Assert.Equal("inspect_service_failure", card.Code);
+        Assert.Equal(GuidedAction.Investigate, card.Action);
+        Assert.Equal(id, card.IncidentId);
+        Assert.DoesNotContain("PRIVATE_SERVICE_SENTINEL", JsonSerializer.Serialize(card));
+
+        foreach (var disallowed in new[] {
+            incident with { State = "Resolved" }, incident with { State = "Failed" },
+            incident with { State = "Invalid" }, incident with { ResolvedAtUtc = Now },
+            incident with { Code = "other_diagnosis" }, incident with { Code = code + "_unknown" },
+            incident with { AtUtc = Now.AddDays(-2) }, incident with { AtUtc = Now.AddSeconds(1) },
+            incident with { Id = "not-an-id" } })
+            Assert.Empty(engine.Evaluate(snapshot with { Incidents = [disallowed] }, Now));
+        Assert.Empty(engine.Evaluate(snapshot with { Incidents = [incident, incident] }, Now));
+        Assert.Empty(engine.Evaluate(snapshot with { GeneratedAtUtc = Now.AddMinutes(-4) }, Now));
+        Assert.Empty(engine.Evaluate(snapshot with { Degraded = true }, Now));
+    }
+
+    [Fact]
+    public void Service_inspection_cards_are_bounded_and_newest_first()
+    {
+        var incidents = Enumerable.Range(1, 10).Select(index =>
+            new ViewIncident(index.ToString("x32"), "Active", "service_crash", 78, "High", Now.AddMinutes(-index), 1))
+            .Reverse().ToArray();
+        var cards = new RecommendationEngine().Evaluate(Empty with { Incidents = incidents }, Now);
+        Assert.Equal(incidents.Reverse().Take(8).Select(incident => incident.Id), cards.Select(card => card.IncidentId));
+    }
+
     [Fact]
     public void Resolved_old_or_unrelated_incidents_do_not_create_crash_card()
     {

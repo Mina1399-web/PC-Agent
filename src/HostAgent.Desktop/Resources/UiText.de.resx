@@ -2154,6 +2154,7 @@ Quarantäneordner: {1}</value></data>
   <data name="OrbitRecommendationsSummaryHeading" xml:space="preserve"><value>Zusammenfassung der Empfehlungen</value></data>
   <data name="OrbitRecommendationsSummaryUnavailable" xml:space="preserve"><value>Es ist keine aktuelle Empfehlungsauswertung verfügbar.</value></data>
   <data name="OrbitRecommendationsSummaryEvidenceUnavailable" xml:space="preserve"><value>Empfehlungen sind nicht verfügbar, weil erforderliche aktuelle Nachweise fehlen.</value></data>
+  <data name="OrbitRecommendationsSummaryOpenIncidentsNoRepair" xml:space="preserve"><value>Offene Vorfälle bleiben bestehen, doch die verfügbaren Messwerte und unterstützten Regeln rechtfertigen keinen Reparaturschritt. Prüfen Sie die gespeicherten Nachweise (nur lesend).</value></data>
   <data name="OrbitRecommendationsSummaryEmpty" xml:space="preserve"><value>Diese aktuelle Momentaufnahme stützt keine neue Empfehlung.</value></data>
   <data name="OrbitRecommendationsSummaryCount" xml:space="preserve"><value>Die aktuellen Nachweise stützen {0} Empfehlung(en).</value></data>
   <data name="OrbitRecommendationsSummarySnapshotTime" xml:space="preserve"><value>Momentaufnahme {0}.</value></data>

@@ -723,12 +723,10 @@ public partial class MainWindow:Window
         var evaluatedAt = DateTimeOffset.UtcNow;
         var cards = new RecommendationEngine().Evaluate(view, evaluatedAt);
         var localizedCards = cards.Select(card => (Card: card, Text: RecommendationText.Localize(card, view, Localization))).ToArray();
-        var currentRecommendationEvidence = OrbitRecommendationEvidenceAvailability.HasCurrentEvidence(view, evaluatedAt);
+        var emptyStatusKey = RecommendationText.EmptyStatusKey(view, evaluatedAt);
         var summaryStatus = cards.Count > 0
             ? T("OrbitRecommendationsSummaryCount", cards.Count)
-            : currentRecommendationEvidence
-                ? T("OrbitRecommendationsSummaryEmpty")
-                : T("OrbitRecommendationsSummaryEvidenceUnavailable");
+            : T(emptyStatusKey);
         SubsystemView.SetRecommendationSummary(new(
             view.GeneratedAtUtc,
             evaluatedAt,
@@ -738,9 +736,14 @@ public partial class MainWindow:Window
         if(cards.Count==0)
         {
             var content=new StackPanel();
-            content.Children.Add(new TextBlock{Text=T("TheCurrentEvidenceDoesNotCallForANewRecommendationMissingMeasurement"),Style=(Style)FindResource("Caption"),TextWrapping=TextWrapping.Wrap});
+            content.Children.Add(new TextBlock{Text=T(emptyStatusKey == "OrbitRecommendationsSummaryOpenIncidentsNoRepair" ? emptyStatusKey : "TheCurrentEvidenceDoesNotCallForANewRecommendationMissingMeasurement"),Style=(Style)FindResource("Caption"),TextWrapping=TextWrapping.Wrap});
             var review=new Button{Content=T("ReviewSavedEvidence"),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,12,0,0)};
-            review.Click+=async(_,_)=>await Investigate();
+            review.Click+=async(_,_) =>
+            {
+                if (emptyStatusKey == "OrbitRecommendationsSummaryOpenIncidentsNoRepair")
+                    NavigateTo(DesktopRoute.Events);
+                else await Investigate();
+            };
             content.Children.Add(review);
             RecommendationsPanel.Children.Add(new Border{Child=content,Style=(Style)FindResource("Card"),Margin=new Thickness(0,0,0,16)});
         }
@@ -756,7 +759,7 @@ public partial class MainWindow:Window
             button.Click += async (_, _) =>
             {
                 if (disk is not null) await OpenDiskCleanup(disk);
-                else if (card is { Code: "analyze_crash", Action: GuidedAction.Investigate, IncidentId: { } id })
+                else if (card is { Code: "analyze_crash" or "inspect_service_failure", Action: GuidedAction.Investigate, IncidentId: { } id })
                 {
                     NavigateTo(DesktopRoute.Events);
                     SelectIncidentForEvidence(id);

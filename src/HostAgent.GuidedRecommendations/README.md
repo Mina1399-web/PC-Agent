@@ -10,6 +10,7 @@ This library is a standalone, read-only presentation and route-readiness layer f
 | `sustained_memory` | `Apps` | `AppsRouteTarget.Instance` | `apps` |
 | `disk_space:<drive>` | `Storage` | `StorageRouteTarget(drive)` | `storage:<drive>` |
 | `analyze_crash` | `Investigate` | `InvestigateRouteTarget(incident)` | `investigate:<incident-id>` |
+| `inspect_service_failure` | `Investigate` | `InvestigateRouteTarget(incident)` | `investigate:<incident-id>` |
 
 `GuidedRecommendationCenter.Preview` refuses navigation for unsupported codes, missing typed routes, unavailable or unknown routes, target or action mismatches, and stale, partial, or denied evidence. A preview is ready only when the code, action, exact target, route capability, and current evidence all agree. Refused previews never expose a bound route.
 

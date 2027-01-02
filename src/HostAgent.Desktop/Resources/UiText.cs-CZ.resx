@@ -2154,6 +2154,7 @@ Složka karantény: {1}</value></data>
   <data name="OrbitRecommendationsSummaryHeading" xml:space="preserve"><value>Souhrn doporučení</value></data>
   <data name="OrbitRecommendationsSummaryUnavailable" xml:space="preserve"><value>Není dostupný žádný aktuální přehled doporučení.</value></data>
   <data name="OrbitRecommendationsSummaryEvidenceUnavailable" xml:space="preserve"><value>Doporučení nejsou dostupná, protože chybí potřebné aktuální důkazy.</value></data>
+  <data name="OrbitRecommendationsSummaryOpenIncidentsNoRepair" xml:space="preserve"><value>Zůstávají otevřené incidenty, ale dostupná měření a podporovaná pravidla neodůvodňují návrh opravy. Prověřte jejich uložené důkazy (jen čtení).</value></data>
   <data name="OrbitRecommendationsSummaryEmpty" xml:space="preserve"><value>Tento aktuální přehled nepodporuje žádné nové doporučení.</value></data>
   <data name="OrbitRecommendationsSummaryCount" xml:space="preserve"><value>Aktuální důkazy podporují {0} doporučení.</value></data>
   <data name="OrbitRecommendationsSummarySnapshotTime" xml:space="preserve"><value>Přehled pořízen {0}.</value></data>

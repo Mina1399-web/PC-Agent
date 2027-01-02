@@ -67,6 +67,28 @@ public sealed class DashboardRecommendationAdapterTests
         AssertFixedNarrative(crash.Recommendation);
     }
 
+    [Theory]
+    [InlineData("service_stopped")]
+    [InlineData("service_crash")]
+    public void ServiceInspectionBindsExactIncidentWithoutClaimingAvailabilityOrRepair(string code)
+    {
+        var incident = Crash("Active", code, Now.AddMinutes(-10), IncidentIdText)
+            with { AffectedService = "PRIVATE_SERVICE_SENTINEL" };
+        var snapshot = Snapshot(incidents: [incident]);
+        var engine = Assert.Single(new CoreDashboard.RecommendationEngine().Evaluate(snapshot, Now));
+        var result = Assert.Single(Adapt(snapshot, null, engine));
+        Assert.Equal(Guided.RecommendationCodeKind.InspectServiceFailure, result.Recommendation.Code.Kind);
+        Assert.Equal(Guided.GuidedAction.Investigate, result.Recommendation.DeclaredAction);
+        Assert.Equal("investigate:" + IncidentIdText, result.Route.StableId);
+        Assert.Equal(Guided.RouteAvailability.Unknown, result.RouteAvailability);
+        Assert.Contains("read-only", result.Recommendation.Narrative.Risk.English);
+        Assert.DoesNotContain("PRIVATE_SERVICE_SENTINEL", result.Recommendation.Narrative.ObservedFacts.English);
+        AssertFixedNarrative(result.Recommendation);
+        Assert.Empty(Adapt(snapshot, null, engine with { IncidentId = OtherIncidentIdText }));
+        Assert.Empty(Adapt(snapshot, null, engine with { Action = CoreDashboard.GuidedAction.Startup }));
+        Assert.Empty(Adapt(snapshot with { Incidents = [incident with { State = "Resolved" }] }, null, engine));
+    }
+
     [Fact]
     public void MissingCapabilityProviderReportsUnknownAvailability()
     {

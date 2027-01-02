@@ -2157,6 +2157,7 @@ Quarantine folder: {1}</value></data>
   <data name="OrbitRecommendationsSummaryHeading" xml:space="preserve"><value>Recommendation summary</value></data>
   <data name="OrbitRecommendationsSummaryUnavailable" xml:space="preserve"><value>No current recommendation snapshot is available.</value></data>
   <data name="OrbitRecommendationsSummaryEvidenceUnavailable" xml:space="preserve"><value>Recommendations are unavailable because required current evidence is missing.</value></data>
+  <data name="OrbitRecommendationsSummaryOpenIncidentsNoRepair" xml:space="preserve"><value>Open incident records remain, but the available measurements and supported rules do not justify a repair step. Review their saved evidence (read-only).</value></data>
   <data name="OrbitRecommendationsSummaryEmpty" xml:space="preserve"><value>No new recommendation is supported by this current snapshot.</value></data>
   <data name="OrbitRecommendationsSummaryCount" xml:space="preserve"><value>Current evidence supports {0} recommendation(s).</value></data>
   <data name="OrbitRecommendationsSummarySnapshotTime" xml:space="preserve"><value>Snapshot {0}.</value></data>
