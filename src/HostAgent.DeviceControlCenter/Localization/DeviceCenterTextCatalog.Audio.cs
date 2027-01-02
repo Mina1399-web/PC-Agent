@@ -30,6 +30,7 @@ internal static partial class DeviceCenterTextCatalog
         Put(map, "AudioServiceAccessDenied", "Access denied", "Přístup odepřen", "Zugriff verweigert");
         Put(map, "AudioSetDefault", "Set as default", "Nastavit jako výchozí", "Als Standard festlegen");
         Put(map, "AudioSetDefaultUnsupported", "Default device change is not available for this endpoint.", "Změna výchozího zařízení není pro tento koncový bod dostupná.", "Die Änderung des Standardgeräts ist für diesen Endpunkt nicht verfügbar.");
+        Put(map, "AudioRefreshBeforeAction", "Audio data is no longer current. Select Refresh, choose the output again, and retry the change.", "Údaje o zvuku již nejsou aktuální. Zvolte Obnovit, znovu vyberte výstup a opakujte změnu.", "Audiodaten sind nicht mehr aktuell. Wählen Sie Aktualisieren, wählen Sie die Ausgabe erneut und wiederholen Sie die Änderung.");
         Put(map, "AudioApplyVolume", "Apply volume", "Použít hlasitost", "Lautstärke übernehmen");
         Put(map, "AudioApplyMute", "Apply mute", "Použít ztlumení", "Stummschaltung übernehmen");
         Put(map, "AudioSessionApp", "Application", "Aplikace", "Anwendung");

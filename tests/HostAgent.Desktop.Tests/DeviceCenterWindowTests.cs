@@ -374,6 +374,105 @@ public sealed class DeviceCenterWindowTests
         }, TimeSpan.FromSeconds(10));
     }
 
+    [Theory]
+    [InlineData("en")]
+    [InlineData("cs-CZ")]
+    [InlineData("de")]
+    public async Task Audio_expiry_disables_controls_with_localized_refresh_hint_without_writes_or_reads(string language)
+    {
+        await StaTest.RunAsync(() =>
+        {
+            var endpoint = Endpoint("out-1", "fp-1", false, DateTimeOffset.UtcNow) with { Volume = 0.25f };
+            var snapshot = SnapshotWithAudio(endpoint);
+            var now = snapshot.Audio.MeasuredAt;
+            var reads = 0;
+            var writes = 0;
+            var prompts = 0;
+            var localization = new DeviceCenterLocalization(language);
+            var actions = new DeviceCenterWindowActions(
+                _ => Task.FromResult(SettingsResult()), (_, _, _, _) => { writes++; return Task.FromResult(SettingsResult()); }, _ => { prompts++; return true; },
+                _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()),
+                _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()),
+                (_, _, _, _) => { writes++; return Task.FromResult(SettingsResult()); }, _ => { prompts++; return true; });
+            var window = new DeviceCenterWindow(_ => { reads++; return Task.FromResult(snapshot); }, localization, actions, () => now);
+            window.Show();
+            try
+            {
+                var refresh = Assert.IsType<Button>(window.FindName("LoadRefreshButton"));
+                var selector = Assert.IsType<ComboBox>(window.FindName("AudioOutputSelector"));
+                var mute = Assert.IsType<Button>(window.FindName("AudioMuteButton"));
+                var volume = Assert.IsType<Button>(window.FindName("AudioApplyVolumeButton"));
+                refresh.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                selector.SelectedItem = endpoint;
+                Assert.True(mute.IsEnabled);
+                Assert.True(volume.IsEnabled);
+                var status = Assert.IsType<TextBlock>(window.FindName("AudioOperationStatusText"));
+                status.Text = "existing result";
+                now = now.AddSeconds(31);
+                window.RefreshAudioActionAvailability();
+                Assert.False(mute.IsEnabled);
+                Assert.False(volume.IsEnabled);
+                Assert.Equal(localization.Text("AudioRefreshBeforeAction"), Text(window, "AudioFreshnessStatusText"));
+                Assert.Equal("existing result", status.Text);
+                Assert.Equal(1, reads);
+                volume.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                mute.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.Equal(localization.Text("AudioRefreshBeforeAction"), status.Text);
+                Assert.Equal(0, prompts);
+                Assert.Equal(0, writes);
+
+                endpoint = endpoint with { MeasuredAt = now };
+                snapshot = snapshot with { Audio = snapshot.Audio with { MeasuredAt = now, Endpoints = [endpoint] } };
+                refresh.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                selector.SelectedItem = endpoint;
+                Assert.True(mute.IsEnabled);
+                Assert.True(volume.IsEnabled);
+                Assert.Equal(string.Empty, Text(window, "AudioFreshnessStatusText"));
+                Assert.Equal(2, reads);
+                Assert.Equal(0, writes);
+            }
+            finally { window.Close(); }
+        }, TimeSpan.FromSeconds(10));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Audio_confirmation_expiry_refuses_dispatch_and_reports_expired_not_identity_change(bool volume)
+    {
+        await StaTest.RunAsync(() =>
+        {
+            var endpoint = Endpoint("out-1", "fp-1", false, DateTimeOffset.UtcNow) with { Volume = 0.25f };
+            var snapshot = SnapshotWithAudio(endpoint);
+            var now = snapshot.Audio.MeasuredAt;
+            var writes = 0;
+            var prompts = 0;
+            bool Expire(string _) { prompts++; now = now.AddSeconds(31); return true; }
+            var localization = new DeviceCenterLocalization("en");
+            var actions = new DeviceCenterWindowActions(
+                _ => Task.FromResult(SettingsResult()), (_, _, _, _) => { writes++; return Task.FromResult(SettingsResult()); }, Expire,
+                _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()),
+                _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()), _ => Task.FromResult(SettingsResult()),
+                (_, _, _, _) => { writes++; return Task.FromResult(SettingsResult()); }, Expire);
+            var window = new DeviceCenterWindow(_ => Task.FromResult(snapshot), localization, actions, () => now);
+            window.Show();
+            try
+            {
+                Assert.IsType<Button>(window.FindName("LoadRefreshButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.IsType<ComboBox>(window.FindName("AudioOutputSelector")).SelectedItem = endpoint;
+                var button = Assert.IsType<Button>(window.FindName(volume ? "AudioApplyVolumeButton" : "AudioMuteButton"));
+                Assert.True(button.IsEnabled);
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.Equal(1, prompts);
+                Assert.Equal(0, writes);
+                Assert.False(button.IsEnabled);
+                Assert.Equal(localization.Text("AudioRefreshBeforeAction"), Text(window, "AudioOperationStatusText"));
+                Assert.Equal(localization.Text("AudioRefreshBeforeAction"), Text(window, "AudioFreshnessStatusText"));
+            }
+            finally { window.Close(); }
+        }, TimeSpan.FromSeconds(10));
+    }
+
     [Fact]
     public async Task Audio_volume_cancel_does_not_call_provider()
     {

@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using HostAgent.DeviceControlCenter.Diagnostics;
 using HostAgent.DeviceControlCenter.Localization;
 using HostAgent.DeviceControlCenter.Models;
@@ -19,6 +20,8 @@ public partial class DeviceCenterWindow : Window
     private readonly DeviceCenterLocalization _localization;
     private readonly DeviceCenterRefreshCoordinator _refresh;
     private readonly DeviceCenterWindowActions? _actions;
+    private readonly Func<DateTimeOffset> _audioClock;
+    private readonly DispatcherTimer _audioFreshnessTimer;
     private readonly CancellationTokenSource _windowLifetime = new();
     private DeviceCenterSnapshot? _snapshot;
     private long _viewGeneration;
@@ -31,11 +34,17 @@ public partial class DeviceCenterWindow : Window
     internal DeviceCenterWindow(
         Func<CancellationToken, Task<DeviceCenterSnapshot>> readSnapshot,
         DeviceCenterLocalization localization,
-        DeviceCenterWindowActions? actions = null)
+        DeviceCenterWindowActions? actions = null, Func<DateTimeOffset>? audioClock = null)
     {
         _localization = localization ?? throw new ArgumentNullException(nameof(localization));
         _refresh = new DeviceCenterRefreshCoordinator(readSnapshot);
         _actions = actions;
+        _audioClock = audioClock ?? (() => DateTimeOffset.UtcNow);
+        _audioFreshnessTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
+        {
+            Interval = TimeSpan.FromSeconds(1)
+        };
+        _audioFreshnessTimer.Tick += (_, _) => RefreshAudioActionAvailability();
         InitializeComponent();
         Title = T("AppTitle");
         TitleText.Text = T("AppTitle");
@@ -69,8 +78,11 @@ public partial class DeviceCenterWindow : Window
         SetEmptyPanel("Printers", "PrintersDetailsExpander");
         SetEmptyPanel("Monitors", "MonitorsDetailsExpander");
         SetEmptyPanel("Peripherals", "PeripheralsDetailsExpander");
+        Loaded += (_, _) => { RefreshAudioActionAvailability(); _audioFreshnessTimer.Start(); };
+        Unloaded += (_, _) => _audioFreshnessTimer.Stop();
         Closed += (_, _) =>
         {
+            _audioFreshnessTimer.Stop();
             ++_viewGeneration;
             _refresh.Cancel();
             _windowLifetime.Cancel();
@@ -216,12 +228,12 @@ public partial class DeviceCenterWindow : Window
         if (_actions?.SetEndpointVolume is null || _actions.ConfirmEndpointVolume is null || !IsLoaded ||
             _refreshInProgress ||
             _snapshot is null || _showingStale || AudioOutputSelector.SelectedItem is not AudioEndpointRecord selected ||
-            !IsEligibleVolumeTarget(_snapshot, selected, DateTimeOffset.UtcNow) ||
+            !IsEligibleVolumeTarget(_snapshot, selected, _audioClock()) ||
             !double.IsFinite(AudioVolumeSlider.Value) || AudioVolumeSlider.Value is < 0d or > 100d)
         {
             if (IsLoaded)
             {
-                AudioOperationStatusText.Text = T("OpStaleIdentity");
+                AudioOperationStatusText.Text = T(AudioSnapshotExpired() ? "AudioRefreshBeforeAction" : "OpStaleIdentity");
                 UpdateAudioVolumeActionEnabled();
             }
             return;
@@ -250,10 +262,21 @@ public partial class DeviceCenterWindow : Window
                 AudioOutputSelector.SelectedItem is not AudioEndpointRecord current ||
                 !string.Equals(current.Identity.StableId, targetId, StringComparison.Ordinal) ||
                 !string.Equals(current.IdentityFingerprint, fingerprint, StringComparison.Ordinal) ||
-                current.Volume != priorVolume || (int)Math.Round(AudioVolumeSlider.Value) != requestedPercent ||
-                _showingStale || !IsEligibleVolumeTarget(_snapshot, current, DateTimeOffset.UtcNow))
+                current.Volume != priorVolume || (int)Math.Round(AudioVolumeSlider.Value) != requestedPercent)
             {
                 if (IsLoaded) AudioOperationStatusText.Text = T("OpStaleIdentity");
+                return;
+            }
+
+            var confirmedAt = _audioClock();
+            if (AudioSnapshotExpired(confirmedAt))
+            {
+                AudioOperationStatusText.Text = T("AudioRefreshBeforeAction");
+                return;
+            }
+            if (!IsEligibleVolumeTarget(_snapshot, current, confirmedAt))
+            {
+                AudioOperationStatusText.Text = T("OpStaleIdentity");
                 return;
             }
 
@@ -300,11 +323,11 @@ public partial class DeviceCenterWindow : Window
         if (_actions is null || !IsLoaded || _snapshot is null ||
             _showingStale ||
             AudioOutputSelector.SelectedItem is not AudioEndpointRecord selected ||
-            !IsEligibleMuteTarget(_snapshot, selected, DateTimeOffset.UtcNow))
+            !IsEligibleMuteTarget(_snapshot, selected, _audioClock()))
         {
             if (IsLoaded)
             {
-                AudioOperationStatusText.Text = T("OpStaleIdentity");
+                AudioOperationStatusText.Text = T(AudioSnapshotExpired() ? "AudioRefreshBeforeAction" : "OpStaleIdentity");
                 UpdateAudioMuteActionEnabled();
             }
             return;
@@ -331,10 +354,21 @@ public partial class DeviceCenterWindow : Window
                 _snapshot is null || AudioOutputSelector.SelectedItem is not AudioEndpointRecord current ||
                 !string.Equals(current.Identity.StableId, targetId, StringComparison.Ordinal) ||
                 !string.Equals(current.IdentityFingerprint, fingerprint, StringComparison.Ordinal) ||
-                current.Muted != !desiredMuted || _showingStale ||
-                !IsEligibleMuteTarget(_snapshot, current, DateTimeOffset.UtcNow))
+                current.Muted != !desiredMuted)
             {
                 if (IsLoaded) AudioOperationStatusText.Text = T("OpStaleIdentity");
+                return;
+            }
+
+            var confirmedAt = _audioClock();
+            if (AudioSnapshotExpired(confirmedAt))
+            {
+                AudioOperationStatusText.Text = T("AudioRefreshBeforeAction");
+                return;
+            }
+            if (!IsEligibleMuteTarget(_snapshot, current, confirmedAt))
+            {
+                AudioOperationStatusText.Text = T("OpStaleIdentity");
                 return;
             }
 
@@ -453,7 +487,7 @@ public partial class DeviceCenterWindow : Window
         var target = AudioOutputSelector.SelectedItem as AudioEndpointRecord;
         var eligible = _actions is not null && actionsEnabled && !_operationInProgress && !_showingStale &&
             !_refreshInProgress && _snapshot is not null && target is not null &&
-            IsEligibleMuteTarget(_snapshot, target, DateTimeOffset.UtcNow);
+            IsEligibleMuteTarget(_snapshot, target, _audioClock());
         AudioMuteButton.IsEnabled = eligible;
         if (target?.Muted is bool muted) AudioMuteButton.Content = T(muted ? "AudioUnmute" : "AudioMute");
     }
@@ -465,7 +499,27 @@ public partial class DeviceCenterWindow : Window
             _actions.ConfirmEndpointVolume is not null && actionsEnabled && !_operationInProgress &&
             !_showingStale && !_refreshInProgress && _snapshot is not null && target is not null &&
             double.IsFinite(AudioVolumeSlider.Value) && AudioVolumeSlider.Value is >= 0d and <= 100d &&
-            IsEligibleVolumeTarget(_snapshot, target, DateTimeOffset.UtcNow);
+            IsEligibleVolumeTarget(_snapshot, target, _audioClock());
+        if (AudioFreshnessStatusText is { } hint)
+        {
+            var text = AudioSnapshotExpired() ? T("AudioRefreshBeforeAction") : string.Empty;
+            if (hint.Text != text) hint.Text = text;
+        }
+    }
+
+    private bool AudioSnapshotExpired(DateTimeOffset? checkedAt = null)
+    {
+        if (_snapshot is null || AudioOutputSelector.SelectedItem is not AudioEndpointRecord target)
+            return false;
+        var now = checkedAt ?? _audioClock();
+        return _showingStale || !IsFresh(target.MeasuredAt, now) || !IsFresh(_snapshot.Audio.MeasuredAt, now);
+    }
+
+    // Only re-evaluate the existing snapshot; never query hardware or dispatch an action.
+    internal void RefreshAudioActionAvailability()
+    {
+        UpdateAudioMuteActionEnabled();
+        UpdateAudioVolumeActionEnabled();
     }
 
     private void UpdateBluetoothRadioActionEnabled(bool actionsEnabled = true)
