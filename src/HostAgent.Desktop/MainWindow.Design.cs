@@ -129,6 +129,8 @@ public partial class MainWindow
     {
         _darkTheme = !_darkTheme;
         OrbitTheme.SetPalette(this, _darkTheme);
+        if (_automationSimulationWindow is { IsVisible: true } automationWindow)
+            OrbitTheme.SetPalette(automationWindow, _darkTheme);
         UpdateThemeLabel();
         if (_hasRefreshed) RenderSnapshot(_renderedView, false);
         DrawChart();
