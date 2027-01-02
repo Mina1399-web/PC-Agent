@@ -238,6 +238,7 @@ try {
         & dotnet publish (Join-Path $source "src/HostAgent.$project/HostAgent.$project.csproj") --configuration Release --runtime win-x64 --self-contained true -m:1 --no-restore -p:UseSharedCompilation=false -p:DebugType=None -p:DebugSymbols=false -p:Version=$Version -p:IncludeSourceRevisionInInformationalVersion=false --output (Join-Path $payload $project)
         if ($LASTEXITCODE -ne 0) { throw 'beta_offline_publish_failed' }
     }
+    & (Join-Path $PSScriptRoot 'installer/Set-ServiceEventMessages.ps1') -ServicePublishDirectory (Join-Path $payload 'Service')
     Copy-Item -LiteralPath (Join-Path $source 'LICENSE') -Destination (Join-Path $payload 'LICENSE')
 
     $null = New-Item -ItemType Directory -Path $PackagePath

@@ -64,7 +64,8 @@ foreach ($project in @('Service','Helper','Cli','Desktop','docs')) {
             $account=if ($project -eq 'Service') {'NT SERVICE\HostAgent'} else {'LocalSystem'}
             $dependency=if($project -eq 'Service'){'<ServiceDependency Id="HostAgent.Helper" />'}else{''}
             $null=$components.Append('<ServiceInstall Id="Install'+$project+'" Name="'+$name+'" DisplayName="'+$name+'" Type="ownProcess" Start="auto" ErrorControl="normal" Account="'+$account+'" Vital="yes">'+$dependency+'<util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart" ThirdFailureActionType="none" ResetPeriodInDays="1" RestartServiceDelayInSeconds="10" /></ServiceInstall><ServiceControl Id="Control'+$project+'" Name="'+$name+'" Start="install" Stop="both" Remove="uninstall" Wait="yes" />')
-            $null=$components.Append('<RegistryValue Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\HostAgent.'+$project+'" Name="EventMessageFile" Type="expandable" Value="[System64Folder]mscoree.dll" /><RegistryValue Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\HostAgent.'+$project+'" Name="TypesSupported" Type="integer" Value="7" />')
+            $eventMessageFile=if($project -ceq 'Service'){'[#'+$id+']'}else{'[System64Folder]mscoree.dll'}
+            $null=$components.Append('<RegistryValue Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\HostAgent.'+$project+'" Name="EventMessageFile" Type="expandable" Value="'+$eventMessageFile+'" /><RegistryValue Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\HostAgent.'+$project+'" Name="TypesSupported" Type="integer" Value="7" />')
         }
         if ($file.DirectoryName -eq $projectRoot -and $file.Name -eq 'HostAgent.Cli.exe') { $cliId=$id }
         $null=$components.Append('</Component></DirectoryRef>')

@@ -12,7 +12,7 @@
   <data name="StatusPreviewUnavailable" xml:space="preserve"><value>No safe preview can be built for the selected incident. The previous preview is not shown.</value></data>
   <data name="StatusSelectionChanged" xml:space="preserve"><value>The selected incident changed. The previous preview was cleared.</value></data>
   <data name="PreviewDestinationValue" xml:space="preserve"><value>Read-only in-memory preview; no filesystem path.</value></data>
-  <data name="EvidenceLimitations" xml:space="preserve"><value>Evidence limitations: times are UTC; confidence, coverage, freshness, and evidence count may be unknown or limited. No cause is inferred.</value></data>
+  <data name="EvidenceLimitations" xml:space="preserve"><value>Evidence limitations: timestamps in the exported JSON are UTC; confidence, coverage, freshness and evidence count may be unknown or limited. No cause is inferred.</value></data>
   <data name="WhatHappened" xml:space="preserve"><value>What happened:</value></data>
   <data name="ObservedFacts" xml:space="preserve"><value>Observed facts:</value></data>
   <data name="PossibleCause" xml:space="preserve"><value>Possible cause:</value></data>
@@ -28,7 +28,7 @@
   <data name="CancelExport" xml:space="preserve"><value>Cancel</value></data>
   <data name="ExportJsonPreview" xml:space="preserve"><value>Exact JSON to be written</value></data>
   <data name="ExportPayloadSha256" xml:space="preserve"><value>Payload SHA-256:</value></data>
-  <data name="ExportExpiry" xml:space="preserve"><value>Consent expires (UTC):</value></data>
+  <data name="ExportExpiry" xml:space="preserve"><value>Consent expires (local time):</value></data>
   <data name="StatusExportSelectDestination" xml:space="preserve"><value>Select a new destination, then review the exact export preview.</value></data>
   <data name="StatusExportPending" xml:space="preserve"><value>Export is pending. Confirm once, or cancel.</value></data>
   <data name="StatusExportDestinationInvalid" xml:space="preserve"><value>The destination was not accepted. Choose a new .json destination.</value></data>
@@ -48,7 +48,27 @@
   <data name="ExportJsonFilter" xml:space="preserve"><value>JSON file (*.json)|*.json</value></data>
   <data name="StatusExportWriting" xml:space="preserve"><value>Export is being verified. Canceling may leave an unverified file.</value></data>
   <data name="ChooseExportDirectory" xml:space="preserve"><value>Select or create the export folder</value></data>
-  <data name="EnterExportFileName" xml:space="preserve"><value>You may create the destination folder here. HostAgent will not create or write the .json report before you review and confirm the exact preview.</value></data>
-  <data name="ExportConsentBoundary" xml:space="preserve"><value>You may create the destination folder in the picker. HostAgent creates the new .json only after your final confirmation.</value></data>
+  <data name="EnterExportFileName" xml:space="preserve"><value>Choose a verified private local folder. A newly created folder may inherit permissions and be refused. No .json file is created or written before review and final confirmation.</value></data>
+  <data name="ExportConsentBoundary" xml:space="preserve"><value>Use a verified private local folder. New folders may inherit permissions and be refused. HostAgent creates the new .json only after final confirmation.</value></data>
   <data name="SelectExportFileName" xml:space="preserve"><value>Select filename</value></data>
+  <data name="ExportDestinationLabel" xml:space="preserve"><value>File to be created (no overwrite)</value></data>
+  <data name="ExportDetails" xml:space="preserve"><value>Review exact JSON and included/omitted fields (technical, UTC)</value></data>
+  <data name="ExportReviewHeading" xml:space="preserve"><value>Review and confirm this exact local export</value></data>
+  <data name="HumanComplete" xml:space="preserve"><value>Complete</value></data>
+  <data name="HumanConfidenceAndFreshness" xml:space="preserve"><value>Confidence: {0}. Freshness: {1}.</value></data>
+  <data name="HumanCritical" xml:space="preserve"><value>Critical</value></data>
+  <data name="HumanEvidence" xml:space="preserve"><value>The preview includes {0} evidence items. Coverage: {1}.</value></data>
+  <data name="HumanExportPrivacy" xml:space="preserve"><value>The report excludes raw identifiers, computer and user names, paths and raw messages. Review exact JSON and fields below.</value></data>
+  <data name="HumanFresh" xml:space="preserve"><value>Fresh</value></data>
+  <data name="HumanHigh" xml:space="preserve"><value>High</value></data>
+  <data name="HumanInformation" xml:space="preserve"><value>Information</value></data>
+  <data name="HumanLow" xml:space="preserve"><value>Low</value></data>
+  <data name="HumanMedium" xml:space="preserve"><value>Medium</value></data>
+  <data name="HumanPartial" xml:space="preserve"><value>Partial</value></data>
+  <data name="HumanReportTime" xml:space="preserve"><value>Opened (local time): {0}; observed: {1}.</value></data>
+  <data name="HumanSeverity" xml:space="preserve"><value>Severity: {0}.</value></data>
+  <data name="HumanStale" xml:space="preserve"><value>Stale</value></data>
+  <data name="HumanUnknown" xml:space="preserve"><value>Unknown</value></data>
+  <data name="HumanWarning" xml:space="preserve"><value>Warning</value></data>
+  <data name="PreviewDetails" xml:space="preserve"><value>Review included and omitted fields (technical, UTC)</value></data>
 </root>

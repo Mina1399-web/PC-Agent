@@ -375,7 +375,10 @@ public partial class SituationSubsystemView : UserControl
     private void OpenGuidedRecommendations(object sender, RoutedEventArgs e) =>
         GuidedRecommendationsRequested?.Invoke();
 
-    private async void ReadOrbitPowerDiagnostics(object sender, RoutedEventArgs e)
+    private async void ReadOrbitPowerDiagnostics(object sender, RoutedEventArgs e) =>
+        await ReadOrbitPowerDiagnosticsAsync();
+
+    private async Task ReadOrbitPowerDiagnosticsAsync(Guid? intendedPlan = null, Guid? expectedPrior = null)
     {
         if (_powerConfirmationInFlight)
         {
@@ -395,6 +398,7 @@ public partial class SituationSubsystemView : UserControl
         }
         if (LoadOrbitPowerDiagnosticsAsync is null && LoadPowerDiagnosticsAsync is null) return;
         var version = ++_powerDiagnosticsLoadVersion;
+        var service = PowerDiagnosticsService;
         InvalidateOrbitPowerControlForSelection();
         _powerDiagnosticsLoading = true;
         _powerDiagnostics = null;
@@ -433,7 +437,48 @@ public partial class SituationSubsystemView : UserControl
             if (version == _powerDiagnosticsLoadVersion)
             {
                 _powerDiagnosticsLoading = false;
-                RenderOrbitPowerDiagnostics(_localization ?? DesktopLocalization.ForCurrentUser());
+                var loc = _localization ?? DesktopLocalization.ForCurrentUser();
+                RenderOrbitPowerDiagnostics(loc);
+
+                // Selecting a plan is an explicit read-only intent. Only fresh evidence for the
+                // same prior and target may become a new preview; confirmation remains separate.
+                if (intendedPlan is { } target && version == _powerDiagnosticsLoadVersion)
+                {
+                    if (!ReferenceEquals(service, PowerDiagnosticsService) ||
+                        !IsPowerControlPresentationAvailable() || !IsPowerControlConnected() || IsPowerKillSwitchActive())
+                    {
+                        // Do not retain an intent or its evidence across a dead presentation context.
+                        ObserveOrbitPowerControlContext();
+                    }
+                    else if (_powerDiagnostics is { } fresh && _powerPlanCatalog is { } catalogRead)
+                    {
+                        if (expectedPrior is not { } prior || fresh.PowerPlan?.SchemeGuid != prior ||
+                            catalogRead.Catalog.ActiveSchemeGuid != prior)
+                            _powerPreviewDenial = PowerControlPreviewDenialReason.ConflictingActivePlan;
+                        else
+                        {
+                            var matches = OrbitPowerPreviewChoice.Items.Cast<OrbitPowerPreviewOption>()
+                                .Where(candidate => candidate.Kind == OrbitPowerPreviewKind.Plan &&
+                                    candidate.PlanGuid == target).Take(2).ToArray();
+                            var option = matches.Length == 1 ? matches[0] : null;
+                            if (option is null)
+                                _powerPreviewDenial = PowerControlPreviewDenialReason.SelectedPlanUnavailable;
+                            else
+                            {
+                                _updatingPowerPreviewChoices = true;
+                                try { OrbitPowerPreviewChoice.SelectedItem = option; }
+                                finally { _updatingPowerPreviewChoices = false; }
+                                var preview = PowerControlPreviewBuilder.PreparePlanChange(fresh, catalogRead, target, OrbitPowerPreviewClock());
+                                _powerPlanPreview = preview.Preview;
+                                _powerPreviewDenial = preview.DenialReason;
+                            }
+                        }
+                    }
+                    else _powerPreviewDenial = PowerControlPreviewDenialReason.MissingEvidence;
+
+                    RenderOrbitPowerPreview(loc);
+                    if (_powerPlanPreview is not null) StartOrbitPowerPreviewExpiry();
+                }
             }
         }
     }
@@ -648,7 +693,7 @@ public partial class SituationSubsystemView : UserControl
         return $"{seconds} {PowerDiagnosticsText.Get(languageCode, "UnitSecond")}";
     }
 
-    private void OrbitPowerPreviewChoiceChanged(object sender, SelectionChangedEventArgs e)
+    private async void OrbitPowerPreviewChoiceChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_updatingPowerPreviewChoices) return;
         InvalidateOrbitPowerControlForSelection();
@@ -678,6 +723,11 @@ public partial class SituationSubsystemView : UserControl
         var now = OrbitPowerPreviewClock();
         if (choice.Kind == OrbitPowerPreviewKind.Plan && choice.PlanGuid is { } planGuid)
         {
+            if (PowerDiagnosticsService is { IsSimulated: false } && LoadOrbitPowerDiagnosticsAsync is not null)
+            {
+                await ReadOrbitPowerDiagnosticsAsync(planGuid, diagnostics.PowerPlan?.SchemeGuid);
+                return;
+            }
             var result = PowerControlPreviewBuilder.PreparePlanChange(diagnostics, catalogRead, planGuid, now);
             _powerPlanPreview = result.Preview;
             _powerPreviewDenial = result.DenialReason;

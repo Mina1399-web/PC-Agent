@@ -2,6 +2,7 @@ $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 if($PSVersionTable.PSVersion.Major -lt 7){throw 'installer_source_tests_require_pwsh7'}
 $repository=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
+$null=& (Join-Path $PSScriptRoot 'Test-ServiceEventResource.ps1')
 $generator=Join-Path $repository 'tools/installer/New-InstallerSource.ps1'
 $legacyBuilder=Join-Path $repository 'tools/Build-Installer.ps1'
 $fixtureParent=Join-Path ([IO.Path]::GetTempPath()) ('HostAgent-InstallerSource-'+[guid]::NewGuid().ToString('N'))
@@ -80,7 +81,12 @@ function Assert-Common($Source){
     Assert-Source ($eventRows.Count -eq 2) 'native_event_message_count'
     foreach($project in @('Service','Helper')){
         $row=@($eventRows|Where-Object {$_.Key -ceq ('SYSTEM\CurrentControlSet\Services\EventLog\Application\HostAgent.'+$project)})
-        Assert-Source ($row.Count -eq 1 -and $row[0].Root -ceq 'HKLM' -and $row[0].Type -ceq 'expandable' -and $row[0].Value -ceq '[System64Folder]mscoree.dll' -and $row[0].ParentNode.ParentNode.Id -ceq ('Dir'+$project)) ('native_event_message_'+$project)
+        Assert-Source ($row.Count -eq 1) ('native_event_message_count_'+$project)
+        $expected=if($project -ceq 'Service'){'[#'+$row[0].ParentNode.SelectSingleNode('./w:File',$ns).Id+']'}else{'[System64Folder]mscoree.dll'}
+        Assert-Source ($row[0].Root -ceq 'HKLM' -and $row[0].Type -ceq 'expandable' -and $row[0].Value -ceq $expected -and $row[0].ParentNode.ParentNode.Id -ceq ('Dir'+$project)) ('native_event_message_'+$project)
+        if($project -ceq 'Service'){
+            Assert-Source ($row[0].ParentNode.SelectSingleNode('./w:File',$ns).Source -ceq (Join-Path $fixture 'Service/HostAgent.Service.exe')) 'native_service_event_message_file_component'
+        }
     }
     $ui=$xml.SelectSingleNode('//w:UI',$ns)
     Assert-Source (@($xml.SelectNodes('/w:Wix/w:Package/w:EnsureTable[@Id="ListBox"]',$ns)).Count -eq 1 -and @($ui.SelectNodes('.//w:ListItem',$ns)).Count -eq 0) 'engine_owned_file_in_use_list'

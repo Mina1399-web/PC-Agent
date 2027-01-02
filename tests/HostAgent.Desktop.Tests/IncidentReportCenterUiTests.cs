@@ -78,9 +78,9 @@ public sealed class IncidentReportCenterUiTests
             Assert.Contains("Warning", Find<TextBlock>(view, "WhatHappenedText").Text, StringComparison.Ordinal);
             Assert.Contains("The preview includes 0 evidence items", Find<TextBlock>(view, "ObservedFactsText").Text, StringComparison.Ordinal);
             Assert.Contains("Confidence: Low. Freshness: Unknown", Find<TextBlock>(view, "ConfidenceFreshnessText").Text, StringComparison.Ordinal);
-            Assert.Contains("Opened: 2026-12-27T11:40:00", Find<TextBlock>(view, "ReportTimeText").Text, StringComparison.Ordinal);
-            Assert.Contains("observed: 2026-12-27T11:55:00", Find<TextBlock>(view, "ReportTimeText").Text, StringComparison.Ordinal);
-            Assert.Contains("Evidence limitations: times are UTC; confidence, coverage, freshness, and evidence count may be unknown or limited. No cause is inferred.", Find<TextBlock>(view, "LimitationsText").Text, StringComparison.Ordinal);
+            Assert.Contains("Opened (local time): " + DesktopLocalization.FormatLocalTimestamp(Now.AddMinutes(-20), CultureInfo.GetCultureInfo("en")), Find<TextBlock>(view, "ReportTimeText").Text, StringComparison.Ordinal);
+            Assert.Contains("observed: " + DesktopLocalization.FormatLocalTimestamp(Now.AddMinutes(-5), CultureInfo.GetCultureInfo("en")), Find<TextBlock>(view, "ReportTimeText").Text, StringComparison.Ordinal);
+            Assert.Contains("Evidence limitations: timestamps in the exported JSON are UTC; confidence, coverage, freshness and evidence count may be unknown or limited. No cause is inferred.", Find<TextBlock>(view, "LimitationsText").Text, StringComparison.Ordinal);
             Assert.Contains("No cause is inferred from the selected evidence", Find<TextBlock>(view, "PossibleCauseText").Text, StringComparison.Ordinal);
             Assert.Contains("Incident identifier", Find<TextBlock>(view, "ExcludedFieldsText").Text, StringComparison.Ordinal);
             Assert.Contains("Correlation key", Find<TextBlock>(view, "ExcludedFieldsText").Text, StringComparison.Ordinal);
@@ -192,7 +192,7 @@ public sealed class IncidentReportCenterUiTests
             localization.SelectLanguage("de");
             Assert.NotEqual(english, Find<TextBlock>(view, "PossibleCauseText").Text);
             Assert.NotNull(view.CurrentPreview);
-            Assert.Contains("2026-12-27T11:40:00", Find<TextBlock>(view, "ReportTimeText").Text, StringComparison.Ordinal);
+            Assert.Contains(DesktopLocalization.FormatLocalTimestamp(Now.AddMinutes(-20), CultureInfo.GetCultureInfo("de")), Find<TextBlock>(view, "ReportTimeText").Text, StringComparison.Ordinal);
         });
 
     private static void AssertUnavailable(IncidentReportCenterView view, string expectedStatus)

@@ -20,9 +20,9 @@ public sealed class IncidentReportExportCenterUiTests
     private static readonly DateTimeOffset Now = new(2026, 12, 27, 12, 0, 0, TimeSpan.Zero);
 
     [Theory]
-    [InlineData("en", "Choose a new .json destination", "Payload SHA-256: ", "Consent expires (UTC): ")]
-    [InlineData("cs-CZ", "Vybrat nové umístění .json", "SHA-256 datové části: ", "Souhlas vyprší (UTC): ")]
-    [InlineData("de", "Neues .json-Ziel wählen", "SHA-256 der Nutzdaten: ", "Zustimmung läuft ab (UTC): ")]
+    [InlineData("en", "Choose a new .json destination", "Payload SHA-256: ", "Consent expires (local time): ")]
+    [InlineData("cs-CZ", "Vybrat nové umístění .json", "SHA-256 datové části: ", "Souhlas vyprší (místní čas): ")]
+    [InlineData("de", "Neues .json-Ziel wählen", "SHA-256 der Nutzdaten: ", "Zustimmung läuft ab (Ortszeit): ")]
     public Task Localized_confirmation_shows_authoritative_exact_preparation_and_shortest_expiry(string language, string button, string hashPrefix, string expiryPrefix) =>
         StaTest.RunTaskAsync(async () =>
         {
@@ -36,11 +36,41 @@ public sealed class IncidentReportExportCenterUiTests
             Assert.Equal(button, Find<Button>(f.View, "ChooseDestinationButton").Content);
             Assert.Equal(DirectoryPath + "\\" + FileName, Find<TextBlock>(f.View, "ExportDestinationText").Text);
             Assert.Equal(hashPrefix + prepared.PayloadSha256, Find<TextBlock>(f.View, "ExportPayloadSha256Text").Text);
-            Assert.Equal(expiryPrefix + f.Clock.AddMinutes(2).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture), Find<TextBlock>(f.View, "ExportExpiryText").Text);
+            Assert.Equal(expiryPrefix + DesktopLocalization.FormatLocalTimestamp(f.Clock.AddMinutes(2), CultureInfo.GetCultureInfo(language)), Find<TextBlock>(f.View, "ExportExpiryText").Text);
             Assert.Equal(prepared.Display.JsonPreview, Find<TextBox>(f.View, "ExportJsonPreviewText").Text);
+            var consentCore = Find<StackPanel>(f.View, "ExportConsentCore");
+            var exportPanel = Find<StackPanel>(f.View, "ExportPanel");
+            var technicalDetails = Find<Expander>(f.View, "ExportDetailsExpander");
+            Assert.Same(consentCore, exportPanel.Children[0]);
+            Assert.Same(technicalDetails, exportPanel.Children[1]);
+            Assert.True(technicalDetails.IsExpanded);
+            Assert.Same(Find<WrapPanel>(f.View, "ExportConsentActions"), Find<Button>(f.View, "ConfirmExportButton").Parent);
+            Assert.Same(consentCore, Find<TextBlock>(f.View, "ExportDestinationText").Parent);
+            Assert.Same(consentCore, Find<TextBlock>(f.View, "ExportPayloadSha256Text").Parent);
+            Assert.Same(consentCore, Find<TextBlock>(f.View, "ExportExpiryText").Parent);
+            Assert.Equal(ScrollBarVisibility.Disabled, Find<TextBox>(f.View, "ExportJsonPreviewText").VerticalScrollBarVisibility);
+            Assert.Equal(Visibility.Collapsed, Find<StackPanel>(f.View, "PreviewPanel").Visibility);
+            var summary = Find<TextBlock>(f.View, "ExportSummaryText").Text;
+            Assert.Contains(prepared.Display.Summary.WhatHappened, summary);
+            Assert.Contains(DesktopLocalization.FormatLocalTimestamp(Now.AddMinutes(-5), CultureInfo.GetCultureInfo(language)), summary);
+            Assert.DoesNotContain("2026-12-27T11:55:00", summary);
+            Assert.DoesNotContain("SENTINEL", summary);
+            if (language != "en")
+            {
+                Assert.DoesNotContain("Warning", summary);
+                Assert.DoesNotContain("Confidence: Low", summary);
+                Assert.DoesNotContain("Unknown", summary);
+            }
             Assert.Equal(0, f.Controller.WriteCalls);
             Assert.True(Find<Button>(f.View, "ConfirmExportButton").IsEnabled);
+            // Collapsing/expanding technical content is only presentation.
+            technicalDetails.IsExpanded = false;
+            Assert.Equal(prepared.Display.JsonPreview, Find<TextBox>(f.View, "ExportJsonPreviewText").Text);
+            technicalDetails.IsExpanded = true;
+            Assert.Equal(0, f.Controller.WriteCalls);
             f.View.CancelExport();
+            Assert.Equal(string.Empty, Find<TextBlock>(f.View, "ExportSummaryText").Text);
+            Assert.Equal(string.Empty, Find<TextBox>(f.View, "ExportJsonPreviewText").Text);
         });
 
     [Fact]
@@ -109,9 +139,9 @@ public sealed class IncidentReportExportCenterUiTests
     });
 
     [Theory]
-    [InlineData("en", "You may create the destination folder in the picker. HostAgent creates the new .json only after your final confirmation.")]
-    [InlineData("cs-CZ", "Cílovou složku můžete vytvořit ve výběru. HostAgent vytvoří nový soubor .json až po vašem konečném potvrzení.")]
-    [InlineData("de", "Sie können den Zielordner im Auswahlfenster erstellen. HostAgent erstellt die neue .json-Datei erst nach Ihrer abschließenden Bestätigung.")]
+    [InlineData("en", "Use a verified private local folder. New folders may inherit permissions and be refused. HostAgent creates the new .json only after final confirmation.")]
+    [InlineData("cs-CZ", "Použijte ověřenou soukromou místní složku. Nová složka může zdědit oprávnění a být odmítnuta. HostAgent vytvoří nový .json až po konečném potvrzení.")]
+    [InlineData("de", "Verwenden Sie einen geprüften privaten lokalen Ordner. Neue Ordner können Berechtigungen erben und abgelehnt werden. HostAgent erstellt die neue .json erst nach endgültiger Bestätigung.")]
     public Task Localized_folder_creation_contract_keeps_json_unwritten_until_confirmation(string language, string expectedGuidance) =>
         StaTest.RunTaskAsync(async () =>
         {
