@@ -44,7 +44,7 @@ internal static partial class AutomationTextCatalog
         Add(entries, AutomationTextKeys.NextStepDisableKillSwitch, "Vypnout globální kill switch před další simulací.", "Turn off the global kill switch before another simulation.", "Globalen Kill-Switch vor einer weiteren Simulation ausschalten.");
         Add(entries, AutomationTextKeys.NextStepFixEvidence, "Doplnit nebo opravit syntetickou evidenci a znovu vyhodnotit.", "Supply or fix synthetic evidence and re-evaluate.", "Synthetische Nachweise ergänzen oder korrigieren und erneut auswerten.");
         Add(entries, AutomationTextKeys.NextStepRecreatePreview, "Vytvořit nový náhled z aktuálních důkazů a konfigurace.", "Create a new preview from current evidence and configuration.", "Neue Vorschau aus aktuellen Nachweisen und Konfiguration erstellen.");
-        Add(entries, AutomationTextKeys.NextStepNone, "Žádný další krok; výsledek je ověřen.", "No further step; the result is verified.", "Kein weiterer Schritt; das Ergebnis ist verifiziert.");
+        Add(entries, AutomationTextKeys.NextStepNone, "Simulace nevyžaduje další krok.", "No further simulation step is needed.", "Kein weiterer Simulationsschritt erforderlich.");
         Add(entries, AutomationTextKeys.NextStepVerifyReadback, "Ověřit nezávislý readback.", "Verify the independent readback.", "Unabhängiges Readback prüfen.");
         Add(entries, AutomationTextKeys.NextStepRetryAfterCancellation, "Po zrušení znovu vyhodnotit a vytvořit nový náhled.", "After cancellation, re-evaluate and create a new preview.", "Nach Abbruch erneut auswerten und neue Vorschau erstellen.");
         Add(entries, AutomationTextKeys.ActionResultCompleted, "Simulovaná akce dokončena.", "Simulated action completed.", "Simulierte Aktion abgeschlossen.");

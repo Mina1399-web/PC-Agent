@@ -104,11 +104,12 @@ internal static partial class AutomationTextCatalog
         Add(entries, AutomationTextKeys.PreviewCancelRequested, "Požadavek na zrušení byl odeslán.", "Cancellation requested.", "Abbruch angefordert.");
         Add(entries, AutomationTextKeys.PreviewNotActionable, "Vybrané pravidlo není možné spustit v simulaci.", "The selected rule cannot be executed in simulation.", "Die ausgewählte Regel kann nicht simuliert ausgeführt werden.");
         Add(entries, AutomationTextKeys.ResultHeader, "Výsledek simulace", "Simulation result", "Simulationsergebnis");
-        Add(entries, AutomationTextKeys.ResultSimulationNote, "SIMULATION – výsledek je platný pouze pro syntetický model a readback.", "SIMULATION – result is valid only for the synthetic model and readback.", "SIMULATION – Ergebnis gilt nur für das synthetische Modell und Readback.");
+        Add(entries, AutomationTextKeys.ResultSimulationNote, "Nebyla provedena ani ověřena žádná skutečná změna systému.", "No real system change was performed or verified.", "Es wurde keine echte Systemänderung durchgeführt oder verifiziert.");
         Add(entries, AutomationTextKeys.ResultEmpty, "Zatím žádný výsledek simulace.", "No simulation result yet.", "Noch kein Simulationsergebnis.");
-        Add(entries, AutomationTextKeys.ResultOutcome, "Výsledek", "Outcome", "Ergebnis");
+        Add(entries, AutomationTextKeys.ResultOutcome, "Výsledek simulace", "Simulation outcome", "Simulationsergebnis");
         Add(entries, AutomationTextKeys.ResultAction, "Akce", "Action", "Aktion");
-        Add(entries, AutomationTextKeys.ResultReadback, "Readback", "Readback", "Readback");
+        Add(entries, AutomationTextKeys.ResultReadback, "Kontrola syntetického výsledku", "Synthetic result check", "Prüfung des synthetischen Ergebnisses");
+        Add(entries, AutomationTextKeys.ResultSyntheticMatch, "Syntetický výsledek odpovídá očekávání.", "Synthetic result matched the expectation.", "Das synthetische Ergebnis entsprach der Erwartung.");
         Add(entries, AutomationTextKeys.ResultFailure, "Selhání / důvod", "Failure / reason", "Fehler / Grund");
         Add(entries, AutomationTextKeys.ResultNextStep, "Další krok", "Next step", "Nächster Schritt");
         Add(entries, AutomationTextKeys.ResultEscalation, "Lidská eskalace", "Human escalation", "Menschliche Eskalation");

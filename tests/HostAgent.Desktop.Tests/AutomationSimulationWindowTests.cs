@@ -159,7 +159,7 @@ public sealed class AutomationSimulationWindowTests
                 PumpUntil(() => window.IsCreatePreviewEnabled);
                 var result = Text(window, "ResultText");
                 Assert.Contains("SIMULATION ONLY", result, StringComparison.Ordinal);
-                Assert.Contains("Outcome: Succeeded", result, StringComparison.Ordinal);
+                Assert.Contains("Simulation outcome: Simulation completed successfully", result, StringComparison.Ordinal);
                 Assert.Contains("Possible cause: temporary files may contribute to low free space", result, StringComparison.Ordinal);
                 Assert.Contains("Action: Preview quarantine of current-user temporary files (simulation)", result, StringComparison.Ordinal);
                 Assert.Contains("Expected outcome: The user sees a simulated quarantine preview; real disk space freeing is not claimed.", result, StringComparison.Ordinal);
@@ -168,6 +168,40 @@ public sealed class AutomationSimulationWindowTests
                 Assert.False(window.IsExecuteEnabled);
                 Assert.True(window.IsScenarioEnabled);
                 Assert.True(window.IsCreatePreviewEnabled);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData("en", "Simulation outcome: Simulation completed successfully", "Synthetic result check: Synthetic result matched the expectation.", "No real system change was performed or verified.")]
+    [InlineData("cs-CZ", "Výsledek simulace: Simulace úspěšně dokončena", "Kontrola syntetického výsledku: Syntetický výsledek odpovídá očekávání.", "Nebyla provedena ani ověřena žádná skutečná změna systému.")]
+    [InlineData("de", "Simulationsergebnis: Simulation erfolgreich abgeschlossen", "Prüfung des synthetischen Ergebnisses: Das synthetische Ergebnis entsprach der Erwartung.", "Es wurde keine echte Systemänderung durchgeführt oder verifiziert.")]
+    public void Completed_receipt_explicitly_distinguishes_synthetic_match_from_live_verification(
+        string language, string outcome, string syntheticCheck, string noRealChange)
+    {
+        RunSta(() =>
+        {
+            var window = CreateWindow(language);
+            try
+            {
+                window.Show();
+                EnableSimulation(window);
+                Click(window, "CreatePreviewButton");
+                window.SetConfirmedForTest(true);
+                Click(window, "ExecuteButton");
+                PumpUntil(() => window.IsCreatePreviewEnabled);
+
+                var receipt = Text(window, "ResultText");
+                Assert.Contains(outcome, receipt, StringComparison.Ordinal);
+                Assert.Contains(syntheticCheck, receipt, StringComparison.Ordinal);
+                Assert.Contains(noRealChange, receipt, StringComparison.Ordinal);
+                Assert.DoesNotContain("Readback: ", receipt, StringComparison.Ordinal);
+                Assert.DoesNotContain("Readback: Verified", receipt, StringComparison.Ordinal);
+                Assert.Equal(1, window.AdapterExecuteCallCount);
             }
             finally
             {
@@ -265,7 +299,7 @@ public sealed class AutomationSimulationWindowTests
                 PumpUntil(() => window.IsScenarioEnabled);
                 Assert.Equal(1, window.AdapterExecuteCallCount);
                 var result = Text(window, "ResultText");
-                Assert.Contains("Outcome: Succeeded", result, StringComparison.Ordinal);
+                Assert.Contains("Simulation outcome: Simulation completed successfully", result, StringComparison.Ordinal);
                 Assert.Contains("Simulate reversible synthetic cache reset", result, StringComparison.Ordinal);
                 Assert.False(window.IsChecked);
                 Assert.False(window.IsExecuteEnabled);
@@ -299,7 +333,7 @@ public sealed class AutomationSimulationWindowTests
                 Assert.False(window.IsConfirmEnabled);
                 Assert.Equal(1, window.AdapterExecuteCallCount);
                 Assert.Contains("SIMULATION ONLY", Text(window, "ResultText"), StringComparison.Ordinal);
-                Assert.Contains("Outcome: Uncertain", Text(window, "ResultText"), StringComparison.Ordinal); // Cancellation after dispatch is deliberately uncertain, not success.
+                Assert.Contains("Simulation outcome: Uncertain", Text(window, "ResultText"), StringComparison.Ordinal); // Cancellation after dispatch is deliberately uncertain, not success.
             }
             finally
             {
