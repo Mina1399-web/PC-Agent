@@ -23,6 +23,7 @@ try {
         & dotnet publish (Join-Path $source "src/HostAgent.$project/HostAgent.$project.csproj") --configuration Release --runtime win-x64 --self-contained true -p:DebugType=None -p:DebugSymbols=false -p:Version=$Version -p:IncludeSourceRevisionInInformationalVersion=false --output (Join-Path $output $project)
         if ($LASTEXITCODE -ne 0) { throw 'review_publish_failed' }
     }
+    & (Join-Path $PSScriptRoot 'installer/Set-ServiceEventMessages.ps1') -ServicePublishDirectory (Join-Path $output 'Service')
     Copy-Item -LiteralPath (Join-Path $source 'LICENSE') -Destination (Join-Path $output 'LICENSE')
     Copy-Item -LiteralPath (Join-Path $source 'docs') -Destination (Join-Path $output 'docs') -Recurse
     [IO.File]::WriteAllText((Join-Path $output 'REVIEW-ONLY.txt'),"Unsigned binary-review package. It contains self-contained executables but no MSI or installation script, and is not a supported product release or production acceptance. Do not bypass Windows protections. Source: $commit`nRead docs/operations/privacy.md before any use.",[Text.UTF8Encoding]::new($false))

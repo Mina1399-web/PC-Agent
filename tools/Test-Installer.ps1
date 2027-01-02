@@ -207,7 +207,14 @@ if($eventRows.Count -ne 2){throw 'release_installer_event_message_file'}
 $nativeComponents=@(Rows 'SELECT `Component`,`Attributes` FROM `Component`' 2)
 foreach($project in @('Service','Helper')){
     $event=@($eventRows|Where-Object {$_[1] -ceq '2' -and $_[2] -ceq ('SYSTEM\CurrentControlSet\Services\EventLog\Application\HostAgent.'+$project)})
-    if($event.Count -ne 1 -or $event[0][4] -cne '#%[System64Folder]mscoree.dll'){throw 'release_installer_event_message_file'}
+    if($event.Count -ne 1){throw 'release_installer_event_message_file'}
+    $expectedMessageFile='#%[System64Folder]mscoree.dll'
+    if($project -ceq 'Service'){
+        $serviceFiles=@(Rows 'SELECT `File`,`Component_`,`FileName` FROM `File`' 3 | Where-Object {$_[1] -ceq $event[0][5] -and $_[2].Split('|')[-1] -ceq 'HostAgent.Service.exe'})
+        if($serviceFiles.Count -ne 1){throw 'release_installer_event_message_file'}
+        $expectedMessageFile='#%[#'+$serviceFiles[0][0]+']'
+    }
+    if($event[0][4] -cne $expectedMessageFile){throw 'release_installer_event_message_file'}
     $component=@($nativeComponents|Where-Object {$_[0] -ceq $event[0][5]})
     if($component.Count -ne 1 -or ([int]$component[0][1] -band 256) -eq 0 -or $componentMap[$event[0][5]] -cne ('Dir'+$project)){throw 'release_installer_event_message_file'}
 }

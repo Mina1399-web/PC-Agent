@@ -31,6 +31,7 @@ try {
         & dotnet publish (Join-Path $source "src/HostAgent.$project/HostAgent.$project.csproj") --configuration Release --runtime win-x64 --self-contained true -m:1 -p:UseSharedCompilation=false -p:DebugType=None -p:DebugSymbols=false -p:Version=$Version --output (Join-Path $output $project)
         if ($LASTEXITCODE -ne 0) { throw 'release_publish_failed' }
     }
+    & (Join-Path $PSScriptRoot 'installer/Set-ServiceEventMessages.ps1') -ServicePublishDirectory (Join-Path $output 'Service')
     Copy-Item -LiteralPath (Join-Path $source 'docs') -Destination (Join-Path $output 'docs') -Recurse
     Copy-Item -LiteralPath (Join-Path $source 'LICENSE') -Destination (Join-Path $output 'LICENSE')
     $null=New-Item -ItemType Directory -Path (Join-Path $output 'tools')

@@ -7,6 +7,7 @@ if ($env:COMPUTERNAME -ne 'AgentPC' -or (Get-CimInstance Win32_ComputerSystem).M
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw 'release_version_invalid' }
 if (-not $DevVm -and ($null -eq $SigningCertificate -or -not $SigningCertificate.HasPrivateKey)) { throw 'publisher_signature_required' }
 $root=[IO.Path]::GetFullPath($PackagePath)
+& (Join-Path $PSScriptRoot 'installer/Set-ServiceEventMessages.ps1') -ServicePublishDirectory (Join-Path $root 'Service') -VerifyOnly
 $output=Join-Path $root 'HostAgent.msi'
 if (Test-Path -LiteralPath $output) { throw 'release_output_exists' }
 $work=Join-Path ([IO.Path]::GetTempPath()) ('HostAgent-msi-'+[guid]::NewGuid().ToString('N'))
