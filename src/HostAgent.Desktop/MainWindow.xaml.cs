@@ -1403,13 +1403,11 @@ public partial class MainWindow:Window
     }
     private async Task Investigate()
         => await LoadWindowsInvestigation();
-    private void ExportClick(object sender,RoutedEventArgs e)
+    private async void ExportClick(object sender,RoutedEventArgs e)
     {
-        if(_selectedDetail is not {} detail){Messages.Show(this,T("FirstSelectAnIncidentWithAvailableDetails"));return;}
-        var path=LocalizedMessages.ChooseReportPath(this,Localization,"host-agent-incident-"+detail.Incident.Id+".json");
-        if(path is null)return;
-        try {File.WriteAllText(path,DashboardController.Export(detail));}
-        catch {Messages.Show(this,T("CouldNotSaveTheReport"));}
+        if(_selectedDetail is not {} detail || !IsCurrentIncidentExportContext(detail.Incident?.Id, detail))
+        {Messages.Show(this,T("FirstSelectAnIncidentWithAvailableDetails"));return;}
+        await IncidentReportCenterView.BeginCanonicalExportAsync(detail.Incident?.Id, detail);
     }
     private async void OperationClick(object sender,RoutedEventArgs e)
     {

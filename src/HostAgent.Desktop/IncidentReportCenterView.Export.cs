@@ -343,39 +343,43 @@ public partial class IncidentReportCenterView
         }
     }
 
-    private async void ChooseExportDestinationClick(object sender, RoutedEventArgs e)
+    internal async Task<bool> BeginCanonicalExportAsync(string? incidentId, ViewIncidentDetail? detail)
     {
-        if (_exportDialogInFlight || _exportResolveInFlight || ExportWriteBusy || _destinationDialog is not { } dialog) return;
+        if (_exportDialogInFlight || _exportResolveInFlight || ExportWriteBusy || _destinationDialog is not { } dialog) return false;
         InvalidatePendingExport();
         // A selected current incident can enter export directly. Building the
         // same local preview here does not grant consent or authorize a write.
-        if (!ExportSelectionAvailable()) return;
+        if (incidentId is null || detail is null || !string.Equals(_selectedIncidentId, incidentId, StringComparison.Ordinal) ||
+            !SameExportData(_selectedDetail, detail) || !ExportSelectionAvailable()) return false;
         if (_preview is null)
         {
             if (!TryExportClock(out var previewTime))
             {
                 _lastExportStatusKey = "StatusExportExpired";
                 RenderExport();
-                return;
+                return false;
             }
             BuildPreview(previewTime);
         }
-        if (CaptureExportContext() is not { } context) return;
+        if (CaptureExportContext() is not { } context) return false;
         _exportDialogInFlight = true;
         RenderExport();
         IncidentExportDestinationRequest? selection = null;
         try { selection = dialog.ChooseDestination(); }
         catch { _lastExportStatusKey = "StatusExportDestinationInvalid"; }
         finally { _exportDialogInFlight = false; RenderExport(); }
-        if (!ContextUnchanged(context)) return;
+        if (!ContextUnchanged(context)) return false;
         if (selection is null || !TryExportClock(out var now))
         {
             _lastExportStatusKey = "StatusExportCanceled";
             RenderExport();
-            return;
+            return false;
         }
-        await ChooseExportDestinationAsync(selection.DirectoryPath, selection.FileName, now);
+        return await ChooseExportDestinationAsync(selection.DirectoryPath, selection.FileName, now);
     }
+
+    private async void ChooseExportDestinationClick(object sender, RoutedEventArgs e)
+        => await BeginCanonicalExportAsync(_selectedIncidentId, _selectedDetail);
 
     private async void ConfirmExportClick(object sender, RoutedEventArgs e)
     {

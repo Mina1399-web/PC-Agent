@@ -59,6 +59,29 @@ public sealed class IncidentReportExportCenterUiTests
         Assert.Equal(string.Empty, Find<TextBox>(f.View, "ExportJsonPreviewText").Text);
     });
 
+    [Fact]
+    public Task Canonical_entry_builds_preview_then_stops_before_write() => StaTest.RunTaskAsync(async () =>
+    {
+        var f = new Fixture(); f.SelectOnly(); f.Dialog.Choose = () => new(DirectoryPath, FileName);
+        Assert.True(await f.View.BeginCanonicalExportAsync(IncidentId, f.SelectedDetail));
+        Assert.NotNull(f.View.CurrentPreview); Assert.Equal(1, f.Dialog.Calls);
+        Assert.Equal(1, f.Controller.ResolveCalls); Assert.Equal(0, f.Controller.WriteCalls);
+        Assert.True(Find<Button>(f.View, "ConfirmExportButton").IsEnabled);
+        Assert.Equal(f.Controller.LastPreparation!.Display.JsonPreview,
+            Find<TextBox>(f.View, "ExportJsonPreviewText").Text);
+        f.View.CancelExport();
+    });
+
+    [Fact]
+    public Task Canonical_entry_rejects_a_different_incident_before_destination_choice() => StaTest.RunTaskAsync(async () =>
+    {
+        var f = new Fixture(); f.SelectOnly();
+        var changed = f.SelectedDetail! with { Evidence = [] };
+        Assert.False(await f.View.BeginCanonicalExportAsync(IncidentId, changed));
+        Assert.Null(f.View.CurrentPreview); Assert.Equal(0, f.Dialog.Calls);
+        Assert.Equal(0, f.Controller.ResolveCalls); Assert.Equal(0, f.Controller.WriteCalls);
+    });
+
     [Theory]
     [InlineData("en", "You may create the destination folder in the picker. HostAgent creates the new .json only after your final confirmation.")]
     [InlineData("cs-CZ", "Cílovou složku můžete vytvořit ve výběru. HostAgent vytvoří nový soubor .json až po vašem konečném potvrzení.")]
