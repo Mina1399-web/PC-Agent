@@ -138,6 +138,21 @@ public sealed class LocalizationSwitchTests
     }
     private static void VerifyLocalizedExport(MainWindow owner,DesktopLocalization language,string directory,string incidentId)
     {
+        // Match the native writer's existing private synthetic fixture; never change
+        // the ACL of an existing destination or the user's Temp root.
+        directory=System.IO.Path.Combine(directory,"private-export-"+Guid.NewGuid().ToString("N"));
+        var target=System.IO.Directory.CreateDirectory(directory);
+        using(var user=System.Security.Principal.WindowsIdentity.GetCurrent())
+        {
+            var security=new System.Security.AccessControl.DirectorySecurity();
+            security.SetOwner(user.User!);
+            security.SetAccessRuleProtection(true,false);
+            security.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(user.User!,
+                System.Security.AccessControl.FileSystemRights.FullControl,
+                System.Security.AccessControl.InheritanceFlags.ContainerInherit|System.Security.AccessControl.InheritanceFlags.ObjectInherit,
+                System.Security.AccessControl.PropagationFlags.None,System.Security.AccessControl.AccessControlType.Allow));
+            System.IO.FileSystemAclExtensions.SetAccessControl(target,security);
+        }
         var name="synthetic-report.json";
         var file=System.IO.Path.Combine(directory,name);
         var view=Assert.IsType<IncidentReportCenterView>(owner.FindName("IncidentReportCenterView"));
@@ -154,7 +169,7 @@ public sealed class LocalizationSwitchTests
         Assert.Equal(confirm.Content,AutomationProperties.GetName(confirm));
         Assert.False(System.IO.File.Exists(file));
         Descendants(owner).OfType<Button>().Single(x=>Equals(x.Content,language.Text("ExportIncident"))).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        PumpUntil(()=>confirm.IsEnabled);
+        PumpUntil(()=>confirm.IsEnabled,()=> $"picker={picker.Calls}, IsVisible={view.IsVisible}, preview={view.CurrentPreview is not null}, status={status.Text}, source={((TextBlock)view.FindName("PreviewStatusText")).Text}");
         Assert.Equal(1,picker.Calls);
         Assert.False(System.IO.File.Exists(file));
         var approved=System.Text.Encoding.UTF8.GetBytes(preview.Text);
@@ -182,10 +197,10 @@ public sealed class LocalizationSwitchTests
         var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
         using var stream=System.IO.File.Create(System.IO.Path.Combine(directory,name+".png"));encoder.Save(stream);
     }
-    internal static void PumpUntil(Func<bool> condition)
+    internal static void PumpUntil(Func<bool> condition, Func<string>? failure=null)
     {
         var deadline=DateTime.UtcNow.AddSeconds(8);
         while(!condition()&&DateTime.UtcNow<deadline){Drain();Thread.Sleep(10);}
-        Assert.True(condition());
+        Assert.True(condition(),failure?.Invoke());
     }
 }
