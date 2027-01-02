@@ -17,7 +17,7 @@ public partial class DeviceCenterWindow
     {
         ++_printerSelectionGeneration;
         PrinterJobSelector.ItemsSource = snapshot.Printers.Take(PrinterJobControlPreview.MaxPrinters)
-            .SelectMany(printer => printer.Jobs.Take(PrinterJobDisplayLimit).Select(job => new PrinterJobRow(
+            .SelectMany(printer => (printer.NativeControlJobs ?? []).Take(PrinterJobDisplayLimit).Select(job => new PrinterJobRow(
                 new PrinterJobControlTarget(printer.Identity.StableId, printer.IdentityFingerprint, job.JobId,
                     job.IdentityFingerprint, job.SubmittedAt),
                 $"{printer.DisplayName} [{printer.Identity.StableId}] / {T("PrintersJobId")}: {job.JobId} / {T(PrintJobStateKey(job.State))} / " +

@@ -2343,7 +2343,7 @@ Složka karantény: {1}</value></data>
   <data name="OrbitProductHelperScope" xml:space="preserve"><value>Stav ve Windows ukazuje, zda je pomocná služba spuštěná. Její schopnost odpovídat nebyla ověřena.</value></data>
   <data name="OrbitProductWindowsState" xml:space="preserve"><value>Stav služby ve Windows · {0}</value></data>
   <data name="NotificationDeliveryHistoryHeading" xml:space="preserve"><value>Nedávné doručování oznámení</value></data>
-  <data name="NotificationDeliveryHistoryAvailable" xml:space="preserve"><value>Nedávné výsledky doručování jsou k dispozici.</value></data>
+  <data name="NotificationDeliveryHistoryAvailable" xml:space="preserve"><value>Nedávné zaznamenané změny; aktuální uložený stav není nezávislým důkazem doručení.</value></data>
   <data name="NotificationDeliveryHistoryEmpty" xml:space="preserve"><value>Zatím nejsou uložené žádné výsledky doručení.</value></data>
   <data name="NotificationDeliveryHistoryUnavailable" xml:space="preserve"><value>Historie doručování není k dispozici.</value></data>
   <data name="NotificationDeliveryHistoryPartial" xml:space="preserve"><value>Historie doručování je neúplná; některé záznamy nelze zobrazit.</value></data>
@@ -2351,6 +2351,7 @@ Složka karantény: {1}</value></data>
   <data name="NotificationDeliveryHistoryNoTime" xml:space="preserve"><value>Čas načtení historie není znám.</value></data>
   <data name="NotificationDeliveryHistorySampledAt" xml:space="preserve"><value>Načteno {0}.</value></data>
   <data name="NotificationDeliveryHistoryEvent" xml:space="preserve"><value>{0} · {1}</value></data>
+  <data name="NotificationDeliveryHistoryRecordedEvent" xml:space="preserve"><value>Zaznamenaná událost: {0} · {1}. Aktuální uložený stav: {2}.</value></data>
   <data name="LocalIncidentSessionHistoryHeading" xml:space="preserve"><value>Místní zobrazení v tomto sezení</value></data>
   <data name="LocalIncidentSessionHistoryScope" xml:space="preserve"><value>Jako potvrzené se označí jen incidenty vložené do tohoto viditelného panelu. Neznamená to, že jste je přečetli, ani že byla zpráva odeslána jinam. Seznam se při ukončení sezení vymaže.</value></data>
   <data name="LocalIncidentSessionHistoryEmpty" xml:space="preserve"><value>V tomto sezení nebyl v tomto panelu potvrzen žádný místní incident.</value></data>

@@ -283,7 +283,11 @@ public sealed partial class DashboardDispatcher(IHostAgentStore store,ServiceCon
             var events = history.Entries.Where(item => item.State is { } state && Enum.IsDefined(state)
                     && item.AtUtc <= now)
                 .Take(NotificationDeliveryHistoryLimit)
-                .Select(item => new ViewNotificationDeliveryEvent(item.State!.Value.ToString(), item.AtUtc))
+                .Select(item => new ViewNotificationDeliveryEvent(item.State!.Value.ToString(), item.AtUtc)
+                {
+                    CurrentRecordedState = item.CurrentRecordedState is { } current && Enum.IsDefined(current)
+                        ? current.ToString() : null
+                })
                 .ToArray();
             var dropped = events.Length != history.Entries.Count;
             var status = dropped ? "partial" : history.Status;

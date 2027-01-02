@@ -12,7 +12,8 @@ public enum IncidentKind
     ApplicationClosed,
     ServiceUnavailable,
     DiskPressure,
-    UnexpectedShutdown
+    UnexpectedShutdown,
+    UnclassifiedObservation
 }
 
 public enum IncidentSeverity
@@ -29,7 +30,9 @@ public enum EvidenceKind
     ServiceState,
     DiskFreeSpace,
     MemoryCommit,
-    ClockSkew
+    ClockSkew,
+    RecordedEvent,
+    RecordedObservation
 }
 
 public enum EvidenceCoverage
@@ -50,7 +53,8 @@ public enum ReportConfidence
 {
     Low,
     Medium,
-    High
+    High,
+    Unknown
 }
 
 public enum ReportImpact

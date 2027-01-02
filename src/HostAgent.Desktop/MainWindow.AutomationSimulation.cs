@@ -43,6 +43,7 @@ public partial class MainWindow
             scopedReviewRoute: request => _ = OpenAutomationMaintenance(request),
             maintenanceSession: _automationMaintenanceSession)
         { Owner = this };
+        OrbitTheme.ApplyToDialog(window, this);
         _automationSimulationWindow = window;
         window.Closed += (_, _) =>
         {

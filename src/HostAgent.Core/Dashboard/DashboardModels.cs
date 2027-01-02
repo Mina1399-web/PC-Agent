@@ -226,7 +226,10 @@ public sealed record ViewNetworkAdapter(string Status, int? GatewayCount, int? D
 public sealed record ViewNetworkDiagnosticProbe(string Kind, ViewDataState State, double? Milliseconds, double? PacketLossPercent);
 // Loaded immutable service configuration only; not credential, delivery or policy evidence.
 public sealed record ViewOutboundLoadedConfiguration(bool? EnablePushover, bool? EnableHeartbeat, DateTimeOffset SampledAtUtc);
-public sealed record ViewNotificationDeliveryEvent(string State, DateTimeOffset AtUtc);
+public sealed record ViewNotificationDeliveryEvent(string State, DateTimeOffset AtUtc)
+{
+    public string? CurrentRecordedState { get; init; }
+}
 public sealed record ViewNotificationDeliveryHistory(string Status, string? Reason, DateTimeOffset SampledAtUtc,
     IReadOnlyList<ViewNotificationDeliveryEvent> Events);
 public sealed record DashboardSnapshot(DateTimeOffset GeneratedAtUtc, string Mode, bool ReadOnly, bool Degraded,

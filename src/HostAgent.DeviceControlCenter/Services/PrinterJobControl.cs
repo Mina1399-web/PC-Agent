@@ -50,16 +50,28 @@ public sealed class PrinterJobControl
         new PrinterJobPermissionContract(new WinspoolJobPermissionNative(), freshPolicyReader,
             new NamedPrinterJobReservation(), nativeTimeout: TimeSpan.FromSeconds(20)));
 
+    // Control-specific projection. Null/incomplete native evidence cannot fall back
+    // to WPF display identities. The original snapshot stays unchanged for legacy cancel.
+    internal static PrinterSnapshot ControlSnapshot(PrinterSnapshot snapshot) => snapshot with
+    {
+        Printers = snapshot.Printers is null ? null! : snapshot.Printers.Select(printer => printer is null ? null! : printer with
+        {
+            Jobs = printer.NativeControlJobs ?? [],
+            JobsComplete = printer.JobsComplete && printer.NativeControlJobs is not null &&
+                printer.JobCount == printer.NativeControlJobs.Count
+        }).ToArray()
+    };
+
     // Eligibility is UI display only. Windows permission is checked on Prepare.
     public static bool CanRequest(PrinterSnapshot? snapshot, PrinterJobControlTarget? target,
         PrinterJobControlAction action, DateTimeOffset now) =>
-        PrinterJobControlPreview.CreateForWindowsPermissionCandidate(snapshot, target, action, now, TimeSpan.FromSeconds(30)).Status
+        PrinterJobControlPreview.CreateForWindowsPermissionCandidate(snapshot is null ? null : ControlSnapshot(snapshot), target, action, now, TimeSpan.FromSeconds(30)).Status
         == PrinterJobControlPreviewStatus.Ready;
 
     public async Task<PrinterJobPreparation> PrepareAsync(PrinterSnapshot snapshot, PrinterJobControlTarget target,
         PrinterJobControlAction action, CancellationToken token)
     {
-        var result = await _contract.PrepareAsync(snapshot, target, action, token).ConfigureAwait(false);
+        var result = await _contract.PrepareAsync(ControlSnapshot(snapshot), target, action, token).ConfigureAwait(false);
         return new(Map(result, target, action), result is { Status: PrintJobPermissionStatus.ReadyForConfirmation, Ticket: { } ticket }
             ? new PreparedPrinterJob(_contract, ticket, token) : null);
     }

@@ -905,7 +905,7 @@ public partial class SituationSubsystemView : UserControl
 
         foreach (var item in history.Events.Take(8))
         {
-            var stateKey = item.State switch
+            static string StateKey(string? state) => state switch
             {
                 "Local" => "NotificationDeliveryStateLocal",
                 "Sent" => "NotificationDeliveryStateSent",
@@ -920,8 +920,9 @@ public partial class SituationSubsystemView : UserControl
             };
             OrbitNotificationHistoryRows.Children.Add(new TextBlock
             {
-                Text = loc.Text("NotificationDeliveryHistoryEvent", loc.Text(stateKey),
-                    item.AtUtc.ToLocalTime().ToString("G", loc.Culture)),
+                Text = loc.Text("NotificationDeliveryHistoryRecordedEvent", loc.Text(StateKey(item.State)),
+                    item.AtUtc.ToLocalTime().ToString("G", loc.Culture),
+                    loc.Text(StateKey(item.CurrentRecordedState))),
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 2, 0, 2)
             });

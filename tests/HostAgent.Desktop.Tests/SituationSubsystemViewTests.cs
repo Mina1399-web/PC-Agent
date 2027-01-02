@@ -133,6 +133,36 @@ public sealed class SituationSubsystemViewTests
             Text(view, "OrbitNotificationHistoryTimeText"));
     });
 
+    [Theory]
+    [InlineData("en")]
+    [InlineData("cs-CZ")]
+    [InlineData("de")]
+    public Task Orbit_notification_history_distinguishes_recorded_and_current_states(string language) => StaTest.RunAsync(() =>
+    {
+        var loc = new DesktopLocalization(new TranslationPreferences(language), CultureInfo.GetCultureInfo(language));
+        var view = new SituationSubsystemView();
+        var old = Now.AddHours(-3);
+        var recent = Now.AddMinutes(-1);
+        view.Render(Snapshot() with
+        {
+            NotificationDeliveryHistory = new("available", null, Now,
+                [new("Queued", old) { CurrentRecordedState = "Failed" },
+                 new("Queued", recent) { CurrentRecordedState = "Queued" },
+                 new("Uncertain", old)])
+        }, loc, Now);
+        var rows = Find<StackPanel>(view, "OrbitNotificationHistoryRows").Children.OfType<TextBlock>()
+            .Select(block => block.Text).ToArray();
+        Assert.Equal(new[]
+        {
+            loc.Text("NotificationDeliveryHistoryRecordedEvent", loc.Text("NotificationDeliveryStateQueued"),
+                old.ToLocalTime().ToString("G", loc.Culture), loc.Text("NotificationDeliveryStateFailed")),
+            loc.Text("NotificationDeliveryHistoryRecordedEvent", loc.Text("NotificationDeliveryStateQueued"),
+                recent.ToLocalTime().ToString("G", loc.Culture), loc.Text("NotificationDeliveryStateQueued")),
+            loc.Text("NotificationDeliveryHistoryRecordedEvent", loc.Text("NotificationDeliveryStateUncertain"),
+                old.ToLocalTime().ToString("G", loc.Culture), loc.Text("NotificationDeliveryStateUnknown"))
+        }, rows);
+    });
+
     [Fact]
     public Task Orbit_notification_history_keeps_empty_unavailable_and_stale_distinct() => StaTest.RunAsync(() =>
     {

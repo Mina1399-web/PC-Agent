@@ -54,7 +54,7 @@ public sealed partial class WindowsPrinterProvider : IPrinterProvider
             foreach (var queue in queues)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                ReadQueue(queue, defaultFullName, measuredAt, printers, issues, cancellationToken);
+                ReadQueue(queue, defaultFullName, measuredAt, printers, issues, cancellationToken, includeScanners);
             }
         }
         catch (OperationCanceledException)
@@ -96,7 +96,8 @@ public sealed partial class WindowsPrinterProvider : IPrinterProvider
         DateTimeOffset measuredAt,
         List<PrinterRecord> printers,
         List<DeviceIssue> issues,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool includeControlJobs)
     {
         string? fullName = null;
         try
@@ -147,6 +148,19 @@ public sealed partial class WindowsPrinterProvider : IPrinterProvider
                 : PrinterAvailability.Unknown;
             var supplies = ReadSupplies(statusReadOk, status, hasToner, isTonerLow, isOutOfPaper, hasPaperProblem, isPaperJammed);
             var jobResult = ReadJobs(fullName, connection, queue, jobCount, cancellationToken);
+            IReadOnlyList<PrintJobRecord>? nativeControlJobs = null;
+            if (includeControlJobs && jobResult.Complete && jobCount == jobResult.Jobs.Count && jobCount > 0)
+            {
+                try
+                {
+                    nativeControlJobs = new WinspoolJobPermissionNative().ReadControlJobs(fullName,
+                        $"{fullName}|{port}", jobResult.Jobs.Select(job => job.JobId).ToArray(), measuredAt, cancellationToken);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    // Read-only native evidence unavailable. Leave legacy/display untouched.
+                }
+            }
             var limitation = detailsPartial ? "queue_details_partial" : jobResult.Limitation;
             var isDefault = defaultFullName is not null &&
                 (string.Equals(fullName, defaultFullName, StringComparison.OrdinalIgnoreCase) ||
@@ -165,6 +179,7 @@ public sealed partial class WindowsPrinterProvider : IPrinterProvider
                 Supplies = supplies,
                 Jobs = jobResult.Jobs,
                 JobsComplete = jobResult.Complete,
+                NativeControlJobs = nativeControlJobs,
                 Status = availability == PrinterAvailability.Available ? DeviceStatus.Available : DeviceStatus.Partial,
                 MeasuredAt = measuredAt,
                 Source = "windows-printing",
