@@ -1240,7 +1240,7 @@ public sealed class DeviceCenterWindowTests
             var submitted = now.AddMinutes(-1);
             var job = new PrintJobRecord { JobId = 42, IdentityFingerprint = "job-fp", SubmittedAt = submitted,
                 State = PrintJobState.Normal, IsOwnedByCurrentUser = false };
-            var printer = Printer("office", "Office printer", true, job) with { JobCount = 1, MeasuredAt = now };
+            var printer = Printer("office", "Office printer", true, job) with { JobCount = 1, MeasuredAt = now, NativeControlJobs = [job] };
             var baseline = SnapshotWithPrinters(printer);
             var snapshot = baseline with { Printers = new PrinterSnapshot { MeasuredAt = now, Source = "fake-printer", SpoolerRunning = true, Printers = [printer] } };
             var preparations = 0; var confirmations = 0;
@@ -1290,7 +1290,7 @@ public sealed class DeviceCenterWindowTests
             var submitted = now.AddMinutes(-1);
             var job = new PrintJobRecord { JobId = 42, IdentityFingerprint = "job-fp", SubmittedAt = submitted,
                 State = PrintJobState.Normal, IsOwnedByCurrentUser = false };
-            var printer = Printer("office", "Office printer", true, job) with { JobCount = 1, MeasuredAt = now };
+            var printer = Printer("office", "Office printer", true, job) with { JobCount = 1, MeasuredAt = now, NativeControlJobs = [job] };
             var baseline = SnapshotWithPrinters(printer);
             var snapshot = baseline with { Printers = new PrinterSnapshot { MeasuredAt = now, Source = "fake-printer", SpoolerRunning = true, Printers = [printer] } };
             var native = new TestPrinterPermissionNative(submitted);

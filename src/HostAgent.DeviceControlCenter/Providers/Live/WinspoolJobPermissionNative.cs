@@ -6,7 +6,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace HostAgent.DeviceControlCenter.Providers.Live;
 
-// Native adapter is reachable only through the retained-job control contract.
+// Native adapter supplies read-only snapshot evidence and retained-job permission proof.
 // MS-RPRN job-object handle name: "<printer>, Job <id>"; GetJob/SetJob
 // accept a job-object handle with matching JobId. Win32 wrapper support
 // and actual Windows permission/readback remain a separate practical gate.
@@ -76,17 +76,48 @@ internal sealed class WinspoolJobPermissionNative:IPrinterJobPermissionNative
         if(!ValidQueueName(queue)||actor is null)return null;
         using var handle=Open(queue,PrinterAccessUse,out _);
         if(handle is null)return null;
-        return WithBuffer((IntPtr buffer,uint bytes,out uint needed)=>GetPrinterW(handle,2,buffer,bytes,out needed),
+        return ReadQueueFingerprint(handle,queue,actor);
+    }
+
+    private string? ReadQueueFingerprint(SafePrinterHandle handle,string queue,string actor,int? expectedCount=null) =>
+        WithBuffer((IntPtr buffer,uint bytes,out uint needed)=>GetPrinterW(handle,2,buffer,bytes,out needed),
             (buffer,bytes)=>
             {
                 if(bytes<Marshal.SizeOf<PrinterInfo2>())return null;
                 var info=Marshal.PtrToStructure<PrinterInfo2>(buffer);
+                if(expectedCount is int count&&info.Jobs!=(uint)count)return null;
                 var name=ReadString(buffer,bytes,info.PrinterName,Marshal.SizeOf<PrinterInfo2>());
                 var port=ReadString(buffer,bytes,info.PortName,Marshal.SizeOf<PrinterInfo2>());
                 if(name is null||port is null||!string.Equals(name,queue,StringComparison.Ordinal)||
                     !string.Equals(actor,InteractiveActor(),StringComparison.Ordinal))return null;
                 return $"{name}|{port}";
             });
+
+    // The WPF enumeration supplies only a bounded set of job IDs. The displayed
+    // control rows themselves are built exclusively from the native snapshot,
+    // not from WPF timestamps, submitter strings or job state.
+    internal IReadOnlyList<PrintJobRecord>? ReadControlJobs(string queue,string queueFingerprint,
+        IReadOnlyList<int> jobIds,DateTimeOffset measuredAt,CancellationToken token)
+    {
+        if(!ValidQueueName(queue)||jobIds.Count>PrinterJobControlPreview.MaxJobsPerPrinter||
+            jobIds.Any(id=>id<=0)||jobIds.Distinct().Count()!=jobIds.Count)return null;
+        var actor=InteractiveActor();
+        if(actor is null)return null;
+        using var handle=Open(queue,PrinterAccessUse,out _);
+        if(handle is null||!string.Equals(ReadQueueFingerprint(handle,queue,actor,jobIds.Count),queueFingerprint,StringComparison.Ordinal))return null;
+        var result=new List<PrintJobRecord>();
+        foreach(var id in jobIds)
+        {
+            token.ThrowIfCancellationRequested();
+            var job=WithBuffer((IntPtr buffer,uint bytes,out uint needed)=>GetJobW(handle,(uint)id,1,buffer,bytes,out needed),
+                (buffer,bytes)=>ParseJob(buffer,bytes,queue,id));
+            if(job is null||job.SubmittedAt>measuredAt)return null;
+            result.Add(new PrintJobRecord{JobId=job.JobId,IdentityFingerprint=job.Fingerprint,
+                SubmittedAt=job.SubmittedAt,State=job.State});
+        }
+        token.ThrowIfCancellationRequested();
+        return string.Equals(ReadQueueFingerprint(handle,queue,actor,jobIds.Count),queueFingerprint,StringComparison.Ordinal)
+            ?result.AsReadOnly():null;
     }
 
     public PrinterJobHandleResult OpenJob(string queue,int jobId)

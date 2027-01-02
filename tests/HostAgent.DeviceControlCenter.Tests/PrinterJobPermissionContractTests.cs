@@ -19,7 +19,7 @@ public sealed class PrinterJobPermissionContractTests
     {
         var job=new PrintJobRecord{JobId=JobId,IdentityFingerprint=Fingerprint,SubmittedAt=Submitted,State=state,
             IsOwnedByCurrentUser=owned,PageCount=1};
-        return TestSnapshots.Printers([TestSnapshots.Printer(Queue,jobCount:1,jobs:[job])],[]);
+        return TestSnapshots.Printers([TestSnapshots.Printer(Queue,jobCount:1,jobs:[job]) with { NativeControlJobs=[job] }],[]);
     }
     private static PrinterNativeJob Job(PrintJobState state=PrintJobState.Normal)=>new(Queue,JobId,Fingerprint,Submitted,state);
     private static PrinterJobPermissionContract Contract(Fake backend,Func<bool>? gate=null,TimeProvider? clock=null,TimeSpan? timeout=null,IPrinterJobReservationProvider? reservations=null,TimeSpan? ticketLifetime=null)=>
@@ -96,6 +96,27 @@ public sealed class PrinterJobPermissionContractTests
         Assert.True(WinspoolJobPermissionNative.IsActiveSessionState(0, 4));
         Assert.False(WinspoolJobPermissionNative.IsActiveSessionState(4, 4));
         Assert.False(WinspoolJobPermissionNative.IsActiveSessionState(0, 0));
+    }
+
+    [Fact]
+    public async Task Native_snapshot_identity_not_legacy_timestamp_authorizes_control()
+    {
+        var snapshot=Snapshot(owned:true);
+        var printer=snapshot.Printers.Single();
+        var legacy=printer.Jobs.Single() with { SubmittedAt=Submitted.AddHours(-1), IdentityFingerprint="legacy-wpf" };
+        snapshot=snapshot with { Printers=[printer with { Jobs=[legacy] }] };
+        Assert.True(PrinterJobControl.CanRequest(snapshot,Target,PrinterJobControlAction.Pause,Now));
+        var legacyTarget=Target with { JobFingerprint=legacy.IdentityFingerprint, SubmittedAt=legacy.SubmittedAt };
+        Assert.False(PrinterJobControl.CanRequest(snapshot,legacyTarget,PrinterJobControlAction.Pause,Now));
+        Assert.Equal("legacy-wpf",WindowsPrinterProvider.LocateJob(snapshot,Queue,JobId,WindowsPrinterProvider.JobAction.Cancel).CurrentFingerprint);
+        var fake=new Fake();var control=new PrinterJobControl(Contract(fake));
+        var missing=snapshot with { Printers=[printer with { Jobs=[legacy], NativeControlJobs=null }] };
+        Assert.False(PrinterJobControl.CanRequest(missing,Target,PrinterJobControlAction.Pause,Now));
+        Assert.Null((await control.PrepareAsync(missing,Target,PrinterJobControlAction.Pause,default)).Prepared);
+        Assert.Equal(0,fake.Opens);Assert.Equal(0,fake.Writes);
+        fake.Current=Job() with { SubmittedAt=Submitted.AddMilliseconds(1) };
+        Assert.Null((await control.PrepareAsync(snapshot,Target,PrinterJobControlAction.Pause,default)).Prepared);
+        Assert.Equal(0,fake.Writes);
     }
 
     [Fact]
@@ -292,13 +313,13 @@ public sealed class PrinterJobPermissionContractTests
             var printer=buffer+size;var user=printer+64;
             Marshal.Copy((Queue+"\0").ToCharArray(),0,printer,Queue.Length+1);
             Marshal.Copy(("synthetic-user"+"\0").ToCharArray(),0,user,"synthetic-user".Length+1);
-            var t=Submitted.UtcDateTime;
+            var exact=Submitted.AddMilliseconds(16);var t=exact.UtcDateTime;
             var info=new WinspoolJobPermissionNative.JobInfo1{JobId=JobId,PrinterName=printer,UserName=user,Status=1,
-                Submitted=new(){Year=(ushort)t.Year,Month=(ushort)t.Month,Day=(ushort)t.Day,Hour=(ushort)t.Hour,Minute=(ushort)t.Minute,Second=(ushort)t.Second}};
+                Submitted=new(){Year=(ushort)t.Year,Month=(ushort)t.Month,Day=(ushort)t.Day,Hour=(ushort)t.Hour,Minute=(ushort)t.Minute,Second=(ushort)t.Second,Milliseconds=(ushort)t.Millisecond}};
             Marshal.StructureToPtr(info,buffer,false);
             var result=WinspoolJobPermissionNative.ParseJob(buffer,bytes,Queue,JobId);
-            Assert.NotNull(result);Assert.Equal(Submitted,result.SubmittedAt);Assert.Equal(PrintJobState.Paused,result.State);
-            Assert.Equal(PrintJobIdentity.ComputeFingerprint(Queue,JobId,Submitted,"synthetic-user"),result.Fingerprint);
+            Assert.NotNull(result);Assert.Equal(exact,result.SubmittedAt);Assert.Equal(TimeSpan.Zero,result.SubmittedAt.Offset);Assert.Equal(PrintJobState.Paused,result.State);
+            Assert.Equal(PrintJobIdentity.ComputeFingerprint(Queue,JobId,exact,"synthetic-user"),result.Fingerprint);
             Assert.Null(WinspoolJobPermissionNative.ParseJob(buffer,bytes,Queue,JobId+1));
             info.UserName=buffer+(int)bytes+2;Marshal.StructureToPtr(info,buffer,false);
             Assert.Null(WinspoolJobPermissionNative.ParseJob(buffer,bytes,Queue,JobId));

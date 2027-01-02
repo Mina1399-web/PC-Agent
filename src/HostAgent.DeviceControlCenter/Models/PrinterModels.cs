@@ -93,6 +93,10 @@ public sealed record PrinterRecord : DeviceRecord
     public IReadOnlyList<PrintJobRecord> Jobs { get; init; } = [];
 
     public bool JobsComplete { get; init; } = true;
+
+    // Separate read-only native evidence for pause/resume. Never use display/legacy jobs
+    // as a substitute when this capture is unavailable or incomplete.
+    public IReadOnlyList<PrintJobRecord>? NativeControlJobs { get; init; }
 }
 
 public sealed record ScannerRecord : DeviceRecord
