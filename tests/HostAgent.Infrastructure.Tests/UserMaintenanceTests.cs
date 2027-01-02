@@ -11,6 +11,55 @@ namespace HostAgent.Infrastructure.Tests;
 public sealed class UserMaintenanceTests
 {
     [Fact]
+    public void Foreign_deny_rule_does_not_grant_shared_access()
+    {
+        var acl = new DirectorySecurity();
+        var sid = new System.Security.Principal.SecurityIdentifier(MaintenanceSecurity.UserSid);
+        acl.SetOwner(sid);
+        acl.AddAccessRule(new FileSystemAccessRule(sid, FileSystemRights.FullControl, AccessControlType.Allow));
+        acl.AddAccessRule(new FileSystemAccessRule(new System.Security.Principal.SecurityIdentifier("S-1-5-32-545"),
+            FileSystemRights.ReadData, AccessControlType.Deny));
+        MaintenanceSecurity.DemandPrivate(acl);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Foreign_allow_acl_blocks_preview_without_mutation(bool inherited)
+    {
+        using var fixture = new Fixture();
+        var original = fixture.File("untouched.tmp", "synthetic", 9);
+        var aclRoot = inherited ? fixture.Root : fixture.Source;
+        if (inherited) SecureForCurrentUser(aclRoot);
+        var directory = new DirectoryInfo(aclRoot);
+        var acl = directory.GetAccessControl();
+        acl.AddAccessRule(new FileSystemAccessRule(new System.Security.Principal.SecurityIdentifier("S-1-5-32-545"),
+            FileSystemRights.ReadAndExecute, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+            PropagationFlags.None, AccessControlType.Allow));
+        directory.SetAccessControl(acl);
+        var source = new DirectoryInfo(fixture.Source);
+        if (inherited)
+        {
+            var sourceAcl = source.GetAccessControl();
+            sourceAcl.SetAccessRuleProtection(false, true);
+            source.SetAccessControl(sourceAcl);
+        }
+        var before = source.GetAccessControl().GetSecurityDescriptorSddlForm(AccessControlSections.All);
+        if (inherited)
+            Assert.Contains(source.GetAccessControl().GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier)).Cast<FileSystemAccessRule>(),
+                rule => rule.IsInherited && rule.IdentityReference.Value == "S-1-5-32-545");
+        var preview = await fixture.Service.PreviewAsync();
+        Assert.Equal("maintenance_root_shared_permissions", preview.Code);
+        Assert.Empty(preview.Items);
+        Assert.Equal(0, preview.InspectedFiles);
+        Assert.Null(preview.ScopeIdentity);
+        Assert.Equal(0, (await fixture.Service.QuarantineAsync(preview.Id, preview.Id)).Moved);
+        Assert.Equal("synthetic", await System.IO.File.ReadAllTextAsync(original));
+        Assert.False(Directory.Exists(fixture.Quarantine));
+        Assert.Equal(before, source.GetAccessControl().GetSecurityDescriptorSddlForm(AccessControlSections.All));
+    }
+
+    [Fact]
     public async Task Selected_directory_preview_includes_recent_large_files_without_changing_them()
     {
         using var fixture = new Fixture();

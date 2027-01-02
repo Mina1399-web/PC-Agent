@@ -439,7 +439,14 @@ internal sealed class MaintenanceWindow : Window
             || (string.Equals(preview.Code, "preview_ready", StringComparison.Ordinal) && preview.Truncated))
             return "MaintenancePreviewIncompleteOutcome";
         if (!string.Equals(preview.Code, "preview_ready", StringComparison.Ordinal))
-            return "MaintenancePreviewDidNotComplete";
+            return preview.Code switch
+            {
+                "maintenance_root_shared_permissions" => "MaintenanceFolderSharedPermissions",
+                "maintenance_root_identity_unverified" => "MaintenanceFolderIdentityUnverified",
+                "maintenance_root_unsafe_path" => "MaintenanceFolderUnsafePath",
+                "maintenance_root_access_denied" => "MaintenanceFolderAccessDenied",
+                _ => "MaintenancePreviewDidNotComplete"
+            };
         return preview.Items.Count == 0
             ? "NoEligibleFilesWereFoundThePreviewMakesNoChanges"
             : "ThePreviewMadeNoChangesReviewEveryListedFileBeforeMovingIt";
@@ -598,6 +605,7 @@ internal sealed class MaintenanceWindow : Window
     internal static string GetQuarantineBlockReasonResourceKey(MaintenancePreview? preview, DateTimeOffset now)
     {
         if (preview is null) return "CreatePreviewBeforeQuarantine";
+        if (!string.Equals(preview.Code, "preview_ready", StringComparison.Ordinal)) return "MaintenancePreviewDidNotComplete";
         if (preview.Truncated) return "IncompletePreviewBlocksQuarantine";
         if (now >= preview.ExpiresAtUtc) return "ExpiredPreviewBlocksQuarantine";
         if (preview.Items.Count == 0) return "NoEligibleFilesToQuarantine";
@@ -605,7 +613,7 @@ internal sealed class MaintenanceWindow : Window
     }
 
     internal static bool CanQuarantinePreview(MaintenancePreview? preview, DateTimeOffset now)
-        => preview is { Truncated: false, Items.Count: > 0 } && now < preview.ExpiresAtUtc;
+        => preview is { Code: "preview_ready", Truncated: false, Items.Count: > 0 } && now < preview.ExpiresAtUtc;
 
     private void UpdateRestoreTarget()
     {

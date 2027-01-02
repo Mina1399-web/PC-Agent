@@ -2535,4 +2535,16 @@ Složka karantény: {1}</value></data>
   <data name="OrbitOutboundLoadedConfigurationStatus" xml:space="preserve"><value>Načtené nastavení služby: Pushover: {0}; Heartbeat: {1}. Pozorováno: {2}.</value></data>
   <data name="OrbitOutboundLoadedConfigurationUnknown" xml:space="preserve"><value>Načtené nastavení odchozích kanálů služby: neznámé nebo zastaralé.</value></data>
   <data name="OrbitOutboundLoadedConfigurationScope" xml:space="preserve"><value>Načtené nastavení služby je oddělené od místních předvoleb níže. Stav přihlašovacích údajů je neznámý; nejde o potvrzení doručení ani oprávnění odeslat.</value></data>
+  <data xml:space="preserve" name="MaintenanceFolderSharedPermissions">
+    <value>Oprávnění Windows umožňují přístup k této složce i jiné identitě. Žádné soubory nebyly prohledány ani přesunuty. Vyberte vlastní složku přístupnou jen vám a správcům systému.</value>
+  </data>
+  <data xml:space="preserve" name="MaintenanceFolderIdentityUnverified">
+    <value>Vlastníka složky nebo aktuálního uživatele nelze ověřit. Žádné soubory nebyly přesunuty. Vyberte vlastní soukromou složku.</value>
+  </data>
+  <data xml:space="preserve" name="MaintenanceFolderUnsafePath">
+    <value>Cestu nelze ověřit jako běžnou složku. Vyberte vlastní soukromou složku bez přesměrování nebo odkazů.</value>
+  </data>
+  <data xml:space="preserve" name="MaintenanceFolderAccessDenied">
+    <value>Windows odepřel přístup ke složce. Žádné soubory nebyly přesunuty. Vyberte vlastní přístupnou soukromou složku.</value>
+  </data>
 </root>

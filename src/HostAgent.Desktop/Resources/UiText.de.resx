@@ -2535,4 +2535,16 @@ Quarantäneordner: {1}</value></data>
   <data name="OrbitOutboundLoadedConfigurationStatus" xml:space="preserve"><value>Geladene Diensteinstellungen: Pushover: {0}; Heartbeat: {1}. Beobachtet: {2}.</value></data>
   <data name="OrbitOutboundLoadedConfigurationUnknown" xml:space="preserve"><value>Geladene ausgehende Diensteinstellungen: unbekannt oder veraltet.</value></data>
   <data name="OrbitOutboundLoadedConfigurationScope" xml:space="preserve"><value>Geladene Diensteinstellungen sind von den lokalen Einstellungen unten getrennt. Der Status der Zugangsdaten ist unbekannt; dies bestätigt weder Zustellung noch Sendeberechtigung.</value></data>
+  <data xml:space="preserve" name="MaintenanceFolderSharedPermissions">
+    <value>Windows-Berechtigungen erlauben einer weiteren Identität Zugriff auf diesen Ordner. Es wurden keine Dateien geprüft oder verschoben. Wählen Sie einen eigenen Ordner, auf den nur Sie und die Systemadministratoren zugreifen können.</value>
+  </data>
+  <data xml:space="preserve" name="MaintenanceFolderIdentityUnverified">
+    <value>Der Ordnereigentümer oder aktuelle Benutzer konnte nicht verifiziert werden. Es wurden keine Dateien verschoben. Wählen Sie einen eigenen privaten Ordner.</value>
+  </data>
+  <data xml:space="preserve" name="MaintenanceFolderUnsafePath">
+    <value>Der Pfad konnte nicht als regulärer Ordner verifiziert werden. Wählen Sie einen privaten Ordner ohne Umleitung oder Verknüpfungen.</value>
+  </data>
+  <data xml:space="preserve" name="MaintenanceFolderAccessDenied">
+    <value>Windows hat den Zugriff auf diesen Ordner verweigert. Es wurden keine Dateien verschoben. Wählen Sie einen eigenen zugänglichen privaten Ordner.</value>
+  </data>
 </root>

@@ -203,6 +203,27 @@ public sealed partial class MaintenanceUiTests
         });
     }
 
+    [Theory]
+    [InlineData("maintenance_root_shared_permissions", "MaintenanceFolderSharedPermissions")]
+    [InlineData("maintenance_root_identity_unverified", "MaintenanceFolderIdentityUnverified")]
+    [InlineData("maintenance_root_unsafe_path", "MaintenanceFolderUnsafePath")]
+    [InlineData("maintenance_root_access_denied", "MaintenanceFolderAccessDenied")]
+    public void Refused_scope_explains_reason_and_never_enables_quarantine(string code, string resource)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var item = new MaintenanceItem("item", "file.tmp", 1, now, new string('0', 64));
+        var refusal = new MaintenancePreview("preview", now.AddMinutes(1), [item], 0, false) { Code = code };
+        Assert.Equal(resource, MaintenanceWindow.GetPreviewOutcomeResourceKey(refusal));
+        Assert.False(MaintenanceWindow.CanQuarantinePreview(refusal, now));
+        Assert.NotEmpty(MaintenanceWindow.GetQuarantineBlockReasonResourceKey(refusal, now));
+        foreach (var culture in SupportedCultures())
+        {
+            var localized = DesktopLocalization.Text(culture, resource);
+            Assert.DoesNotContain(resource, localized, StringComparison.Ordinal);
+            Assert.Contains(localized, MaintenanceWindow.FormatPreviewStatus(refusal, culture, now), StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void Incomplete_expired_and_empty_previews_cannot_enable_quarantine()
     {
