@@ -375,6 +375,8 @@
       </WrapPanel>
       <TextBlock x:Name="WindowsAreaCapabilityText" Style="{StaticResource Caption}" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"/>
       <TextBlock x:Name="StartupSettingsHelp" Text="{DynamicResource Loc.WinStartupSettingsHelp}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>
+      <TextBlock x:Name="StartupEntryObservation" Style="{StaticResource Caption}" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,6,0,0"/>
+      <TextBlock x:Name="StartupEntryReceipt" Style="{StaticResource Caption}" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"/>
       <TextBlock x:Name="WindowsToolStatus" Style="{StaticResource Caption}" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"/>
       <TextBlock x:Name="WindowsInvestigationStatus" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"/>
       <Expander x:Name="WindowsInvestigationDetailsExpander" Header="{DynamicResource Loc.InvestigationDetails}" AutomationProperties.Name="{DynamicResource Loc.InvestigationDetails}" IsTabStop="True" Focusable="True" Visibility="Collapsed" Margin="0,4,0,0">

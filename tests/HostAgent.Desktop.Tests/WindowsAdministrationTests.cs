@@ -128,12 +128,12 @@ public sealed class WindowsAdministrationTests
             grid.SelectedItem = grid.Items.Cast<WindowsInventoryRow>().Single(row => row.Name == "Example");
             Assert.Equal(window.Localization.Text("WinStartupDisable"), action.Content);
             action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            PumpUntil(() => manager.DisableCount == 1);
+            PumpUntil(() => manager.DisableCount == 1 && grid.Items.Count == 2 && ((TextBlock)window.FindName("StartupEntryReceipt")).Text.Contains(window.Localization.Text("WinStartupVerifiedDisable")));
 
             grid.SelectedItem = grid.Items.Cast<WindowsInventoryRow>().Single(row => row.Name == "Paused");
             Assert.Equal(window.Localization.Text("WinStartupRestore"), action.Content);
             action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            PumpUntil(() => manager.RestoreCount == 1);
+            PumpUntil(() => manager.RestoreCount == 1 && grid.Items.Count == 2 && ((TextBlock)window.FindName("StartupEntryReceipt")).Text.Contains(window.Localization.Text("WinStartupVerifiedRestore")));
         }
         finally { window.Close(); }
     });
@@ -258,6 +258,7 @@ public sealed class WindowsAdministrationTests
         internal int DisableCount { get; private set; }
         internal int RestoreCount { get; private set; }
         public IReadOnlyList<StartupEntryTarget> DisabledEntries() => Array.Empty<StartupEntryTarget>();
+        public StartupReadback Observe(StartupEntryTarget target) => target.IsDisabled ? StartupReadback.ExactPresent : StartupReadback.AbsentWithRecovery;
         public StartupEntryChange Disable(StartupEntryTarget target) { DisableCount++; return StartupEntryChange.Disabled; }
         public StartupEntryChange Restore(StartupEntryTarget target) { RestoreCount++; return StartupEntryChange.Restored; }
     }

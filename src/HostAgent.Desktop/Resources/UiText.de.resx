@@ -2548,4 +2548,22 @@ Quarantäneordner: {1}</value></data>
   <data xml:space="preserve" name="MaintenanceFolderAccessDenied">
     <value>Windows hat den Zugriff auf diesen Ordner verweigert. Es wurden keine Dateien verschoben. Wählen Sie einen eigenen zugänglichen privaten Ordner.</value>
   </data>
+  <data name="WinStartupObservation" xml:space="preserve"><value>HKCU\Software\Microsoft\Windows\CurrentVersion\Run • {0} ({1}) • {3}; Befehl: {2}. Gelesen {4} (vor {5} s). {6}</value></data>
+  <data name="WinStartupPermission" xml:space="preserve"><value>Nur aktueller Windows-Benutzer; betrifft künftige Anmeldungen, nicht laufende Prozesse. Bestätigung und Windows-Schreibzugriff erforderlich.</value></data>
+  <data name="WinStartupConflictPermission" xml:space="preserve"><value>Name belegt; Wiederherstellung nicht verfügbar. Zuerst aktualisieren.</value></data>
+  <data name="WinStartupReceipt" xml:space="preserve"><value>{0} • {1} • {2} ({3}): {4}</value></data>
+  <data name="WinStartupStageRequested" xml:space="preserve"><value>Angefordert</value></data>
+  <data name="WinStartupStageCancelled" xml:space="preserve"><value>Abgebrochen</value></data>
+  <data name="WinStartupStageConsented" xml:space="preserve"><value>Bestätigt</value></data>
+  <data name="WinStartupStageExecuted" xml:space="preserve"><value>Ausgeführt, nicht verifiziert</value></data>
+  <data name="WinStartupStageVerified" xml:space="preserve"><value>Verifiziert</value></data>
+  <data name="WinStartupStageRefused" xml:space="preserve"><value>Abgelehnt</value></data>
+  <data name="WinStartupStageUncertain" xml:space="preserve"><value>Ungewiss</value></data>
+  <data name="WinStartupAwaitingConsent" xml:space="preserve"><value>Wartet auf Bestätigung. Keine Änderung.</value></data>
+  <data name="WinStartupCancelled" xml:space="preserve"><value>Keine Zustimmung. Keine Änderung.</value></data>
+  <data name="WinStartupConsented" xml:space="preserve"><value>Zugestimmt; die ausgewählte Änderung wird ausgeführt.</value></data>
+  <data name="WinStartupExecutedUnverified" xml:space="preserve"><value>Adapter meldet Ausführung; unabhängiges Auslesen fehlt oder stimmt nicht überein. Vor Wiederholung aktualisieren und prüfen.</value></data>
+  <data name="WinStartupVerifiedDisable" xml:space="preserve"><value>Unabhängiges Auslesen bestätigt fehlenden Run-Wert und exakten Wiederherstellungsdatensatz.</value></data>
+  <data name="WinStartupVerifiedRestore" xml:space="preserve"><value>Unabhängiges Auslesen bestätigt den exakten ursprünglichen Registrierungswert.</value></data>
+  <data name="WinStartupUncertain" xml:space="preserve"><value>Ergebnis ungewiss; vor Wiederholung aktuellen Wert und Wiederherstellungsdatensatz prüfen.</value></data>
 </root>
