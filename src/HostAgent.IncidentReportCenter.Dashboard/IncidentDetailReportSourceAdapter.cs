@@ -17,8 +17,9 @@ public static class IncidentDetailReportSourceAdapter
         if (!IsCanonicalNGuid(requestedIncidentId) || detail is null || detail.Truncated ||
             detail.Evidence is null || detail.Evidence.Count > 16 || detail.Incident is null)
             return null;
+        var now = nowUtc.ToUniversalTime();
         foreach (var evidence in detail.Evidence)
-            if (evidence is null || evidence.AtUtc.Year < MinSupportedYear || evidence.AtUtc > nowUtc || (evidence.Value is double value && !double.IsFinite(value))) return null;
+            if (evidence is null || evidence.AtUtc.Year < MinSupportedYear || evidence.AtUtc > now || (evidence.Value is double value && !double.IsFinite(value))) return null;
         var incident = detail.Incident;
         if (!string.Equals(requestedIncidentId, incident.Id, StringComparison.Ordinal) ||
             !IsKnownLifecycleState(incident.State) ||
@@ -26,11 +27,10 @@ public static class IncidentDetailReportSourceAdapter
             incident.Confidence is < 0 or > 100 || incident.Recurrences < 0 ||
             !TryMapKindAndScope(incident.Code, detail.ConfidenceScope, out var kind))
             return null;
-        var now = nowUtc.ToUniversalTime();
         var observedAtUtc = incident.AtUtc.ToUniversalTime();
         if (observedAtUtc > now || !TryGetOpenedAtUtc(incident, now, observedAtUtc, out var openedAtUtc))
             return null;
-        var evidenceItems = MapEvidence(kind, detail.Evidence, openedAtUtc);
+        var evidenceItems = MapEvidence(kind, detail.Evidence, openedAtUtc, now);
         return new ReportModels.IncidentReportSource(
             Kind: kind, Severity: severity, Confidence: kind == ReportModels.IncidentKind.UnclassifiedObservation
                 ? ReportModels.ReportConfidence.Unknown : ReportModels.ReportConfidence.Low,
@@ -92,14 +92,14 @@ public static class IncidentDetailReportSourceAdapter
     // Coverage is unknown because the dashboard contract has no per-item coverage proof.
     private static IReadOnlyList<ReportModels.IncidentReportEvidence> MapEvidence(
         ReportModels.IncidentKind kind, IReadOnlyList<DashboardModels.ViewEvidence> evidence,
-        DateTimeOffset openedAtUtc)
+        DateTimeOffset openedAtUtc, DateTimeOffset nowUtc)
     {
         var mapped = new List<ReportModels.IncidentReportEvidence>();
         foreach (var item in evidence)
         {
             var timestamp = item.AtUtc.ToUniversalTime();
-            // Preserve the report's current valid time range; do not rewrite older evidence timestamps.
-            if (timestamp < openedAtUtc) continue;
+            // Preserve the report's current valid time range; do not rewrite evidence timestamps.
+            if (timestamp < openedAtUtc || timestamp > nowUtc) continue;
             var evidenceKind = (kind, item.Source) switch
             {
                 (ReportModels.IncidentKind.DiskPressure, "disk") => ReportModels.EvidenceKind.DiskFreeSpace,

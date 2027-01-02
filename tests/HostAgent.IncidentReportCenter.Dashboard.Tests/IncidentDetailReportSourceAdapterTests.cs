@@ -377,6 +377,17 @@ public sealed class IncidentDetailReportSourceAdapterTests
         Assert.Null(Adapter.TryAdapt(IncidentId, Create(evidence: [item with { Value = double.NaN }]), Now));
     }
 
+    [Theory]
+    [InlineData("disk")]
+    [InlineData("unrecognized")]
+    public void Rejects_Entire_Report_With_Future_Evidence_Even_Alongside_Valid_Evidence(string futureSource)
+    {
+        var detail = Create(evidence: [
+            new("disk", 1, Now.AddMinutes(-3)),
+            new(futureSource, null, Now.AddSeconds(1).ToOffset(TimeSpan.FromHours(-2)))]);
+        Assert.Null(Adapter.TryAdapt(IncidentId, detail, Now.ToOffset(TimeSpan.FromHours(1))));
+    }
+
     [Fact]
     public void Rejects_Inconsistent_Start_And_Metadata_Timestamps()
     {
