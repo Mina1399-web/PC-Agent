@@ -1623,14 +1623,15 @@ Falls der Name bereits durch einen anderen Wert belegt ist, wird nichts übersch
   <data name="WinStartupOccupiedResult" xml:space="preserve"><value>Der Autostart-Name wird bereits verwendet. Es wurde nichts überschrieben.</value></data>
   <data name="WinStartupUnsupportedResult" xml:space="preserve"><value>Dieser Autostart-Eintrag kann hier nicht geändert werden. Es wurde nichts geändert.</value></data>
   <data name="WinStartupRecoveryResult" xml:space="preserve"><value>Die Änderung konnte nicht bestätigt werden. Der Wiederherstellungsdatensatz bleibt gespeichert; bitte vor einem neuen Versuch aktualisieren.</value></data>
-  <data name="WinInventoryProcessesCapability" xml:space="preserve"><value>Schreibgeschützte Liste. Wählen Sie einen Prozess aus, um seine Identität für eine typisierte Aktion zu übernehmen; ein ausgewählter Vorfall und ein registriertes Ziel sind weiterhin erforderlich.</value></data>
-  <data name="WinInventoryServicesCapability" xml:space="preserve"><value>Schreibgeschützte Liste. Eine Dienstwiederherstellung wird nur bei aktuellen passenden Nachweisen angeboten und benötigt stets eine separate Freigabe.</value></data>
+  <data name="WinInventoryProcessesCapability" xml:space="preserve"><value>Schreibgeschützte Liste. Bei Auswahl eines Prozesses werden exakte PID und Startzeit für eine typisierte Aktion übernommen; Aktion und registrierter Alias müssen weiterhin ausdrücklich gewählt werden.</value></data>
+  <data name="WinInventoryServicesCapability" xml:space="preserve"><value>Schreibgeschützte Liste. Bei Auswahl eines Dienstes wird das Prüfungsformular vorbereitet, der registrierte Alias aber weder eingetragen noch abgeleitet; eine Dienstwiederherstellung benötigt weiterhin aktuelle passende Nachweise und eine separate Freigabe.</value></data>
   <data name="WinInventoryDisksCapability" xml:space="preserve"><value>Schreibgeschützte Liste. Eine Bereinigungsvorschau in der App ist nur für das Benutzerprofil-Laufwerk bei einem aktuellen Speicherplatzmangel verfügbar.</value></data>
   <data name="WinInventoryNetworkCapability" xml:space="preserve"><value>Schreibgeschützte Adapterliste. Aktive Netzwerktests sind getrennt und erfordern den Entwicklermodus.</value></data>
   <data name="WinInventoryEventsCapability" xml:space="preserve"><value>Schreibgeschützte Liste der letzten Windows-Systemereignisse.</value></data>
   <data name="PrepareProcessAction" xml:space="preserve"><value>Prozessaktion vorbereiten</value></data>
   <data name="OpenWindowsManagement" xml:space="preserve"><value>Windows-Verwaltung in Host Agent öffnen</value></data>
   <data name="NoIncidentSelected" xml:space="preserve"><value>Kein Vorfall ausgewählt. Wählen Sie unter Vorfälle einen Eintrag aus, bevor Sie eine Aktion vorbereiten.</value></data>
+  <data name="HistoricalIncidentCannotPrepareAction" xml:space="preserve"><value>Der ausgewählte Vorfall stammt aus dem Verlauf und ist nicht in der aktuellen Übersicht. Er dient nur als Nachweis und kann nicht zur Vorbereitung einer Aktion verwendet werden; wählen Sie einen aktuellen Vorfall.</value></data>
   <data name="IncidentSummary" xml:space="preserve"><value>{0} · letzte Diagnose {1}</value></data>
   <data name="TechnicalDetails" xml:space="preserve"><value>Technische Details</value></data>
   <data name="TechnicalIncidentIdentifiers" xml:space="preserve"><value>Vorfall-ID: {0}\nInterner Code: {1}</value></data>
@@ -1643,7 +1644,7 @@ Falls der Name bereits durch einen anderen Wert belegt ist, wird nichts übersch
   <data name="InAppStartupListCanHelpIdentifyPossibleCausesButIsReadOnly" xml:space="preserve"><value>Die Autostartliste in der App kann bei der Ursachenprüfung helfen. Sie ist schreibgeschützt; diese Empfehlung ändert nichts.</value></data>
   <data name="InAppAppListCanHelpReviewMemoryUseButIsReadOnly" xml:space="preserve"><value>Die App-Liste kann helfen, den Speicherverbrauch zu prüfen. Sie ist schreibgeschützt; diese Empfehlung schließt keine Apps.</value></data>
   <data name="PrepareServiceAction" xml:space="preserve"><value>Dienstaktion vorbereiten</value></data>
-  <data name="WinPrepareServiceActionHelp" xml:space="preserve"><value>Die ausgewählte Dienstkennung wird in das Prüfungsformular übernommen. Sie muss einem vom Administrator genehmigten Alias entsprechen; der Helper prüft dies vor jeder Aktion.</value></data>
+  <data name="WinPrepareServiceActionHelp" xml:space="preserve"><value>Bereitet das Prüfungsformular für den ausgewählten Dienst vor, ohne den registrierten Alias einzutragen oder abzuleiten. Geben Sie den vom Administrator genehmigten Alias ein; der Helper prüft ihn vor jeder Aktion.</value></data>
   <data name="WinServiceStartRequiresGuidedReview" xml:space="preserve"><value>Dienststart und Neustart sind derzeit nur über die Vorfallprüfung verfügbar, die die vollständige Abhängigkeitsliste anzeigt und in die Genehmigung aufnimmt. Dienststopp und Prozessaktionen bleiben hier verfügbar.</value></data>
   <data name="ServiceReviewTitle" xml:space="preserve"><value>Wiederherstellung eines Dienstes prüfen</value></data>
   <data name="ServiceReviewSubtitle" xml:space="preserve"><value>Erhöhte Prüfung durch Host Agent</value></data>

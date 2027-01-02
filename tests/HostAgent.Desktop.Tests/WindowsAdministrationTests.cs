@@ -273,8 +273,123 @@ public sealed class WindowsAdministrationTests
             Assert.Equal(Visibility.Visible,prepare.Visibility);
             prepare.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.Equal(4,((TabControl)window.FindName("DashboardTabs")).SelectedIndex);
-            Assert.Equal("HostAgent",((TextBox)window.FindName("AliasInput")).Text);
+            Assert.Equal("",((TextBox)window.FindName("AliasInput")).Text);
             Assert.Equal(-1,((ComboBox)window.FindName("OperationChoice")).SelectedIndex);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public Task Process_preparation_prefills_exact_identity_without_choosing_action_or_alias() => StaTest.RunAsync(() =>
+    {
+        var now = DateTimeOffset.UtcNow;
+        var incident = new ViewIncident(Guid.NewGuid().ToString("N"), "Active", "service_crash", 90, "High", now, 1);
+        var snapshot = ConfirmationSnapshot(now, incident);
+        var window = new MainWindow(new DashboardController((_, _) =>
+                ValueTask.FromResult(AdminProtocol.Reply(true, "overview", snapshot))),
+            TestLocalization.Czech(), null, area => area == WindowsArea.Processes
+                ? new([new("Example", "42", "", "30 MiB", ProcessId: 42, ProcessStartTimeUtcTicks: 100)])
+                : new([]));
+        try
+        {
+            window.Show();
+            var incidents = (DataGrid)window.FindName("IncidentsGrid");
+            PumpUntil(() => incidents.Items.Count == 1 && ((Button)window.FindName("RefreshButton")).IsEnabled);
+            incidents.SelectedIndex = 0;
+            var summary = (TextBlock)window.FindName("OperationIncidentSummary");
+            PumpUntil(() => summary.Text != window.Localization.Text("NoIncidentSelected"));
+
+            var choice = (ComboBox)window.FindName("OperationChoice");
+            var alias = (TextBox)window.FindName("AliasInput");
+            var pid = (TextBox)window.FindName("PidInput");
+            var ticks = (TextBox)window.FindName("TicksInput");
+            choice.SelectedIndex = 3;
+            alias.Text = "stale-alias";
+            pid.Text = "999";
+            ticks.Text = "999";
+
+            ((TabItem)window.FindName("WindowsAdministrationTab")).IsSelected = true;
+            var grid = (DataGrid)window.FindName("WindowsInventoryGrid");
+            PumpUntil(() => grid.Items.Count == 1 && grid.Items[0] is WindowsInventoryRow { Name: "Example" });
+            grid.SelectedIndex = 0;
+            var prepare = (Button)window.FindName("PrepareProcessActionButton");
+            Assert.Equal(Visibility.Visible, prepare.Visibility);
+            prepare.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+            Assert.Equal(4, ((TabControl)window.FindName("DashboardTabs")).SelectedIndex);
+            Assert.Equal("42", pid.Text);
+            Assert.Equal("100", ticks.Text);
+            Assert.Equal(-1, choice.SelectedIndex);
+            Assert.Equal("", alias.Text);
+            Assert.Equal(Visibility.Collapsed, ((StackPanel)window.FindName("ProcessIdentityPanel")).Visibility);
+            var operation = (Button)window.FindName("OperationButton");
+            Assert.False(operation.IsEnabled);
+            Assert.Equal(window.Localization.Text("SelectActionAfterReviewingEvidence"),
+                ((TextBlock)window.FindName("OperationHintText")).Text);
+            Assert.NotEqual(window.Localization.Text("NoIncidentSelected"), summary.Text);
+
+            choice.SelectedIndex = 3;
+            Assert.Equal(Visibility.Visible, ((StackPanel)window.FindName("ProcessIdentityPanel")).Visibility);
+            Assert.False(operation.IsEnabled);
+            alias.Text = "process-alias";
+            Assert.True(operation.IsEnabled);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public Task Service_preparation_does_not_infer_the_registered_alias_or_choose_an_action() => StaTest.RunAsync(() =>
+    {
+        var now = DateTimeOffset.UtcNow;
+        var incident = new ViewIncident(Guid.NewGuid().ToString("N"), "Active", "service_crash", 90, "High", now, 1);
+        var snapshot = ConfirmationSnapshot(now, incident);
+        var window = new MainWindow(new DashboardController((_, _) =>
+                ValueTask.FromResult(AdminProtocol.Reply(true, "overview", snapshot))),
+            TestLocalization.Czech(), null, area => area == WindowsArea.Services
+                ? new([new("HostAgent", "Monitor", "Running", "")])
+                : new([]));
+        try
+        {
+            window.Show();
+            var incidents = (DataGrid)window.FindName("IncidentsGrid");
+            PumpUntil(() => incidents.Items.Count == 1 && ((Button)window.FindName("RefreshButton")).IsEnabled);
+            incidents.SelectedIndex = 0;
+            var summary = (TextBlock)window.FindName("OperationIncidentSummary");
+            PumpUntil(() => summary.Text != window.Localization.Text("NoIncidentSelected"));
+
+            var choice = (ComboBox)window.FindName("OperationChoice");
+            var alias = (TextBox)window.FindName("AliasInput");
+            var pid = (TextBox)window.FindName("PidInput");
+            var ticks = (TextBox)window.FindName("TicksInput");
+            choice.SelectedIndex = 3;
+            alias.Text = "stale-alias";
+            pid.Text = "999";
+            ticks.Text = "999";
+
+            ((TabItem)window.FindName("WindowsAdministrationTab")).IsSelected = true;
+            ((ComboBox)window.FindName("WindowsInventoryArea")).SelectedIndex = 1;
+            var grid = (DataGrid)window.FindName("WindowsInventoryGrid");
+            PumpUntil(() => grid.Items.Count == 1 && grid.Items[0] is WindowsInventoryRow { Name: "HostAgent" });
+            grid.SelectedIndex = 0;
+            var prepare = (Button)window.FindName("PrepareServiceActionButton");
+            Assert.Equal(Visibility.Visible, prepare.Visibility);
+            prepare.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+            Assert.Equal(4, ((TabControl)window.FindName("DashboardTabs")).SelectedIndex);
+            Assert.Equal("", pid.Text);
+            Assert.Equal("", ticks.Text);
+            Assert.Equal(-1, choice.SelectedIndex);
+            Assert.Equal("", alias.Text);
+            var operation = (Button)window.FindName("OperationButton");
+            Assert.False(operation.IsEnabled);
+            Assert.Equal(window.Localization.Text("SelectActionAfterReviewingEvidence"),
+                ((TextBlock)window.FindName("OperationHintText")).Text);
+            Assert.NotEqual(window.Localization.Text("NoIncidentSelected"), summary.Text);
+
+            choice.SelectedIndex = 2;
+            Assert.False(operation.IsEnabled);
+            alias.Text = "HostAgent";
+            Assert.True(operation.IsEnabled);
         }
         finally { window.Close(); }
     });
@@ -467,4 +582,7 @@ public sealed class WindowsAdministrationTests
 
     private static DashboardSnapshot Snapshot(DateTimeOffset now) => new(now,"Confirmation",true,false,null,null,null,
         [],[],[],0,[],[],[],[]);
+
+    private static DashboardSnapshot ConfirmationSnapshot(DateTimeOffset now, ViewIncident incident) => new(now,"Confirmation",false,false,
+        new(now,10),new(now,20),new(now,60),[],[],[],1,[incident],[],[],[]);
 }

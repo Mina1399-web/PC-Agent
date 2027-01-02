@@ -1237,6 +1237,44 @@ public sealed class IncidentHistoryUiTests
         finally { window.Close(); }
     });
 
+    [Fact]
+    public Task History_only_incident_is_not_used_as_maintenance_action_scope() => StaTest.RunAsync(() =>
+    {
+        var now = DateTimeOffset.UtcNow;
+        var historical = new ViewIncident(Guid.NewGuid().ToString("N"), "Resolved", "service_crash", 90, "High", now.AddHours(-2), 1)
+            { CreatedAtUtc = now.AddHours(-2), UpdatedAtUtc = now.AddHours(-1) };
+        var view = new DashboardSnapshot(now, "Confirmation", false, false, new(now, 10), new(now, 20), new(now, 60),
+            [], [], [], 1, [], [], [], []) { SupportsIncidentHistory = true };
+        var controller = new DashboardController((payload, _) =>
+        {
+            var request = ViewProtocol.Parse(payload);
+            return ValueTask.FromResult(request.Command switch
+            {
+                "overview" => AdminProtocol.Reply(true, "overview", view),
+                "history" => AdminProtocol.Reply(true, "history", Array.Empty<ViewMetric>()),
+                "incident-page" => AdminProtocol.Reply(true, "incident-page", new ViewIncidentPage([historical], null)),
+                _ => AdminProtocol.Reply(false, "view_request_rejected", null)
+            });
+        });
+        var localization = TestLocalization.Czech();
+        var window = new MainWindow(controller, localization);
+        try
+        {
+            window.Show();
+            Drain();
+            var tabs = Assert.IsAssignableFrom<TabControl>(window.FindName("DashboardTabs"));
+            tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(tab => Equals(tab.Tag, DesktopRoute.Events));
+            var grid = Assert.IsAssignableFrom<DataGrid>(window.FindName("IncidentsGrid"));
+            PumpUntil(() => grid.Items.Count == 1 && grid.Items[0] is ViewIncident { Id: var id } && id == historical.Id);
+            grid.SelectedIndex = 0;
+            var summary = Assert.IsAssignableFrom<TextBlock>(window.FindName("OperationIncidentSummary"));
+            PumpUntil(() => summary.Text == localization.Text("HistoricalIncidentCannotPrepareAction"));
+            Assert.DoesNotContain(localization.Text("NoIncidentSelected"), summary.Text, StringComparison.Ordinal);
+            Assert.False(Assert.IsAssignableFrom<Button>(window.FindName("OperationButton")).IsEnabled);
+        }
+        finally { window.Close(); }
+    });
+
     private static void Drain() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
 
     private static void PumpUntil(Func<bool> condition,Func<string>? diagnostics=null)

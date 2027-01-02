@@ -1393,7 +1393,7 @@ public partial class MainWindow:Window
         if(incident is null)
         {
             _selectedOperationIncidentId=null;
-            OperationIncidentSummary.Text=T("NoIncidentSelected");
+            OperationIncidentSummary.Text=T(selected is null?"NoIncidentSelected":"HistoricalIncidentCannotPrepareAction");
         }
         else
         {
@@ -1865,23 +1865,24 @@ public partial class MainWindow:Window
         if(WindowsInventoryGrid.SelectedItem is not WindowsInventoryRow {ProcessId:{} pid,ProcessStartTimeUtcTicks:{} ticks})return;
         if(!RequireDeveloperMode())return;
         NavigateTo(DesktopRoute.Maintenance,focus:false);
+        OperationChoice.SelectedIndex=-1;
+        AliasInput.Clear();
         PidInput.Text=pid.ToString(CultureInfo.InvariantCulture);
         TicksInput.Text=ticks.ToString(CultureInfo.InvariantCulture);
-        OperationChoice.SelectedIndex=3;
-        AliasInput.Focus();
+        OperationChoice.Focus();
         UpdateOperationReadiness();
     }
 
     private void PrepareServiceActionClick(object sender,RoutedEventArgs e)
     {
         if(WindowsInventoryArea.SelectedItem is not ComboBoxItem {Tag:"Services"}
-            ||WindowsInventoryGrid.SelectedItem is not WindowsInventoryRow service)return;
+            ||WindowsInventoryGrid.SelectedItem is not WindowsInventoryRow)return;
         if(!RequireDeveloperMode())return;
         NavigateTo(DesktopRoute.Maintenance,focus:false);
         OperationChoice.SelectedIndex=-1;
         PidInput.Clear();TicksInput.Clear();
-        AliasInput.Text=service.Name;
-        AliasInput.Focus();
+        AliasInput.Clear();
+        OperationChoice.Focus();
         UpdateOperationReadiness();
     }
 

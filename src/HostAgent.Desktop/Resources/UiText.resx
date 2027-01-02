@@ -1626,14 +1626,15 @@ If the name is now used by another value, Host Agent will leave it unchanged. Co
   <data name="WinStartupOccupiedResult" xml:space="preserve"><value>The startup name is already in use. Nothing was overwritten.</value></data>
   <data name="WinStartupUnsupportedResult" xml:space="preserve"><value>This startup item cannot be changed here. No change was made.</value></data>
   <data name="WinStartupRecoveryResult" xml:space="preserve"><value>The change could not be confirmed. The saved recovery record was kept; refresh before trying again.</value></data>
-  <data name="WinInventoryProcessesCapability" xml:space="preserve"><value>Read-only inventory. Select a process to fill its identity for a typed action; a selected incident and registered target are still required.</value></data>
-  <data name="WinInventoryServicesCapability" xml:space="preserve"><value>Read-only inventory. Service recovery is offered only for fresh matching evidence and always needs separate approval.</value></data>
+  <data name="WinInventoryProcessesCapability" xml:space="preserve"><value>Read-only inventory. Selecting a process fills its exact PID and start time for a typed action; the action and registered alias must still be chosen explicitly.</value></data>
+  <data name="WinInventoryServicesCapability" xml:space="preserve"><value>Read-only inventory. Selecting a service prepares the review form but does not fill or infer the registered alias; service recovery still needs fresh matching evidence and separate approval.</value></data>
   <data name="WinInventoryDisksCapability" xml:space="preserve"><value>Read-only inventory. An in-app cleanup preview is available only for the user profile volume with a current low-space finding.</value></data>
   <data name="WinInventoryNetworkCapability" xml:space="preserve"><value>Read-only adapter inventory. Active network probes are separate and require Developer mode.</value></data>
   <data name="WinInventoryEventsCapability" xml:space="preserve"><value>Read-only list of recent Windows system events.</value></data>
   <data name="PrepareProcessAction" xml:space="preserve"><value>Prepare process action</value></data>
   <data name="OpenWindowsManagement" xml:space="preserve"><value>Open Windows management in Host Agent</value></data>
   <data name="NoIncidentSelected" xml:space="preserve"><value>No incident selected. Choose one from Incidents before preparing an action.</value></data>
+  <data name="HistoricalIncidentCannotPrepareAction" xml:space="preserve"><value>The selected incident is from history and is not in the current overview. It is evidence only and cannot be used to prepare an action; choose a current incident.</value></data>
   <data name="IncidentSummary" xml:space="preserve"><value>{0} · latest diagnosis {1}</value></data>
   <data name="TechnicalDetails" xml:space="preserve"><value>Technical details</value></data>
   <data name="TechnicalIncidentIdentifiers" xml:space="preserve"><value>Incident ID: {0}\nInternal code: {1}</value></data>
@@ -1646,7 +1647,7 @@ If the name is now used by another value, Host Agent will leave it unchanged. Co
   <data name="InAppStartupListCanHelpIdentifyPossibleCausesButIsReadOnly" xml:space="preserve"><value>The in-app startup list can help identify possible causes. It is read-only; this recommendation makes no changes.</value></data>
   <data name="InAppAppListCanHelpReviewMemoryUseButIsReadOnly" xml:space="preserve"><value>The in-app application list can help review memory use. It is read-only; this recommendation closes no applications.</value></data>
   <data name="PrepareServiceAction" xml:space="preserve"><value>Prepare service action</value></data>
-  <data name="WinPrepareServiceActionHelp" xml:space="preserve"><value>Copies the selected service identifier to the review form. It must match an administrator-approved alias; the helper validates it before any action.</value></data>
+  <data name="WinPrepareServiceActionHelp" xml:space="preserve"><value>Prepares the review form for the selected service without filling or inferring the registered alias. Enter the administrator-approved alias; the helper validates it before any action.</value></data>
   <data name="WinServiceStartRequiresGuidedReview" xml:space="preserve"><value>Service start and restart are currently available only through the incident review, which displays and binds the full dependency list. Stop and process actions remain here.</value></data>
   <data name="ServiceReviewTitle" xml:space="preserve"><value>Review one service recovery</value></data>
   <data name="ServiceReviewSubtitle" xml:space="preserve"><value>Elevated Host Agent review</value></data>
