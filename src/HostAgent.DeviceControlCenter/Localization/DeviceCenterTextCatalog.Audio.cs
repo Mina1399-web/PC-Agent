@@ -21,6 +21,12 @@ internal static partial class DeviceCenterTextCatalog
         Put(map, "AudioConfirmMuteTarget", "Mute this output?\n\n{0}\nTarget: {1}", "Ztlumit tento výstup?\n\n{0}\nCíl: {1}", "Diese Ausgabe stummschalten?\n\n{0}\nZiel: {1}");
         Put(map, "AudioConfirmUnmuteTarget", "Unmute this output?\n\n{0}\nTarget: {1}", "Zrušit ztlumení tohoto výstupu?\n\n{0}\nCíl: {1}", "Stummschaltung dieser Ausgabe aufheben?\n\n{0}\nZiel: {1}");
         Put(map, "AudioConfirmVolumeTarget", "Set this output to {0}%?\n\n{1}\nTarget: {2}", "Nastavit tento výstup na {0} %?\n\n{1}\nCíl: {2}", "Diese Ausgabe auf {0} % setzen?\n\n{1}\nZiel: {2}");
+        Put(map, "AudioConfirmMuteFriendly", "Mute this output?\n\n{0}", "Ztlumit tento výstup?\n\n{0}", "Diese Ausgabe stummschalten?\n\n{0}");
+        Put(map, "AudioConfirmUnmuteFriendly", "Unmute this output?\n\n{0}", "Zrušit ztlumení tohoto výstupu?\n\n{0}", "Stummschaltung dieser Ausgabe aufheben?\n\n{0}");
+        Put(map, "AudioConfirmVolumeFriendly", "Set this output to {0}%?\n\n{1}", "Nastavit tento výstup na {0} %?\n\n{1}", "Diese Ausgabe auf {0} % setzen?\n\n{1}");
+        Put(map, "AudioTechnicalTarget", "{0}\nDevice ID: {1}", "{0}\nID zařízení: {1}", "{0}\nGeräte-ID: {1}");
+        Put(map, "AudioNotMuted", "Not muted", "Neztlumeno", "Nicht stummgeschaltet");
+        Put(map, "AudioChangeInProgress", "Applying audio change and checking the result…", "Provádění změny zvuku a ověřování výsledku…", "Audioänderung wird angewendet und das Ergebnis geprüft…");
         Put(map, "AudioSessions", "Active sessions", "Aktivní relace", "Aktive Sitzungen");
         Put(map, "AudioNoSessions", "No active application sessions.", "Žádné aktivní relace aplikací.", "Keine aktiven Anwendungssitzungen.");
         Put(map, "AudioServiceStatus", "Audio service", "Zvuková služba", "Audiodienst");
