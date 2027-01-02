@@ -50,6 +50,59 @@ public sealed class PowerDiagnosticsControlOrbitTests
     });
 
     [Fact]
+    public Task Plan_selection_reads_fresh_intent_and_requires_new_confirmation() => StaTest.RunTaskAsync(async () =>
+    {
+        var provider = new GuardedPowerProvider(Native());
+        using var fixture = new Harness(provider);
+        var view = fixture.View;
+        await ReadAsync(view);
+        var oldReadCount = provider.ReadCalls;
+        Harness.AdvanceStatic(TimeSpan.FromSeconds(24));
+        SelectPlan(view);
+        await WaitUntil(() => Find<Button>(view, "OrbitPowerPreviewConfirmAction").IsEnabled);
+
+        Assert.Equal(oldReadCount + 1, provider.ReadCalls);
+        Assert.Equal(fixture.Loc.Text("OrbitPowerPreviewPlan", PlanId(Balanced), PlanId(HighPerformance)),
+            Text(view, "OrbitPowerPreviewDetailText"));
+        Assert.Equal(fixture.Loc.Text("OrbitPowerPreviewExpires", Harness.Clock.Add(PowerControlPreviewBuilder.PreviewLifetime)
+            .ToLocalTime().ToString("G", fixture.Loc.Culture)), Text(view, "OrbitPowerPreviewExpiryText"));
+        Assert.Equal(0, provider.Native.SetActiveCalls);
+
+        // Seven seconds later the old dashboard evidence would be expired; the explicit
+        // new intent is still current and must be confirmed separately before any write.
+        Harness.AdvanceStatic(TimeSpan.FromSeconds(7));
+        await ConfirmAsync(view);
+        Assert.Equal(1, provider.Native.SetActiveCalls);
+        Assert.Contains(fixture.Loc.Text("OrbitPowerControlSucceeded"), Text(view, "OrbitPowerPreviewOutcomeText"));
+    });
+
+    [Fact]
+    public Task Changed_prior_during_intent_refresh_denies_without_substituting_plan() => StaTest.RunTaskAsync(async () =>
+    {
+        var provider = new GuardedPowerProvider(Native());
+        using var fixture = new Harness(provider);
+        var view = fixture.View;
+        await ReadAsync(view);
+
+        provider.Native.Active = PowerSaver;
+        SelectPlan(view);
+        await WaitUntil(() => Text(view, "OrbitPowerPreviewStatusText") ==
+            fixture.Loc.Text("OrbitPowerPreviewDeniedConflictingPlan"));
+
+        Assert.Empty(Text(view, "OrbitPowerPreviewDetailText"));
+        Assert.Null(Find<ComboBox>(view, "OrbitPowerPreviewChoice").SelectedItem);
+        Assert.Equal(Visibility.Collapsed, Find<Button>(view, "OrbitPowerPreviewConfirmAction").Visibility);
+        Assert.Equal(0, provider.Native.SetActiveCalls);
+
+        // A second explicit choice may now preview the genuinely current prior plan.
+        SelectPlan(view);
+        await WaitUntil(() => Find<Button>(view, "OrbitPowerPreviewConfirmAction").IsEnabled);
+        Assert.Equal(fixture.Loc.Text("OrbitPowerPreviewPlan", PlanId(PowerSaver), PlanId(HighPerformance)),
+            Text(view, "OrbitPowerPreviewDetailText"));
+        Assert.Equal(0, provider.Native.SetActiveCalls);
+    });
+
+    [Fact]
     public Task Valid_timeout_confirmation_reports_exact_verified_seconds() => StaTest.RunTaskAsync(async () =>
     {
         var provider = new GuardedPowerProvider(Native());
@@ -585,6 +638,7 @@ public sealed class PowerDiagnosticsControlOrbitTests
 
         public FakeNative Native { get; }
         public int LegacyCalls { get; private set; }
+        public int ReadCalls { get; private set; }
         public bool OverrideUncertain { get; init; }
         public bool OverrideFailed { get; init; }
         public Action<PowerControlConfirmedPayload>? BeforeGuarded { get; set; }
@@ -596,6 +650,7 @@ public sealed class PowerDiagnosticsControlOrbitTests
         public Task<PowerRawData> ReadAsync(CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            ReadCalls++;
             return Task.FromResult(Native.CreateRaw());
         }
 
