@@ -1440,7 +1440,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data xml:space="preserve" name="SmartDeviceUnavailable"><value>{0}: SMART predikce není dostupná.</value></data>
   <data xml:space="preserve" name="SmartFailurePredicted"><value>{0}: disk předpovídá selhání. Zálohujte důležitá data a prověřte fyzický disk.</value></data>
   <data xml:space="preserve" name="SmartNoFailurePredicted"><value>{0}: toto rozhraní nepředpovídá selhání. Nejde o úplnou kontrolu zdraví hardwaru.</value></data>
-  <data xml:space="preserve" name="SmartNotRead"><value>SMART zatím nebyl v tomto okně dotázán.</value></data>
+  <data xml:space="preserve" name="SmartNotRead"><value>Predikce SMART se načítá na vyžádání. Použijte tlačítko načtení; nepřečtený stav neznamená zdravý disk.</value></data>
   <data xml:space="preserve" name="SmartPredictionUnavailable"><value>SMART predikce není pro tento disk, ovladač nebo účet dostupná. Zdraví disku tím není ověřené.</value></data>
   <data xml:space="preserve" name="SmartPredictionStale"><value>Data SMART predikce jsou zastaralá a nejsou zobrazena jako aktuální důkaz.</value></data>
   <data xml:space="preserve" name="SmartPredictionInvalid"><value>Data SMART predikce byla neplatná. Důkaz o kapacitě disku zůstává oddělený.</value></data>
@@ -1990,7 +1990,7 @@ Složka karantény: {1}</value></data>
   <data name="NetDetailLoss" xml:space="preserve"><value>Ztráta paketů ICMP: {0:0.##} %</value></data>
   <data name="HardwareInventoryTitle" xml:space="preserve"><value>Přehled hardwaru</value></data>
   <data name="HardwareInventoryRead" xml:space="preserve"><value>Načíst přehled hardwaru</value></data>
-  <data name="HardwareInventoryPrompt" xml:space="preserve"><value>Načtěte přehled hardwaru zjištěného systémem Windows.</value></data>
+  <data name="HardwareInventoryPrompt" xml:space="preserve"><value>Otevřete Systém nebo použijte tlačítko načtení pro zobrazení dat z mezipaměti služby. Čas patří skutečnému pozorování, nikoli načtení mezipaměti.</value></data>
   <data name="HardwareInventoryCurrentSnapshot" xml:space="preserve"><value>Aktuální přehled</value></data>
   <data name="HardwareInventoryHistoryHeader" xml:space="preserve"><value>Dřívější záznamy hardwaru ({0})</value></data>
   <data name="HardwareInventoryHistoryDetails" xml:space="preserve"><value>Dřívější záznamy hardwaru včetně zdroje a času měření</value></data>
@@ -2539,7 +2539,7 @@ Složka karantény: {1}</value></data>
   <data name="OrbitPowerControlCancelPending" xml:space="preserve"><value>Požádat o zrušení</value></data>
   <data name="OrbitPowerPreviewActivePlan" xml:space="preserve"><value>Aktivní plán pro toto nastavení: {0}</value></data>
   <data name="ReadNvmeOsStatus" xml:space="preserve"><value>Načíst stav NVMe podle Windows</value></data>
-  <data name="NvmeOsStatusNotRead" xml:space="preserve"><value>Stav NVMe podle Windows zatím nebyl načten.</value></data>
+  <data name="NvmeOsStatusNotRead" xml:space="preserve"><value>Stav disku NVMe podle Windows se načítá na vyžádání. Nejde o SMART; nepřečtený stav neznamená zdravý disk.</value></data>
   <data name="NvmeOsStatusReading" xml:space="preserve"><value>Načítání stavu úložiště podle Windows…</value></data>
   <data name="NvmeOsStatusSource" xml:space="preserve"><value>Stav úložiště hlášený Windows (MSFT_Disk; disk OS, nikoli SMART).</value></data>
   <data name="NvmeOsStatusUnknown" xml:space="preserve"><value>Aktuální stav NVMe podle Windows je neznámý nebo nedostupný.</value></data>

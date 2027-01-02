@@ -32,8 +32,9 @@ public sealed class DashboardInteractionTests
             Assert.False(tab.Focusable);
         });
 
-        var orbitHome = Assert.IsType<Button>(window.FindName("OrbitHomeButton"));
-        Assert.Equal(Visibility.Collapsed, orbitHome.Visibility);
+        Assert.Null(window.FindName("OrbitHomeButton"));
+        var orbitHome = Assert.IsType<Button>(window.FindName("ShellNavSituationButton"));
+        Assert.Equal(Visibility.Visible, orbitHome.Visibility);
         var AssertRoute = (DesktopRoute route) =>
         {
             Assert.Same(tabs.Items.OfType<TabItem>().Single(tab => Equals(tab.Tag, route)), tabs.SelectedItem);
@@ -43,7 +44,7 @@ public sealed class DashboardInteractionTests
         {
             orbitHome.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.Same(tabs.Items.OfType<TabItem>().Single(tab => Equals(tab.Tag, DesktopRoute.Situation)), tabs.SelectedItem);
-            Assert.Equal(Visibility.Collapsed, orbitHome.Visibility);
+            Assert.Equal(Visibility.Visible, orbitHome.Visibility);
         };
 
         var subsystem = Assert.IsType<SituationSubsystemView>(window.FindName("SubsystemView"));
@@ -908,8 +909,14 @@ public sealed class DashboardInteractionTests
         subsystemView.SelectOrbitArea(6);
         var hardwareAction = (Button)subsystemView.FindName("HardwareManagementAction");
         hardwareAction.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        PumpUntil(() => view.HardwareInventoryRequests.Count == 7);
+        Assert.Equal(new[] { "cpu", "topology", "board", "bios", "firmware", "memory", "gpu" }, view.HardwareInventoryRequests);
+        tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(tab => Equals(tab.Tag, DesktopRoute.Situation));
+        ((Button)window.FindName("ShellNavSystemButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Drain();
-        Assert.Empty(view.HardwareInventoryRequests);
+        Assert.Equal(7, view.HardwareInventoryRequests.Count);
+        // Subsequent checks exercise explicit refresh independently of the single entry-cache batch.
+        view.HardwareInventoryRequests.Clear();
         tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(tab => Equals(tab.Tag, DesktopRoute.System));
         window.UpdateLayout();
         var now = DateTimeOffset.UtcNow;

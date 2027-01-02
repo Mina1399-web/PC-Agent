@@ -1443,7 +1443,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data xml:space="preserve" name="SmartDeviceUnavailable"><value>{0}: SMART prediction is unavailable.</value></data>
   <data xml:space="preserve" name="SmartFailurePredicted"><value>{0}: the device predicts failure. Back up important data and check the physical disk.</value></data>
   <data xml:space="preserve" name="SmartNoFailurePredicted"><value>{0}: no failure predicted by this interface. This is not a full hardware health check.</value></data>
-  <data xml:space="preserve" name="SmartNotRead"><value>SMART has not been queried in this session.</value></data>
+  <data xml:space="preserve" name="SmartNotRead"><value>SMART prediction is read only when requested. Use the read button; an unread state does not establish disk health.</value></data>
   <data xml:space="preserve" name="SmartPredictionUnavailable"><value>SMART prediction is unavailable with this device, driver or account. This does not establish disk health.</value></data>
   <data xml:space="preserve" name="SmartPredictionStale"><value>SMART prediction data is stale and is not shown as current evidence.</value></data>
   <data xml:space="preserve" name="SmartPredictionInvalid"><value>SMART prediction data was invalid. Disk capacity evidence remains separate.</value></data>
@@ -1993,7 +1993,7 @@ Quarantine folder: {1}</value></data>
   <data name="NetDetailLoss" xml:space="preserve"><value>ICMP packet loss: {0:0.##} %</value></data>
   <data name="HardwareInventoryTitle" xml:space="preserve"><value>Hardware inventory</value></data>
   <data name="HardwareInventoryRead" xml:space="preserve"><value>Load hardware inventory</value></data>
-  <data name="HardwareInventoryPrompt" xml:space="preserve"><value>Load the hardware inventory reported by Windows.</value></data>
+  <data name="HardwareInventoryPrompt" xml:space="preserve"><value>Open System or use the read button to load the service cache. The displayed timestamp belongs to the actual observation, not the cache read.</value></data>
   <data name="HardwareInventoryCurrentSnapshot" xml:space="preserve"><value>Current snapshot</value></data>
   <data name="HardwareInventoryHistoryHeader" xml:space="preserve"><value>Earlier hardware records ({0})</value></data>
   <data name="HardwareInventoryHistoryDetails" xml:space="preserve"><value>Earlier hardware records, with source and measurement times</value></data>
@@ -2542,7 +2542,7 @@ Quarantine folder: {1}</value></data>
   <data name="OrbitPowerControlCancelPending" xml:space="preserve"><value>Request cancellation</value></data>
   <data name="OrbitPowerPreviewActivePlan" xml:space="preserve"><value>Active plan for this setting: {0}</value></data>
   <data name="ReadNvmeOsStatus" xml:space="preserve"><value>Read Windows NVMe status</value></data>
-  <data name="NvmeOsStatusNotRead" xml:space="preserve"><value>Windows NVMe status not read.</value></data>
+  <data name="NvmeOsStatusNotRead" xml:space="preserve"><value>Windows NVMe OS disk status is read only when requested. This is not SMART; not read does not mean healthy.</value></data>
   <data name="NvmeOsStatusReading" xml:space="preserve"><value>Reading Windows storage status…</value></data>
   <data name="NvmeOsStatusSource" xml:space="preserve"><value>Windows storage status (MSFT_Disk; OS disk, not SMART).</value></data>
   <data name="NvmeOsStatusUnknown" xml:space="preserve"><value>Current Windows NVMe status is unknown or unavailable.</value></data>

@@ -285,6 +285,8 @@ public partial class MainWindow:Window
         if(sender is not Button { Tag: DesktopRoute route })return;
         if(FindTab(route)is not{}tab||!tab.IsEnabled)return;
         NavigateTo(route);
+        if(route == DesktopRoute.System) LoadHardwareInventoryOnExplicitEntry();
+        if(route == DesktopRoute.Situation) SubsystemView.FocusSelectedArea();
     }
 
     private void DesktopModeClick(object sender,RoutedEventArgs e)

@@ -117,7 +117,6 @@
    <DockPanel LastChildFill="True">
      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button x:Name="ThemeButton" Click="ThemeClick" Content="{DynamicResource Loc.DesignLightTheme}" ToolTip="{DynamicResource Loc.DesignThemeSession}" AutomationProperties.Name="{DynamicResource Loc.DesignTheme}" Padding="12,8"/><Label Content="{DynamicResource Loc.InterfaceLanguage}" Target="{Binding ElementName=LanguageChoice}" VerticalAlignment="Center"/><ComboBox x:Name="LanguageChoice" ItemsSource="{x:Null}" DisplayMemberPath="NativeName" SelectedValuePath="Code" Width="125" Margin="0,0,0,8" AutomationProperties.Name="{DynamicResource Loc.InterfaceLanguage}"/></StackPanel>
      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-      <Button x:Name="OrbitHomeButton" Click="OrbitHomeClick" Content="{DynamicResource Loc.DesignNavSituation}" AutomationProperties.Name="{DynamicResource Loc.DesignNavSituation}" Visibility="Collapsed" Margin="0,0,12,0"/>
       <StackPanel MinWidth="90"><TextBlock Text="Host Agent" FontWeight="SemiBold" FontSize="20"/><TextBlock x:Name="RouteTitleText" Text="{DynamicResource Loc.DesignNavSituation}" Style="{StaticResource Caption}" Margin="0,2,0,0" Focusable="True"/></StackPanel>
      </StackPanel>
    </DockPanel>

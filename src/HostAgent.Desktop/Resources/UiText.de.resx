@@ -1440,7 +1440,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data xml:space="preserve" name="SmartDeviceUnavailable"><value>{0}: SMART-Prognose ist nicht verfügbar.</value></data>
   <data xml:space="preserve" name="SmartFailurePredicted"><value>{0}: Das Gerät meldet einen erwarteten Ausfall. Wichtige Daten sichern und den physischen Datenträger prüfen.</value></data>
   <data xml:space="preserve" name="SmartNoFailurePredicted"><value>{0}: Diese Schnittstelle meldet keinen erwarteten Ausfall. Dies ist keine vollständige Hardwareprüfung.</value></data>
-  <data xml:space="preserve" name="SmartNotRead"><value>SMART wurde in dieser Sitzung noch nicht abgefragt.</value></data>
+  <data xml:space="preserve" name="SmartNotRead"><value>Die SMART-Prognose wird nur auf Anforderung gelesen. Verwenden Sie die Leseschaltfläche; ein ungelesener Zustand bedeutet nicht gesund.</value></data>
   <data xml:space="preserve" name="SmartPredictionUnavailable"><value>SMART-Prognose ist für dieses Gerät, diesen Treiber oder dieses Konto nicht verfügbar. Der Zustand des Datenträgers ist damit nicht bestätigt.</value></data>
   <data xml:space="preserve" name="SmartPredictionStale"><value>SMART-Prognosedaten sind veraltet und werden nicht als aktueller Nachweis angezeigt.</value></data>
   <data xml:space="preserve" name="SmartPredictionInvalid"><value>SMART-Prognosedaten waren ungültig. Der Nachweis der Datenträgerkapazität bleibt davon getrennt.</value></data>
@@ -1990,7 +1990,7 @@ Quarantäneordner: {1}</value></data>
   <data name="NetDetailLoss" xml:space="preserve"><value>ICMP-Paketverlust: {0:0.##} %</value></data>
   <data name="HardwareInventoryTitle" xml:space="preserve"><value>Hardwareinventar</value></data>
   <data name="HardwareInventoryRead" xml:space="preserve"><value>Hardwareinventar laden</value></data>
-  <data name="HardwareInventoryPrompt" xml:space="preserve"><value>Laden Sie das von Windows gemeldete Hardwareinventar.</value></data>
+  <data name="HardwareInventoryPrompt" xml:space="preserve"><value>Öffnen Sie System oder verwenden Sie die Leseschaltfläche, um den Dienst-Cache zu laden. Der Zeitstempel gehört zur tatsächlichen Beobachtung, nicht zum Cache-Lesen.</value></data>
   <data name="HardwareInventoryCurrentSnapshot" xml:space="preserve"><value>Aktuelle Erfassung</value></data>
   <data name="HardwareInventoryHistoryHeader" xml:space="preserve"><value>Frühere Hardwareeinträge ({0})</value></data>
   <data name="HardwareInventoryHistoryDetails" xml:space="preserve"><value>Frühere Hardwareeinträge mit Quelle und Messzeit</value></data>
@@ -2539,7 +2539,7 @@ Quarantäneordner: {1}</value></data>
   <data name="OrbitPowerControlCancelPending" xml:space="preserve"><value>Abbruch anfordern</value></data>
   <data name="OrbitPowerPreviewActivePlan" xml:space="preserve"><value>Aktiver Plan für diese Einstellung: {0}</value></data>
   <data name="ReadNvmeOsStatus" xml:space="preserve"><value>NVMe-Status von Windows lesen</value></data>
-  <data name="NvmeOsStatusNotRead" xml:space="preserve"><value>NVMe-Status von Windows noch nicht gelesen.</value></data>
+  <data name="NvmeOsStatusNotRead" xml:space="preserve"><value>Der Windows-NVMe-Datenträgerstatus wird nur auf Anforderung gelesen. Dies ist nicht SMART; ungelesen bedeutet nicht gesund.</value></data>
   <data name="NvmeOsStatusReading" xml:space="preserve"><value>Windows-Speicherstatus wird gelesen…</value></data>
   <data name="NvmeOsStatusSource" xml:space="preserve"><value>Von Windows gemeldeter Speicherstatus (MSFT_Disk; OS-Datenträger, nicht SMART).</value></data>
   <data name="NvmeOsStatusUnknown" xml:space="preserve"><value>Aktueller Windows-NVMe-Status ist unbekannt oder nicht verfügbar.</value></data>
