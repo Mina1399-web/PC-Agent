@@ -32,6 +32,12 @@
   <data name="StatusExportSelectDestination" xml:space="preserve"><value>Vyberte nové umístění a potom zkontrolujte přesný náhled exportu.</value></data>
   <data name="StatusExportPending" xml:space="preserve"><value>Export čeká. Potvrďte jednou nebo zrušte.</value></data>
   <data name="StatusExportDestinationInvalid" xml:space="preserve"><value>Cíl nebyl přijat. Vyberte nové umístění .json.</value></data>
+  <data name="StatusExportDestinationPrivateRequired" xml:space="preserve"><value>Složka není ověřená jako soukromá. Vyberte složku, do níž můžete zapisovat pouze vy; neměňte stávající oprávnění.</value></data>
+  <data name="StatusExportDestinationLocalRequired" xml:space="preserve"><value>Vyberte složku na místním pevném disku, nikoli odkaz, propojení, vyměnitelný disk nebo síťové umístění.</value></data>
+  <data name="StatusExportDestinationAlreadyExists" xml:space="preserve"><value>V cíli už soubor existuje. Zvolte nový název; nic nebylo přepsáno.</value></data>
+  <data name="StatusExportDestinationFolderMissing" xml:space="preserve"><value>Vybraná složka neexistuje. Vyberte existující povolenou složku.</value></data>
+  <data name="StatusExportDestinationFilenameInvalid" xml:space="preserve"><value>Zvolte platný nový název souboru s příponou .json.</value></data>
+  <data name="StatusExportDestinationRecheck" xml:space="preserve"><value>Údaje o cíli již nejsou aktuální. Vyberte cíl znovu.</value></data>
   <data name="StatusExportIncidentInvalid" xml:space="preserve"><value>Vybraný incident nelze bezpečně exportovat. Vytvořte nový náhled.</value></data>
   <data name="StatusExportExpired" xml:space="preserve"><value>Souhlas s exportem vypršel. Vyberte umístění znovu.</value></data>
   <data name="StatusExportDenied" xml:space="preserve"><value>Export nebyl schválen. Vyberte umístění znovu.</value></data>
