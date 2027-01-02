@@ -92,7 +92,7 @@ public sealed partial class MaintenanceUiTests
                 if (loseFreshEvidence)
                     Assert.DoesNotContain(session.History, entry => entry.Status == AutomationMaintenanceStatus.ActionStarted);
                 else
-                    Assert.Single(session.History.Where(entry => entry.Status == AutomationMaintenanceStatus.ActionStarted));
+                    Assert.Single(session.History, entry => entry.Status == AutomationMaintenanceStatus.ActionStarted);
                 if (expected == AutomationMaintenanceStatus.Moved)
                 {
                     Assert.Equal(1, session.History[^1].Moved);
