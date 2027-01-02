@@ -243,14 +243,44 @@ public sealed class IncidentReportExportCenterUiTests
     [Fact]
     public Task Selection_only_never_calls_writer_until_separate_confirmation() => StaTest.RunTaskAsync(() =>
     {
-        var f = new Fixture(); f.SelectAndBuild();
+        var f = new Fixture(); f.SelectOnly();
         f.Dialog.Choose = () => new(DirectoryPath, FileName);
+        Assert.True(Find<Button>(f.View, "ChooseDestinationButton").IsEnabled);
         Find<Button>(f.View, "ChooseDestinationButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert.Equal(1, f.Dialog.Calls);
         Assert.Equal(1, f.Controller.ResolveCalls);
         Assert.Equal(0, f.Controller.WriteCalls);
         Assert.True(Find<Button>(f.View, "ConfirmExportButton").IsEnabled);
         f.View.CancelExport();
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Direct_export_refuses_disconnected_selection_before_picker() => StaTest.RunTaskAsync(() =>
+    {
+        var f = new Fixture(); f.SelectOnly();
+        f.Connected = false;
+        f.Dialog.Choose = () => new(DirectoryPath, FileName);
+        f.View.CheckExportContext();
+        var button = Find<Button>(f.View, "ChooseDestinationButton");
+        Assert.False(button.IsEnabled);
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal(0, f.Dialog.Calls);
+        Assert.Equal(0, f.Controller.ResolveCalls);
+        Assert.Equal(0, f.Controller.WriteCalls);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Direct_export_picker_cancel_never_resolves_or_writes() => StaTest.RunTaskAsync(() =>
+    {
+        var f = new Fixture(); f.SelectOnly();
+        f.Dialog.Choose = () => null;
+        Find<Button>(f.View, "ChooseDestinationButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal(1, f.Dialog.Calls);
+        Assert.Equal(0, f.Controller.ResolveCalls);
+        Assert.Equal(0, f.Controller.WriteCalls);
+        Assert.False(Find<Button>(f.View, "ConfirmExportButton").IsEnabled);
         return Task.CompletedTask;
     });
 
@@ -334,6 +364,11 @@ public sealed class IncidentReportExportCenterUiTests
         }
         internal void SelectAndBuild()
         {
+            SelectOnly();
+            View.BuildPreview(Clock);
+        }
+        internal void SelectOnly()
+        {
             SelectedDetail = new ViewIncidentDetail(
                 new ViewIncident(IncidentId, "Active", "disk_capacity", 72, "Warning", Now.AddMinutes(-5), 2)
                 {
@@ -341,7 +376,6 @@ public sealed class IncidentReportExportCenterUiTests
                     OccurrenceStartedAtUtc = Now.AddMinutes(-20), CreatedAtUtc = Now.AddMinutes(-25)
                 }, "probable_cause_estimate", [new ViewEvidence("SENTINEL_SOURCE", 42.5, Now.AddMinutes(-4))], false);
             View.SetSelectedIncident(IncidentId, SelectedDetail);
-            View.BuildPreview(Clock);
         }
         internal Task<bool> Choose() => View.ChooseExportDestinationAsync(DirectoryPath, FileName, Clock);
         internal Task<bool> Confirm() => View.ConfirmExportAsync(Clock);
