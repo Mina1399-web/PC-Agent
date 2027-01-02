@@ -356,15 +356,20 @@ public partial class MainWindow:Window
             SubsystemView.RequestLocalNotificationControllerRefresh();
             if(view is not null)
             {
-                _defenderStatus=await _controller.ReadAsync<ViewDefenderStatus>("defender-status",new{},_closing.Token);
-                RenderDefenderStatus();
-                _firewallPosture=await _controller.ReadAsync<ViewFirewallPosture>("firewall-posture",new{},_closing.Token);
-                RenderFirewallPosture();
-                _secureBootStatus=await _controller.ReadAsync<ViewSecureBootStatus>("secure-boot-status",new{},_closing.Token);
-                _tpmBitLockerStatus=await _controller.ReadAsync<ViewTpmBitLockerStatus>("tpm-bitlocker-status",new{},_closing.Token);
+                var defenderStatus=await _controller.ReadAsync<ViewDefenderStatus>("defender-status",new{},_closing.Token);
+                var firewallPosture=await _controller.ReadAsync<ViewFirewallPosture>("firewall-posture",new{},_closing.Token);
+                var secureBootStatus=await _controller.ReadAsync<ViewSecureBootStatus>("secure-boot-status",new{},_closing.Token);
+                var tpmBitLockerStatus=await _controller.ReadAsync<ViewTpmBitLockerStatus>("tpm-bitlocker-status",new{},_closing.Token);
+                // Publish one security observation batch to both surfaces using the same clock,
+                // after the asynchronous reads (not the older overview render time).
+                _defenderStatus=defenderStatus; _firewallPosture=firewallPosture;
+                _secureBootStatus=secureBootStatus; _tpmBitLockerStatus=tpmBitLockerStatus;
+                var securityNow=DateTimeOffset.UtcNow;
+                RenderDefenderStatus(securityNow);
+                RenderFirewallPosture(securityNow);
+                SubsystemView.SetSecuritySources(defenderStatus, firewallPosture, secureBootStatus, tpmBitLockerStatus, securityNow);
                 var gpuEngineStatus=await _controller.ReadAsync<ViewGpuEngineStatus>("gpu-engine-status",new{},_closing.Token);
                 SubsystemView.SetGpuEngineStatus(gpuEngineStatus);
-                SubsystemView.SetSecuritySources(_defenderStatus, _firewallPosture, _secureBootStatus, _tpmBitLockerStatus);
                 _cpuHistory=await _controller.ReadAsync<ViewMetric[]>("history",new{metric="cpu"},_closing.Token)??[];
                 var memoryHistory=await _controller.ReadAsync<ViewMetric[]>("history",new{metric="memory"},_closing.Token);
                 _memoryHistoryLoaded=memoryHistory is not null;
@@ -390,6 +395,11 @@ public partial class MainWindow:Window
             {
                 view=null;
                 _renderedState="stale";
+            }
+            if(view is null)
+            {
+                _defenderStatus=null; _firewallPosture=null; _secureBootStatus=null; _tpmBitLockerStatus=null;
+                SubsystemView.SetSecuritySources(null, null, observedNow: now);
             }
             RenderHardwareInventory();
             RenderDeviceHealth();
@@ -457,16 +467,10 @@ public partial class MainWindow:Window
             DrawChart();
             if(_refreshFailed){StatusText.Text=T("CouldNotRefreshTheDataAnotherAttemptWillRunAutomatically");UpdateOperationReadiness();}
     }
-    private void RenderDefenderStatus()
+    private void RenderDefenderStatus(DateTimeOffset? observedNow = null)
     {
         var status = _defenderStatus;
-        var now = DateTimeOffset.UtcNow;
-        var state = status?.State;
-        if (status is not null && status.ObservedAtUtc is not { })
-            state = "unavailable";
-        else if (status?.ObservedAtUtc is { } observed &&
-            (observed > now || now - observed > TimeSpan.FromMinutes(15)))
-                state = "stale";
+        var state = SituationSubsystemView.DefenderOrbitState(status, observedNow ?? DateTimeOffset.UtcNow);
 
         DefenderStatusText.Text = T(state switch
         {
@@ -476,6 +480,7 @@ public partial class MainWindow:Window
             "partial" => "DefenderStatusPartial",
             "access_denied" => "DefenderStatusAccessDenied",
             "stale" => "DefenderStatusStale",
+            "unknown" => "OrbitSecurityUnknown",
             _ => "DefenderStatusUnavailable"
         });
         DefenderEvidenceMetaText.Text = status is null
@@ -496,16 +501,10 @@ public partial class MainWindow:Window
         "read_timeout" or "timeout" => "DefenderReasonReadTimeout",
         _ => "DefenderReasonUnavailable"
     });
-    private void RenderFirewallPosture()
+    private void RenderFirewallPosture(DateTimeOffset? observedNow = null)
     {
        var posture = _firewallPosture;
-       var now = DateTimeOffset.UtcNow;
-       var state = posture?.State;
-       if (posture is not null && posture.ObservedAtUtc is not { })
-           state = "unavailable";
-       else if (posture?.ObservedAtUtc is { } observed &&
-           (observed > now || now - observed > TimeSpan.FromMinutes(15)))
-           state = "stale";
+       var state = SituationSubsystemView.FirewallOrbitState(posture, observedNow ?? DateTimeOffset.UtcNow);
        FirewallStatusText.Text = T(state switch
        {
            "available" => "FirewallStatusAvailable",

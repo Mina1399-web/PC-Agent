@@ -113,6 +113,64 @@ public sealed class DashboardInteractionTests
     });
 
     [Fact]
+    public Task Security_panels_publish_late_samples_together_without_false_stale_state() => WithWindow((window, view) =>
+    {
+        var systemDefender = (TextBlock)window.FindName("DefenderStatusText");
+        var systemFirewall = (TextBlock)window.FindName("FirewallStatusText");
+        var orbit = (SituationSubsystemView)window.FindName("SubsystemView");
+        orbit.SelectOrbitArea(7);
+        var orbitDefender = (TextBlock)orbit.FindName("OrbitSecurityDefenderStatusText");
+        var orbitFirewall = (TextBlock)orbit.FindName("OrbitSecurityFirewallStatusText");
+        var button = (Button)window.FindName("RefreshButton");
+        PumpUntil(() => button.IsEnabled);
+        var pendingDefender = new TaskCompletionSource<byte[]>();
+        var pendingFirewall = new TaskCompletionSource<byte[]>();
+        view.PendingDefender = pendingDefender;
+        view.PendingFirewall = pendingFirewall;
+        try
+        {
+            Refresh(window);
+            PumpUntil(() => view.DefenderDelayed);
+            var sample = DateTimeOffset.UtcNow;
+            pendingDefender.SetResult(AdminProtocol.Reply(true, "defender-status", view.DefenderStatus with { ObservedAtUtc = sample }));
+            PumpUntil(() => view.FirewallDelayed);
+            Assert.Equal(window.Localization.Text("DefenderStatusUnavailable"), systemDefender.Text);
+            Assert.Contains(window.Localization.Text("DefenderStatusUnavailable"), orbitDefender.Text);
+            pendingFirewall.SetResult(AdminProtocol.Reply(true, "firewall-posture", view.FirewallPosture with { ObservedAtUtc = sample }));
+            PumpUntil(() => button.IsEnabled);
+            Assert.Equal(window.Localization.Text("DefenderStatusActive"), systemDefender.Text);
+            Assert.Contains(systemDefender.Text, orbitDefender.Text);
+            Assert.Equal(window.Localization.Text("FirewallStatusAvailable"), systemFirewall.Text);
+            Assert.Contains(systemFirewall.Text, orbitFirewall.Text);
+        }
+        finally
+        {
+            pendingDefender.TrySetResult(AdminProtocol.Reply(false, "view_unavailable"));
+            pendingFirewall.TrySetResult(AdminProtocol.Reply(false, "view_unavailable"));
+            Drain();
+        }
+    });
+
+    [Fact]
+    public Task Security_panels_preserve_explicit_denial_without_sample_time() => WithWindow((window, view) =>
+    {
+        var orbit = (SituationSubsystemView)window.FindName("SubsystemView");
+        orbit.SelectOrbitArea(7);
+        PumpUntil(() => ((Button)window.FindName("RefreshButton")).IsEnabled);
+        view.DefenderStatus = view.DefenderStatus with { State = "access_denied", Reason = "access_denied", ObservedAtUtc = null };
+        view.FirewallPosture = view.FirewallPosture with { State = "access_denied", Reason = "access_denied", ObservedAtUtc = null };
+        Refresh(window);
+        PumpUntil(() => ((Button)window.FindName("RefreshButton")).IsEnabled);
+        var defender = window.Localization.Text("DefenderStatusAccessDenied");
+        var firewall = window.Localization.Text("FirewallStatusAccessDenied");
+        Assert.Equal(defender, ((TextBlock)window.FindName("DefenderStatusText")).Text);
+        Assert.Contains(defender, ((TextBlock)orbit.FindName("OrbitSecurityDefenderStatusText")).Text);
+        Assert.Equal(firewall, ((TextBlock)window.FindName("FirewallStatusText")).Text);
+        Assert.Contains(firewall, ((TextBlock)orbit.FindName("OrbitSecurityFirewallStatusText")).Text);
+        Assert.Equal(window.Localization.Text("FirewallProfilesUnavailable"), ((TextBlock)window.FindName("FirewallProfilesText")).Text);
+    });
+
+    [Fact]
     public Task System_card_hides_expired_firewall_profile_values() => WithWindow((window, view) =>
     {
         view.FirewallPosture = new("FW", "local_settings", DateTimeOffset.UtcNow.AddMinutes(-20), "available",
@@ -1608,6 +1666,10 @@ public sealed class DashboardInteractionTests
         public ViewIncidentDetail? IncidentDetail { get; set; }
         public TaskCompletionSource<byte[]>? PendingOverview {get;set;}
         public bool OverviewDelayed {get;private set;}
+        public TaskCompletionSource<byte[]>? PendingDefender { get; set; }
+        public TaskCompletionSource<byte[]>? PendingFirewall { get; set; }
+        public bool DefenderDelayed { get; private set; }
+        public bool FirewallDelayed { get; private set; }
         public List<(string Group, TaskCompletionSource<byte[]> Reply)> DiskRequests { get; } = [];
 
         public List<string> HardwareInventoryRequests { get; } = [];
@@ -1631,6 +1693,8 @@ public sealed class DashboardInteractionTests
             var request = ViewProtocol.Parse(bytes);
             if (request.Command == "network-probes") NetworkProbeRequests++;
             if(request.Command=="overview"&&PendingOverview is not null){OverviewDelayed=true;return new(PendingOverview.Task);}
+            if(request.Command=="defender-status"&&PendingDefender is not null){DefenderDelayed=true;return new(PendingDefender.Task);}
+            if(request.Command=="firewall-posture"&&PendingFirewall is not null){FirewallDelayed=true;return new(PendingFirewall.Task);}
             if (request.Command == "hardware-inventory")
             {
                 var category = request.Body.GetProperty("category").GetString()!;
