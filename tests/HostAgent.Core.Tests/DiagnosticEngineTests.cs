@@ -610,7 +610,12 @@ public sealed class DiagnosticEngineTests
             Equals(ReadProperty(ReadProperty(diagnosis, "ProbableRootCause")!, "Code"), "service_stopped")
             && Equals(ReadProperty(ReadProperty(diagnosis, "ProbableRootCause")!, "Subject"), "Spooler"));
         Assert.Equal(90, ReadInt32(diagnoses.Single(item => Equals(ReadProperty(ReadProperty(item, "ProbableRootCause")!, "Code"), "memory_pressure")), "Confidence"));
-        Assert.Equal(88, ReadInt32(diagnoses.Single(item => Equals(ReadProperty(ReadProperty(item, "ProbableRootCause")!, "Code"), "service_stopped")), "Confidence"));
+        var serviceDiagnosis = diagnoses.Single(item => Equals(ReadProperty(ReadProperty(item, "ProbableRootCause")!, "Code"), "service_stopped"));
+        Assert.Equal("Warning", ReadProperty(serviceDiagnosis, "Severity")?.ToString());
+        Assert.Equal(50, ReadInt32(serviceDiagnosis, "Confidence"));
+        var recommendation = ReadProperty(serviceDiagnosis, "RecommendedRemediation")!;
+        Assert.Equal("inspect_service_failure", ReadProperty(recommendation, "RecommendationCode"));
+        Assert.Contains("stop cause is unconfirmed", (string)ReadProperty(recommendation, "Summary")!);
     }
 
     [Fact]
@@ -634,8 +639,9 @@ public sealed class DiagnosticEngineTests
 
     [Theory]
     [InlineData(true, false, 0)]
-    [InlineData(false, false, 88)]
+    [InlineData(false, false, 50)]
     [InlineData(true, true, 78)]
+    [InlineData(false, true, 85)]
     public async Task Automatic_trigger_service_stop_requires_crash_evidence_for_failure(bool hasTriggers, bool crash, int confidence)
     {
         var service = JsonSerializer.Deserialize<ServiceTelemetry>(
@@ -645,7 +651,14 @@ public sealed class DiagnosticEngineTests
                 [new ServiceStateChange(service.ServiceName, HostServiceStatus.Running, HostServiceStatus.Stopped, Now)]),
             eventLog: new EventLogTelemetry(Now, crash ? [Crash(42, service.ServiceName)] : [], [])));
         if (confidence == 0) Assert.Empty(diagnoses);
-        else Assert.Equal(confidence, ReadInt32(Assert.Single(diagnoses), "Confidence"));
+        else
+        {
+            var diagnosis = Assert.Single(diagnoses);
+            Assert.Equal(confidence, ReadInt32(diagnosis, "Confidence"));
+            Assert.Equal(crash ? "High" : "Warning", ReadProperty(diagnosis, "Severity")?.ToString());
+            Assert.Equal(crash ? "service_crash" : "service_stopped",
+                ReadProperty(ReadProperty(diagnosis, "ProbableRootCause")!, "Code"));
+        }
     }
 
     [Theory]
@@ -699,6 +712,10 @@ public sealed class DiagnosticEngineTests
             processServices: new ProcessServiceTelemetry([], [],
                 [new ServiceStateChange("OtherService", HostServiceStatus.Running, HostServiceStatus.Stopped, Now)])));
         Assert.Equal(2, mixed.Count);
+        var unrelatedStop = mixed.Single(item => Equals(ReadProperty(ReadProperty(item, "ProbableRootCause")!, "Subject"), "OtherService"));
+        Assert.Equal("Warning", ReadProperty(unrelatedStop, "Severity")?.ToString());
+        Assert.Equal(50, ReadInt32(unrelatedStop, "Confidence"));
+        Assert.Equal("High", ReadProperty(mixed.Single(item => Equals(ReadProperty(ReadProperty(item, "ProbableRootCause")!, "Subject"), "Spooler")), "Severity")?.ToString());
     }
 
     [Fact]

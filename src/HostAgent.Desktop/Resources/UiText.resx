@@ -2538,4 +2538,16 @@ Quarantine folder: {1}</value></data>
   <data name="OrbitOutboundLoadedConfigurationStatus" xml:space="preserve"><value>Service loaded settings: Pushover: {0}; Heartbeat: {1}. Observed: {2}.</value></data>
   <data name="OrbitOutboundLoadedConfigurationUnknown" xml:space="preserve"><value>Service loaded outbound settings: unknown or stale.</value></data>
   <data name="OrbitOutboundLoadedConfigurationScope" xml:space="preserve"><value>Loaded service configuration is separate from local preferences below. Credential status is unknown; this does not confirm delivery or permission to send.</value></data>
+  <data xml:space="preserve" name="MaintenanceFolderSharedPermissions">
+    <value>This folder is accessible to another principal under Windows permissions. No files were scanned or moved. Select a folder owned by you and accessible only to you and system administrators.</value>
+  </data>
+  <data xml:space="preserve" name="MaintenanceFolderIdentityUnverified">
+    <value>Folder ownership or current user identity could not be verified. No files were moved. Select a private folder owned by you.</value>
+  </data>
+  <data xml:space="preserve" name="MaintenanceFolderUnsafePath">
+    <value>Folder path is not a verified ordinary directory. Select a private folder without redirected paths or links.</value>
+  </data>
+  <data xml:space="preserve" name="MaintenanceFolderAccessDenied">
+    <value>Windows denied access to this folder. No files were moved. Select an accessible private folder owned by you.</value>
+  </data>
 </root>

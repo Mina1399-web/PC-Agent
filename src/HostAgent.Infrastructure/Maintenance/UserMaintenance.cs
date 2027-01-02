@@ -276,7 +276,14 @@ public sealed class UserMaintenance
             {
                 return new MaintenancePreview(Guid.NewGuid().ToString("D"), now, [], skippedItems.Count, false)
                 {
-                    Code = "maintenance_root_unavailable",
+                    Code = error switch
+                    {
+                        MaintenanceScopeRejectedException { Refusal: MaintenanceScopeRefusal.SharedPermissions } => "maintenance_root_shared_permissions",
+                        MaintenanceScopeRejectedException { Refusal: MaintenanceScopeRefusal.OwnerMismatch or MaintenanceScopeRefusal.IdentityUnverified } => "maintenance_root_identity_unverified",
+                        MaintenanceScopeRejectedException { Refusal: MaintenanceScopeRefusal.UnsafePath } => "maintenance_root_unsafe_path",
+                        UnauthorizedAccessException or Win32Exception { NativeErrorCode: 5 } => "maintenance_root_access_denied",
+                        _ => "maintenance_root_unavailable"
+                    },
                     ScopePath = _source,
                     QuarantinePath = _quarantine,
                     ScopeIdentity = scopeIdentity,

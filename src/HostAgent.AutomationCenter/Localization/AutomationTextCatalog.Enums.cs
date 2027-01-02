@@ -118,7 +118,7 @@ internal static partial class AutomationTextCatalog
         Add(entries, AutomationTextKeys.ReadbackResultCode(ReadbackResultCode.Mismatch), "Nesouhlasí", "Mismatch", "Abweichung");
         Add(entries, AutomationTextKeys.ReadbackResultCode(ReadbackResultCode.Unavailable), "Nedostupné", "Unavailable", "Nicht verfügbar");
         Add(entries, AutomationTextKeys.ReadbackResultCode(ReadbackResultCode.Uncertain), "Nejisté", "Uncertain", "Unsicher");
-        Add(entries, AutomationTextKeys.SimulationReceiptOutcome(SimulationReceiptOutcome.Succeeded), "Úspěch", "Succeeded", "Erfolgreich");
+        Add(entries, AutomationTextKeys.SimulationReceiptOutcome(SimulationReceiptOutcome.Succeeded), "Simulace úspěšně dokončena", "Simulation completed successfully", "Simulation erfolgreich abgeschlossen");
         Add(entries, AutomationTextKeys.SimulationReceiptOutcome(SimulationReceiptOutcome.Failed), "Selhání", "Failed", "Fehlgeschlagen");
         Add(entries, AutomationTextKeys.SimulationReceiptOutcome(SimulationReceiptOutcome.Cancelled), "Zrušeno", "Cancelled", "Abgebrochen");
         Add(entries, AutomationTextKeys.SimulationReceiptOutcome(SimulationReceiptOutcome.Uncertain), "Nejisté", "Uncertain", "Unsicher");

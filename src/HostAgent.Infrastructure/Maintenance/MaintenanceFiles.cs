@@ -10,9 +10,17 @@ namespace HostAgent.Infrastructure.Maintenance;
 
 internal sealed record FileProof(string Identity, long Bytes, DateTimeOffset ModifiedAtUtc, string Sha256);
 
+internal enum MaintenanceScopeRefusal { IdentityUnverified, OwnerMismatch, SharedPermissions, UnsafePath }
+
+internal sealed class MaintenanceScopeRejectedException(MaintenanceScopeRefusal refusal)
+    : UnauthorizedAccessException("maintenance_scope_rejected")
+{
+    internal MaintenanceScopeRefusal Refusal { get; } = refusal;
+}
+
 internal static class MaintenanceSecurity
 {
-    internal static string UserSid { get { using var identity = WindowsIdentity.GetCurrent(); return identity.User?.Value ?? throw new UnauthorizedAccessException("maintenance_identity"); } }
+    internal static string UserSid { get { using var identity = WindowsIdentity.GetCurrent(); return identity.User?.Value ?? throw new MaintenanceScopeRejectedException(MaintenanceScopeRefusal.IdentityUnverified); } }
     internal static bool NormalUser { get { using var identity = WindowsIdentity.GetCurrent(); return !new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator); } }
     internal static bool SafeName(string name)
     {
@@ -23,12 +31,12 @@ internal static class MaintenanceSecurity
     internal static void DemandPrivate(FileSystemSecurity security)
     {
         var user = UserSid;
-        if (security.GetOwner(typeof(SecurityIdentifier)) is not SecurityIdentifier owner || owner.Value != user) throw new UnauthorizedAccessException("maintenance_owner");
+        if (security.GetOwner(typeof(SecurityIdentifier)) is not SecurityIdentifier owner || owner.Value != user) throw new MaintenanceScopeRejectedException(MaintenanceScopeRefusal.OwnerMismatch);
         foreach (FileSystemAccessRule rule in security.GetAccessRules(true, true, typeof(SecurityIdentifier)))
         {
             if (rule.AccessControlType != AccessControlType.Allow || (rule.PropagationFlags & PropagationFlags.InheritOnly) != 0) continue;
             if (((SecurityIdentifier)rule.IdentityReference).Value is not ("S-1-5-18" or "S-1-5-32-544") && rule.IdentityReference.Value != user)
-                throw new UnauthorizedAccessException("maintenance_permissions");
+                throw new MaintenanceScopeRejectedException(MaintenanceScopeRefusal.SharedPermissions);
         }
     }
     internal static bool Expected(Exception error) => error is IOException or UnauthorizedAccessException or Win32Exception or ArgumentException;
@@ -55,7 +63,7 @@ internal sealed class PinnedDirectory : IDisposable
                 pinned._handles.Add(handle);
                 var info = MaintenanceNative.Info(handle);
                 if ((info.Attributes & (uint)FileAttributes.ReparsePoint) != 0 || (info.Attributes & (uint)FileAttributes.Directory) == 0)
-                    throw new UnauthorizedAccessException("maintenance_directory");
+                    throw new MaintenanceScopeRejectedException(MaintenanceScopeRefusal.UnsafePath);
                 pinned.Volume = info.Volume;
                 pinned.Identity = info.Identity;
             }

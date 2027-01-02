@@ -84,46 +84,27 @@ public sealed class WindowsProcessServicesCollector : ITelemetryCollector<Proces
                 }
 
                 int? knownProcessId = null;
-                var stage=ProcessMetricReadStage.Identity;
                 try
                 {
                     var id = process.Id;
                     knownProcessId = id;
                     if (id <= 0) continue;
-                    stage=ProcessMetricReadStage.Identity;
-                    var startBeforeNameReadUtc=new DateTimeOffset(process.StartTime.ToUniversalTime());
-                    stage=ProcessMetricReadStage.Name;
-                    var name = process.ProcessName;
-                    var sample = WindowsProcessCpuSample.Read(id, warnings);
-                    stage=ProcessMetricReadStage.Identity;
-                    var startAfterCpuReadUtc=new DateTimeOffset(process.StartTime.ToUniversalTime());
-                    var identityMatched=WindowsProcessCpuSample.VerifyEnumeratedIdentity(
-                        sample,startBeforeNameReadUtc,startAfterCpuReadUtc,warnings);
-                    if(identityMatched is null)sample=default;
-                    else sample=identityMatched.Value;
-                    var now = DateTimeOffset.UtcNow;
-                    var cpuMeasurement = _processCpu.Record(id, sample, now, Environment.ProcessorCount);
-                    if (cpuMeasurement.HasInterval) cpuIntervalsMeasured++;
-                    if (sample.Exited) continue;
+                    var observation = ReadProcessObservation(id,
+                        () => new DateTimeOffset(process.StartTime.ToUniversalTime()),
+                        () => process.ProcessName,
+                        () => ProcessMetricFailure.WorkingSet(process, id, warnings),
+                        () => WindowsProcessCpuSample.Read(id, warnings),
+                        () => TryGetExecutablePath(process, warnings),
+                        _processCpu, () => DateTimeOffset.UtcNow, Environment.ProcessorCount, warnings);
+                    if (observation is null) continue;
                     seen.Add(id);
-                    var memory = sample.WorkingSetBytes;
-                    if (memory is null && cpuMeasurement.CpuUsagePercent is null) continue;
-                    var path = TryGetExecutablePath(process,warnings);
-                    var verified = sample.StartedAt is { } startedAt && startedAt <= now;
-                    result.Add(new(id, name, path, cpuMeasurement.CpuUsagePercent, memory, verified ? sample.StartedAt : null)
-                    {
-                        CpuIdentityVerified = verified,
-                        CpuIntervalFromUtc = cpuMeasurement.IntervalFromUtc,
-                        CpuIntervalThroughUtc = cpuMeasurement.IntervalThroughUtc
-                    });
+                    if (observation.CpuUsagePercent is not null) cpuIntervalsMeasured++;
+                    result.Add(observation);
                 }
                 catch (Exception exception) when (
                     exception is Win32Exception or InvalidOperationException or NotSupportedException)
                 {
-                    if (ProcessMetricFailure.Classify(exception, knownProcessId) is { } warning)
-                        warnings.Add(warning);
-                    if (ProcessMetricFailure.ClassifyStage(exception,knownProcessId,stage) is { } detail)
-                        warnings.Add(detail);
+                    AddMetricWarning(exception, knownProcessId, ProcessMetricReadStage.Identity, warnings);
                 }
             }
         }
@@ -136,6 +117,92 @@ public sealed class WindowsProcessServicesCollector : ITelemetryCollector<Proces
         _processCpu.Retain(seen);
 
         return result.AsReadOnly();
+    }
+
+    // GetProcesses creates an enumeration snapshot. Its name and working set
+    // are read together from the same Process instance (never a fresh PID lookup).
+    // These are display observations only if cross-read creation time cannot be
+    // proven; never attach CPU intervals, executable paths, or action identity.
+    internal static ProcessTelemetry? ReadProcessObservation(
+        int id, Func<DateTimeOffset> readStart, Func<string> readName,
+        Func<long?> readEnumerationWorkingSet, Func<ProcessTimeSample> readSample,
+        Func<string?> readPath, ProcessCpuTracker tracker, Func<DateTimeOffset> clock,
+        int processorCount, ICollection<string> warnings)
+    {
+        var before = TryReadStart();
+        string name;
+        try { name = readName(); }
+        catch (Exception error) when (error is Win32Exception or InvalidOperationException or NotSupportedException)
+        {
+            AddMetricWarning(error, id, ProcessMetricReadStage.Name, warnings);
+            tracker.Record(id, default, clock(), processorCount);
+            return null;
+        }
+
+        if (before is null) return ReadUnverified();
+        ProcessTimeSample sample;
+        try { sample = readSample(); }
+        catch (Exception error) when (error is Win32Exception or InvalidOperationException or NotSupportedException)
+        {
+            AddMetricWarning(error, id, ProcessMetricReadStage.CpuTime, warnings);
+            warnings.Add("some_process_start_times_unavailable");
+            return ReadUnverified();
+        }
+        if (sample.Exited)
+        {
+            tracker.Record(id, default, clock(), processorCount);
+            return null;
+        }
+        var after = TryReadStart();
+        // A known changed PID identity invalidates the entire row rather than
+        // blending a replacement process with enumeration-snapshot fields.
+        if ((after is { } end && end != before) ||
+            (sample.StartedAt is { } nativeStart && nativeStart != before))
+        {
+            warnings.Add("some_process_start_times_unavailable");
+            tracker.Record(id, default, clock(), processorCount);
+            return null;
+        }
+        if (WindowsProcessCpuSample.VerifyEnumeratedIdentity(sample, before, after, warnings) is not { } identified)
+            return ReadUnverified();
+
+        var now = clock();
+        if (identified.StartedAt is not { } start || start > now)
+        {
+            warnings.Add("some_process_start_times_unavailable");
+            return ReadUnverified();
+        }
+        var measurement = tracker.Record(id, identified, now, processorCount);
+        return new ProcessTelemetry(id, name, readPath(), measurement.CpuUsagePercent, identified.WorkingSetBytes, start)
+        {
+            CpuIdentityVerified = true,
+            CpuIntervalFromUtc = measurement.IntervalFromUtc,
+            CpuIntervalThroughUtc = measurement.IntervalThroughUtc
+        };
+
+        DateTimeOffset? TryReadStart()
+        {
+            try { return readStart(); }
+            catch (Exception error) when (error is Win32Exception or InvalidOperationException or NotSupportedException)
+            {
+                AddMetricWarning(error, id, ProcessMetricReadStage.StartTime, warnings);
+                warnings.Add("some_process_start_times_unavailable");
+                return null;
+            }
+        }
+        ProcessTelemetry ReadUnverified()
+        {
+            tracker.Record(id, default, clock(), processorCount);
+            var memory = readEnumerationWorkingSet();
+            // No creation time means no action target, irrespective of display data.
+            return new(id, name, null, null, memory is >= 0 ? memory : null, null);
+        }
+    }
+
+    private static void AddMetricWarning(Exception error, int? id, ProcessMetricReadStage stage, ICollection<string> warnings)
+    {
+        if (ProcessMetricFailure.Classify(error, id) is { } warning) warnings.Add(warning);
+        if (ProcessMetricFailure.ClassifyStage(error, id, stage) is { } detail) warnings.Add(detail);
     }
 
     private IReadOnlyList<ServiceTelemetry> ReadServices(

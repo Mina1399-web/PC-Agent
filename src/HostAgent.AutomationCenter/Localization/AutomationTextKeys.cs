@@ -111,6 +111,7 @@ public static class AutomationTextKeys
     public const string ResultOutcome = "Automation.Result.Outcome";
     public const string ResultAction = "Automation.Result.Action";
     public const string ResultReadback = "Automation.Result.Readback";
+    public const string ResultSyntheticMatch = "Automation.Result.SyntheticMatch";
     public const string ResultFailure = "Automation.Result.Failure";
     public const string ResultNextStep = "Automation.Result.NextStep";
     public const string ResultEscalation = "Automation.Result.Escalation";

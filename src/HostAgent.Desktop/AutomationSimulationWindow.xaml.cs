@@ -278,14 +278,18 @@ public partial class AutomationSimulationWindow
 
     private string BuildReceiptText(SimulationReceipt receipt) =>
         $"{_localization.Text(AutomationTextKeys.AppSimulationBadge)}\n" +
-        $"{_localization.Text(AutomationTextKeys.ResultOutcome)}: {_localization.Text(receipt.OutcomeKey)}\n" +
+        $"{_localization.Text(AutomationTextKeys.ResultSimulationNote)}\n" +
+        $"{_localization.Text(AutomationTextKeys.ResultOutcome)}: {_localization.Describe(receipt.Outcome)}\n" +
         $"{_localization.Text(receipt.PossibleCauseKey)}\n" +
         $"{_localization.Text(AutomationTextKeys.DetailExpectedOutcome)}: {_localization.Text(AutomationTextKeys.RuleExpectedOutcome(receipt.RuleId))}\n" +
         $"{_localization.Text(AutomationTextKeys.ResultAction)}: {_localization.Describe(receipt.ActionId)}" +
         (string.IsNullOrEmpty(receipt.FailureKey) ? string.Empty :
             $"\n{_localization.Text(AutomationTextKeys.ResultFailure)}: {_localization.Text(receipt.FailureKey)}") +
         (receipt.ReadbackResult is null ? string.Empty :
-            $"\n{_localization.Text(AutomationTextKeys.ResultReadback)}: {_localization.Describe(receipt.ReadbackResult.Outcome)}") +
+            $"\n{_localization.Text(AutomationTextKeys.ResultReadback)}: " +
+            (receipt.ReadbackResult.Outcome == ReadbackOutcome.Verified
+                ? _localization.Text(AutomationTextKeys.ResultSyntheticMatch)
+                : _localization.Describe(receipt.ReadbackResult.Outcome))) +
         (string.IsNullOrEmpty(receipt.NextStepKey) ? string.Empty :
             $"\n{_localization.Text(AutomationTextKeys.ResultNextStep)}: {_localization.Text(receipt.NextStepKey)}");
 }

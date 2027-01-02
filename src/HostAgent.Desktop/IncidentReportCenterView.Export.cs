@@ -53,12 +53,14 @@ public partial class IncidentReportCenterView
         RenderExport();
     }
 
-    private bool ExportContextAvailable()
+    private bool ExportContextAvailable() => _preview is not null && ExportSelectionAvailable();
+
+    private bool ExportSelectionAvailable()
     {
         try
         {
             return _exportController is not null && _destinationDialog is not null && Visibility == Visibility.Visible &&
-                _exportHostActive?.Invoke() == true && _preview is not null && _selectedIncidentId is not null &&
+                _exportHostActive?.Invoke() == true && _selectedIncidentId is not null &&
                 _selectedDetail is not null && _exportSourceCurrent?.Invoke(_selectedIncidentId, _selectedDetail) == true;
         }
         catch { return false; }
@@ -312,7 +314,7 @@ public partial class IncidentReportCenterView
         if (ChooseDestinationButton is null) return;
         var available = ExportContextAvailable();
         var busy = _exportDialogInFlight || _exportResolveInFlight || ExportWriteBusy;
-        ChooseDestinationButton.IsEnabled = available && !busy;
+        ChooseDestinationButton.IsEnabled = ExportSelectionAvailable() && !busy;
         ConfirmExportButton.IsEnabled = available && _pendingConfirmation is not null && !busy;
         CancelExportButton.IsEnabled = _pendingConfirmation is not null || _exportResolveInFlight || _exportWriteInFlight;
         var pending = _pendingConfirmation ?? _visibleWrite;
@@ -345,6 +347,19 @@ public partial class IncidentReportCenterView
     {
         if (_exportDialogInFlight || _exportResolveInFlight || ExportWriteBusy || _destinationDialog is not { } dialog) return;
         InvalidatePendingExport();
+        // A selected current incident can enter export directly. Building the
+        // same local preview here does not grant consent or authorize a write.
+        if (!ExportSelectionAvailable()) return;
+        if (_preview is null)
+        {
+            if (!TryExportClock(out var previewTime))
+            {
+                _lastExportStatusKey = "StatusExportExpired";
+                RenderExport();
+                return;
+            }
+            BuildPreview(previewTime);
+        }
         if (CaptureExportContext() is not { } context) return;
         _exportDialogInFlight = true;
         RenderExport();

@@ -512,8 +512,11 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
             diagnoses.Add(CreateDiagnosis(
                 "service_failure:" + change.ServiceName.ToUpperInvariant(),
                 evidence.SampledAtUtc,
-                DiagnosisSeverity.High,
-                88,
+                // The transition establishes a stop, not its exit outcome or a crash.
+                // The available telemetry has no historical exit result; do not infer
+                // failure (or a clean exit) from the current service status.
+                DiagnosisSeverity.Warning,
+                50,
                 [Evidence(
                     "service.state_change",
                     $"Service {change.ServiceName} changed from {change.PreviousStatus} to {change.CurrentStatus}.",
@@ -521,7 +524,7 @@ public sealed class DiagnosticEngine : IDiagnosticEngine
                     change.ObservedAtUtc)],
                 new ProbableRootCause("service_stopped", "A previously running service stopped; the cause has not been established", change.ServiceName),
                 [],
-                new RemediationRecommendation("inspect_service_failure", "Review the service failure and its recent Event Log metadata.")));
+                new RemediationRecommendation("inspect_service_failure", "Check whether the service is expected to run and review recent Event Log metadata; the stop cause is unconfirmed.")));
         }
 
         var crashKeys = new HashSet<string>(StringComparer.Ordinal);
