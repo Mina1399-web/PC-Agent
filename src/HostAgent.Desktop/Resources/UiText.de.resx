@@ -2456,6 +2456,9 @@ Quarantäneordner: {1}</value></data>
   <data name="OrbitPowerPreviewExpires" xml:space="preserve"><value>Vorschau läuft ab {0}</value></data>
   <data name="OrbitPowerPreviewExpired" xml:space="preserve"><value>Vorschau abgelaufen. Wählen Sie eine Option für eine neue Vorschau.</value></data>
   <data name="OrbitPowerPreviewUnavailable" xml:space="preserve"><value>Die Vorschau ist erst verfügbar, wenn der aktuelle Energiestatus gelesen wurde.</value></data>
+  <data name="OrbitPowerPreviewEvidence" xml:space="preserve"><value>Energiestatus: {0} ({1}); Energiesparpläne: {2} ({3})</value></data>
+  <data name="OrbitPowerPreviewAgeSeconds" xml:space="preserve"><value>vor {0} s</value></data>
+  <data name="OrbitPowerPreviewFreshnessRule" xml:space="preserve"><value>Die Vorschau benötigt Daten, die weniger als {0} Sekunden alt sind.</value></data>
   <data name="OrbitPowerPreviewChoose" xml:space="preserve"><value>Wählen Sie eine Option für eine schreibgeschützte Vorschau.</value></data>
   <data name="OrbitPowerPreviewPlanChoice" xml:space="preserve"><value>Plan: {0}</value></data>
   <data name="OrbitPowerPreviewTimeoutChoice" xml:space="preserve"><value>{0}: {1}</value></data>
@@ -2473,7 +2476,7 @@ Quarantäneordner: {1}</value></data>
   <data name="OrbitPowerPreviewDeniedConflictingProvenance" xml:space="preserve"><value>Die Quellen der Energieinformationen stimmen nicht überein.</value></data>
   <data name="OrbitPowerPreviewDeniedConflictingSource" xml:space="preserve"><value>Die Datenquellen der Energieinformationen stimmen nicht überein.</value></data>
   <data name="OrbitPowerPreviewDeniedTimestamp" xml:space="preserve"><value>Der Zeitstempel der Energieinformationen ist ungültig.</value></data>
-  <data name="OrbitPowerPreviewDeniedStale" xml:space="preserve"><value>Die Energieinformationen sind veraltet. Energiestatus erneut lesen.</value></data>
+  <data name="OrbitPowerPreviewDeniedStale" xml:space="preserve"><value>Die Energieinformationen sind veraltet. Lesen Sie den Energiestatus erneut und wählen Sie danach die Option erneut aus. Eine schreibgeschützte Vorschau nimmt keine Änderungen vor.</value></data>
   <data name="OrbitPowerPreviewDeniedPlanUnavailable" xml:space="preserve"><value>Der ausgewählte Energieplan ist nicht verfügbar.</value></data>
   <data name="OrbitPowerPreviewDeniedNoChange" xml:space="preserve"><value>Der angeforderte Wert ist bereits aktuell.</value></data>
   <data name="OrbitPowerPreviewDeniedTimeoutTarget" xml:space="preserve"><value>Das ausgewählte Zeitlimit-Ziel ist ungültig.</value></data>

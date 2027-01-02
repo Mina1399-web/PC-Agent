@@ -2456,6 +2456,9 @@ Složka karantény: {1}</value></data>
   <data name="OrbitPowerPreviewExpires" xml:space="preserve"><value>Náhled vyprší {0}</value></data>
   <data name="OrbitPowerPreviewExpired" xml:space="preserve"><value>Náhled vypršel. Vyberte možnost a vytvořte nový náhled.</value></data>
   <data name="OrbitPowerPreviewUnavailable" xml:space="preserve"><value>Náhled není dostupný, dokud se nenačte aktuální stav napájení.</value></data>
+  <data name="OrbitPowerPreviewEvidence" xml:space="preserve"><value>Stav napájení: {0} ({1}); seznam plánů: {2} ({3})</value></data>
+  <data name="OrbitPowerPreviewAgeSeconds" xml:space="preserve"><value>před {0} s</value></data>
+  <data name="OrbitPowerPreviewFreshnessRule" xml:space="preserve"><value>Náhled vyžaduje údaje mladší než {0} s.</value></data>
   <data name="OrbitPowerPreviewChoose" xml:space="preserve"><value>Vyberte možnost pro vytvoření náhledu jen pro čtení.</value></data>
   <data name="OrbitPowerPreviewPlanChoice" xml:space="preserve"><value>Plán: {0}</value></data>
   <data name="OrbitPowerPreviewTimeoutChoice" xml:space="preserve"><value>{0}: {1}</value></data>
@@ -2473,7 +2476,7 @@ Složka karantény: {1}</value></data>
   <data name="OrbitPowerPreviewDeniedConflictingProvenance" xml:space="preserve"><value>Zdroje údajů o napájení se neshodují.</value></data>
   <data name="OrbitPowerPreviewDeniedConflictingSource" xml:space="preserve"><value>Datové zdroje údajů o napájení se neshodují.</value></data>
   <data name="OrbitPowerPreviewDeniedTimestamp" xml:space="preserve"><value>Časové razítko údajů o napájení není platné.</value></data>
-  <data name="OrbitPowerPreviewDeniedStale" xml:space="preserve"><value>Údaje o napájení jsou zastaralé. Načtěte stav napájení znovu.</value></data>
+  <data name="OrbitPowerPreviewDeniedStale" xml:space="preserve"><value>Údaje o napájení jsou zastaralé. Zvolte Načíst stav napájení a poté znovu vyberte možnost. Náhled jen pro čtení neprovádí změny.</value></data>
   <data name="OrbitPowerPreviewDeniedPlanUnavailable" xml:space="preserve"><value>Vybraný plán napájení není dostupný.</value></data>
   <data name="OrbitPowerPreviewDeniedNoChange" xml:space="preserve"><value>Požadovaná hodnota je již aktuální.</value></data>
   <data name="OrbitPowerPreviewDeniedTimeoutTarget" xml:space="preserve"><value>Vybraný cíl časového limitu není platný.</value></data>

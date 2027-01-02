@@ -85,6 +85,55 @@ public sealed class PowerDiagnosticsPreviewOrbitTests
         Assert.Empty(Text(view, "OrbitPowerPreviewDetailText"));
     });
 
+    [Theory]
+    [InlineData("en")]
+    [InlineData("cs-CZ")]
+    [InlineData("de")]
+    public Task Preview_age_explains_shorter_validity_and_refresh_requires_explicit_new_selection(string language) => StaTest.RunTaskAsync(async () =>
+    {
+        var provider = new PreviewProvider(simulated: false);
+        var loc = Language(language);
+        var now = Now;
+        var view = CreateView(provider, loc, () => now);
+        await ReadAsync(view);
+        var choice = Find<ComboBox>(view, "OrbitPowerPreviewChoice");
+        Assert.Contains(loc.Text("OrbitPowerPreviewAgeSeconds", 0), Text(view, "OrbitPowerPreviewEvidenceText"), StringComparison.Ordinal);
+        Assert.Contains(provider.SourceDescription, Text(view, "OrbitPowerPreviewEvidenceText"), StringComparison.Ordinal);
+        Assert.Equal(loc.Text("OrbitPowerPreviewFreshnessRule", (int)PowerControlPreviewBuilder.MaximumEvidenceAge.TotalSeconds),
+            Text(view, "OrbitPowerPreviewFreshnessText"));
+
+        var initialStatus = Text(view, "OrbitPowerDiagnosticsStatusText");
+        Assert.Contains(initialStatus, new[] { loc.Text("OrbitPowerDiagnosticsAvailable"), loc.Text("OrbitPowerDiagnosticsPartial") });
+        // Read-only dashboard evidence can be current while a change preview is already stale.
+        now = Now.Add(PowerControlPreviewBuilder.MaximumEvidenceAge);
+        view.Render(null, loc, now);
+        Assert.Equal(initialStatus, Text(view, "OrbitPowerDiagnosticsStatusText"));
+        Assert.Contains(loc.Text("OrbitPowerPreviewAgeSeconds", (int)PowerControlPreviewBuilder.MaximumEvidenceAge.TotalSeconds),
+            Text(view, "OrbitPowerPreviewEvidenceText"), StringComparison.Ordinal);
+        Assert.Equal(loc.Text("OrbitPowerPreviewDeniedStale"), Text(view, "OrbitPowerPreviewFreshnessText"));
+        choice.SelectedItem = choice.Items.Cast<OrbitPowerPreviewOption>()
+            .Single(option => option.Kind == OrbitPowerPreviewKind.Plan && option.PlanGuid == PowerSaver);
+        Assert.Equal(loc.Text("OrbitPowerPreviewDeniedStale"), Text(view, "OrbitPowerPreviewStatusText"));
+        Assert.Empty(Text(view, "OrbitPowerPreviewDetailText"));
+
+        // Explicit new read, not promotion of the stale choice, restores a new preview opportunity.
+        view.LoadOrbitPowerDiagnosticsAsync = async () =>
+        {
+            var service = new PowerDiagnosticsService(provider, () => now);
+            return new OrbitPowerDiagnosticsLoad(await service.RefreshAsync(), await service.ReadPlanCatalogSnapshotAsync());
+        };
+        await ReadAsync(view);
+        Assert.Null(choice.SelectedItem);
+        Assert.Equal(loc.Text("OrbitPowerPreviewChoose"), Text(view, "OrbitPowerPreviewStatusText"));
+        Assert.Empty(Text(view, "OrbitPowerPreviewDetailText"));
+        choice.SelectedItem = choice.Items.Cast<OrbitPowerPreviewOption>()
+            .Single(option => option.Kind == OrbitPowerPreviewKind.Plan && option.PlanGuid == PowerSaver);
+        Assert.Equal(loc.Text("OrbitPowerPreviewReady"), Text(view, "OrbitPowerPreviewStatusText"));
+        Assert.Contains(PowerSaver.ToString("D"), Text(view, "OrbitPowerPreviewDetailText"), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, provider.PlanWrites);
+        Assert.Equal(0, provider.TimeoutWrites);
+    });
+
     [Fact]
     public Task Duplicate_plan_names_show_stable_guid_in_picker_and_preview() => StaTest.RunTaskAsync(async () =>
     {

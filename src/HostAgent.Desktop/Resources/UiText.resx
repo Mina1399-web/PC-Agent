@@ -2459,6 +2459,9 @@ Quarantine folder: {1}</value></data>
   <data name="OrbitPowerPreviewExpires" xml:space="preserve"><value>Preview expires {0}</value></data>
   <data name="OrbitPowerPreviewExpired" xml:space="preserve"><value>Preview expired. Choose an option to preview again.</value></data>
   <data name="OrbitPowerPreviewUnavailable" xml:space="preserve"><value>Preview is unavailable until current power status is read.</value></data>
+  <data name="OrbitPowerPreviewEvidence" xml:space="preserve"><value>Power status: {0} ({1}); plan list: {2} ({3})</value></data>
+  <data name="OrbitPowerPreviewAgeSeconds" xml:space="preserve"><value>{0} seconds ago</value></data>
+  <data name="OrbitPowerPreviewFreshnessRule" xml:space="preserve"><value>Preview requires evidence less than {0} seconds old.</value></data>
   <data name="OrbitPowerPreviewChoose" xml:space="preserve"><value>Choose an option to create a read-only preview.</value></data>
   <data name="OrbitPowerPreviewPlanChoice" xml:space="preserve"><value>Plan: {0}</value></data>
   <data name="OrbitPowerPreviewTimeoutChoice" xml:space="preserve"><value>{0}: {1}</value></data>
@@ -2476,7 +2479,7 @@ Quarantine folder: {1}</value></data>
   <data name="OrbitPowerPreviewDeniedConflictingProvenance" xml:space="preserve"><value>Power evidence sources do not match.</value></data>
   <data name="OrbitPowerPreviewDeniedConflictingSource" xml:space="preserve"><value>Power evidence data sources do not match.</value></data>
   <data name="OrbitPowerPreviewDeniedTimestamp" xml:space="preserve"><value>Power evidence timestamp is invalid.</value></data>
-  <data name="OrbitPowerPreviewDeniedStale" xml:space="preserve"><value>Power evidence is stale. Read power status again.</value></data>
+  <data name="OrbitPowerPreviewDeniedStale" xml:space="preserve"><value>Power evidence is stale. Choose Read power status, then select the option again. A read-only preview does not make changes.</value></data>
   <data name="OrbitPowerPreviewDeniedPlanUnavailable" xml:space="preserve"><value>The selected power plan is unavailable.</value></data>
   <data name="OrbitPowerPreviewDeniedNoChange" xml:space="preserve"><value>The requested value is already current.</value></data>
   <data name="OrbitPowerPreviewDeniedTimeoutTarget" xml:space="preserve"><value>The selected timeout target is invalid.</value></data>

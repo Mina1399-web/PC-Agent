@@ -498,6 +498,8 @@ public partial class SituationSubsystemView : UserControl
         OrbitPowerPreviewChoiceText.Text = loc.Text("OrbitPowerPreviewChoice");
         OrbitPowerPreviewClearAction.Content = loc.Text("OrbitPowerPreviewClear");
 
+        var now = evaluatedAtUtc ?? OrbitPowerPreviewClock();
+        RenderOrbitPowerPreviewEvidence(loc, now);
         var catalog = _powerPlanCatalog?.Catalog;
         var options = new List<OrbitPowerPreviewOption>();
         if (catalog is { Plans: not null } && _powerDiagnostics is { PowerPlan: not null } diagnostics)
@@ -540,7 +542,6 @@ public partial class SituationSubsystemView : UserControl
 
         RenderOrbitPowerControlTargets(loc);
         OrbitPowerPreviewClearAction.IsEnabled = !_powerConfirmationInFlight && (_powerPlanPreview is not null || _powerTimeoutPreview is not null);
-        var now = evaluatedAtUtc ?? OrbitPowerPreviewClock();
         if (_powerPlanPreview is { } planPreview && now >= planPreview.Evidence.PreparedAtUtc && now < planPreview.Evidence.ExpiresAtUtc)
         {
             OrbitPowerPreviewStatusText.Text = loc.Text("OrbitPowerPreviewReady");
@@ -581,6 +582,33 @@ public partial class SituationSubsystemView : UserControl
         OrbitPowerPreviewDetailText.Text = string.Empty;
         OrbitPowerPreviewExpiryText.Text = string.Empty;
         RenderOrbitPowerControlTargets(loc);
+    }
+
+    private void RenderOrbitPowerPreviewEvidence(DesktopLocalization loc, DateTimeOffset now)
+    {
+        if (_powerDiagnostics is not { } diagnostics || _powerPlanCatalog is not { } catalogRead)
+        {
+            OrbitPowerPreviewEvidenceText.Text = string.Empty;
+            OrbitPowerPreviewFreshnessText.Text = string.Empty;
+            return;
+        }
+
+        var measuredAt = diagnostics.MeasuredAtUtc;
+        var catalogAt = catalogRead.CapturedAtUtc;
+        string Age(DateTimeOffset captured) => captured == default || now < captured
+            ? "-"
+            : loc.Text("OrbitPowerPreviewAgeSeconds", (long)(now - captured).TotalSeconds);
+        OrbitPowerPreviewEvidenceText.Text = loc.Text("OrbitPowerPreviewEvidence",
+            Age(measuredAt), diagnostics.DataSource, Age(catalogAt), catalogRead.Catalog.DataSource);
+
+        // Preview evidence has a shorter validity window than read-only diagnostics.
+        // This is an explanatory hint, not an authorization check or a new provider read.
+        var stale = measuredAt != default && catalogAt != default && now >= catalogAt && catalogAt >= measuredAt
+            && (now - measuredAt >= PowerControlPreviewBuilder.MaximumEvidenceAge
+                || now - catalogAt >= PowerControlPreviewBuilder.MaximumEvidenceAge);
+        OrbitPowerPreviewFreshnessText.Text = loc.Text(stale
+            ? "OrbitPowerPreviewDeniedStale" : "OrbitPowerPreviewFreshnessRule",
+            (int)PowerControlPreviewBuilder.MaximumEvidenceAge.TotalSeconds);
     }
 
     private static void AddTimeoutChoice(List<OrbitPowerPreviewOption> options, PowerSettingTarget target,
