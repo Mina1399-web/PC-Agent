@@ -127,6 +127,8 @@ public sealed class DashboardInteractionTests
         var pendingFirewall = new TaskCompletionSource<byte[]>();
         view.PendingDefender = pendingDefender;
         view.PendingFirewall = pendingFirewall;
+        var pendingGpu = new TaskCompletionSource<byte[]>();
+        view.PendingGpu = pendingGpu;
         try
         {
             Refresh(window);
@@ -137,6 +139,11 @@ public sealed class DashboardInteractionTests
             Assert.Equal(window.Localization.Text("DefenderStatusUnavailable"), systemDefender.Text);
             Assert.Contains(window.Localization.Text("DefenderStatusUnavailable"), orbitDefender.Text);
             pendingFirewall.SetResult(AdminProtocol.Reply(true, "firewall-posture", view.FirewallPosture with { ObservedAtUtc = sample }));
+            PumpUntil(() => view.GpuDelayed);
+            Assert.Equal(window.Localization.Text("DefenderStatusUnavailable"), systemDefender.Text);
+            Assert.Contains(window.Localization.Text("DefenderStatusUnavailable"), orbitDefender.Text);
+            Assert.Equal(window.Localization.Text("FirewallStatusUnavailable"), systemFirewall.Text);
+            pendingGpu.SetResult(AdminProtocol.Reply(false, "view_unavailable"));
             PumpUntil(() => button.IsEnabled);
             Assert.Equal(window.Localization.Text("DefenderStatusActive"), systemDefender.Text);
             Assert.Contains(systemDefender.Text, orbitDefender.Text);
@@ -147,6 +154,7 @@ public sealed class DashboardInteractionTests
         {
             pendingDefender.TrySetResult(AdminProtocol.Reply(false, "view_unavailable"));
             pendingFirewall.TrySetResult(AdminProtocol.Reply(false, "view_unavailable"));
+            pendingGpu.TrySetResult(AdminProtocol.Reply(false, "view_unavailable"));
             Drain();
         }
     });
@@ -1670,6 +1678,8 @@ public sealed class DashboardInteractionTests
         public TaskCompletionSource<byte[]>? PendingFirewall { get; set; }
         public bool DefenderDelayed { get; private set; }
         public bool FirewallDelayed { get; private set; }
+        public TaskCompletionSource<byte[]>? PendingGpu { get; set; }
+        public bool GpuDelayed { get; private set; }
         public List<(string Group, TaskCompletionSource<byte[]> Reply)> DiskRequests { get; } = [];
 
         public List<string> HardwareInventoryRequests { get; } = [];
@@ -1695,6 +1705,7 @@ public sealed class DashboardInteractionTests
             if(request.Command=="overview"&&PendingOverview is not null){OverviewDelayed=true;return new(PendingOverview.Task);}
             if(request.Command=="defender-status"&&PendingDefender is not null){DefenderDelayed=true;return new(PendingDefender.Task);}
             if(request.Command=="firewall-posture"&&PendingFirewall is not null){FirewallDelayed=true;return new(PendingFirewall.Task);}
+            if(request.Command=="gpu-engine-status"&&PendingGpu is not null){GpuDelayed=true;return new(PendingGpu.Task);}
             if (request.Command == "hardware-inventory")
             {
                 var category = request.Body.GetProperty("category").GetString()!;

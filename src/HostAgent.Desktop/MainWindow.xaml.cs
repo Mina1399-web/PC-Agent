@@ -360,22 +360,31 @@ public partial class MainWindow:Window
                 var firewallPosture=await _controller.ReadAsync<ViewFirewallPosture>("firewall-posture",new{},_closing.Token);
                 var secureBootStatus=await _controller.ReadAsync<ViewSecureBootStatus>("secure-boot-status",new{},_closing.Token);
                 var tpmBitLockerStatus=await _controller.ReadAsync<ViewTpmBitLockerStatus>("tpm-bitlocker-status",new{},_closing.Token);
-                // Publish one security observation batch to both surfaces using the same clock,
-                // after the asynchronous reads (not the older overview render time).
-                _defenderStatus=defenderStatus; _firewallPosture=firewallPosture;
-                _secureBootStatus=secureBootStatus; _tpmBitLockerStatus=tpmBitLockerStatus;
-                var securityNow=DateTimeOffset.UtcNow;
-                RenderDefenderStatus(securityNow);
-                RenderFirewallPosture(securityNow);
-                SubsystemView.SetSecuritySources(defenderStatus, firewallPosture, secureBootStatus, tpmBitLockerStatus, securityNow);
                 var gpuEngineStatus=await _controller.ReadAsync<ViewGpuEngineStatus>("gpu-engine-status",new{},_closing.Token);
-                SubsystemView.SetGpuEngineStatus(gpuEngineStatus);
-                _cpuHistory=await _controller.ReadAsync<ViewMetric[]>("history",new{metric="cpu"},_closing.Token)??[];
+                var cpuHistory=await _controller.ReadAsync<ViewMetric[]>("history",new{metric="cpu"},_closing.Token)??[];
                 var memoryHistory=await _controller.ReadAsync<ViewMetric[]>("history",new{metric="memory"},_closing.Token);
-                _memoryHistoryLoaded=memoryHistory is not null;
-                _memoryHistory=memoryHistory??[];
-                SubsystemView.SetRamHistory(_memoryHistory,_memoryHistoryLoaded);
-                DrawChart();
+                // Publish the batch only after the remaining refresh reads finish and its
+                // overview is still current. Both security surfaces share this actual clock.
+                var securityNow=DateTimeOffset.UtcNow;
+                if(!ViewFreshness.IsFresh(view.GeneratedAtUtc,securityNow))
+                {
+                    _renderedView=null; _renderedState="stale";
+                    RenderSnapshot(null,false);
+                }
+                else
+                {
+                    _defenderStatus=defenderStatus; _firewallPosture=firewallPosture;
+                    _secureBootStatus=secureBootStatus; _tpmBitLockerStatus=tpmBitLockerStatus;
+                    RenderDefenderStatus(securityNow);
+                    RenderFirewallPosture(securityNow);
+                    SubsystemView.SetSecuritySources(defenderStatus, firewallPosture, secureBootStatus, tpmBitLockerStatus, securityNow);
+                    SubsystemView.SetGpuEngineStatus(gpuEngineStatus);
+                    _cpuHistory=cpuHistory;
+                    _memoryHistoryLoaded=memoryHistory is not null;
+                    _memoryHistory=memoryHistory??[];
+                    SubsystemView.SetRamHistory(_memoryHistory,_memoryHistoryLoaded);
+                    DrawChart();
+                }
             }
         }
         catch(OperationCanceledException) when(_closing.IsCancellationRequested){}
@@ -400,6 +409,7 @@ public partial class MainWindow:Window
             {
                 _defenderStatus=null; _firewallPosture=null; _secureBootStatus=null; _tpmBitLockerStatus=null;
                 SubsystemView.SetSecuritySources(null, null, observedNow: now);
+                SubsystemView.SetGpuEngineStatus(null);
             }
             RenderHardwareInventory();
             RenderDeviceHealth();
