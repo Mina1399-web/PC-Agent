@@ -1077,7 +1077,7 @@ public sealed class IncidentHistoryUiTests
                     requestedIds.Add(request.Body.GetProperty("incidentId").GetString()!);
                     return requestedIds.Count == 1 ? new ValueTask<byte[]>(pending.Task) : ValueTask.FromResult(response switch
                     {
-                        "matching" => Detail(target, "target-evidence"),
+                        "matching" => Detail(target, incidentCode == "windows_bugcheck" ? "target-evidence" : "service"),
                         "mismatched" => Detail(other, "wrong-evidence"),
                         _ => AdminProtocol.Reply(false, "view_request_rejected", null)
                     });
@@ -1112,7 +1112,17 @@ public sealed class IncidentHistoryUiTests
             else Assert.Null(grid.SelectedItem);
 
             var detail = Assert.IsAssignableFrom<TextBox>(window.FindName("DetailText"));
-            if (response == "matching") Assert.Contains("target-evidence", detail.Text);
+            if (response == "matching")
+            {
+                if (incidentCode == "windows_bugcheck") Assert.Contains("target-evidence", detail.Text);
+                else
+                {
+                    var stamp = now.ToUniversalTime().ToString("g", loc.Culture) + " UTC";
+                    Assert.Contains(loc.Text("IncidentRecordedEvidenceWithoutInterpretedValue",
+                        loc.Text("ProcessesAndServices"), stamp), detail.Text);
+                    Assert.DoesNotContain("target-evidence", detail.Text);
+                }
+            }
             else Assert.Equal(loc.Text("DetailsAreUnavailable"), detail.Text);
             var latestText = detail.Text;
             pending.SetResult(Detail(listed, "late-evidence"));
