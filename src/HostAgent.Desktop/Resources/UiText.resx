@@ -1474,7 +1474,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="WinInventoryProcesses" xml:space="preserve"><value>Processes</value></data>
   <data name="WinInventoryFilter" xml:space="preserve"><value>Filter this list</value></data>
   <data name="WinInventoryDetail" xml:space="preserve"><value>Details</value></data>
-  <data name="WinInventoryValue" xml:space="preserve"><value>Measurement / time</value></data>
+  <data name="WinInventoryValue" xml:space="preserve"><value>Value / detail</value></data>
   <data name="WinInventoryLoading" xml:space="preserve"><value>Reading live data from this PC…</value></data>
   <data name="WinInventoryUnavailable" xml:space="preserve"><value>Data is unavailable.</value></data>
   <data name="WinInventoryPartial" xml:space="preserve"><value>Some Windows inventory data could not be read.</value></data>
@@ -1742,7 +1742,7 @@ If the name is now used by another value, Host Agent will leave it unchanged. Co
   <data name="MaintenanceUnknownReason" xml:space="preserve"><value>The reason could not be safely determined.</value></data>
   <data name="ActionReceipts" xml:space="preserve"><value>Per-item action receipts</value></data>
   <data name="MaintenanceReason_destination_already_exists" xml:space="preserve"><value>The destination already exists; nothing was overwritten.</value></data>
-  <data name="MovePreviewedFilesToQuarantine" xml:space="preserve"><value>Move {0} eligible files to quarantine</value></data>
+  <data name="MovePreviewedFilesToQuarantine" xml:space="preserve"><value>Move eligible files to quarantine (count: {0})</value></data>
   <data name="MaintenanceReason_quarantine_root_unavailable" xml:space="preserve"><value>The quarantine folder is unavailable.</value></data>
   <data name="MaintenanceReason_source_metadata_changed" xml:space="preserve"><value>The file metadata changed after preview.</value></data>
   <data name="MaintenanceReason_outcome_unverified" xml:space="preserve"><value>The outcome could not be verified.</value></data>
@@ -2586,4 +2586,5 @@ Quarantine folder: {1}</value></data>
   <data name="WinStartupVerifiedDisable" xml:space="preserve"><value>Independent readback found the Run value absent and its exact original recovery record present.</value></data>
   <data name="WinStartupVerifiedRestore" xml:space="preserve"><value>Independent readback found the exact original registry value restored.</value></data>
   <data name="WinStartupUncertain" xml:space="preserve"><value>The outcome is uncertain; check the current value and recovery record before any retry.</value></data>
+  <data name="MaintenanceModeHint" xml:space="preserve"><value>Maintenance is available in Developer mode. Use the mode button above to enable it.</value></data>
 </root>

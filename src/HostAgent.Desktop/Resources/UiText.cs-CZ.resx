@@ -1471,7 +1471,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="WinInventoryProcesses" xml:space="preserve"><value>Procesy</value></data>
   <data name="WinInventoryFilter" xml:space="preserve"><value>Filtrovat seznam</value></data>
   <data name="WinInventoryDetail" xml:space="preserve"><value>Podrobnosti</value></data>
-  <data name="WinInventoryValue" xml:space="preserve"><value>Měření / čas</value></data>
+  <data name="WinInventoryValue" xml:space="preserve"><value>Hodnota / detail</value></data>
   <data name="WinInventoryLoading" xml:space="preserve"><value>Načítám živá data z tohoto počítače…</value></data>
   <data name="WinInventoryUnavailable" xml:space="preserve"><value>Údaje nejsou dostupné.</value></data>
   <data name="WinInventoryPartial" xml:space="preserve"><value>Některé údaje inventáře Windows se nepodařilo načíst.</value></data>
@@ -1739,7 +1739,7 @@ Pokud je název obsazen jinou hodnotou, HostAgent jej nepřepíše. Pokračovat?
   <data name="MaintenanceUnknownReason" xml:space="preserve"><value>Důvod se nepodařilo bezpečně určit.</value></data>
   <data name="ActionReceipts" xml:space="preserve"><value>Výsledky jednotlivých položek</value></data>
   <data name="MaintenanceReason_destination_already_exists" xml:space="preserve"><value>Cíl již existuje; nic nebylo přepsáno.</value></data>
-  <data name="MovePreviewedFilesToQuarantine" xml:space="preserve"><value>Přesunout {0} způsobilých souborů do karantény</value></data>
+  <data name="MovePreviewedFilesToQuarantine" xml:space="preserve"><value>Přesunout soubory do karantény (počet: {0})</value></data>
   <data name="MaintenanceReason_quarantine_root_unavailable" xml:space="preserve"><value>Složka karantény není dostupná.</value></data>
   <data name="MaintenanceReason_source_metadata_changed" xml:space="preserve"><value>Metadata souboru se od náhledu změnila.</value></data>
   <data name="MaintenanceReason_outcome_unverified" xml:space="preserve"><value>Výsledek se nepodařilo ověřit.</value></data>
@@ -2583,4 +2583,5 @@ Složka karantény: {1}</value></data>
   <data name="WinStartupVerifiedDisable" xml:space="preserve"><value>Nezávislé načtení potvrdilo nepřítomnost hodnoty Run a přesný záznam pro obnovení.</value></data>
   <data name="WinStartupVerifiedRestore" xml:space="preserve"><value>Nezávislé načtení potvrdilo obnovení přesné původní hodnoty registru.</value></data>
   <data name="WinStartupUncertain" xml:space="preserve"><value>Výsledek je nejistý; před dalším pokusem zkontrolujte aktuální hodnotu a záznam pro obnovení.</value></data>
+  <data name="MaintenanceModeHint" xml:space="preserve"><value>Údržba je dostupná ve vývojářském režimu. Zapnete jej tlačítkem režimu nahoře.</value></data>
 </root>

@@ -1471,7 +1471,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="WinInventoryProcesses" xml:space="preserve"><value>Prozesse</value></data>
   <data name="WinInventoryFilter" xml:space="preserve"><value>Liste filtern</value></data>
   <data name="WinInventoryDetail" xml:space="preserve"><value>Details</value></data>
-  <data name="WinInventoryValue" xml:space="preserve"><value>Messwert / Zeit</value></data>
+  <data name="WinInventoryValue" xml:space="preserve"><value>Wert / Detail</value></data>
   <data name="WinInventoryLoading" xml:space="preserve"><value>Aktuelle Daten dieses PCs werden gelesen…</value></data>
   <data name="WinInventoryUnavailable" xml:space="preserve"><value>Daten sind nicht verfügbar.</value></data>
   <data name="WinInventoryPartial" xml:space="preserve"><value>Einige Windows-Inventardaten konnten nicht gelesen werden.</value></data>
@@ -1739,7 +1739,7 @@ Falls der Name bereits durch einen anderen Wert belegt ist, wird nichts übersch
   <data name="MaintenanceUnknownReason" xml:space="preserve"><value>Der Grund konnte nicht sicher festgestellt werden.</value></data>
   <data name="ActionReceipts" xml:space="preserve"><value>Ergebnis je Datei</value></data>
   <data name="MaintenanceReason_destination_already_exists" xml:space="preserve"><value>Das Ziel ist bereits vorhanden; nichts wurde überschrieben.</value></data>
-  <data name="MovePreviewedFilesToQuarantine" xml:space="preserve"><value>{0} geeignete Dateien in Quarantäne verschieben</value></data>
+  <data name="MovePreviewedFilesToQuarantine" xml:space="preserve"><value>Geeignete Dateien in Quarantäne verschieben (Anzahl: {0})</value></data>
   <data name="MaintenanceReason_quarantine_root_unavailable" xml:space="preserve"><value>Der Quarantäneordner ist nicht verfügbar.</value></data>
   <data name="MaintenanceReason_source_metadata_changed" xml:space="preserve"><value>Die Dateimetadaten haben sich seit der Vorschau geändert.</value></data>
   <data name="MaintenanceReason_outcome_unverified" xml:space="preserve"><value>Das Ergebnis konnte nicht überprüft werden.</value></data>
@@ -2583,4 +2583,5 @@ Quarantäneordner: {1}</value></data>
   <data name="WinStartupVerifiedDisable" xml:space="preserve"><value>Unabhängiges Auslesen bestätigt fehlenden Run-Wert und exakten Wiederherstellungsdatensatz.</value></data>
   <data name="WinStartupVerifiedRestore" xml:space="preserve"><value>Unabhängiges Auslesen bestätigt den exakten ursprünglichen Registrierungswert.</value></data>
   <data name="WinStartupUncertain" xml:space="preserve"><value>Ergebnis ungewiss; vor Wiederholung aktuellen Wert und Wiederherstellungsdatensatz prüfen.</value></data>
+  <data name="MaintenanceModeHint" xml:space="preserve"><value>Wartung ist im Entwicklermodus verfügbar. Aktivieren Sie ihn über die Modus-Schaltfläche oben.</value></data>
 </root>
