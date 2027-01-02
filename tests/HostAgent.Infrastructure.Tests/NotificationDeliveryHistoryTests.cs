@@ -29,11 +29,38 @@ public sealed class NotificationDeliveryHistoryTests
             Assert.Equal(2, history.Entries.Count);
             Assert.Equal(DeliveryState.Acknowledged, history.Entries[0].State);
             Assert.Equal(DeliveryState.Uncertain, history.Entries[1].State);
+            Assert.Equal(DeliveryState.Acknowledged, history.Entries[0].CurrentRecordedState);
+            Assert.Equal(DeliveryState.Acknowledged, history.Entries[1].CurrentRecordedState);
             var json = JsonSerializer.Serialize(history);
             Assert.DoesNotContain("secret-id", json, StringComparison.Ordinal);
             Assert.DoesNotContain("secret-incident", json, StringComparison.Ordinal);
             Assert.DoesNotContain("private notification body", json, StringComparison.Ordinal);
             Assert.DoesNotContain("private-receipt", json, StringComparison.Ordinal);
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task History_keeps_old_and_new_queue_events_and_reports_the_stored_result_without_mutation()
+    {
+        var directory = Directory.CreateTempSubdirectory("hostagent-notification-history-");
+        try
+        {
+            var store = new SqliteNotificationStore(Path.Combine(directory.FullName, "notifications.db"));
+            var now = DateTimeOffset.UtcNow;
+            await store.EnqueueAsync(new("old", "incident", DiagnosisSeverity.High, "synthetic"), now.AddHours(-3), default);
+            await store.EnqueueAsync(new("failed", "incident", DiagnosisSeverity.High, "synthetic"), now.AddHours(-2), default);
+            await store.CompleteAsync("failed", new(DeliveryState.Failed, "synthetic_failure"), now.AddHours(-1), default);
+            await store.EnqueueAsync(new("new", "incident", DiagnosisSeverity.High, "synthetic"), now.AddMinutes(-1), default);
+
+            var history = await store.ReadRecentAsync(8, now, default);
+            Assert.Equal(4, history.Entries.Count);
+            Assert.Equal(new[] { DeliveryState.Queued, DeliveryState.Failed, DeliveryState.Queued, DeliveryState.Queued },
+                history.Entries.Select(e => e.State!.Value));
+            Assert.Equal(new[] { DeliveryState.Queued, DeliveryState.Failed, DeliveryState.Failed, DeliveryState.Queued },
+                history.Entries.Select(e => e.CurrentRecordedState!.Value));
+            Assert.Equal(now.AddHours(-3), history.Entries[^1].AtUtc);
+            Assert.Equal(DeliveryState.Queued, (await store.ReadAsync("old", default))!.Result.State);
         }
         finally { directory.Delete(recursive: true); }
     }

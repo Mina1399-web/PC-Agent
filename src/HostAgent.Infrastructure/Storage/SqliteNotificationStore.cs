@@ -23,7 +23,7 @@ public sealed class SqliteNotificationStore(string path) : INotificationStore, I
             await connection.OpenAsync(cancellationToken);
             using var command = connection.CreateCommand();
             command.CommandText = """
-                SELECT events.state, events.at
+                SELECT events.state, events.at, current.state
                 FROM notification_events AS events
                 INNER JOIN notifications AS current ON current.id = events.id
                 ORDER BY events.sequence DESC
@@ -43,7 +43,13 @@ public sealed class SqliteNotificationStore(string path) : INotificationStore, I
                     partial = true;
                     continue;
                 }
-                entries.Add(new((DeliveryState)rawState, new DateTimeOffset(ticks, TimeSpan.Zero)));
+                var rawCurrentState = reader.GetInt32(2);
+                var currentValid = Enum.IsDefined((DeliveryState)rawCurrentState);
+                if (!currentValid) partial = true;
+                entries.Add(new((DeliveryState)rawState, new DateTimeOffset(ticks, TimeSpan.Zero))
+                {
+                    CurrentRecordedState = currentValid ? (DeliveryState)rawCurrentState : null
+                });
             }
             return entries.Count == 0
                 ? new(partial ? "partial" : "empty", partial ? "invalid_event" : null, sampledAtUtc, entries)

@@ -2343,7 +2343,7 @@ Quarantäneordner: {1}</value></data>
   <data name="OrbitProductHelperScope" xml:space="preserve"><value>Der Windows-Dienststatus zeigt, ob der Hilfsdienst läuft. Ob er antwortet, wurde nicht geprüft.</value></data>
   <data name="OrbitProductWindowsState" xml:space="preserve"><value>Windows-Dienststatus · {0}</value></data>
   <data name="NotificationDeliveryHistoryHeading" xml:space="preserve"><value>Letzte Benachrichtigungszustellung</value></data>
-  <data name="NotificationDeliveryHistoryAvailable" xml:space="preserve"><value>Letzte Zustellungsergebnisse sind verfügbar.</value></data>
+  <data name="NotificationDeliveryHistoryAvailable" xml:space="preserve"><value>Zuletzt protokollierte Änderungen; der aktuell gespeicherte Status ist kein unabhängiger Zustellnachweis.</value></data>
   <data name="NotificationDeliveryHistoryEmpty" xml:space="preserve"><value>Es wurden noch keine Zustellungsergebnisse gespeichert.</value></data>
   <data name="NotificationDeliveryHistoryUnavailable" xml:space="preserve"><value>Der Zustellungsverlauf ist nicht verfügbar.</value></data>
   <data name="NotificationDeliveryHistoryPartial" xml:space="preserve"><value>Der Zustellungsverlauf ist unvollständig; einige Einträge konnten nicht angezeigt werden.</value></data>
@@ -2351,6 +2351,7 @@ Quarantäneordner: {1}</value></data>
   <data name="NotificationDeliveryHistoryNoTime" xml:space="preserve"><value>Der Zeitpunkt der Verlaufabfrage ist unbekannt.</value></data>
   <data name="NotificationDeliveryHistorySampledAt" xml:space="preserve"><value>Abgerufen um {0}.</value></data>
   <data name="NotificationDeliveryHistoryEvent" xml:space="preserve"><value>{0} · {1}</value></data>
+  <data name="NotificationDeliveryHistoryRecordedEvent" xml:space="preserve"><value>Protokolliertes Ereignis: {0} · {1}. Aktuell gespeicherter Status: {2}.</value></data>
   <data name="LocalIncidentSessionHistoryHeading" xml:space="preserve"><value>Lokale Anzeige in dieser Sitzung</value></data>
   <data name="LocalIncidentSessionHistoryScope" xml:space="preserve"><value>Nur Vorfälle, die in diesem sichtbaren Bereich eingefügt wurden, gelten als bestätigt. Das bestätigt weder, dass Sie sie gelesen haben, noch dass eine Nachricht anderswo gesendet wurde. Die Liste wird beim Sitzungsende gelöscht.</value></data>
   <data name="LocalIncidentSessionHistoryEmpty" xml:space="preserve"><value>In dieser Sitzung wurde in diesem Bereich kein lokaler Vorfall bestätigt.</value></data>

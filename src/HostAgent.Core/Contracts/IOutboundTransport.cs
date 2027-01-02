@@ -21,7 +21,11 @@ public interface ISecretStore
 }
 public sealed record NotificationRecord(Notification Notification, DeliveryResult Result, int Attempts,
     DateTimeOffset CreatedAtUtc, DateTimeOffset NextAttemptAtUtc);
-public sealed record NotificationDeliveryHistoryEntry(DeliveryState? State, DateTimeOffset AtUtc);
+public sealed record NotificationDeliveryHistoryEntry(DeliveryState? State, DateTimeOffset AtUtc)
+{
+    // Current persisted result at the same store read, not independent delivery proof.
+    public DeliveryState? CurrentRecordedState { get; init; }
+}
 public sealed record NotificationDeliveryHistory(string Status, string? Reason, DateTimeOffset SampledAtUtc,
     IReadOnlyList<NotificationDeliveryHistoryEntry> Entries);
 public interface INotificationHistoryReader

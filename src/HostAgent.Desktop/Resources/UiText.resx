@@ -2346,7 +2346,7 @@ Quarantine folder: {1}</value></data>
   <data name="OrbitProductHelperScope" xml:space="preserve"><value>The Windows service state only shows whether Helper is running. Its ability to respond has not been checked.</value></data>
   <data name="OrbitProductWindowsState" xml:space="preserve"><value>Windows service state · {0}</value></data>
   <data name="NotificationDeliveryHistoryHeading" xml:space="preserve"><value>Recent notification delivery</value></data>
-  <data name="NotificationDeliveryHistoryAvailable" xml:space="preserve"><value>Recent delivery outcomes are available.</value></data>
+  <data name="NotificationDeliveryHistoryAvailable" xml:space="preserve"><value>Recent recorded transitions; the current stored state is not independent delivery proof.</value></data>
   <data name="NotificationDeliveryHistoryEmpty" xml:space="preserve"><value>No delivery outcomes have been recorded yet.</value></data>
   <data name="NotificationDeliveryHistoryUnavailable" xml:space="preserve"><value>Delivery history is unavailable.</value></data>
   <data name="NotificationDeliveryHistoryPartial" xml:space="preserve"><value>Delivery history is incomplete; some entries could not be shown.</value></data>
@@ -2354,6 +2354,7 @@ Quarantine folder: {1}</value></data>
   <data name="NotificationDeliveryHistoryNoTime" xml:space="preserve"><value>History sample time is unknown.</value></data>
   <data name="NotificationDeliveryHistorySampledAt" xml:space="preserve"><value>Read at {0}.</value></data>
   <data name="NotificationDeliveryHistoryEvent" xml:space="preserve"><value>{0} · {1}</value></data>
+  <data name="NotificationDeliveryHistoryRecordedEvent" xml:space="preserve"><value>Recorded event: {0} · {1}. Current stored state: {2}.</value></data>
   <data name="LocalIncidentSessionHistoryHeading" xml:space="preserve"><value>Local presentation this session</value></data>
   <data name="LocalIncidentSessionHistoryScope" xml:space="preserve"><value>Only incidents inserted into this visible panel are marked acknowledged. This does not confirm that you read them or that any message was sent elsewhere. The list is cleared when the session ends.</value></data>
   <data name="LocalIncidentSessionHistoryEmpty" xml:space="preserve"><value>No local incident has been acknowledged in this panel during this session.</value></data>

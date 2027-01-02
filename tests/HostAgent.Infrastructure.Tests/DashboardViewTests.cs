@@ -138,7 +138,7 @@ public sealed class DashboardViewTests
         var now = DateTimeOffset.Parse("2026-12-21T12:00:00Z");
         await using var fixture = await OperatingModeTests.Fixture.Create();
         var reader = new FixedNotificationHistoryReader(new("available", null, now,
-            [new(DeliveryState.Acknowledged, now.AddMinutes(-1))]));
+            [new(DeliveryState.Queued, now.AddMinutes(-1)) { CurrentRecordedState = DeliveryState.Failed }]));
         var dispatcher = new DashboardDispatcher(fixture.Store, new(), new(), new FixedNow(now),
             notificationHistory: reader);
 
@@ -148,7 +148,8 @@ public sealed class DashboardViewTests
         Assert.Equal(8, reader.RequestedLimit);
         Assert.Equal("available", history.GetProperty("Status").GetString());
         Assert.Single(history.GetProperty("Events").EnumerateArray());
-        Assert.Equal("Acknowledged", history.GetProperty("Events")[0].GetProperty("State").GetString());
+        Assert.Equal("Queued", history.GetProperty("Events")[0].GetProperty("State").GetString());
+        Assert.Equal("Failed", history.GetProperty("Events")[0].GetProperty("CurrentRecordedState").GetString());
         Assert.False(history.GetProperty("Events")[0].TryGetProperty("IncidentId", out _));
         Assert.False(history.GetProperty("Events")[0].TryGetProperty("Message", out _));
         Assert.False(history.GetProperty("Events")[0].TryGetProperty("Receipt", out _));
