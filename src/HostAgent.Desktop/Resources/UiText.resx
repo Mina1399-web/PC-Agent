@@ -2157,6 +2157,7 @@ Quarantine folder: {1}</value></data>
   <data name="OrbitRecommendationsSummaryHeading" xml:space="preserve"><value>Recommendation summary</value></data>
   <data name="OrbitRecommendationsSummaryUnavailable" xml:space="preserve"><value>No current recommendation snapshot is available.</value></data>
   <data name="OrbitRecommendationsSummaryEvidenceUnavailable" xml:space="preserve"><value>Recommendations are unavailable because required current evidence is missing.</value></data>
+  <data name="OrbitRecommendationsSummaryOpenIncidentsNoRepair" xml:space="preserve"><value>Open incident records remain, but the available measurements and supported rules do not justify a repair step. Review their saved evidence (read-only).</value></data>
   <data name="OrbitRecommendationsSummaryEmpty" xml:space="preserve"><value>No new recommendation is supported by this current snapshot.</value></data>
   <data name="OrbitRecommendationsSummaryCount" xml:space="preserve"><value>Current evidence supports {0} recommendation(s).</value></data>
   <data name="OrbitRecommendationsSummarySnapshotTime" xml:space="preserve"><value>Snapshot {0}.</value></data>
@@ -2458,6 +2459,9 @@ Quarantine folder: {1}</value></data>
   <data name="OrbitPowerPreviewExpires" xml:space="preserve"><value>Preview expires {0}</value></data>
   <data name="OrbitPowerPreviewExpired" xml:space="preserve"><value>Preview expired. Choose an option to preview again.</value></data>
   <data name="OrbitPowerPreviewUnavailable" xml:space="preserve"><value>Preview is unavailable until current power status is read.</value></data>
+  <data name="OrbitPowerPreviewEvidence" xml:space="preserve"><value>Power status: {0} ({1}); plan list: {2} ({3})</value></data>
+  <data name="OrbitPowerPreviewAgeSeconds" xml:space="preserve"><value>{0} seconds ago</value></data>
+  <data name="OrbitPowerPreviewFreshnessRule" xml:space="preserve"><value>Preview requires evidence less than {0} seconds old.</value></data>
   <data name="OrbitPowerPreviewChoose" xml:space="preserve"><value>Choose an option to create a read-only preview.</value></data>
   <data name="OrbitPowerPreviewPlanChoice" xml:space="preserve"><value>Plan: {0}</value></data>
   <data name="OrbitPowerPreviewTimeoutChoice" xml:space="preserve"><value>{0}: {1}</value></data>
@@ -2475,7 +2479,7 @@ Quarantine folder: {1}</value></data>
   <data name="OrbitPowerPreviewDeniedConflictingProvenance" xml:space="preserve"><value>Power evidence sources do not match.</value></data>
   <data name="OrbitPowerPreviewDeniedConflictingSource" xml:space="preserve"><value>Power evidence data sources do not match.</value></data>
   <data name="OrbitPowerPreviewDeniedTimestamp" xml:space="preserve"><value>Power evidence timestamp is invalid.</value></data>
-  <data name="OrbitPowerPreviewDeniedStale" xml:space="preserve"><value>Power evidence is stale. Read power status again.</value></data>
+  <data name="OrbitPowerPreviewDeniedStale" xml:space="preserve"><value>Power evidence is stale. Choose Read power status, then select the option again. A read-only preview does not make changes.</value></data>
   <data name="OrbitPowerPreviewDeniedPlanUnavailable" xml:space="preserve"><value>The selected power plan is unavailable.</value></data>
   <data name="OrbitPowerPreviewDeniedNoChange" xml:space="preserve"><value>The requested value is already current.</value></data>
   <data name="OrbitPowerPreviewDeniedTimeoutTarget" xml:space="preserve"><value>The selected timeout target is invalid.</value></data>
@@ -2551,4 +2555,22 @@ Quarantine folder: {1}</value></data>
   <data xml:space="preserve" name="MaintenanceFolderAccessDenied">
     <value>Windows denied access to this folder. No files were moved. Select an accessible private folder owned by you.</value>
   </data>
+  <data name="WinStartupObservation" xml:space="preserve"><value>HKCU\Software\Microsoft\Windows\CurrentVersion\Run • {0} ({1}) • {3}; command: {2}. Read at {4} ({5} s ago). {6}</value></data>
+  <data name="WinStartupPermission" xml:space="preserve"><value>Current Windows user only; affects future sign-ins, not running processes. Requires confirmation and Windows write access.</value></data>
+  <data name="WinStartupConflictPermission" xml:space="preserve"><value>Name occupied; restore unavailable. Refresh before proceeding.</value></data>
+  <data name="WinStartupReceipt" xml:space="preserve"><value>{0} • {1} • {2} ({3}): {4}</value></data>
+  <data name="WinStartupStageRequested" xml:space="preserve"><value>Requested</value></data>
+  <data name="WinStartupStageCancelled" xml:space="preserve"><value>Cancelled</value></data>
+  <data name="WinStartupStageConsented" xml:space="preserve"><value>Approved</value></data>
+  <data name="WinStartupStageExecuted" xml:space="preserve"><value>Executed, not verified</value></data>
+  <data name="WinStartupStageVerified" xml:space="preserve"><value>Verified</value></data>
+  <data name="WinStartupStageRefused" xml:space="preserve"><value>Refused</value></data>
+  <data name="WinStartupStageUncertain" xml:space="preserve"><value>Uncertain</value></data>
+  <data name="WinStartupAwaitingConsent" xml:space="preserve"><value>Waiting for your confirmation. No change made.</value></data>
+  <data name="WinStartupCancelled" xml:space="preserve"><value>Consent not given. No change made.</value></data>
+  <data name="WinStartupConsented" xml:space="preserve"><value>Consent given; applying the selected change.</value></data>
+  <data name="WinStartupExecutedUnverified" xml:space="preserve"><value>The adapter reported execution; independent readback is missing or disagrees. Refresh and review before retrying.</value></data>
+  <data name="WinStartupVerifiedDisable" xml:space="preserve"><value>Independent readback found the Run value absent and its exact original recovery record present.</value></data>
+  <data name="WinStartupVerifiedRestore" xml:space="preserve"><value>Independent readback found the exact original registry value restored.</value></data>
+  <data name="WinStartupUncertain" xml:space="preserve"><value>The outcome is uncertain; check the current value and recovery record before any retry.</value></data>
 </root>

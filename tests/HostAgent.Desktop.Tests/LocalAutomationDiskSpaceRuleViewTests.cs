@@ -59,8 +59,49 @@ public sealed class LocalAutomationDiskSpaceRuleViewTests
                 Assert.Empty(routeCalls);
 
                 Assert.Contains("maintenance", view.ReviewButtonText, StringComparison.OrdinalIgnoreCase);
+                Assert.Contains("read-only maintenance preview", view.ReviewNoteText, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("real Temp quarantine", view.ReviewButtonText, StringComparison.OrdinalIgnoreCase);
                 view.ClickReviewForTest();
                 Assert.Equal(["C:"], routeCalls);
+            }
+            finally { host.Close(); }
+        });
+    }
+
+    [Theory]
+    [InlineData("en", "Open real Temp quarantine review", "not a simulation", "separately confirm", "does not itself free disk space")]
+    [InlineData("cs-CZ", "Otevřít skutečnou kontrolu karantény Temp", "nikoli simulaci", "samostatně potvrďte", "sama neuvolňuje místo")]
+    [InlineData("de", "Echte Temp-Quarantäneprüfung öffnen", "keine Simulation", "separat bestätigen", "gibt selbst keinen Speicher frei")]
+    public void Real_typed_route_is_distinguished_from_a_read_only_review_and_never_executes_on_opt_in(
+        string language, string button, string real, string confirm, string noFreeSpace)
+    {
+        RunSta(() =>
+        {
+            var calls = 0;
+            var developer = true;
+            var view = new LocalAutomationDiskSpaceRuleView(new AutomationLocalization(CultureInfo.GetCultureInfo(language)),
+                () => new LocalDiskSpaceSource(Snapshot(Disk(4 * Gigabyte, 100 * Gigabyte)), "connected"),
+                () => Now, "C:", _ => true, () => developer, null,
+                scopedReviewRoute: _ => ++calls, maintenanceSession: new AutomationMaintenanceSession());
+            var host = Host(view);
+            try
+            {
+                Assert.Equal(button, view.ReviewButtonText);
+                Assert.Contains(real, view.ReviewNoteText, StringComparison.Ordinal);
+                Assert.Contains(confirm, view.ReviewNoteText, StringComparison.Ordinal);
+                Assert.Contains(noFreeSpace, view.ReviewNoteText, StringComparison.Ordinal);
+                Assert.False(view.IsReviewEnabled);
+                view.SetOptInForTest(true);
+                Assert.True(view.IsReviewEnabled);
+                Assert.Equal(0, calls);
+                developer = false;
+                view.ClickReviewForTest();
+                Assert.Equal(0, calls);
+                Assert.False(view.IsReviewEnabled);
+                developer = true;
+                view.Reload();
+                view.ClickReviewForTest();
+                Assert.Equal(1, calls);
             }
             finally { host.Close(); }
         });

@@ -555,6 +555,29 @@ public sealed class SituationSubsystemViewTests
     }
 
     [Fact]
+    public void Open_incident_records_without_justified_repair_have_distinct_localized_reason()
+    {
+        var snapshot = Snapshot() with
+        {
+            Incidents = [new ViewIncident("record", "Active", "other_diagnosis", 90, "High", Now.AddHours(-2), 1)]
+        };
+        var key = RecommendationText.EmptyStatusKey(snapshot, Now);
+        Assert.Equal("OrbitRecommendationsSummaryOpenIncidentsNoRepair", key);
+        foreach (var culture in new[] { "en", "cs-CZ", "de" })
+        {
+            var language = new DesktopLocalization(new TranslationPreferences(culture), CultureInfo.GetCultureInfo(culture));
+            Assert.NotEqual(key, language.Text(key));
+            Assert.NotEqual(language.Text("OrbitRecommendationsSummaryEmpty"), language.Text(key));
+            Assert.NotEqual(language.Text("OrbitRecommendationsSummaryEvidenceUnavailable"), language.Text(key));
+        }
+        foreach (var state in new[] { "Resolved", "Failed", "unknown" })
+            Assert.NotEqual(key, RecommendationText.EmptyStatusKey(snapshot with
+            { Incidents = [snapshot.Incidents[0] with { State = state }] }, Now));
+        Assert.NotEqual(key, RecommendationText.EmptyStatusKey(snapshot with
+            { Incidents = [snapshot.Incidents[0] with { AtUtc = Now.AddSeconds(1) }] }, Now));
+    }
+
+    [Fact]
     public Task Orbit_hardware_inventory_is_embedded_and_load_is_explicitly_invoked() =>
         StaTest.RunAsync(() =>
         {

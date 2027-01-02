@@ -33,8 +33,34 @@ public sealed class RecommendationEngine
                 "Porovnání WER událostí a dumpu může zúžit příčinu pádu.",
                 "Automatická změna ovladačů není dostupná; konkrétní ovladač není tímto důkazem určen.",
                 "Tato diagnostika je pouze pro čtení a nemění Windows.", GuidedAction.Investigate, crash.Id));
+        // A service incident is historical evidence, not proof that the service is still stopped.
+        // Match the diagnostic engine's inspect_service_failure guidance; navigation is read-only.
+        if (!snapshot.Degraded && ViewFreshness.IsFresh(snapshot.GeneratedAtUtc, now)
+            && snapshot.Incidents.Count <= 128)
+        {
+            foreach (var service in snapshot.Incidents
+                .Where(x => IsOpenServiceIncident(x, now)
+                    && snapshot.Incidents.Count(row => string.Equals(row.Id, x.Id, StringComparison.OrdinalIgnoreCase)) == 1)
+                .OrderByDescending(x => x.AtUtc).ThenBy(x => x.Id, StringComparer.Ordinal).Take(8))
+            {
+                result.Add(new("inspect_service_failure", "Prověřit zaznamenanou událost služby",
+                    "Záznam popisuje zastavení nebo neočekávané ukončení služby. Její aktuální stav z něj nelze určit.",
+                    "Kontrola uložených důkazů může pomoci objasnit událost.",
+                    "Příčina není určena; toto doporučení nenabízí spuštění služby ani změnu nastavení.",
+                    "Prohlížení důkazů je pouze pro čtení a nemění Windows.", GuidedAction.Investigate, service.Id));
+            }
+        }
         return result;
     }
+
+    public static bool IsOpenServiceIncident(ViewIncident incident, DateTimeOffset now)
+        => incident.Code is ("service_stopped" or "service_crash")
+            && incident.State is ("Detected" or "Active" or "Acknowledged" or "RemediationProposed"
+                or "RemediationPendingApproval" or "Remediating" or "Escalated")
+            && incident.ResolvedAtUtc is null
+            && incident.AtUtc <= now && now - incident.AtUtc <= TimeSpan.FromHours(24)
+            && Guid.TryParseExact(incident.Id, "N", out var id) && id != Guid.Empty
+            && string.Equals(id.ToString("N"), incident.Id, StringComparison.Ordinal);
 
     private static bool Sustained(IReadOnlyList<ViewMetric> source, DateTimeOffset now)
     {

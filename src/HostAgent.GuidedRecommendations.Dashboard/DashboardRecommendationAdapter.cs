@@ -150,6 +150,15 @@ public sealed class DashboardRecommendationAdapter
                     GuidedRoute.Investigate(incidentId),
                     incidentId);
 
+            case RecommendationCodeKind.InspectServiceFailure:
+                if (recommendation.Action != CoreDashboard.GuidedAction.Investigate
+                    || !IncidentId.TryParse(recommendation.IncidentId, out var serviceIncidentId)
+                    || !snapshot.Incidents.Any(incident => incident.Id == serviceIncidentId.StableId
+                        && CoreDashboard.RecommendationEngine.IsOpenServiceIncident(incident, now)))
+                    return null;
+                return Build(code, GuidedAction.Investigate, new InvestigateRouteTarget(serviceIncidentId),
+                    GuidedRoute.Investigate(serviceIncidentId), serviceIncidentId);
+
             default:
                 return null;
         }

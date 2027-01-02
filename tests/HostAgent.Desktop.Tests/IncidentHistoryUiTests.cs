@@ -1027,15 +1027,17 @@ public sealed class IncidentHistoryUiTests
         });
 
     [Theory]
-    [InlineData(true, "matching")]
-    [InlineData(false, "matching")]
-    [InlineData(false, "missing")]
-    [InlineData(false, "mismatched")]
-    public Task Crash_recommendation_opens_exact_saved_evidence_and_ignores_previous_request(
-        bool targetOnPage, string response) => StaTest.RunAsync(() =>
+    [InlineData(true, "matching", "windows_bugcheck")]
+    [InlineData(false, "matching", "windows_bugcheck")]
+    [InlineData(false, "missing", "windows_bugcheck")]
+    [InlineData(false, "mismatched", "windows_bugcheck")]
+    [InlineData(true, "matching", "service_stopped")]
+    [InlineData(false, "matching", "service_crash")]
+    public Task Investigation_recommendation_opens_exact_saved_evidence_and_ignores_previous_request(
+        bool targetOnPage, string response, string incidentCode) => StaTest.RunAsync(() =>
     {
         var now = DateTimeOffset.UtcNow.AddMinutes(-1);
-        var target = new ViewIncident(Guid.NewGuid().ToString("N"), "Active", "windows_bugcheck", 80, "Warning", now, 1)
+        var target = new ViewIncident(Guid.NewGuid().ToString("N"), "Active", incidentCode, 80, "Warning", now, 1)
             { CreatedAtUtc = now, UpdatedAtUtc = now };
         var other = new ViewIncident(Guid.NewGuid().ToString("N"), "Active", "memory_pressure", 80, "Warning", now, 1)
             { CreatedAtUtc = now, UpdatedAtUtc = now };
@@ -1048,7 +1050,7 @@ public sealed class IncidentHistoryUiTests
         var investigations = 0;
 
         byte[] Detail(ViewIncident row, string source) => AdminProtocol.Reply(true, "incident",
-            new ViewIncidentDetail(row, "stop_code_classification_only", [new ViewEvidence(source, 1, now)], false));
+            new ViewIncidentDetail(row, incidentCode == "windows_bugcheck" ? "stop_code_classification_only" : "probable_cause_estimate", [new ViewEvidence(source, 1, now)], false));
 
         var controller = new DashboardController((payload, _) =>
         {

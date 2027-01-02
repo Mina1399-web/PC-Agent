@@ -162,6 +162,7 @@ public sealed class GuidedRecommendationCenter
                 expectedRoute = GuidedRoute.Storage(code.Drive);
                 break;
             case RecommendationCodeKind.AnalyzeCrash:
+            case RecommendationCodeKind.InspectServiceFailure:
                 if (recommendation.IncidentId is null)
                     return (NavigationStatus.RouteMissing, null);
                 expectedAction = GuidedAction.Investigate;
@@ -180,7 +181,7 @@ public sealed class GuidedRecommendationCenter
             return (NavigationStatus.RouteMissing, null);
         if (recommendation.Target != expectedTarget)
             return (NavigationStatus.TargetMismatch, null);
-        if (code.Kind != RecommendationCodeKind.AnalyzeCrash && recommendation.IncidentId is not null)
+        if (code.Kind is not (RecommendationCodeKind.AnalyzeCrash or RecommendationCodeKind.InspectServiceFailure) && recommendation.IncidentId is not null)
             return (NavigationStatus.TargetMismatch, null);
         return (NavigationStatus.Ready, expectedRoute);
     }

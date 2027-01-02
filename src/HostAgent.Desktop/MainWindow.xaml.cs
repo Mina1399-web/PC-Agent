@@ -32,6 +32,9 @@ public partial class MainWindow:Window
     private readonly IProcessIdentityReadbackReader _processIdentityReadbackReader;
     private readonly Func<WindowsArea, WindowsInventory> _readWindowsInventory;
     private readonly IStartupEntryManager _startupEntryManager;
+    private bool _startupChangePending;
+    private StartupEntryTarget? _startupReceiptTarget;
+    private LocalChangePresentation? _startupReceipt;
     private readonly Func<string, bool>? _confirmStartupChange;
     private readonly Action<string> _launchExternalUri;
     private readonly Func<DateTimeOffset> _utcNow;
@@ -720,12 +723,10 @@ public partial class MainWindow:Window
         var evaluatedAt = DateTimeOffset.UtcNow;
         var cards = new RecommendationEngine().Evaluate(view, evaluatedAt);
         var localizedCards = cards.Select(card => (Card: card, Text: RecommendationText.Localize(card, view, Localization))).ToArray();
-        var currentRecommendationEvidence = OrbitRecommendationEvidenceAvailability.HasCurrentEvidence(view, evaluatedAt);
+        var emptyStatusKey = RecommendationText.EmptyStatusKey(view, evaluatedAt);
         var summaryStatus = cards.Count > 0
             ? T("OrbitRecommendationsSummaryCount", cards.Count)
-            : currentRecommendationEvidence
-                ? T("OrbitRecommendationsSummaryEmpty")
-                : T("OrbitRecommendationsSummaryEvidenceUnavailable");
+            : T(emptyStatusKey);
         SubsystemView.SetRecommendationSummary(new(
             view.GeneratedAtUtc,
             evaluatedAt,
@@ -735,9 +736,14 @@ public partial class MainWindow:Window
         if(cards.Count==0)
         {
             var content=new StackPanel();
-            content.Children.Add(new TextBlock{Text=T("TheCurrentEvidenceDoesNotCallForANewRecommendationMissingMeasurement"),Style=(Style)FindResource("Caption"),TextWrapping=TextWrapping.Wrap});
+            content.Children.Add(new TextBlock{Text=T(emptyStatusKey == "OrbitRecommendationsSummaryOpenIncidentsNoRepair" ? emptyStatusKey : "TheCurrentEvidenceDoesNotCallForANewRecommendationMissingMeasurement"),Style=(Style)FindResource("Caption"),TextWrapping=TextWrapping.Wrap});
             var review=new Button{Content=T("ReviewSavedEvidence"),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,12,0,0)};
-            review.Click+=async(_,_)=>await Investigate();
+            review.Click+=async(_,_) =>
+            {
+                if (emptyStatusKey == "OrbitRecommendationsSummaryOpenIncidentsNoRepair")
+                    NavigateTo(DesktopRoute.Events);
+                else await Investigate();
+            };
             content.Children.Add(review);
             RecommendationsPanel.Children.Add(new Border{Child=content,Style=(Style)FindResource("Card"),Margin=new Thickness(0,0,0,16)});
         }
@@ -753,7 +759,7 @@ public partial class MainWindow:Window
             button.Click += async (_, _) =>
             {
                 if (disk is not null) await OpenDiskCleanup(disk);
-                else if (card is { Code: "analyze_crash", Action: GuidedAction.Investigate, IncidentId: { } id })
+                else if (card is { Code: "analyze_crash" or "inspect_service_failure", Action: GuidedAction.Investigate, IncidentId: { } id })
                 {
                     NavigateTo(DesktopRoute.Events);
                     SelectIncidentForEvidence(id);
@@ -1719,9 +1725,15 @@ public partial class MainWindow:Window
             &&MaintenanceWindow.MatchesDefaultVolume(drive.TrimEnd('\\'))?Visibility.Visible:Visibility.Collapsed;
         StartupSettingsButton.Visibility=startup?Visibility.Visible:Visibility.Collapsed;
         StartupSettingsHelp.Visibility=startup?Visibility.Visible:Visibility.Collapsed;
+        if (StartupEntryObservation is null || StartupEntryReceipt is null) return;
+        StartupEntryObservation.Visibility=Visibility.Collapsed;
+        RenderStartupReceipt(startup);
         if (startup && WindowsInventoryGrid.SelectedItem is WindowsInventoryRow { StartupTarget: { } target })
         {
             StartupEntryActionButton.Visibility=Visibility.Visible;
+            StartupEntryActionButton.IsEnabled=!_startupChangePending && !target.HasConflict;
+            StartupEntryObservation.Visibility=Visibility.Visible;
+            StartupEntryObservation.Text=DescribeStartupTarget(target);
             StartupEntryActionButton.SetResourceReference(ContentControl.ContentProperty, target.IsDisabled?"Loc.WinStartupRestore":"Loc.WinStartupDisable");
         }
         else StartupEntryActionButton.Visibility=Visibility.Collapsed;
@@ -1755,34 +1767,71 @@ public partial class MainWindow:Window
         { WindowsToolStatus.Text=T("WinAppsSettingsLaunchFailed"); }
     }
 
-    private async void StartupEntryActionClick(object sender,RoutedEventArgs e)
+    private string DescribeStartupTarget(StartupEntryTarget target)
     {
-        if(WindowsInventoryArea.SelectedItem is not ComboBoxItem {Tag:"Startup"}
-            || WindowsInventoryGrid.SelectedItem is not WindowsInventoryRow {StartupTarget:{} target}) return;
-        var restoring=target.IsDisabled;
-        var preview=T(restoring?"WinStartupRestoreConfirm":"WinStartupDisableConfirm",target.Name,target.Kind,target.Data);
-        var approved=_confirmStartupChange?.Invoke(preview)
-            ?? MessageBox.Show(this,preview,T("WinStartupConfirmTitle"),MessageBoxButton.YesNo,MessageBoxImage.Warning)==MessageBoxResult.Yes;
-        if(!approved)return;
-        try
-        {
-            var outcome=await Task.Run(()=>restoring?_startupEntryManager.Restore(target):_startupEntryManager.Disable(target),_closing.Token);
-            SetInventoryStatus(outcome switch
-            {
-                StartupEntryChange.Disabled=>"WinStartupDisabledResult",
-                StartupEntryChange.Restored=>"WinStartupRestoredResult",
-                StartupEntryChange.ChangedSincePreview=>"WinStartupChangedResult",
-                StartupEntryChange.NameOccupied=>"WinStartupOccupiedResult",
-                StartupEntryChange.Unsupported=>"WinStartupUnsupportedResult",
-                _=>"WinStartupRecoveryResult"
-            });
-            if(outcome is StartupEntryChange.Disabled or StartupEntryChange.Restored) await ReadWindowsInventory();
-        }
-        catch(Exception error) when(error is IOException or UnauthorizedAccessException or System.Security.SecurityException
-            or InvalidOperationException or System.Text.Json.JsonException)
-        { SetInventoryStatus("WinStartupRecoveryResult"); }
+        var time=_windowsInventory?.AtUtc;
+        return T("WinStartupObservation", target.Name,target.Kind,target.Data,
+            T(target.HasConflict?"WinStartupRecoveryConflict":target.IsDisabled?"WinStartupDisabled":"WinStartupEnabled"),
+            time?.ToLocalTime().ToString("G",Localization.Culture)??"—",
+            time is {} sampledAt ? Math.Max(0,(DateTimeOffset.UtcNow-sampledAt).TotalSeconds).ToString("0",Localization.Culture):"—",
+            T(target.HasConflict?"WinStartupConflictPermission":"WinStartupPermission"));
     }
 
+    private void RenderStartupReceipt(bool startup)
+    {
+        StartupEntryReceipt.Visibility=startup && _startupReceipt is not null ? Visibility.Visible : Visibility.Collapsed;
+        if (_startupReceipt is not { } receipt || _startupReceiptTarget is not { } target) return;
+        StartupEntryReceipt.Text=T("WinStartupReceipt",target.Name,T(target.IsDisabled?"WinStartupRestore":"WinStartupDisable"),
+            T("WinStartupStage"+receipt.Stage),receipt.AtUtc.ToLocalTime().ToString("G",Localization.Culture),T(receipt.DetailKey));
+    }
+
+    private void ShowStartupReceipt(StartupEntryTarget target,LocalChangePresentation receipt)
+    {
+        _startupReceiptTarget=target;
+        _startupReceipt=receipt;
+        RenderStartupReceipt(WindowsInventoryArea.SelectedItem is ComboBoxItem {Tag:"Startup"});
+    }
+
+    private async void StartupEntryActionClick(object sender,RoutedEventArgs e)
+    {
+        if(_startupChangePending || WindowsInventoryArea.SelectedItem is not ComboBoxItem {Tag:"Startup"}
+            || WindowsInventoryGrid.SelectedItem is not WindowsInventoryRow {StartupTarget:{} target} || target.HasConflict) return;
+        var restoring=target.IsDisabled;
+        _startupChangePending=true;
+        StartupEntryActionButton.IsEnabled=false;
+        try
+        {
+            ShowStartupReceipt(target,new(LocalChangeStage.Requested,"WinStartupAwaitingConsent",_utcNow()));
+            var preview=DescribeStartupTarget(target)+Environment.NewLine+Environment.NewLine+
+                T(restoring?"WinStartupRestoreConfirm":"WinStartupDisableConfirm",target.Name,target.Kind,target.Data);
+            var approved=_confirmStartupChange?.Invoke(preview)
+                ?? MessageBox.Show(this,preview,T("WinStartupConfirmTitle"),MessageBoxButton.YesNo,MessageBoxImage.Warning)==MessageBoxResult.Yes;
+            if(!approved)
+            {
+                ShowStartupReceipt(target,new(LocalChangeStage.Cancelled,"WinStartupCancelled",_utcNow()));
+                return;
+            }
+            ShowStartupReceipt(target,new(LocalChangeStage.Consented,"WinStartupConsented",_utcNow()));
+            var outcome=await Task.Run(()=>restoring?_startupEntryManager.Restore(target):_startupEntryManager.Disable(target),_closing.Token);
+            StartupReadback? observation=null;
+            if(outcome is StartupEntryChange.Disabled or StartupEntryChange.Restored)
+            {
+                ShowStartupReceipt(target,new(LocalChangeStage.Executed,"WinStartupExecutedUnverified",_utcNow()));
+                try { observation=await Task.Run(()=>_startupEntryManager.Observe(target),_closing.Token); }
+                catch(Exception error) when(error is IOException or InvalidDataException or UnauthorizedAccessException or System.Security.SecurityException
+                    or InvalidOperationException or System.Text.Json.JsonException) { observation=StartupReadback.Unavailable; }
+            }
+            ShowStartupReceipt(target,StartupChangePresentation.After(outcome,observation,restoring,_utcNow()));
+            // The refreshed list is useful but is not the independent operation readback.
+            if(outcome is StartupEntryChange.Disabled or StartupEntryChange.Restored)
+                if(WindowsInventoryArea.SelectedItem is ComboBoxItem {Tag:"Startup"}) await ReadWindowsInventory();
+        }
+        catch(OperationCanceledException) when(_closing.IsCancellationRequested){}
+        catch(Exception error) when(error is IOException or InvalidDataException or UnauthorizedAccessException or System.Security.SecurityException
+            or InvalidOperationException or System.Text.Json.JsonException)
+        { ShowStartupReceipt(target,new(LocalChangeStage.Uncertain,"WinStartupUncertain",_utcNow())); }
+        finally { _startupChangePending=false; UpdateWindowsInventoryActionButtons(); }
+    }
     private void SetInventoryStatus(string key)=>WindowsToolStatus.SetResourceReference(TextBlock.TextProperty,"Loc."+key);
 
     private void WindowsInventorySelectionChanged(object sender,SelectionChangedEventArgs e)

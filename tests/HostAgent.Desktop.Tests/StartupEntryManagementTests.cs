@@ -123,6 +123,8 @@ public sealed class StartupEntryManagementTests
             Assert.Equal(target, Assert.Single(store.Read()));
             File.WriteAllText(path, "not-json");
             Assert.Throws<System.Text.Json.JsonException>(() => store.Read());
+            File.WriteAllText(path, """{"Version":2,"Entries":[]}""");
+            Assert.Throws<InvalidDataException>(() => store.Read());
         }
         finally { Directory.Delete(directory, recursive: true); }
     }
@@ -135,6 +137,34 @@ public sealed class StartupEntryManagementTests
         Assert.Empty(manager.DisabledEntries());
     }
 
+    [Fact]
+    public void Independent_readback_never_treats_an_absence_without_recovery_or_a_reoccupied_name_as_verified_disable()
+    {
+        var entries = new FakeEntries();
+        var recovery = new FakeRecovery();
+        var target = new StartupEntryTarget("S-1-5-21-1-2-3-1001", "Example", RegistryValueKind.String, "app.exe");
+        var manager = CreateManager(target.UserSid, entries, recovery);
+        Assert.Equal(StartupReadback.DifferentOrAbsent, manager.Observe(target));
+        entries.Values[target.Name] = (target.Kind, target.Data);
+        Assert.Equal(StartupReadback.ExactPresent, manager.Observe(target));
+        Assert.Equal(StartupEntryChange.Disabled, manager.Disable(target));
+        Assert.Equal(StartupReadback.AbsentWithRecovery, manager.Observe(target));
+        entries.Values[target.Name] = (RegistryValueKind.DWord, string.Empty);
+        Assert.Equal(StartupReadback.DifferentOrAbsent, manager.Observe(target));
+        Assert.Equal(StartupReadback.Unavailable, manager.Observe(target with { UserSid = "S-1-other" }));
+    }
+
+    [Fact]
+    public void Presentation_requires_independent_matching_readback_for_verified_stage()
+    {
+        var now = System.DateTimeOffset.UtcNow;
+        Assert.Equal(LocalChangeStage.Verified, StartupChangePresentation.After(StartupEntryChange.Disabled, StartupReadback.AbsentWithRecovery, false, now).Stage);
+        Assert.Equal(LocalChangeStage.Executed, StartupChangePresentation.After(StartupEntryChange.Disabled, StartupReadback.ExactPresent, false, now).Stage);
+        Assert.Equal(LocalChangeStage.Executed, StartupChangePresentation.After(StartupEntryChange.Restored, StartupReadback.Unavailable, true, now).Stage);
+        Assert.Equal(LocalChangeStage.Verified, StartupChangePresentation.After(StartupEntryChange.Restored, StartupReadback.ExactPresent, true, now).Stage);
+        Assert.Equal(LocalChangeStage.Refused, StartupChangePresentation.After(StartupEntryChange.NameOccupied, StartupReadback.ExactPresent, true, now).Stage);
+        Assert.Equal(LocalChangeStage.Uncertain, StartupChangePresentation.After(StartupEntryChange.RecoveryUnavailable, StartupReadback.AbsentWithRecovery, false, now).Stage);
+    }
     private sealed class FakeEntries : IStartupEntryStore
     {
         internal Dictionary<string, (RegistryValueKind Kind, string Data)> Values { get; } = new(System.StringComparer.OrdinalIgnoreCase);

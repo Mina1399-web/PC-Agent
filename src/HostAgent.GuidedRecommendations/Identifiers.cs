@@ -9,7 +9,8 @@ public enum RecommendationCodeKind
     SustainedCpu,
     SustainedMemory,
     DiskSpace,
-    AnalyzeCrash
+    AnalyzeCrash,
+    InspectServiceFailure
 }
 
 public sealed record DriveLetter
@@ -101,6 +102,8 @@ public sealed record RecommendationCode
 
     public static RecommendationCode AnalyzeCrash { get; } = new(RecommendationCodeKind.AnalyzeCrash, null, "analyze_crash");
 
+    public static RecommendationCode InspectServiceFailure { get; } = new(RecommendationCodeKind.InspectServiceFailure, null, "inspect_service_failure");
+
     public static RecommendationCode DiskSpace(DriveLetter drive)
     {
         ArgumentNullException.ThrowIfNull(drive);
@@ -125,6 +128,11 @@ public sealed record RecommendationCode
         if (string.Equals(value, "analyze_crash", StringComparison.Ordinal))
         {
             code = AnalyzeCrash;
+            return true;
+        }
+        if (string.Equals(value, "inspect_service_failure", StringComparison.Ordinal))
+        {
+            code = InspectServiceFailure;
             return true;
         }
         const string diskPrefix = "disk_space:";

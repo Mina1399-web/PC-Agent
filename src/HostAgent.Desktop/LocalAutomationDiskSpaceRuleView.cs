@@ -129,12 +129,12 @@ internal sealed class LocalAutomationDiskSpaceRuleView : GroupBox
             Margin = new Thickness(0, 8, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Left,
             IsEnabled = false,
-            Content = _labels.Review
+            Content = _scopedReviewRoute is null ? _labels.Review : _labels.ScopedReview
         };
         _reviewButton.Click += OnReviewClick;
-        AutomationProperties.SetName(_reviewButton, _labels.Review);
+        AutomationProperties.SetName(_reviewButton, (string)_reviewButton.Content);
 
-        _noteText = MakeWrapped(_labels.Note);
+        _noteText = MakeWrapped(_scopedReviewRoute is null ? _labels.Note : _labels.ScopedNote);
         _noteText.Margin = new Thickness(0, 8, 0, 0);
         _historyText = MakeWrapped(string.Empty);
         _historyText.Margin = new Thickness(0, 8, 0, 0);
@@ -178,6 +178,7 @@ internal sealed class LocalAutomationDiskSpaceRuleView : GroupBox
     internal string ThresholdAccessibleName => AutomationProperties.GetName(_thresholdBox);
     internal bool IsReviewEnabled => _reviewButton.IsEnabled;
     internal string ReviewButtonText => _reviewButton.Content as string ?? string.Empty;
+    internal string ReviewNoteText => _noteText.Text;
     internal LocalDiskSpaceRuleStatus LastStatus => _result.Status;
     internal string LastReason => _result.Reason;
     internal bool LastRouteReviewAllowed => _result.RouteReviewAllowed;
@@ -440,6 +441,8 @@ internal sealed class LocalAutomationDiskSpaceRuleView : GroupBox
         string MeasurementFormat,
         string Review,
         string Note,
+        string ScopedReview,
+        string ScopedNote,
         string Disabled,
         string NotTriggered,
         string Insufficient,
@@ -475,6 +478,8 @@ internal sealed class LocalAutomationDiskSpaceRuleView : GroupBox
             MeasurementFormat: "Cached evidence: {0:N0} B free of {1:N0} B ({2:0.#} % used).",
             Review: "Review default volume in maintenance…",
             Note: "Low space here is an observation, not repair eligibility, a reversible capability, a Temp footprint, freed space or a completed repair. Any review only opens the existing read-only maintenance preview for the supported default volume and still requires its own approval; nothing is cleaned automatically.",
+            ScopedReview: "Open real Temp quarantine review",
+            ScopedNote: "This button opens a real maintenance review for the current user’s default Temp folder, not a simulation. In Developer mode, inspect the exact file preview and separately confirm the move; service approval and fresh evidence are still required. Each move is checked against the actual source and quarantine paths. Files are not deleted and can be reviewed or restored in standalone maintenance. Same-volume quarantine does not itself free disk space. Nothing runs automatically.",
             Disabled: "Off",
             NotTriggered: "Enough free space",
             Insufficient: "Not enough evidence",
@@ -523,6 +528,8 @@ internal sealed class LocalAutomationDiskSpaceRuleView : GroupBox
             MeasurementFormat: "Uložené údaje: {0:N0} B volných z {1:N0} B ({2:0.#} % využito).",
             Review: "Prohlédnout výchozí svazek v údržbě…",
             Note: "Nedostatek místa je zde pouze pozorování, nikoli nárok na opravu, vratná možnost, velikost složky Temp, uvolněné místo ani dokončená oprava. Prohlídka pouze otevře stávající náhled údržby jen pro čtení podporovaného výchozího svazku a stále vyžaduje vlastní schválení; nic se nečistí automaticky.",
+            ScopedReview: "Otevřít skutečnou kontrolu karantény Temp",
+            ScopedNote: "Toto tlačítko otevře skutečnou kontrolu údržby výchozí složky Temp aktuálního uživatele, nikoli simulaci. Ve vývojářském režimu zkontrolujte přesný náhled souborů a přesun samostatně potvrďte; nadále je nutné schválení služby a aktuální důkazy. Každý přesun se ověřuje podle skutečné zdrojové a karanténní cesty. Soubory se nemažou a lze je zkontrolovat nebo obnovit v samostatné údržbě. Karanténa na stejném svazku sama neuvolňuje místo. Nic se neprovádí automaticky.",
             Disabled: "Vypnuto",
             NotTriggered: "Dostatek volného místa",
             Insufficient: "Nedostatek důkazů",
@@ -571,6 +578,8 @@ internal sealed class LocalAutomationDiskSpaceRuleView : GroupBox
             MeasurementFormat: "Zwischengespeicherte Daten: {0:N0} B frei von {1:N0} B ({2:0.#} % belegt).",
             Review: "Standardvolume in der Wartung prüfen…",
             Note: "Wenig Speicher ist hier nur eine Beobachtung, kein Anspruch auf Reparatur, keine umkehrbare Fähigkeit, keine Temp-Größe, kein freigegebener Speicher und keine abgeschlossene Reparatur. Eine Prüfung öffnet nur die bestehende Nur-Lese-Wartungsvorschau für das unterstützte Standardvolume und erfordert weiterhin eine eigene Zustimmung; es wird nichts automatisch bereinigt.",
+            ScopedReview: "Echte Temp-Quarantäneprüfung öffnen",
+            ScopedNote: "Diese Schaltfläche öffnet eine echte Wartungsprüfung für den Standard-Temp-Ordner des aktuellen Benutzers, keine Simulation. Im Entwicklermodus die genaue Dateivorschau prüfen und das Verschieben separat bestätigen; Dienstfreigabe und aktuelle Nachweise bleiben erforderlich. Jede Verschiebung wird anhand des tatsächlichen Quell- und Quarantänepfads geprüft. Dateien werden nicht gelöscht und können in der separaten Wartung geprüft oder wiederhergestellt werden. Quarantäne auf demselben Volume gibt selbst keinen Speicher frei. Nichts läuft automatisch.",
             Disabled: "Aus",
             NotTriggered: "Genug freier Speicher",
             Insufficient: "Nicht genug Belege",

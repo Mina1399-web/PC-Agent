@@ -13,12 +13,14 @@ namespace HostAgent.Desktop;
 
 internal sealed record StartupEntryTarget(string UserSid, string Name, RegistryValueKind Kind, string Data, bool IsDisabled = false, bool HasConflict = false);
 internal enum StartupEntryChange { Disabled, Restored, ChangedSincePreview, NameOccupied, Unsupported, RecoveryUnavailable }
+internal enum StartupReadback { ExactPresent, AbsentWithRecovery, DifferentOrAbsent, Unavailable }
 
 internal interface IStartupEntryManager
 {
     IReadOnlyList<StartupEntryTarget> DisabledEntries();
     StartupEntryChange Disable(StartupEntryTarget target);
     StartupEntryChange Restore(StartupEntryTarget target);
+    StartupReadback Observe(StartupEntryTarget target);
 }
 
 internal interface IStartupEntryStore
@@ -141,6 +143,20 @@ internal sealed class StartupEntryManager : IStartupEntryManager
         }
     }
 
+    // Separate read after the typed operation; never trusts the operation acknowledgement or inventory.
+    public StartupReadback Observe(StartupEntryTarget target)
+    {
+        if (!Valid(target) || !Supported(target.Kind)) return StartupReadback.Unavailable;
+        using var gate = AcquireGate();
+        var current = _entries.Read(target.Name);
+        if (Matches(current, target)) return StartupReadback.ExactPresent;
+        if (current is not null) return StartupReadback.DifferentOrAbsent;
+        var hasRecovery = _recovery.Read().Any(entry => entry.UserSid == _sid &&
+            string.Equals(entry.Name, target.Name, StringComparison.OrdinalIgnoreCase) &&
+            entry.Kind == target.Kind && string.Equals(entry.Data, target.Data, StringComparison.Ordinal));
+        return hasRecovery ? StartupReadback.AbsentWithRecovery : StartupReadback.DifferentOrAbsent;
+    }
+
     private bool Valid(StartupEntryTarget target) => target.UserSid == _sid && !string.IsNullOrWhiteSpace(target.Name)
         && target.Name.Length <= 256 && target.Data is not null && target.Data.Length <= 32_767;
     private static bool Supported(RegistryValueKind kind) => kind is RegistryValueKind.String or RegistryValueKind.ExpandString;
@@ -177,7 +193,7 @@ internal sealed class CurrentUserRunStore : IStartupEntryStore
         if (run is null || !run.GetValueNames().Contains(name, StringComparer.OrdinalIgnoreCase)) return null;
         var kind = run.GetValueKind(name);
         var value = run.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
-        return value is string data ? (kind, data) : null;
+        return (kind, value as string ?? string.Empty);
     }
     public void Delete(string name)
     { using var run = Registry.CurrentUser.OpenSubKey(RunPath, writable: true) ?? throw new IOException("Run key is unavailable."); run.DeleteValue(name, throwOnMissingValue: true); }

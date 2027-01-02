@@ -128,12 +128,49 @@ public sealed class WindowsAdministrationTests
             grid.SelectedItem = grid.Items.Cast<WindowsInventoryRow>().Single(row => row.Name == "Example");
             Assert.Equal(window.Localization.Text("WinStartupDisable"), action.Content);
             action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            PumpUntil(() => manager.DisableCount == 1);
+            PumpUntil(() => manager.DisableCount == 1 && grid.Items.Count == 2 && ((TextBlock)window.FindName("StartupEntryReceipt")).Text.Contains(window.Localization.Text("WinStartupVerifiedDisable")));
 
             grid.SelectedItem = grid.Items.Cast<WindowsInventoryRow>().Single(row => row.Name == "Paused");
             Assert.Equal(window.Localization.Text("WinStartupRestore"), action.Content);
             action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            PumpUntil(() => manager.RestoreCount == 1);
+            PumpUntil(() => manager.RestoreCount == 1 && grid.Items.Count == 2 && ((TextBlock)window.FindName("StartupEntryReceipt")).Text.Contains(window.Localization.Text("WinStartupVerifiedRestore")));
+        }
+        finally { window.Close(); }
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task Malformed_recovery_keeps_startup_receipt_truthful_without_escaping_dispatcher(bool duringMutation) => StaTest.RunAsync(() =>
+    {
+        var target = new StartupEntryTarget("S-1-test", "Example", Microsoft.Win32.RegistryValueKind.String, "example.exe");
+        var manager = new FakeStartupEntryManager
+        {
+            MalformedRecoveryDuringMutation = duringMutation,
+            MalformedRecoveryDuringReadback = !duringMutation
+        };
+        var window = new MainWindow(new DashboardController((_, _) => ValueTask.FromResult(AdminProtocol.Reply(false, "unavailable"))),
+            TestLocalization.CzechStandard(), null, area => area == WindowsArea.Startup
+                ? new([new("Example", "Current user", "Enabled", target.Data, StartupTarget: target)])
+                : new([]), startupEntryManager: manager, confirmStartupChange: _ => true);
+        try
+        {
+            window.Show();
+            ((TabItem)window.FindName("WindowsAdministrationTab")).IsSelected = true;
+            ((ComboBox)window.FindName("WindowsInventoryArea")).SelectedIndex = 6;
+            var grid = (DataGrid)window.FindName("WindowsInventoryGrid");
+            PumpUntil(() => grid.Items.Count == 1);
+            grid.SelectedIndex = 0;
+            var action = (Button)window.FindName("StartupEntryActionButton");
+            var receipt = (TextBlock)window.FindName("StartupEntryReceipt");
+            action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var expected = window.Localization.Text(duringMutation ? "WinStartupUncertain" : "WinStartupExecutedUnverified");
+            PumpUntil(() => manager.DisableCount == 1 && receipt.Text.Contains(expected) && grid.Items.Count == 1 &&
+                (duringMutation ? action.IsEnabled : action.Visibility == Visibility.Collapsed));
+            grid.SelectedIndex = 0;
+            PumpUntil(() => action.IsEnabled);
+            Assert.Contains(window.Localization.Text(duringMutation ? "WinStartupStageUncertain" : "WinStartupStageExecuted"), receipt.Text);
+            Assert.DoesNotContain(window.Localization.Text("WinStartupVerifiedDisable"), receipt.Text);
         }
         finally { window.Close(); }
     });
@@ -258,7 +295,19 @@ public sealed class WindowsAdministrationTests
         internal int DisableCount { get; private set; }
         internal int RestoreCount { get; private set; }
         public IReadOnlyList<StartupEntryTarget> DisabledEntries() => Array.Empty<StartupEntryTarget>();
-        public StartupEntryChange Disable(StartupEntryTarget target) { DisableCount++; return StartupEntryChange.Disabled; }
+        internal bool MalformedRecoveryDuringMutation { get; set; }
+        internal bool MalformedRecoveryDuringReadback { get; set; }
+        public StartupReadback Observe(StartupEntryTarget target)
+        {
+            if (MalformedRecoveryDuringReadback) throw new InvalidDataException("Malformed recovery document.");
+            return target.IsDisabled ? StartupReadback.ExactPresent : StartupReadback.AbsentWithRecovery;
+        }
+        public StartupEntryChange Disable(StartupEntryTarget target)
+        {
+            DisableCount++;
+            if (MalformedRecoveryDuringMutation) throw new InvalidDataException("Malformed recovery document.");
+            return StartupEntryChange.Disabled;
+        }
         public StartupEntryChange Restore(StartupEntryTarget target) { RestoreCount++; return StartupEntryChange.Restored; }
     }
 

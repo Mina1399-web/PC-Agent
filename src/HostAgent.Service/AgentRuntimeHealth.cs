@@ -23,6 +23,7 @@ public sealed class AgentRuntimeHealth
         "unexpected_event_log_level", "malformed_event_log_record",
         "shutdown_history_unavailable"
     };
+    internal static bool IsAllowedWarning(string code) => AllowedWarnings.Contains(code);
     private readonly ConcurrentDictionary<string, ComponentHealth> _components = new(StringComparer.Ordinal);
     // Printer readiness is based on the unredacted, complete latest collector cycle,
     // never on the display projection (which filters/truncates reasons).

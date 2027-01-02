@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using HostAgent.AutomationCenter;
 using HostAgent.Infrastructure.Maintenance;
+using HostAgent.Infrastructure.Dashboard;
 using System.Threading.Tasks;
 
 namespace HostAgent.Desktop;
@@ -61,12 +62,11 @@ public partial class MainWindow
             // Explicit rule entrypoint: only the current-user default Temp instance;
             // this origin never inherits the general Developer folder picker.
             var maintenance=UserMaintenance.CreateForCurrentUser(_controller);
-            review=_automationMaintenanceSession.TryOpen(request,maintenance.ScopePath,_utcNow());
-            if (review is null) return;
+            var window=TryCreateAutomationMaintenanceWindow(_controller,maintenance,Localization,
+                _automationMaintenanceSession,request,()=>DeveloperFeaturesEnabled,_utcNow,out review);
+            if (window is null) return;
             _maintenanceWindowOpen=true;
-            var window=new MaintenanceWindow(_controller,maintenance,Localization,request.Volume,
-                ()=>DeveloperFeaturesEnabled,automationSession:_automationMaintenanceSession,
-                automationReview:review,automationNow:_utcNow){Owner=this};
+            window.Owner=this;
             OrbitTheme.ApplyToDialog(window,this);
             window.ShowDialog();
             _maintenanceWindowOpen=false;
@@ -78,6 +78,31 @@ public partial class MainWindow
         {
             if(review is not null)_automationMaintenanceSession.Close(review,_utcNow());
             _maintenanceWindowOpen=false;
+        }
+    }
+
+    // Shared typed review construction: production supplies the controller-bound current-user Temp
+    // backend above. Tests can supply the existing isolated maintenance fixture, never the real Temp.
+    internal static MaintenanceWindow? TryCreateAutomationMaintenanceWindow(DashboardController controller,
+        UserMaintenance maintenance,DesktopLocalization localization,AutomationMaintenanceSession session,
+        AutomationMaintenanceReviewRequest request,Func<bool> developerMode,Func<DateTimeOffset> utcNow,
+        out AutomationMaintenanceReview? review)
+    {
+        review=null;
+        if (!developerMode() || maintenance.IsSelectedDirectory ||
+            !MaintenanceWindow.MatchesDefaultVolume(request.Volume)) return null;
+        review=session.TryOpen(request,maintenance.ScopePath,utcNow());
+        if (review is null) return null;
+        try
+        {
+            return new MaintenanceWindow(controller,maintenance,localization,request.Volume,developerMode,
+                automationSession:session,automationReview:review,automationNow:utcNow);
+        }
+        catch
+        {
+            session.Close(review,utcNow());
+            review=null;
+            throw;
         }
     }
 

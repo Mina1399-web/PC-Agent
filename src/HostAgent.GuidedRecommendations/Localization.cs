@@ -251,6 +251,34 @@ public static class GuidedTextCatalog
                 "Otevřete Vyšetřit pro svázaný incident; tato navigace neprovádí opravu ani změnu ovladače.",
                 "Open Investigate for the bound incident; this navigation performs no repair or driver change.",
                 "Öffnen Sie Untersuchen für den gebundenen Vorfall; diese Navigation führt keine Reparatur oder Treiberänderung aus."),
+            ["narrative.inspect_service_failure.title"] = Text(
+                "Prověřit zaznamenanou událost služby",
+                "Investigate recorded service event",
+                "Aufgezeichnetes Dienstereignis untersuchen"),
+            ["narrative.inspect_service_failure.observed"] = Text(
+                "Záznam popisuje zastavení nebo neočekávané ukončení služby. Její aktuální stav z něj nelze určit.",
+                "The record describes a stopped service or unexpected service termination. Its current state is not established by this record.",
+                "Der Eintrag beschreibt einen gestoppten Dienst oder ein unerwartetes Dienstende. Sein aktueller Zustand ist daraus nicht ableitbar."),
+            ["narrative.inspect_service_failure.cause"] = Text(
+                "Příčina není určena.",
+                "The cause is not established.",
+                "Die Ursache ist nicht festgestellt."),
+            ["narrative.inspect_service_failure.benefit"] = Text(
+                "Kontrola uložených důkazů může pomoci objasnit událost.",
+                "Reviewing saved evidence may help clarify the event.",
+                "Die Prüfung gespeicherter Nachweise kann das Ereignis klären."),
+            ["narrative.inspect_service_failure.impact"] = Text(
+                "Toto doporučení nenabízí spuštění služby ani změnu nastavení.",
+                "This recommendation does not offer a service start or settings change.",
+                "Diese Empfehlung bietet weder einen Dienststart noch eine Einstellungsänderung an."),
+            ["narrative.inspect_service_failure.risk"] = Text(
+                "Prohlížení důkazů je pouze pro čtení a nemění Windows.",
+                "Reviewing evidence is read-only and does not change Windows.",
+                "Die Prüfung der Nachweise ist schreibgeschützt und ändert Windows nicht."),
+            ["narrative.inspect_service_failure.next"] = Text(
+                "Prohlédněte uložené důkazy tohoto incidentu. Tím se neprovádí oprava.",
+                "Review the saved evidence for this incident. This performs no repair.",
+                "Prüfen Sie die gespeicherten Nachweise dieses Vorfalls. Es wird keine Reparatur durchgeführt."),
             ["narrative.unsupported.title"] = Text(
                 "Nepodporované doporučení",
                 "Unsupported recommendation",
@@ -365,9 +393,9 @@ public static class GuidedTextCatalog
                 "Recommendation evidence could not be verified against the cached snapshot. No recommendations are shown.",
                 "Die Empfehlungsnachweise konnten nicht gegen den zwischengespeicherten Snapshot verifiziert werden. Es werden keine Empfehlungen angezeigt."),
             ["live.state.empty"] = Text(
-                "Uložený snímek nevyvolává žádné doporučení. Prázdný stav není důkazem zdravého systému.",
-                "The cached snapshot does not call for a recommendation. An empty state is not proof of a healthy system.",
-                "Der zwischengespeicherte Snapshot erfordert keine Empfehlung. Ein leerer Zustand ist kein Nachweis für ein gesundes System.")
+                "Dostupné důkazy a podporovaná pravidla neodůvodňují doporučení. To nedokládá zdravý systém.",
+                "The available evidence and supported rules do not justify a recommendation. This does not establish a healthy system.",
+                "Die verfügbaren Nachweise und unterstützten Regeln rechtfertigen keine Empfehlung. Das belegt kein gesundes System.")
         };
 
     public static IReadOnlyDictionary<string, LocalizedText> All => Entries;
@@ -513,6 +541,7 @@ public static class GuidedRecommendationLocalizer
             RecommendationCodeKind.SustainedMemory => "narrative.sustained_memory." + suffix,
             RecommendationCodeKind.DiskSpace => "narrative.disk_space." + suffix,
             RecommendationCodeKind.AnalyzeCrash => "narrative.analyze_crash." + suffix,
+            RecommendationCodeKind.InspectServiceFailure => "narrative.inspect_service_failure." + suffix,
             RecommendationCodeKind.Unsupported => "narrative.unsupported." + suffix,
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
