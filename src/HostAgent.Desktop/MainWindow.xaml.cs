@@ -1815,7 +1815,7 @@ public partial class MainWindow:Window
             {
                 ShowStartupReceipt(target,new(LocalChangeStage.Executed,"WinStartupExecutedUnverified",_utcNow()));
                 try { observation=await Task.Run(()=>_startupEntryManager.Observe(target),_closing.Token); }
-                catch(Exception error) when(error is IOException or UnauthorizedAccessException or System.Security.SecurityException
+                catch(Exception error) when(error is IOException or InvalidDataException or UnauthorizedAccessException or System.Security.SecurityException
                     or InvalidOperationException or System.Text.Json.JsonException) { observation=StartupReadback.Unavailable; }
             }
             ShowStartupReceipt(target,StartupChangePresentation.After(outcome,observation,restoring,_utcNow()));
@@ -1824,7 +1824,7 @@ public partial class MainWindow:Window
                 if(WindowsInventoryArea.SelectedItem is ComboBoxItem {Tag:"Startup"}) await ReadWindowsInventory();
         }
         catch(OperationCanceledException) when(_closing.IsCancellationRequested){}
-        catch(Exception error) when(error is IOException or UnauthorizedAccessException or System.Security.SecurityException
+        catch(Exception error) when(error is IOException or InvalidDataException or UnauthorizedAccessException or System.Security.SecurityException
             or InvalidOperationException or System.Text.Json.JsonException)
         { ShowStartupReceipt(target,new(LocalChangeStage.Uncertain,"WinStartupUncertain",_utcNow())); }
         finally { _startupChangePending=false; UpdateWindowsInventoryActionButtons(); }

@@ -123,6 +123,8 @@ public sealed class StartupEntryManagementTests
             Assert.Equal(target, Assert.Single(store.Read()));
             File.WriteAllText(path, "not-json");
             Assert.Throws<System.Text.Json.JsonException>(() => store.Read());
+            File.WriteAllText(path, """{"Version":2,"Entries":[]}""");
+            Assert.Throws<InvalidDataException>(() => store.Read());
         }
         finally { Directory.Delete(directory, recursive: true); }
     }
