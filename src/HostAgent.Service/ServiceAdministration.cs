@@ -19,10 +19,10 @@ public static class ServiceAdministration
                 value=>
                 {
                     if(value.Kind!="completed")
-                        logger.LogWarning("View dispatch stage {Stage} failed ({Kind}) after {ElapsedMilliseconds} ms.",
+                        logger.LogWarning(ServiceWarningEvents.ViewDispatchFailure, "View dispatch stage {Stage} failed ({Kind}) after {ElapsedMilliseconds} ms.",
                             value.Stage,value.Kind,value.ElapsedMilliseconds);
                     else if(value.ElapsedMilliseconds>=500)
-                        logger.LogWarning("View dispatch stage {Stage} took {ElapsedMilliseconds} ms.",
+                        logger.LogWarning(ServiceWarningEvents.ViewDispatchSlow, "View dispatch stage {Stage} took {ElapsedMilliseconds} ms.",
                             value.Stage,value.ElapsedMilliseconds);
                 }, sp.GetService<HardwareInventoryCache>(), sp.GetService<DeviceHealthCache>(), sp.GetService<DefenderStatusCache>(),
                 sp.GetService<FirewallPostureCache>(), sp.GetService<SecureBootStatusCache>(),
@@ -35,10 +35,10 @@ public static class ServiceAdministration
             var logger=sp.GetRequiredService<ILogger<DashboardWorker>>();
             var server=new AdminPipeServer("HostAgent.View.v1",serviceSid,
                 new(WellKnownSidType.InteractiveSid,null),sp.GetRequiredService<DashboardDispatcher>().DispatchAsync,
-                TimeSpan.FromSeconds(10),reportDiagnostic:value=>logger.LogWarning(
+                TimeSpan.FromSeconds(10),reportDiagnostic:value=>logger.LogWarning(ServiceWarningEvents.ViewPipeFailure,
                     "View pipe failed at {Stage} ({Kind}) after {ElapsedMilliseconds} ms.",
                     value.Stage,value.Kind,value.ElapsedMilliseconds));
-            return new DashboardWorker(server.ServeOnceAsync,value=>logger.LogWarning(
+            return new DashboardWorker(server.ServeOnceAsync,value=>logger.LogWarning(ServiceWarningEvents.ViewWorkerFailure,
                 "View worker failed at {Stage} ({Kind}); retrying after {RetryDelayMilliseconds} ms.",
                 value.Stage,value.Kind,value.RetryDelayMilliseconds));
         });
@@ -70,6 +70,6 @@ public static class ServiceAdministration
         });
         services.AddHostedService(sp=>new AdminWorker(new AdminPipeServer(pipeName,serviceSid,
             operatorRole??new(WellKnownSidType.BuiltinAdministratorsSid,null),sp.GetRequiredService<AdminDispatcher>().DispatchAuthenticatedAsync,
-            TimeSpan.FromSeconds(30),code=>sp.GetRequiredService<ILogger<AdminWorker>>().LogWarning("Administrative connection rejected: {Code}.",code)).ServeOnceAsync,sp.GetRequiredService<AgentRuntimeHealth>()));
+            TimeSpan.FromSeconds(30),code=>sp.GetRequiredService<ILogger<AdminWorker>>().LogWarning(ServiceWarningEvents.AdminConnectionRejected, "Administrative connection rejected: {Code}.",code)).ServeOnceAsync,sp.GetRequiredService<AgentRuntimeHealth>()));
     }
 }

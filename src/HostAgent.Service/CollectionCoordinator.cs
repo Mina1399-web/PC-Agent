@@ -23,6 +23,7 @@ internal sealed class CollectionCoordinator : BackgroundService
     private readonly IncidentPublisher? _publisher;
     private readonly AgentRuntimeHealth _health;
     private readonly ServiceConfiguration _configuration;
+    private readonly WarningRepeatLimiter _warningRepeats = new(TimeProvider.System);
     private DateTimeOffset _nextRetentionAtUtc = DateTimeOffset.MinValue;
 
     public CollectionCoordinator(
@@ -72,7 +73,7 @@ internal sealed class CollectionCoordinator : BackgroundService
             TimeSpan.FromSeconds(_configuration.CollectionIntervalSeconds),TimeSpan.FromMinutes(2),TimeProvider.System,
             code=>{_health.Set("collection_worker",code is "cycle_failed" or "cycle_timeout");
                 if (code is "cycle_failed" or "cycle_timeout" or "worker_stopped") _health.InvalidatePrinterCycle();
-                _logger.LogWarning("Collection worker {Code}.",code);}, _health.MarkCollectionCycleCompleted);
+                _logger.LogWarning(ServiceWarningEvents.CollectionWorker, "Collection worker {Code}.",code);}, _health.MarkCollectionCycleCompleted);
         await worker.StartAsync(stoppingToken);
         await worker.ExecuteTask!;
     }
@@ -93,9 +94,9 @@ internal sealed class CollectionCoordinator : BackgroundService
             _health.Set("diagnostics",_diagnostics.BaselineFailureCode is not null || _diagnostics.TelemetryFailureCode is not null);
             if(_publisher is not null) await _publisher.PublishAsync(incidents,nowUtc??DateTimeOffset.UtcNow,cancellationToken);
             if (_diagnostics.BaselineFailureCode is { } failureCode)
-                _logger.LogWarning("Adaptive baseline is degraded with {FailureCode}; fixed diagnosis remains active.", failureCode);
+                _logger.LogWarning(ServiceWarningEvents.BaselineDegraded, "Adaptive baseline is degraded with {FailureCode}; fixed diagnosis remains active.", failureCode);
             if (_diagnostics.TelemetryFailureCode is { } telemetryFailureCode)
-                _logger.LogWarning("A stored telemetry snapshot was ignored with {FailureCode}; diagnosis continued with valid peer collectors.", telemetryFailureCode);
+                _logger.LogWarning(ServiceWarningEvents.SnapshotIgnored, "A stored telemetry snapshot was ignored with {FailureCode}; diagnosis continued with valid peer collectors.", telemetryFailureCode);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception exception)
@@ -131,23 +132,39 @@ internal sealed class CollectionCoordinator : BackgroundService
         }
     }
 
-    private void LogResult(CollectorCycleResult result)
+    internal void LogResult(CollectorCycleResult result)
     {
+        var scope = result.CollectorId;
         if (result.Status is CollectorCycleStatus.Succeeded)
         {
+            _warningRepeats.Reset(scope);
             _logger.LogDebug("Collector {CollectorId} completed successfully.", result.CollectorId);
             return;
         }
 
         if (result.Status is CollectorCycleStatus.Partial or CollectorCycleStatus.Unavailable)
         {
-            _logger.LogWarning(
-                "Collector {CollectorId} completed with status {CollectorStatus}.",
-                result.CollectorId,
-                result.Status);
+            // Warning values can contain repeated codes from individual reads.
+            // Only allowlisted bounded reason codes are included in event messages;
+            // unfamiliar codes and actual unavailable/failure states are never coalesced.
+            var reasons = result.WarningCodes.Where(AgentRuntimeHealth.IsAllowedWarning)
+                .GroupBy(code => code, StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal)
+                .Select(group => $"{group.Key}:{group.Count()}").ToArray();
+            var unknownReasonCount = result.WarningCodes.Count(code => !AgentRuntimeHealth.IsAllowedWarning(code));
+            var knownCollector = scope is "system" or "cpu-memory" or "disk" or "process-services" or "network" or "event-log";
+            var suppressed = 0;
+            if (result.Status == CollectorCycleStatus.Partial && knownCollector && unknownReasonCount == 0 && reasons.Length > 0)
+            {
+                if (!_warningRepeats.ShouldReport(scope, string.Join(",", reasons), out suppressed)) return;
+            }
+            else _warningRepeats.Reset(scope);
+            _logger.LogWarning(ServiceWarningEvents.CollectorStatus,
+                "Collector {CollectorId} completed with status {CollectorStatus}; reasons {Reasons}; unknown reason count {UnknownReasonCount}; previously suppressed duplicate observations {SuppressedRepeats}.",
+                result.CollectorId, result.Status, string.Join(",", reasons), unknownReasonCount, suppressed);
             return;
         }
 
+        _warningRepeats.Reset(scope);
         if (result.Status is CollectorCycleStatus.Skipped)
         {
             _logger.LogDebug(
