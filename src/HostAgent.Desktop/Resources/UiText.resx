@@ -1587,7 +1587,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="ModeChangeBlockedWhileActionRuns" xml:space="preserve"><value>The current action or maintenance window is still open. Wait for its result and close that window before changing modes.</value></data>
   <data name="ModePreferenceSaveFailed" xml:space="preserve"><value>The interface mode could not be saved. The current mode remains active.</value></data>
   <data name="DeveloperModeActiveCloseToReturn" xml:space="preserve"><value>Developer mode is active. Close this maintenance window, then use the header button to return to Standard.</value></data>
-  <data name="DesignOtherDiagnosis" xml:space="preserve"><value>Other recorded condition</value></data>
+  <data name="DesignOtherDiagnosis" xml:space="preserve"><value>Recorded observation — cause unclassified</value></data>
   <data name="DesignDeviceHealthProblem" xml:space="preserve"><value>Windows-reported device problem</value></data>
   <data name="UnclassifiedDiagnostic" xml:space="preserve"><value>Unclassified diagnostic item</value></data>
   <data name="UnclassifiedCollectionLimitation" xml:space="preserve"><value>An additional collection limitation was reported.</value></data>
@@ -1854,6 +1854,19 @@ Quarantine folder: {1}</value></data>
   <data name="ProcessRankingCoverage" xml:space="preserve"><value>Measurements are available for {0} of {1} returned processes; showing at most 10.</value></data>
   <data name="ProcessListPartialCoverage" xml:space="preserve"><value>The process list is incomplete. The rows below show only the processes returned in the available sample.</value></data>
   <data name="ProcessMemoryMetricDefinition" xml:space="preserve"><value>Memory is the working set reported by Windows for each sampled process. It is not private memory or total system memory.</value></data>
+  <data name="IncidentEvidenceCpuCategory" xml:space="preserve"><value>Processor</value></data>
+  <data name="IncidentHistoryLifecycleReadOnly" xml:space="preserve"><value>Saved incident states and evidence are read-only here. Manual acknowledgement, editing, resolution and import are not supported. Repair requests follow a separate approval and verification workflow.</value></data>
+  <data name="IncidentHistoryObservationHeader" xml:space="preserve"><value>Recorded observation</value></data>
+  <data name="IncidentHistoryUpdatedLocal" xml:space="preserve"><value>Updated (local time)</value></data>
+  <data name="IncidentRecordedEvidenceHeader" xml:space="preserve"><value>{0}&#10;&#10;Recorded evidence (source / UTC):&#10;</value></data>
+  <data name="IncidentRecordedEvidenceWithoutInterpretedValue" xml:space="preserve"><value>{0} / {1} — no independently interpretable value for this record.</value></data>
+  <data name="IncidentServiceIdentityUnknown" xml:space="preserve"><value>Recorded service name unavailable</value></data>
+  <data name="IncidentServiceObservationRow" xml:space="preserve"><value>{0} · {1} · {2}</value></data>
+  <data name="IncidentServiceObservationSummary" xml:space="preserve"><value>Observation: {0}&#10;Saved state: {1}&#10;Recorded rule score: {2} (not proof of the cause).&#10;</value></data>
+  <data name="IncidentServiceObservationScope" xml:space="preserve"><value>A service event was recorded. The current service state and the cause are not established by this record.</value></data>
+  <data name="IncidentUnclassifiedScoreUnavailable" xml:space="preserve"><value>Unclassified</value></data>
+  <data name="IncidentUnclassifiedObservationSummary" xml:space="preserve"><value>Observation: {0}&#10;Saved state: {1}&#10;Specific classification is unavailable.&#10;</value></data>
+  <data name="IncidentUnclassifiedObservationScope" xml:space="preserve"><value>The observation is recorded, but its specific meaning and cause are not established.</value></data>
   <data name="IncidentHistoryIntro" xml:space="preserve"><value>Select a saved incident to review its evidence.</value></data>
   <data name="WerEventLinksIntro" xml:space="preserve"><value>Saved Windows crash records linked to this incident. A partial event read may contain only some records.</value></data>
   <data name="ViewSavedWerEvent" xml:space="preserve"><value>View saved record from {0} (record {1})</value></data>
@@ -1865,10 +1878,10 @@ Quarantine folder: {1}</value></data>
   <data name="IncidentHistoryRefresh" xml:space="preserve"><value>Refresh history</value></data>
   <data name="IncidentHistoryOlder" xml:space="preserve"><value>Load older incidents</value></data>
   <data name="IncidentHistoryCreated" xml:space="preserve"><value>Created (UTC)</value></data>
-  <data name="IncidentHistoryCreatedNewest" xml:space="preserve"><value>Created (UTC), newest first</value></data>
-  <data name="IncidentHistorySortOrder" xml:space="preserve"><value>Rows are shown newest first by creation time in UTC. If two incidents share a creation time, the incident with the later ID appears first.</value></data>
-  <data name="IncidentHistoryLatestDiagnosis" xml:space="preserve"><value>Latest diagnosis (UTC)</value></data>
-  <data name="IncidentHistoryDiagnosisTimeHelp" xml:space="preserve"><value>The time shown is when the latest diagnosis was observed. It is not the incident creation time.</value></data>
+  <data name="IncidentHistoryCreatedNewest" xml:space="preserve"><value>Created (local time), newest first</value></data>
+  <data name="IncidentHistorySortOrder" xml:space="preserve"><value>Rows are shown newest first by their stored UTC creation instant, displayed in local time with offset. If two incidents share an instant, the incident with the later ID appears first.</value></data>
+  <data name="IncidentHistoryLatestDiagnosis" xml:space="preserve"><value>Latest diagnosis (local time)</value></data>
+  <data name="IncidentHistoryDiagnosisTimeHelp" xml:space="preserve"><value>The local time and offset indicate when the latest diagnosis was observed, not when the incident was created.</value></data>
   <data name="IncidentHistoryUpdated" xml:space="preserve"><value>Updated (UTC)</value></data>
   <data name="IncidentHistoryLegacy" xml:space="preserve"><value>The service supports only the recent-incident list.</value></data>
   <data name="IncidentHistoryLoading" xml:space="preserve"><value>Loading saved incident history…</value></data>

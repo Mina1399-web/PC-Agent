@@ -1584,7 +1584,7 @@ Graf se zobrazí po získání uložených měření.</comment>
   <data name="ModeChangeBlockedWhileActionRuns" xml:space="preserve"><value>Probíhá akce nebo je otevřené okno údržby. Před změnou režimu počkejte na výsledek a zavřete toto okno.</value></data>
   <data name="ModePreferenceSaveFailed" xml:space="preserve"><value>Režim rozhraní se nepodařilo uložit. Dosavadní režim zůstává aktivní.</value></data>
   <data name="DeveloperModeActiveCloseToReturn" xml:space="preserve"><value>Vývojářský režim je aktivní. Zavřete toto okno údržby a tlačítkem v záhlaví se vraťte ke standardnímu režimu.</value></data>
-  <data name="DesignOtherDiagnosis" xml:space="preserve"><value>Jiný zaznamenaný stav</value></data>
+  <data name="DesignOtherDiagnosis" xml:space="preserve"><value>Zaznamenaný stav — příčina nezařazena</value></data>
   <data name="DesignDeviceHealthProblem" xml:space="preserve"><value>Windows hlásí problém zařízení</value></data>
   <data name="UnclassifiedDiagnostic" xml:space="preserve"><value>Nezařazený diagnostický stav</value></data>
   <data name="UnclassifiedCollectionLimitation" xml:space="preserve"><value>Bylo hlášeno další omezení sběru dat.</value></data>
@@ -1851,6 +1851,19 @@ Složka karantény: {1}</value></data>
   <data name="ProcessRankingCoverage" xml:space="preserve"><value>Měření je k dispozici u {0} z {1} načtených procesů; zobrazeno je nejvýše 10.</value></data>
   <data name="ProcessListPartialCoverage" xml:space="preserve"><value>Seznam procesů je neúplný. Níže jsou jen procesy vrácené v dostupném vzorku.</value></data>
   <data name="ProcessMemoryMetricDefinition" xml:space="preserve"><value>Paměť představuje pracovní sadu nahlášenou systémem Windows u každého vzorkovaného procesu. Nejde o soukromou paměť ani celkovou paměť systému.</value></data>
+  <data name="IncidentEvidenceCpuCategory" xml:space="preserve"><value>Procesor</value></data>
+  <data name="IncidentHistoryLifecycleReadOnly" xml:space="preserve"><value>Uložené stavy a důkazy zde lze pouze prohlížet. Ruční potvrzení, úprava, vyřešení ani import incidentů nejsou podporovány. Požadavky na opravu mají samostatný postup schválení a ověření.</value></data>
+  <data name="IncidentHistoryObservationHeader" xml:space="preserve"><value>Zaznamenaný stav</value></data>
+  <data name="IncidentHistoryUpdatedLocal" xml:space="preserve"><value>Aktualizováno (místní čas)</value></data>
+  <data name="IncidentRecordedEvidenceHeader" xml:space="preserve"><value>{0}&#10;&#10;Zaznamenané důkazy (zdroj / UTC):&#10;</value></data>
+  <data name="IncidentRecordedEvidenceWithoutInterpretedValue" xml:space="preserve"><value>{0} / {1} — záznam neposkytuje samostatně interpretovatelnou hodnotu.</value></data>
+  <data name="IncidentServiceIdentityUnknown" xml:space="preserve"><value>Název zaznamenané služby není dostupný</value></data>
+  <data name="IncidentServiceObservationRow" xml:space="preserve"><value>{0} · {1} · {2}</value></data>
+  <data name="IncidentServiceObservationSummary" xml:space="preserve"><value>Stav: {0}&#10;Uložený stav incidentu: {1}&#10;Zaznamenané skóre pravidla: {2} (nejde o důkaz příčiny).&#10;</value></data>
+  <data name="IncidentServiceObservationScope" xml:space="preserve"><value>Byla zaznamenána událost služby. Z tohoto záznamu nelze určit její aktuální stav ani příčinu.</value></data>
+  <data name="IncidentUnclassifiedScoreUnavailable" xml:space="preserve"><value>Nezařazeno</value></data>
+  <data name="IncidentUnclassifiedObservationSummary" xml:space="preserve"><value>Stav: {0}&#10;Uložený stav incidentu: {1}&#10;Konkrétní klasifikace není dostupná.&#10;</value></data>
+  <data name="IncidentUnclassifiedObservationScope" xml:space="preserve"><value>Stav byl zaznamenán, ale jeho konkrétní význam ani příčina nejsou určeny.</value></data>
   <data name="IncidentHistoryIntro" xml:space="preserve"><value>Výběrem uloženého incidentu zobrazíte jeho důkazy.</value></data>
   <data name="WerEventLinksIntro" xml:space="preserve"><value>Uložené záznamy o pádu Windows propojené s tímto incidentem. Při částečném čtení protokolu mohou být dostupné jen některé záznamy.</value></data>
   <data name="ViewSavedWerEvent" xml:space="preserve"><value>Zobrazit uložený záznam z {0} (záznam {1})</value></data>
@@ -1862,10 +1875,10 @@ Složka karantény: {1}</value></data>
   <data name="IncidentHistoryRefresh" xml:space="preserve"><value>Obnovit historii</value></data>
   <data name="IncidentHistoryOlder" xml:space="preserve"><value>Načíst starší incidenty</value></data>
   <data name="IncidentHistoryCreated" xml:space="preserve"><value>Vytvořeno (UTC)</value></data>
-  <data name="IncidentHistoryCreatedNewest" xml:space="preserve"><value>Vytvořeno (UTC), nejnovější první</value></data>
-  <data name="IncidentHistorySortOrder" xml:space="preserve"><value>Řádky jsou seřazené od nejnovějších podle času vytvoření v UTC. Při shodném čase je výše incident s pozdějším ID.</value></data>
-  <data name="IncidentHistoryLatestDiagnosis" xml:space="preserve"><value>Poslední vyhodnocení (UTC)</value></data>
-  <data name="IncidentHistoryDiagnosisTimeHelp" xml:space="preserve"><value>Zobrazený čas uvádí poslední vyhodnocení. Nejde o čas vytvoření incidentu.</value></data>
+  <data name="IncidentHistoryCreatedNewest" xml:space="preserve"><value>Vytvořeno (místní čas), nejnovější první</value></data>
+  <data name="IncidentHistorySortOrder" xml:space="preserve"><value>Řádky jsou seřazené podle uloženého okamžiku vytvoření v UTC; zobrazují se v místním čase s posunem. Při shodném čase je výše incident s pozdějším ID.</value></data>
+  <data name="IncidentHistoryLatestDiagnosis" xml:space="preserve"><value>Poslední vyhodnocení (místní čas)</value></data>
+  <data name="IncidentHistoryDiagnosisTimeHelp" xml:space="preserve"><value>Místní čas a posun uvádějí poslední vyhodnocení, nikoli vytvoření incidentu.</value></data>
   <data name="IncidentHistoryUpdated" xml:space="preserve"><value>Aktualizováno (UTC)</value></data>
   <data name="IncidentHistoryLegacy" xml:space="preserve"><value>Služba podporuje jen seznam posledních incidentů.</value></data>
   <data name="IncidentHistoryLoading" xml:space="preserve"><value>Načítá se historie uložených incidentů…</value></data>

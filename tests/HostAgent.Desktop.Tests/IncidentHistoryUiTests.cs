@@ -140,7 +140,16 @@ public sealed class IncidentHistoryUiTests
             Assert.Equal(Visibility.Visible, timeColumn.Visibility);
             Assert.Equal(Visibility.Collapsed, diagnosisColumn.Visibility);
             Assert.Equal(System.ComponentModel.ListSortDirection.Descending, timeColumn.SortDirection);
+            var notice = Assert.IsAssignableFrom<TextBlock>(window.FindName("IncidentLifecycleCapabilityNotice"));
+            Assert.True(grid.IsReadOnly);
+            Assert.Equal(loc.Text("IncidentHistoryLifecycleReadOnly"), notice.Text);
+            var observationColumn = Assert.IsType<DataGridTextColumn>(window.FindName("IncidentObservationColumn"));
+            Assert.IsType<IncidentObservationConverter>(Assert.IsType<Binding>(observationColumn.Binding).Converter);
+            var updatedColumn = Assert.IsType<DataGridTextColumn>(window.FindName("IncidentUpdatedColumn"));
+            Assert.IsType<IncidentLocalTimeConverter>(Assert.IsType<Binding>(updatedColumn.Binding).Converter);
+            Assert.IsType<IncidentLocalTimeConverter>(Assert.IsType<Binding>(diagnosisColumn.Binding).Converter);
             var timeBinding = Assert.IsType<Binding>(timeColumn.Binding);
+            Assert.IsType<IncidentLocalTimeConverter>(timeBinding.Converter);
             Assert.Equal("CreatedAtUtc", timeBinding.Path!.Path);
             Assert.Equal(loc.Text("IncidentHistoryCreatedNewest"), timeColumn.Header);
             Assert.Contains(loc.Text("IncidentHistorySortOrder"),

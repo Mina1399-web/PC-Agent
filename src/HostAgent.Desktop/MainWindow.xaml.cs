@@ -850,12 +850,24 @@ public partial class MainWindow:Window
                 && x.DefenderStatus is null && x.SecureBootStatus is null && x.FirewallPosture is null
                 && x.ProcessCpuContributor is null && !IsValidWerEvent(x.WerEvent)
                 && !IsValidSavedWindowsEvent(x,detail.Incident.AtUtc)).ToArray();
-            DetailText.Text=T("IncidentCodeStatusConfidence",T("IncidentSummary",TechnicalText.Format(detail.Incident.Code,Localization.Culture),FormatUtcTime(detail.Incident.AtUtc)),TechnicalText.Format(detail.Incident.Code,Localization.Culture),TechnicalText.Format(detail.Incident.State,Localization.Culture),detail.Incident.Confidence)+
-                (detail.Incident.AffectedService is{} service?T("AffectedService",service):string.Empty)+
-                T("LimitedEvidenceSourceValueUTC",scope)+
+            if (IncidentObservationText.IsUnclassifiedObservation(detail.Incident))
+                scope = T("IncidentUnclassifiedObservationScope");
+            else if (IncidentObservationText.IsServiceObservation(detail.Incident))
+                scope = T("IncidentServiceObservationScope");
+            var observationOnly = IncidentObservationText.IsUnclassifiedObservation(detail.Incident)
+                || IncidentObservationText.IsServiceObservation(detail.Incident);
+            var incidentSummary = T("IncidentSummary",TechnicalText.Format(detail.Incident.Code,Localization.Culture),FormatUtcTime(detail.Incident.AtUtc));
+            var status = TechnicalText.Format(detail.Incident.State,Localization.Culture);
+            DetailText.Text=(IncidentObservationText.IsUnclassifiedObservation(detail.Incident)
+                ? T("IncidentUnclassifiedObservationSummary", incidentSummary, status)
+                : IncidentObservationText.IsServiceObservation(detail.Incident)
+                    ? T("IncidentServiceObservationSummary", incidentSummary, status, detail.Incident.Confidence)
+                    : T("IncidentCodeStatusConfidence", incidentSummary, TechnicalText.Format(detail.Incident.Code,Localization.Culture), status,detail.Incident.Confidence))+
+                IncidentObservationText.FormatServiceIdentity(detail.Incident,Localization.Culture)+
+                T(observationOnly ? "IncidentRecordedEvidenceHeader" : "LimitedEvidenceSourceValueUTC",scope)+
                 FormatProcessCpuContributorSummary(processCpuContributorEvidence)+
                 FormatSavedWindowsEventSummary(savedShutdownEvidence)+
-                string.Join("\n",regularEvidence.Select(x=>T("EvidenceValues",x.Source,x.Value?.ToString(Localization.Culture)??"—",FormatUtcTime(x.AtUtc))))+
+                string.Join("\n",regularEvidence.Select(x=>IncidentObservationText.FormatEvidence(detail.Incident,x,Localization.Culture)))+
                 FormatDeviceHealthEvidence(deviceEvidence)+
                 FormatDiskHealthEvidence(diskHealthEvidence)+
                 FormatDefenderEvidence(defenderEvidence)+

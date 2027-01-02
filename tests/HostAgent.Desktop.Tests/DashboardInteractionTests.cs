@@ -367,7 +367,7 @@ public sealed class DashboardInteractionTests
         var partial=converter.Convert("collectors_partial",typeof(string),"Label",culture).ToString();
         var unknown=converter.Convert("future_diagnostic",typeof(string),"Label",culture).ToString();
         var developer=converter.Convert("other_diagnosis",typeof(string),"Developer",culture).ToString();
-        Assert.Contains("Jiný zaznamenaný stav",diagnosis);
+        Assert.Contains("Zaznamenaný stav — příčina nezařazena",diagnosis);
         Assert.DoesNotContain("other_diagnosis",diagnosis);
         Assert.Contains("Částečná data",partial);
         Assert.DoesNotContain("collectors_partial",partial);
