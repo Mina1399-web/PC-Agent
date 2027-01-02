@@ -54,7 +54,8 @@ public sealed class LocalizationSwitchTests
         using var fixture=new DesktopLocalizationTests.PreferencesFixture();
         var language=new DesktopLocalization(fixture.Preferences,CultureInfo.GetCultureInfo("cs-CZ"));
         var now=DateTimeOffset.UtcNow;
-        var incident=new ViewIncident("11111111111111111111111111111111","Active","memory_pressure",83,"High",new DateTimeOffset(2026,1,2,3,4,0,TimeSpan.Zero),1);
+        var incidentAt=new DateTimeOffset(2026,1,2,3,4,0,TimeSpan.Zero);
+        var incident=new ViewIncident("11111111111111111111111111111111","Active","disk_capacity",83,"High",incidentAt,1){CreatedAtUtc=incidentAt,UpdatedAtUtc=incidentAt};
         var snapshot=new DashboardSnapshot(now,"Shadow",true,true,new(now,42.5),new(now,64.5),new(now,7200),
             [new("C:",1000,100000,now)],[new(42,"synthetic",1.5,1610612736){StartTimeUtcTicks=100}],[],1,[incident],[new("cpu-memory","collector_partial",true,["process_cpu_time_access_denied"])],[],[]);
         var requests=0;
@@ -135,27 +136,41 @@ public sealed class LocalizationSwitchTests
     {
         var frame=new DispatcherFrame();Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(()=>frame.Continue=false));Dispatcher.PushFrame(frame);
     }
-    private static void VerifyLocalizedExport(Window owner,DesktopLocalization language,string directory,string incidentId)
+    private static void VerifyLocalizedExport(MainWindow owner,DesktopLocalization language,string directory,string incidentId)
     {
-        var file=System.IO.Path.Combine(directory,"synthetic-report.json");Exception? failure=null;
-        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(()=>
-        {
-            Window? dialog=null;
-            try
-            {
-                dialog=owner.OwnedWindows.Cast<Window>().Single();
-                Assert.Equal("de",dialog.Language.IetfLanguageTag);
-                var path=Descendants(dialog).OfType<TextBox>().Single();path.Text=file;
-                Assert.Equal(language.Text("FullPathToJSONFile"),AutomationProperties.GetName(path));
-                Descendants(dialog).OfType<Button>().Single(x=>Equals(x.Content,language.Text("Save"))).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            }
-            catch(Exception error){failure=error;dialog?.Close();}
-        }));
+        var name="synthetic-report.json";
+        var file=System.IO.Path.Combine(directory,name);
+        var view=Assert.IsType<IncidentReportCenterView>(owner.FindName("IncidentReportCenterView"));
+        var picker=new SyntheticExportPicker(directory,name);
+        var controller=Assert.IsAssignableFrom<IIncidentExportController>(view.ExportController);
+        view.BindExportController(controller,picker,owner.IsCurrentIncidentExportContext,
+            ()=>view.IsLoaded&&view.IsVisible&&owner.IsVisible&&owner.WindowState!=WindowState.Minimized,
+            owner.IncidentExportClock,owner.CaptureIncidentExportAuthority);
+        var confirm=Assert.IsType<Button>(view.FindName("ConfirmExportButton"));
+        var status=Assert.IsType<TextBlock>(view.FindName("ExportStatusText"));
+        var preview=Assert.IsType<TextBox>(view.FindName("ExportJsonPreviewText"));
+        var catalog=new System.Resources.ResourceManager("HostAgent.Desktop.Resources.IncidentReportText",typeof(IncidentReportCenterView).Assembly);
+        Assert.Equal(catalog.GetString("ConfirmExport",language.Culture),confirm.Content);
+        Assert.Equal(confirm.Content,AutomationProperties.GetName(confirm));
+        Assert.False(System.IO.File.Exists(file));
         Descendants(owner).OfType<Button>().Single(x=>Equals(x.Content,language.Text("ExportIncident"))).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        if(failure is not null)System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
-        using var json=System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(file));
-        Assert.Equal(1,json.RootElement.GetProperty("format").GetInt32());
-        Assert.Equal(incidentId,json.RootElement.GetProperty("incident").GetProperty("Id").GetString());
+        PumpUntil(()=>confirm.IsEnabled);
+        Assert.Equal(1,picker.Calls);
+        Assert.False(System.IO.File.Exists(file));
+        var approved=System.Text.Encoding.UTF8.GetBytes(preview.Text);
+        Assert.NotEmpty(approved);
+        confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        PumpUntil(()=>status.Text==catalog.GetString("StatusExportSucceeded",language.Culture));
+        Assert.Equal(approved,System.IO.File.ReadAllBytes(file));
+        using var json=System.Text.Json.JsonDocument.Parse(approved);
+        Assert.Equal("incident-report-center-preview-2",json.RootElement.GetProperty("formatVersion").GetString());
+        Assert.Equal("DiskPressure",json.RootElement.GetProperty("incident").GetProperty("kind").GetString());
+        Assert.DoesNotContain(incidentId,System.Text.Encoding.UTF8.GetString(approved));
+    }
+    private sealed class SyntheticExportPicker(string directory,string fileName):IIncidentExportDestinationDialog
+    {
+        public int Calls { get; private set; }
+        public IncidentExportDestinationRequest? ChooseDestination(){Calls++;return new(directory,fileName);}
     }
     internal static void Capture(Window window,string name)
     {

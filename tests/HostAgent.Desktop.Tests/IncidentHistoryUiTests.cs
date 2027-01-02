@@ -274,7 +274,7 @@ public sealed class IncidentHistoryUiTests
             grid.ScrollIntoView(incident);
             Drain();
             var rendered = Assert.IsAssignableFrom<TextBlock>(diagnosisColumn.GetCellContent(incident));
-            Assert.Equal(diagnosisAt.ToString("g", loc.Culture), rendered.Text);
+            Assert.Equal(DesktopLocalization.FormatLocalTimestamp(diagnosisAt, loc.Culture), rendered.Text);
 
             window.Localization.SelectLanguage("en");
             Drain();
