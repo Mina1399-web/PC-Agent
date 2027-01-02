@@ -52,7 +52,7 @@ function Assert-Common($Source){
     }
     $package=$xml.SelectSingleNode('/w:Wix/w:Package',$ns)
     $expectedPackageName=if($Source.Channel -ceq 'UnsignedBeta'){
-        if($Source.Version -ceq '1.2.8'){'Host Agent V1 1.2.8 Beta (Unsigned)'}elseif($Source.Version -ceq '1.2.20'){'Host Agent V1 1.2.20 Beta (Unsigned)'}elseif($Source.Version -ceq '1.2.21'){'Host Agent V1 1.2.21 Beta (Unsigned)'}elseif($Source.Version -ceq '1.2.22'){'Host Agent V1 1.2.22 Beta (Unsigned)'}elseif($Source.Version -ceq '1.2.23'){'Host Agent V1 1.2.23 Beta (Unsigned)'}elseif($Source.Version -ceq '1.2.24'){'Host Agent V1 1.2.24 Beta (Unsigned)'}elseif($Source.Version -ceq '1.2.25'){'Host Agent V1 1.2.25 Beta (Unsigned)'}elseif($Source.Version -ceq '1.2.26'){'Host Agent V1 1.2.26 Beta (Unsigned)'}else{throw 'installer_source_test_unexpected_beta_version'}
+        if($Source.Version -ceq '1.2.8'){'Host Agent V1 1.2.8 Beta (Unsigned)'}elseif($Source.Version -ceq '1.2.20'){'Host Agent V1 1.2.20 Beta (Unsigned)'}elseif($Source.Version -ceq '1.2.21'){'Host Agent V1 1.2.21 Beta (Unsigned)'}elseif($Source.Version -ceq '1.2.22'){'Host Agent V1 1.2.22 Beta (Unsigned)'}elseif($Source.Version -ceq '1.2.23'){'Host Agent V1 1.2.23 Beta (Unsigned)'}elseif($Source.Version -ceq '1.2.24'){'Host Agent V1 1.2.24 Beta (Unsigned)'}elseif($Source.Version -ceq '1.2.25'){'Host Agent V1 1.2.25 Beta (Unsigned)'}elseif($Source.Version -ceq '1.2.26'){'Host Agent V1 1.2.26 Beta (Unsigned)'}elseif($Source.Version -ceq '1.2.27'){'Host Agent V1 1.2.27 Beta (Unsigned)'}else{throw 'installer_source_test_unexpected_beta_version'}
     }else{'Host Agent V1'}
     Assert-Source ($package.Scope -ceq 'perMachine' -and $package.Version -ceq $Source.Version -and $package.GetAttribute('Name') -ceq $expectedPackageName -and $package.UpgradeCode -ceq 'E839C131-FD8D-45AA-927E-A2364BD39AE2') 'package_identity'
     $initialModeProperty=@($xml.SelectNodes('//w:Property[@Id="HOSTAGENT_INITIAL_MODE"]',$ns))
@@ -269,7 +269,14 @@ try{
     Assert-Source ($beta126Package.Version -ceq '1.2.26' -and $beta126Package.GetAttribute('Name') -ceq 'Host Agent V1 1.2.26 Beta (Unsigned)' -and $beta126Package.UpgradeCode -ceq $beta125Package.UpgradeCode) 'public_126_upgrade_identity'
     $beta126Upgrade=$beta126.Xml.SelectSingleNode('//w:MajorUpgrade',$beta126.Ns)
     Assert-Source ($beta126Upgrade.Schedule -ceq 'afterInstallInitialize' -and -not $beta126Upgrade.HasAttribute('AllowSameVersionUpgrades')) 'public_126_upgrade_transaction'
-    Pass 'Public 1.2.26 MSI source preserves UpgradeCode and requires major upgrade'
+    Pass 'Private 1.2.26 MSI source preserves UpgradeCode and requires major upgrade'
+
+    $beta127=Read-Source 'UnsignedBeta' '1.2.27';Assert-Common $beta127
+    $beta127Package=$beta127.Xml.SelectSingleNode('/w:Wix/w:Package',$beta127.Ns)
+    Assert-Source ($beta127Package.Version -ceq '1.2.27' -and $beta127Package.GetAttribute('Name') -ceq 'Host Agent V1 1.2.27 Beta (Unsigned)' -and $beta127Package.UpgradeCode -ceq $beta126Package.UpgradeCode) 'public_127_upgrade_identity'
+    $beta127Upgrade=$beta127.Xml.SelectSingleNode('//w:MajorUpgrade',$beta127.Ns)
+    Assert-Source ($beta127Upgrade.Schedule -ceq 'afterInstallInitialize' -and -not $beta127Upgrade.HasAttribute('AllowSameVersionUpgrades')) 'public_127_upgrade_transaction'
+    Pass 'Public 1.2.27 MSI source preserves UpgradeCode and requires major upgrade'
 
     Expect-Failure {Get-Source $fixture '1.2' $action 'SignedRelease'} 'release_version_invalid'
     Expect-Failure {Get-Source 'relative/package' '1.2.8' $action 'SignedRelease'} 'release_path_invalid'

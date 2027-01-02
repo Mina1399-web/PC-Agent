@@ -14,7 +14,7 @@ Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'UnsignedBetaValidation.psm1') -Force
 try {
     if ($OfflineDevVm -and $InternalLocal) { throw 'beta_validation_mode_conflict' }
-    if(-not $PSBoundParameters.ContainsKey('ExpectedVersion')){$ExpectedVersion=if($OfflineDevVm -or $InternalLocal){'1.2.20'}else{'1.2.26'}}
+    if(-not $PSBoundParameters.ContainsKey('ExpectedVersion')){$ExpectedVersion=if($OfflineDevVm -or $InternalLocal){'1.2.20'}else{'1.2.27'}}
     Assert-UnsignedBetaPackageVersion -Version $ExpectedVersion -InternalLocal:$InternalLocal -OfflineDevVm:$OfflineDevVm
     foreach ($hash in @($ExpectedSourceCommit, $ExpectedSourceTree)) { if ($hash -cnotmatch '^[a-f0-9]{40}$') { throw 'beta_expected_source_invalid' } }
     if ($ExpectedManifestSha256 -cnotmatch '^[a-fA-F0-9]{64}$') { throw 'beta_expected_manifest_hash_invalid' }
@@ -117,7 +117,7 @@ try {
         $expectedKeys = @('format','channel','signed','prerelease','version','repository','sourceRef','sourceCommit','sourceTree','workflow','workflowRunId','workflowRunAttempt','files')
         if (@($json.Keys | Sort-Object) -join '|' -cne (@($expectedKeys | Sort-Object) -join '|') -or
             $json.format -ne 1 -or $json.channel -cne 'unsigned-beta' -or $json.signed -ne $false -or $json.prerelease -ne $true -or
-            $json.version -cne '1.2.26' -or $json.repository -cne 'Mina1399-web/PC-Agent' -or $json.sourceRef -cne 'refs/heads/main' -or
+            $json.version -cne '1.2.27' -or $json.repository -cne 'Mina1399-web/PC-Agent' -or $json.sourceRef -cne 'refs/heads/main' -or
             $json.sourceCommit -cne $ExpectedSourceCommit -or $json.sourceTree -cne $ExpectedSourceTree -or
             $json.workflow -cne 'HostAgent unsigned beta package' -or $json.workflowRunId -notmatch '^\d+$' -or $json.workflowRunAttempt -notmatch '^\d+$') { throw 'beta_manifest_identity_invalid' }
     }

@@ -99,7 +99,7 @@ public static class SecretRegisteredWriterObserver
         // independently by the wrapper, before its protected proof is created.
         if(target<=current.ProductVersion)return null;
         if(activation==SecretUpgradeActivationState.NoActivation&&current.ProductVersion==new Version(1,2,21)&&target==new Version(1,2,22))return new("preaudit-baseline",current);
-        if(activation==SecretUpgradeActivationState.Activated&&((current.ProductVersion==new Version(1,2,22)&&target==new Version(1,2,23))||(current.ProductVersion==new Version(1,2,23)&&target==new Version(1,2,24))||(current.ProductVersion==new Version(1,2,24)&&target==new Version(1,2,25))||(current.ProductVersion==new Version(1,2,25)&&target==new Version(1,2,26))))return new("activated-upgrade",current);
+        if(activation==SecretUpgradeActivationState.Activated&&((current.ProductVersion==new Version(1,2,22)&&target==new Version(1,2,23))||(current.ProductVersion==new Version(1,2,23)&&target==new Version(1,2,24))||(current.ProductVersion==new Version(1,2,24)&&target==new Version(1,2,25))||(current.ProductVersion==new Version(1,2,25)&&target==new Version(1,2,26))||(current.ProductVersion==new Version(1,2,26)&&target==new Version(1,2,27))))return new("activated-upgrade",current);
         return null;
     }
     internal static SecretRegisteredWriterObservation? Capture(Func<HelperProtectedPolicyCapture?> take,
