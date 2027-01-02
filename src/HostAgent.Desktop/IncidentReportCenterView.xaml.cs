@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Resources;
@@ -249,11 +250,11 @@ public partial class IncidentReportCenterView : UserControl
             return;
         }
 
-        WhatHappenedText.Text = Text("WhatHappened") + " " + HumanWhatHappened(preview);
-        ObservedFactsText.Text = Text("ObservedFacts") + " " + HumanEvidence(preview);
+        WhatHappenedText.Text = Text("WhatHappened") + " " + HumanWhatHappened(preview.Summary, preview.IncludedFields);
+        ObservedFactsText.Text = Text("ObservedFacts") + " " + HumanEvidence(preview.IncludedFields);
         PossibleCauseText.Text = Text("PossibleCause") + " " + preview.Summary.InferredCause;
-        ConfidenceFreshnessText.Text = HumanConfidenceAndFreshness(preview);
-        ReportTimeText.Text = HumanReportTime(preview);
+        ConfidenceFreshnessText.Text = HumanConfidenceAndFreshness(preview.IncludedFields);
+        ReportTimeText.Text = HumanReportTime(preview.IncludedFields);
         LimitationsText.Text = Text("Limitations") + " " + preview.Summary.Limitations + " " + Text("EvidenceLimitations");
         IncludedFieldsText.Text = Text("IncludedFields") + Environment.NewLine
             + string.Join(Environment.NewLine, preview.IncludedFields.Select(field => $"• {field.Name}: " +
@@ -262,8 +263,8 @@ public partial class IncidentReportCenterView : UserControl
             + string.Join(Environment.NewLine, preview.ExcludedFields.Select(field => $"• {field.Name}: {field.Reason}"));
     }
 
-    private static string? FieldValue(IncidentReportPreview preview, string code)
-        => preview.IncludedFields.FirstOrDefault(field => field.Code == code)?.Value;
+    private static string? FieldValue(IReadOnlyList<IncidentReportField> fields, string code)
+        => fields.FirstOrDefault(field => field.Code == code)?.Value;
 
     private string HumanValue(string? value, string domain) => (domain, value) switch
     {
@@ -281,33 +282,33 @@ public partial class IncidentReportCenterView : UserControl
         _ => Text("HumanUnknown")
     };
 
-    private string HumanWhatHappened(IncidentReportPreview preview)
-        => preview.Summary.WhatHappened + " " +
-            Text("HumanSeverity", HumanValue(FieldValue(preview, "incident.severity"), "severity"));
+    private string HumanWhatHappened(IncidentReportSummary summary, IReadOnlyList<IncidentReportField> fields)
+        => summary.WhatHappened + " " +
+            Text("HumanSeverity", HumanValue(FieldValue(fields, "incident.severity"), "severity"));
 
-    private string HumanEvidence(IncidentReportPreview preview)
+    private string HumanEvidence(IReadOnlyList<IncidentReportField> fields)
         => Text("HumanEvidence",
-            int.TryParse(FieldValue(preview, "diagnosis.evidenceCount"), NumberStyles.None,
+            int.TryParse(FieldValue(fields, "diagnosis.evidenceCount"), NumberStyles.None,
                 CultureInfo.InvariantCulture, out var count) && count >= 0
                 ? count.ToString(Culture) : Text("HumanUnknown"),
-            HumanValue(FieldValue(preview, "diagnosis.coverage"), "coverage"));
+            HumanValue(FieldValue(fields, "diagnosis.coverage"), "coverage"));
 
-    private string HumanConfidenceAndFreshness(IncidentReportPreview preview)
+    private string HumanConfidenceAndFreshness(IReadOnlyList<IncidentReportField> fields)
         => Text("HumanConfidenceAndFreshness",
-            HumanValue(FieldValue(preview, "diagnosis.confidence"), "confidence"),
-            HumanValue(FieldValue(preview, "diagnosis.freshness"), "freshness"));
+            HumanValue(FieldValue(fields, "diagnosis.confidence"), "confidence"),
+            HumanValue(FieldValue(fields, "diagnosis.freshness"), "freshness"));
 
-    private string HumanReportTime(IncidentReportPreview preview)
+    private string HumanReportTime(IReadOnlyList<IncidentReportField> fields)
     {
-        string LocalTime(string field) => DateTimeOffset.TryParseExact(FieldValue(preview, field),
+        string LocalTime(string field) => DateTimeOffset.TryParseExact(FieldValue(fields, field),
             "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out var timestamp)
             ? DesktopLocalization.FormatLocalTimestamp(timestamp, Culture)
             : Text("HumanUnknown");
         return Text("HumanReportTime", LocalTime("incident.openedAtUtc"), LocalTime("incident.observedAtUtc"));
     }
 
-    private string HumanExportSummary(IncidentReportPreview preview)
-        => string.Join(Environment.NewLine, HumanWhatHappened(preview), HumanEvidence(preview),
-            HumanConfidenceAndFreshness(preview), HumanReportTime(preview),
-            preview.Summary.InferredCause, Text("HumanExportPrivacy"));
+    private string HumanExportSummary(IncidentExportDisplay display)
+        => string.Join(Environment.NewLine, HumanWhatHappened(display.Summary, display.IncludedFields), HumanEvidence(display.IncludedFields),
+            HumanConfidenceAndFreshness(display.IncludedFields), HumanReportTime(display.IncludedFields),
+            display.Summary.InferredCause, Text("HumanExportPrivacy"));
 }
