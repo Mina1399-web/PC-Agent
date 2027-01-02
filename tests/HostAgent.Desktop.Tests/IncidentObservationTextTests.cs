@@ -28,7 +28,7 @@ public sealed class IncidentObservationTextTests
         Assert.Contains("HostAgent.Helper", second);
         Assert.Contains(DesktopLocalization.FormatLocalTimestamp(At, culture), first);
         var unavailable = DesktopLocalization.Text(culture, "IncidentServiceIdentityUnknown");
-        foreach (var name in new string?[] { null, "", "C:\PRIVATE_SENTINEL", "PRIVATE_SENTINEL\Other", new string('A', 129), "name\nother" })
+        foreach (var name in new string?[] { null, "", @"C:\PRIVATE_SENTINEL", @"PRIVATE_SENTINEL\Other", new string('A', 129), "name\nother" })
         {
             var incident = Service(name);
             Assert.Null(IncidentObservationText.RecordedServiceName(incident));
